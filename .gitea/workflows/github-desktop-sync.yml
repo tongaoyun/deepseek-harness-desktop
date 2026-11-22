@@ -5,7 +5,6 @@ env:
   # Frozen installation is explicit; restoring portable tarball URLs must not trigger another install.
   pnpm_config_verify_deps_before_run: 'false'
   NPM_CONFIG_CACHE: /tmp/ci-npm-cache
-  MVNW_REPOURL: https://repo.maven.apache.org/maven2
   PIP_NO_CACHE_DIR: 'true'
   UV_NO_CACHE: 'true'
 
