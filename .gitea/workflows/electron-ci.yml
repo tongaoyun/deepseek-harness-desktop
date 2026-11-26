@@ -54,7 +54,7 @@ jobs:
           NODE_USE_ENV_PROXY: '1'
         run: |
           # Keep the internal package registry outside the GitHub download proxy.
-          export NO_PROXY="${NO_PROXY:-${no_proxy:-localhost,127.0.0.1,::1}},packages.aliyun.com"
+          export NO_PROXY="${NO_PROXY:-${no_proxy:-localhost,127.0.0.1,::1}},192.168.2.9"
           export no_proxy="$NO_PROXY"
           npm install -g pnpm@11.28.5 --no-audit --fund=false
           pnpm config set store-dir /tmp/ci-pnpm-store
