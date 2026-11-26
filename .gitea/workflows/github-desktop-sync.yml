@@ -50,10 +50,8 @@ jobs:
         run: |
           tag="$(cat UPSTREAM_TAG)"
           git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
-      - name: 配置云效 npm
-        uses: http://192.168.2.67:30330/instudio/ci-templates/.gitea/actions/yunxiao-npm@7a951b43b5d9d6ba29ac4b13c48b1b75777aabe4
-        with:
-          token: ${{ secrets.YUNXIAO_NPM_TOKEN }}
+      - name: Configure internal npm
+        uses: http://192.168.2.67:30330/instudio/ci-templates/.gitea/actions/instudio-npm@1fb3d63cef7348acfbf260bca1f39d4eae1ff32f
       - name: Install locked dependencies
         env:
           HTTPS_PROXY: ${{ secrets.DESKTOP_GITHUB_PROXY_URL }}
@@ -65,11 +63,11 @@ jobs:
           npm install -g pnpm@11.28.5 --no-audit --fund=false
           pnpm config set store-dir /tmp/ci-pnpm-store
           # Use the verified Yunxiao copy for the locked installation.
-          sed -i 's#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#https://packages.aliyun.com/6567371df00bcb3f53cd17e6/npm/instudio-npm/xlsx/-/xlsx-0.20.3.tgz#g' \
+          sed -i 's#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#http://192.168.2.9:18082/xlsx/-/xlsx-0.20.3.tgz#g' \
             packages/client/ui-sidebar-documentpreview/package.json pnpm-lock.yaml
           pnpm install --frozen-lockfile
           # Source-boundary verification must see the reviewed, portable dependency URLs.
-          sed -i 's#https://packages.aliyun.com/6567371df00bcb3f53cd17e6/npm/instudio-npm/xlsx/-/xlsx-0.20.3.tgz#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#g' \
+          sed -i 's#http://192.168.2.9:18082/xlsx/-/xlsx-0.20.3.tgz#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#g' \
             packages/client/ui-sidebar-documentpreview/package.json pnpm-lock.yaml
       - name: Verify source and synchronize
         env:
