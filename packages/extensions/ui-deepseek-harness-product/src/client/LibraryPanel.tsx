@@ -1,6 +1,6 @@
 /** Employee-authenticated file libraries use the shared product navigation shell. */
 import type { ReactNode } from 'react'
-import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../locales.ts'
 import { LibraryHome, type LibraryNavigation } from './LibraryHome.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'

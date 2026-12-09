@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import type {} from '@deepseek-ai/dsh-client-ui-session/client';
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
-import type { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
+import type { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type { state, skillDetail, listTrash } from './core.ts';
 export type Translate = (key: string, params?: object) => string;
 type Success<T> = T extends {

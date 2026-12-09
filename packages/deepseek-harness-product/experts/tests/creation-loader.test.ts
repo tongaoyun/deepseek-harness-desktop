@@ -9,10 +9,11 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
-import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createTeamAgent } from './native-team.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import UserApproval from '@deepseek-ai/dsh-user-approval'
@@ -72,14 +73,7 @@ async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly Exp
   for (const entry of context.loader.entries()) await entry.fiber?.await()
   const scope = context.plugin(() => {})
   const id = SessionId('creation-session')
-  const owner: Agent = { id, options: {}, model: { current: () => undefined, select() {} }, session: Session.create(id), ctx: scope.ctx, status: 'idle',
-    inbox: {
-      nextTurn: [], nextStep: [], clear() {}, append() {}, prepend() {},
-      replace: () => false, remove: () => false, splice: () => [],
-    },
-    send() {}, followup() {}, steer() {}, inject() {}, cancel() {},
-    runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve(),
-  }
+  const owner = await createTeamAgent(scope.ctx, id)
   owner.session.append('turn/start', { turn: 1 })
   await context.agents.register(owner)
   let call = 0
@@ -116,7 +110,7 @@ it('saves a complete AgentSpec after native approval, rejects without approval, 
   answer()
   const entry = [...context.loader.entries()].find(item => item.options.name === 'cordis:creation')
   await entry?.fiber?.dispose()
-  expect(context.tools.schemas().some(tool => tool.name === 'create_custom_expert')).toBe(false)
+  expect(context.tools.getAll().some(tool => tool.name === 'create_custom_expert')).toBe(false)
 }, 30000)
 it('creates a team without an editor, freezes disabled member versions and rejects ambiguous or missing members', async () => {
   const { context, teams, run } = await boot()

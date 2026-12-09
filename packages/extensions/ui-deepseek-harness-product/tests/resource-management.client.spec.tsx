@@ -36,6 +36,7 @@ async function fixture(operation: typeof cases[number], result: () => Promise<un
     useContextMenu: contextMenuHook(), openEmployeeSignIn: vi.fn(),
     usePanelInfo: unusedSlot, useRemoteAccess: unusedSlot, useSessionAccess: unusedSlot, useWorkspaceAccess: unusedSlot,
     useSessions: unusedSlot, useSessionStatus: unusedSlot, useSessionRetainInfo: unusedSlot,
+    useDocumentPortal: unusedSlot, useDocumentViewport: unusedSlot, useTheme: unusedSlot, useMediaQuery: unusedSlot, useMobile: unusedSlot,
     useWorkspaces: unusedSlot, useResource: unusedSlot, useAccess: unusedSlot, renderFactorySlot: unusedSlot,
   }
   const view = render(<operation.Panel t={t} {...actions} />)

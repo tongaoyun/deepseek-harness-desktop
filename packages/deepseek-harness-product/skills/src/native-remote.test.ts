@@ -6,7 +6,9 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
 import Skills from '@deepseek-ai/dsh-skill'
 import * as FileSkills from '@deepseek-ai/dsh-skill-filesystem'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import Projections from '@deepseek-ai/dsh-session-projection'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import FileSystem from '@deepseek-ai/dsh-fs-local'
@@ -44,6 +46,7 @@ async function boot() {
   vi.stubEnv('DSH_HOME', join(root, '.dsh'))
   vi.stubEnv('DSH_AGENTS_HOME', join(root, '.agents'))
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   onTestFinished(async () => { await ctx.fiber.dispose(); vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }) })
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, skills: Skills, filesystem: FileSkills, sessions: Sessions, tools: Tools,
@@ -150,8 +153,8 @@ it('reads project skills from the native current directory, including replay, wi
     await mkdir(join(path, '.dsh', 'skills', name), { recursive: true })
     await writeFile(join(path, '.dsh', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: Orders\n---\n${name}`)
   }
-  const selected = ctx.sessions.create(SessionId('selected'), { meta: { cwd: original } })
-  const sibling = ctx.sessions.create(SessionId('sibling'), { meta: { cwd: original } })
+  const selected = await createLiveSession(ctx, { id: SessionId('selected'), meta: { cwd: original } })
+  const sibling = await createLiveSession(ctx, { id: SessionId('sibling'), meta: { cwd: original } })
   const projectSkills = async (sessionId?: string) => {
     const result = z.object({ roots: z.array(z.object({ scope: z.string(), skills: z.array(z.object({ name: z.string() })) })) })
       .parse(await invoke('readState', { scope: sessionId === undefined ? {} : { sessionId }, refreshCompany: false }))
@@ -161,7 +164,7 @@ it('reads project skills from the native current directory, including replay, wi
   const change = selected.append('working-directory/change', { cwd: current })
   expect(selected.header.cwd).toBe(original)
   expect(ctx.workingDirectory.get(selected)).toBe(current)
-  const restored = ctx.sessions.create(SessionId('restored'), { meta: { cwd: original }, seed: [change] })
+  const restored = await createLiveSession(ctx, { id: SessionId('restored'), meta: { cwd: original }, seed: [change] })
   expect({
     current: await projectSkills(selected.id),
     restored: await projectSkills(restored.id),
@@ -222,7 +225,7 @@ it('hides unverifiable project skills and blocks writes until the configured sou
   await writeFile(configured, 'not a directory')
   vi.stubEnv('DSH_CODEX_HOME', configured)
   ctx.provide('workspaceRegistry', { list: () => [{ path: project }] })
-  const session = ctx.sessions.create(SessionId('unverifiable-project'), { meta: { cwd: project } })
+  const session = await createLiveSession(ctx, { id: SessionId('unverifiable-project'), meta: { cwd: project } })
   const snapshot = z.object({
     roots: z.array(z.object({ scope: z.string(), skills: z.array(z.object({ name: z.string() })) })),
     warnings: z.array(z.object({ code: z.string().optional() })),
@@ -253,7 +256,7 @@ it('hides unverifiable project skills and blocks writes until the configured sou
 
 it('preserves creation, policy, upload, export and trash through native dispatch; rejects invalid inputs', async () => {
   const { ctx, root, invoke } = await boot()
-  const session = ctx.sessions.create(undefined, { meta: { agentPreset: 'default' } })
+  const session = await createLiveSession(ctx, { id: SessionId('skill-creation'), meta: { agentPreset: 'default' } })
   const changes = vi.fn(), presetChanges = vi.fn(), commandChanges = vi.fn()
   ctx.on('skills/change', changes)
   ctx.on('agent-preset/selected', presetChanges)

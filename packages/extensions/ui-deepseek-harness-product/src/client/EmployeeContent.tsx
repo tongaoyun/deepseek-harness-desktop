@@ -1,6 +1,6 @@
 /** Keep employee-only pages behind the shared authorization screen. */
 import { createContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
-import { Button, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { productApi } from './product-api.ts'
 import { ProductLoading } from './ProductLoading.tsx'

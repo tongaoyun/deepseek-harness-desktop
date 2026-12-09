@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import {
   desktopBuildRecordFilename,
   resolveDesktopAutoUpdateConfig,
-} from './desktop-auto-update-environment.mjs'
+} from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { desktopArtifactOutput, desktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { packageMacOSArtifacts, type DesktopPrepackagedArtifact } from './package-macos.ts'
 import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, validateDesktopPackageEnvironment } from './desktop-package-environment.mjs'
@@ -482,13 +482,26 @@ export async function packageTarget(
         { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
     })
   }
+  const assembly = readDesktopAssembly(buildEnv, target.platform)
   let preparationFailure: { error: unknown } | undefined
   const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {
     if (preparationFailure !== undefined) throw preparationFailure.error
     try { await execute(args, env, cwd) }
     catch (error) { preparationFailure ??= { error }; throw error }
   }
-  const assembly = readDesktopAssembly(buildEnv, target.platform)
+  if (target.platform === 'win32') {
+    await packagingStep(run?.directory, 'windows:cua-helper', async () => {
+      const provider = 'packages/experimental/cua-windows'
+      const output = join(REPOSITORY_ROOT, provider, 'native/bin', `win-${target.arch}`)
+      try {
+        rmSync(output, { recursive: true, force: true })
+      } catch (cause) {
+        throw new Error(`desktop package: cannot clear ${output}; stop any running dsh-cua-windows.exe and retry`, { cause })
+      }
+      const script = `build:native:${target.arch}`
+      await executePreparation(['--dir', provider, 'run', script], buildEnv, REPOSITORY_ROOT)
+    })
+  }
   const pack = async (): Promise<void> => {
     const plan = desktopPackagePlan(REPOSITORY_ROOT, target, assembly)
     await executePreparation([
@@ -514,7 +527,11 @@ export async function packageTarget(
     ], buildEnv, REPOSITORY_ROOT)
   }
   const buildAndPack = async (): Promise<void> => {
-    await executePreparation(['run', 'build:artifacts', '--profile', invocation.unsigned ? 'local' : 'official'], buildEnv, REPOSITORY_ROOT)
+    await executePreparation(['run', 'build:artifacts', '--profile', invocation.unsigned ? 'local' : 'official',
+      ...invocation.unsigned ? [] : ['--stage-dsh-docs']], buildEnv, REPOSITORY_ROOT)
+    if (target.platform === 'darwin' || target.platform === 'win32') {
+      await executePreparation(['run', 'build:native', '--arch', target.arch], buildEnv)
+    }
     for (const step of assembly.buildSteps) await executePreparation(step, buildEnv, REPOSITORY_ROOT)
     await pack()
   }

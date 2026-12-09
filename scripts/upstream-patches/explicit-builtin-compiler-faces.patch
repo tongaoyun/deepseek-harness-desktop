@@ -40,7 +40,7 @@ index bec2ccd9057858b012fd3bf683a8214d503c5815..89423443d0d9e1562a398e0c5500474e
  ### 生成与发布约定
  
 diff --git a/packages/typert/generator/src/analyzer.ts b/packages/typert/generator/src/analyzer.ts
-index aaefd42cde8fec8c53bc3caa9119eb29840f8f54..c244d14ab736e8493eb01d96eb3b874f517ba941 100644
+index 4b62621939c99c49851904c55b12e5f356a31fe8..8f43660a2b77b229236af6f7ed0865b8a2ad1ca3 100644
 --- a/packages/typert/generator/src/analyzer.ts
 +++ b/packages/typert/generator/src/analyzer.ts
 @@ -559,7 +559,10 @@ export class WorkspaceAnalyzer {
@@ -91,10 +91,10 @@ index b297faf103aa9db656f59ca424bd7e978232e46a..986ddc87f3a445592f5574d43bc01cc0
  {
    "crossFaceLinks": [
 diff --git a/packages/typert/generator/tests/type-model.spec.ts b/packages/typert/generator/tests/type-model.spec.ts
-index 53cd8499505d018e5e44a88e09b1c6bcfadb47d5..b9959e489b70556285c4033b226700ad691be2ca 100644
+index e5cd6473267130bb97c3c16846f44f47d5df84ed..3adbb9652e6f97700334dc692e15e350ff9e644f 100644
 --- a/packages/typert/generator/tests/type-model.spec.ts
 +++ b/packages/typert/generator/tests/type-model.spec.ts
-@@ -1196,6 +1196,18 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
+@@ -1241,6 +1241,18 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
      ])
    })
  

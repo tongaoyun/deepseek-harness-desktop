@@ -7,7 +7,7 @@ import { useRef, useState, type RefObject } from 'react'
  * @returns Read-area ref, scoped minimum height, and a capture action for page navigation.
  */
 export function usePendingPageLayout(scope: string, waiting: boolean): {
-  readonly area: RefObject<HTMLDivElement>
+  readonly area: RefObject<HTMLDivElement | null>
   readonly style: { readonly minHeight: number } | undefined
   readonly reserve: () => void
 } {

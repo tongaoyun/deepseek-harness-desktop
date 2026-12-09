@@ -1,7 +1,7 @@
 /** The Add menu opens a directory picker; selected files use the original attachment rail. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LIBRARY_ATTACHMENT_LIMITS, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { productApi } from './product-api.ts'
@@ -38,7 +38,7 @@ export function TaskLibraryInput({
   const [selected, setSelected] = useState<ReadonlyMap<string, LibraryEntry>>(new Map())
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<DeepSeekHarnessProductKey | ProductFailureReport>()
-  const operation = useRef<AbortController>()
+  const operation = useRef<AbortController>(undefined)
   const pickerRequested = useRef(false)
   const requestSignIn = useRef(() => {})
   requestSignIn.current = () => { openEmployeeSignIn(focusInput) }

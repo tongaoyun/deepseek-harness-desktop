@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular, IconSearchOutlineRegular, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronRightOutlineRegular, IconSearchOutlineRegular, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import type { ConnectorTool } from './catalog-shared.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -19,7 +19,7 @@ export function ConnectorTools({ tools, t }: {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const search = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const revealFocus = useRef<number>()
+  const revealFocus = useRef<number>(undefined)
   const needle = query.trim().toLocaleLowerCase()
   const filtered = tools.filter(tool => (access === 'all' || tool.access === access)
     && [tool.displayName, tool.name, tool.description].some(value => value?.toLocaleLowerCase().includes(needle)))

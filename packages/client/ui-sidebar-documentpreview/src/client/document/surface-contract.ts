@@ -1,6 +1,6 @@
 /** Reusable previews for authorized bytes from sources outside Session files. */
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { FactoryComponentPropsOf, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { FactoryComponentPropsOf, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RefCallback } from 'react'
 import type { DocumentContent } from './contract.ts'
 import type { DocumentPreviewDefinition } from './registry.ts'
@@ -36,7 +36,7 @@ export interface DocumentPreviewSurfaceOwner {
   readonly scrollportRef: RefCallback<HTMLElement>
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /** Independent document viewer for non-Session sources, with cancellable authorized reads. */
     'document.preview': {

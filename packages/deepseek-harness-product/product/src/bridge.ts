@@ -58,8 +58,6 @@ export interface ProductBridgeOptions {
   /** Main-owned connector management, with authenticated API access and UI-safe employee identity. */
   readonly connectorManagement?: (method: string, payload: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     session: ProductSession, signal?: AbortSignal) => Promise<unknown>
-  /** Resolve device-owned MCP configuration in main before projecting a credential-free catalog. */
-  readonly connectorRuntime?: (value: unknown, signal: AbortSignal, discoverTools: boolean) => Promise<unknown>
   /** Main-owned device metadata and employee-initiated feedback; no arbitrary transport is exposed. */
   readonly support?: (method: string, payload: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     session: ProductSession, signal: AbortSignal) => Promise<unknown>
@@ -76,7 +74,6 @@ export class DeepSeekHarnessProductBridge {
   private readonly listeners = new Set<(event: ProductEvent) => void>()
   private readonly api?: DeepSeekHarnessApiClient
   private readonly connectorManagement?: ProductBridgeOptions['connectorManagement']
-  private readonly connectorRuntime?: ProductBridgeOptions['connectorRuntime']
   private readonly support?: ProductBridgeOptions['support']
   private readonly catalog: ProductCatalogManager
   private readonly libraryFiles: ProductBridgeOptions['libraryFiles']
@@ -94,7 +91,6 @@ export class DeepSeekHarnessProductBridge {
     this.session = options.initialSession ?? (options.sessionToken === undefined ? { authenticated: false } : { authenticated: true })
     this.persistSession = options.persistSession
     this.connectorManagement = options.connectorManagement
-    this.connectorRuntime = options.connectorRuntime
     this.support = options.support
     if (options.serverUrl !== undefined && options.serverUrl !== '') {
       this.api = new DeepSeekHarnessApiClient({ baseUrl: options.serverUrl, getSessionToken: () => this.sessionToken,
@@ -218,11 +214,6 @@ export class DeepSeekHarnessProductBridge {
     })
   }
 
-  /** Invalidate connector reads synchronously after a commit, before device cleanup.
-   * The management completion publishes the change and refreshes the catalog.
-   */
-  invalidateConnectorCatalog(): void { this.catalog.reset() }
-
   /** Cancel and await background requests, suppressing later events and timers. */
   async dispose(): Promise<void> {
     this.closed = true
@@ -327,10 +318,10 @@ export class DeepSeekHarnessProductBridge {
       })
     }
     if (method !== 'connectors.list') return this.invoke(method, payload, signal)
-    return this.readRuntimeConnectors(payload, signal, true)
+    return this.readRuntimeConnectors(payload, signal)
   }
 
-  private readRuntimeConnectors(payload: unknown, signal: AbortSignal | undefined, discoverTools: boolean): Promise<unknown> {
+  private readRuntimeConnectors(payload: unknown, signal: AbortSignal | undefined): Promise<unknown> {
     return this.withEmployeeSession(signal, lifetime => this.catalog.withCurrentCatalog(lifetime, async (lifetime) => {
       const api = this.api
       const sessionToken = this.sessionToken
@@ -350,8 +341,7 @@ export class DeepSeekHarnessProductBridge {
         }))).filter(entry => entry !== undefined)
       lifetime.throwIfAborted()
       if (!Array.isArray(selected)) throw new Error('deepseek-harness product: invalid connector catalog')
-      const runtime = selected.map(entry => runtimeConnector(entry, api, sessionToken))
-      return this.connectorRuntime ? this.connectorRuntime(runtime, lifetime, discoverTools) : runtime
+      return selected.map(entry => runtimeConnector(entry, api, sessionToken))
     }))
   }
 
@@ -361,7 +351,7 @@ export class DeepSeekHarnessProductBridge {
    * @returns Main-only current configuration; the relay must validate its pinned version before forwarding.
    */
   readConnectorTransports(ids: readonly string[], signal: AbortSignal): Promise<unknown> {
-    return this.readRuntimeConnectors({ ids }, signal, false)
+    return this.readRuntimeConnectors({ ids }, signal)
   }
 
   private async invokeAuthenticated(
@@ -385,10 +375,7 @@ export class DeepSeekHarnessProductBridge {
       try { return await this.connectorManagement(method, input, this.api, this.session, signal) }
       finally {
         if (!signal.aborted) {
-          if (method === 'extensions.save' || method === 'extensions.submit' || method === 'extensions.connector.update'
-            || method === 'extensions.connector.delete' || method === 'extensions.connector.configuration.save') {
-            this.catalogChanged()
-          }
+          this.catalogChanged()
         }
       }
     }
@@ -419,8 +406,7 @@ export class DeepSeekHarnessProductBridge {
       return this.libraryFiles(method as LibraryFileMethod, input, this.api, this.session, signal)
     }
     if (method.startsWith('library.')) return invokeLibrary(this.api, method, input, signal)
-    const value = method === 'connectors.list' && this.connectorRuntime
-      ? await this.readRuntimeConnectors(input, signal, false) : await this.catalog.read(method, signal)
+    const value = await this.catalog.read(method, signal)
     return method === 'connectors.list' && Array.isArray(value) ? value.map(rendererConnector) : value
   }
 
@@ -611,7 +597,7 @@ function rendererConnector(value: unknown): unknown {
   const record = value as Record<string, unknown>
   const metadata = ['id', 'name', 'displayName', 'summary', 'description', 'category', 'icon', 'author', 'version',
     'status', 'ready', 'authMode', 'authorizationStatus', 'transport', 'minimumDesktopVersion',
-    'visibility', 'ownerEmployeeId', 'canEdit', 'canSubmit', 'canDelete', 'reviewStatus', 'configurationStatus', 'canConfigure', 'managed']
+    'visibility', 'ownerEmployeeId', 'canEdit', 'canSubmit', 'canDelete', 'reviewStatus', 'managed']
   const tools = ConnectorCatalogToolsSchema.parse(record.tools)
   return { ...Object.fromEntries(metadata.filter(key => key in record).map(key => [key, record[key]])), tools }
 }

@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useRetryFocus } from './retry-focus.ts';
 import type { SourceSelectProps, Translate } from "./client-types.ts";
 import type { WorkspaceRow } from "./core.ts";

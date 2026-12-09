@@ -8,7 +8,9 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import FsLocal from '@deepseek-ai/dsh-fs-local'
 import LlmRuntime, { LlmAdapter, ToolCallId, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import Subagents from '@deepseek-ai/dsh-subagent'
@@ -21,7 +23,7 @@ import * as Fork from '@deepseek-ai/dsh-subagent-fork-in-process'
 import * as SubagentTool from '@deepseek-ai/dsh-tool-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { PtcRuntime, type PtcRunRequest, type PtcRunSpec, type PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
@@ -112,7 +114,7 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     ctx.provide('webServer', {})
     await ctx.plugin(Loader)
     Object.assign(ctx.loader.builtins, {
-      include: Include, presets: AgentPresets, preset: AgentPreset, llm: LlmRuntime, sessions: SessionStore, persistence: JsonlPersistence,
+      include: Include, presets: AgentPresets, preset: AgentPreset, llm: LlmRuntime, sessions: SessionStore, sessionData: PersistedSessionData, persistence: JsonlPersistence,
       projections: SessionProjections, fs: FsLocal, workingDirectory: WorkingDirectory,
       prompt: SystemPrompt, tools: Tools, executor: NativeExecutor,
       agents: AgentRegistry, loop: AgentLoop, subagents: Subagents,
@@ -128,6 +130,7 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     const config = join(root, 'cordis.yml')
     await writeFile(config, JSON.stringify([
       { name: 'cordis:llm' }, { name: 'cordis:sessions' },
+      { id: 'session-data', name: 'cordis:sessionData' },
       { name: 'cordis:persistence', config: { root: join(root, 'sessions'), compression: 'none' } },
       { name: 'cordis:projections' }, { name: 'cordis:prompt' },
       { name: 'cordis:fs', config: { cwd: root } },

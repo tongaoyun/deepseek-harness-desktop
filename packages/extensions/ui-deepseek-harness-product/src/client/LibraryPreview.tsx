@@ -1,7 +1,7 @@
 /** The upstream preview factory owns document rendering and Office conversion. */
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryText } from './LibraryBrowser.tsx'
 import { readLibraryFile, useLibraryRequests } from './library-data.ts'

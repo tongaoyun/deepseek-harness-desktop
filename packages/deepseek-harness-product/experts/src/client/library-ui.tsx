@@ -1,5 +1,5 @@
 import { Button, Modal } from './plugin-ui.ts'
-import { Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 
 /** 控件移除后，将其仍持有的焦点交还当前内容，不滚动或抢占其他控件。
@@ -58,7 +58,7 @@ export function LibraryReadFeedback(props: {
  * @returns 写入前或弹窗移除前捕获焦点的函数；可传入确认弹窗打开前的入口。
  */
 export function useLibraryActionFocus(
-  pending: boolean, scope: string, area: React.RefObject<HTMLElement>, getTarget: () => HTMLElement | null | undefined,
+  pending: boolean, scope: string, area: React.RefObject<HTMLElement | null>, getTarget: () => HTMLElement | null | undefined,
 ): (origin?: HTMLElement | null) => void {
   const captured = React.useRef<{ element: HTMLElement; scope: string }>()
   React.useLayoutEffect(() => {

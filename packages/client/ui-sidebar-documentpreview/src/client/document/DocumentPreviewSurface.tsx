@@ -1,7 +1,7 @@
 /** Source loading and renderer choice for independently mounted byte previews. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Menu, IconWrapFillRegular, IconNowrapFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, IconWrapFillRegular, IconNowrapFillRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { PLAIN_BODY_ID } from '../text/index.ts'
 import { binaryDocumentPath, matchingDocumentPreviews } from './registry.ts'

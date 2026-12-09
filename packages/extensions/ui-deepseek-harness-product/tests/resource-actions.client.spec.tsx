@@ -13,7 +13,7 @@ it('keeps library file actions closed after a pending operation settles', () => 
     sha256: 'a'.repeat(64), mediaType: 'text/markdown', sizeBytes: 1, version: 1,
     createdAt: '2026-11-17T01:00:00Z', updatedAt: '2026-11-17T01:00:00Z' },
   libraryName: '我的资料', canManage: true, lastAccessedAt: null }
-  const props = { file, t, onEdit: vi.fn(), pending: false }
+  const props = { file, onEdit: vi.fn(), t, pending: false }
   const view = render(<LibraryFileActions {...props} />)
   const trigger = screen.getByRole('button', { name: `${zh.resourceActions} · ${file.entry.name}` })
   trigger.focus(); fireEvent.click(trigger)
@@ -35,7 +35,7 @@ it('keeps library file actions closed after a pending operation settles', () => 
 
 it.each(['pending', 'permission'] as const)('closes connector actions after %s changes and requires reopening', (reason) => {
   const resource = { canEdit: true, canSubmit: true, canDelete: true, version: '1.0.0' }
-  const props = { resource, onEdit: vi.fn(), onSubmit: vi.fn(), onDelete: vi.fn(), t }
+  const props = { resource, onSubmit: vi.fn(), onDelete: vi.fn(), t }
   const view = render(<ResourceActionsMenu {...props} />)
   const original = screen.getByRole('button', { name: zh.resourceActions })
   original.focus()
@@ -50,7 +50,6 @@ it.each(['pending', 'permission'] as const)('closes connector actions after %s c
     expect(document.activeElement).toBe(original)
     fireEvent.click(original)
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(props.onEdit).not.toHaveBeenCalled()
     expect(props.onSubmit).not.toHaveBeenCalled()
     expect(props.onDelete).not.toHaveBeenCalled()
   } else expect(screen.queryByRole('button', { name: zh.resourceActions })).toBeNull()
@@ -61,17 +60,14 @@ it.each(['pending', 'permission'] as const)('closes connector actions after %s c
   fireEvent.click(trigger)
   fireEvent.click(screen.getByRole('menuitem', { name: zh.submitShared }))
   expect(props.onSubmit).toHaveBeenCalledOnce()
-  expect(props.onEdit).not.toHaveBeenCalled()
   expect(props.onDelete).not.toHaveBeenCalled()
 })
 
-it('keeps a shared connector delete action unavailable while allowing editing', () => {
-  const props = { resource: { canEdit: true, canDelete: false, version: '1.0.0' }, onEdit: vi.fn(), onSubmit: vi.fn(), onDelete: vi.fn(), t }
+it('keeps a shared connector delete action unavailable for its owner', () => {
+  const props = { resource: { canEdit: true, canDelete: false, version: '1.0.0' }, onSubmit: vi.fn(), onDelete: vi.fn(), t }
   render(<ResourceActionsMenu {...props} />)
   fireEvent.click(screen.getByRole('button', { name: zh.resourceActions }))
   fireEvent.click(screen.getByRole('menuitem', { name: zh.deleteResource }))
   expect(props.onDelete).not.toHaveBeenCalled()
   expect(screen.getByText(zh.resourceDeleteShared)).toBeTruthy()
-  fireEvent.click(screen.getByRole('menuitem', { name: zh.modifyResource }))
-  expect(props.onEdit).toHaveBeenCalledOnce()
 })

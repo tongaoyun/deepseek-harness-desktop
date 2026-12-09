@@ -2,7 +2,7 @@
 /** Builtin pages register without catalog readiness and release all UI effects. */
 import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import * as Gateway from '@deepseek-ai/dsh-api-gateway/client'
 import { installConnection } from '@deepseek-ai/dsh-client-connection/client'

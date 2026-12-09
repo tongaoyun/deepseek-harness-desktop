@@ -1,7 +1,7 @@
 /** Employee sharing of native documents; the main process owns authentication and upload. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
@@ -27,7 +27,7 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
   const [status, setStatus] = useState<Status | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<ProductFailureReport | null>(null)
-  const operation = useRef<AbortController>()
+  const operation = useRef<AbortController>(undefined)
   const writing = useRef(false)
   const actionRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)

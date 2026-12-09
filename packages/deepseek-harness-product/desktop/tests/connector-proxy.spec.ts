@@ -76,7 +76,7 @@ it('bounds a stalled upstream request by the response-header timeout', async () 
   const address = upstream.address(); if (!address || typeof address === 'string') throw new Error('No fixture port')
   const connector = { id: 'slow', version: '1.0.0', status: 'ready', transport: 'streamable-http', timeoutSeconds: 1,
     url: `http://127.0.0.1:${address.port}/mcp`, headers: {} }
-  const proxy = new ConnectorProxy(async () => [connector], undefined, { responseTimeoutMs: 1000, streamIdleTimeoutMs: 1000 })
+  const proxy = new ConnectorProxy(async () => [connector], { responseTimeoutMs: 1000, streamIdleTimeoutMs: 1000 })
   onTestFinished(() => proxy.close())
   await proxy.start()
   const [entry] = proxy.catalog([connector]) as typeof connector[]
@@ -108,7 +108,7 @@ it.each(['idle', 'active'] as const)('bounds idle reads while retaining an %s SS
   const address = upstream.address(); if (!address || typeof address === 'string') throw new Error('No fixture port')
   const connector = { id: 'stream', version: '1.0.0', status: 'ready', transport: 'streamable-http', timeoutSeconds: 1,
     url: `http://127.0.0.1:${address.port}/mcp`, headers: {} }
-  const proxy = new ConnectorProxy(async () => [connector], undefined, { responseTimeoutMs: 1000, streamIdleTimeoutMs: 1000 })
+  const proxy = new ConnectorProxy(async () => [connector], { responseTimeoutMs: 1000, streamIdleTimeoutMs: 1000 })
   onTestFinished(() => proxy.close())
   await proxy.start()
   const [entry] = proxy.catalog([connector]) as typeof connector[]
@@ -158,45 +158,20 @@ it('cancels catalog requests when the caller disconnects', async () => {
   await request
 })
 
-it('waits for in-flight stdio cleanup before closing and rejects new connections', async () => {
-  const entered = Promise.withResolvers<undefined>()
-  const cancelled = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  const connector = { id: 'stdio', version: '1.0.0', status: 'ready', transport: 'stdio', visibility: 'PERSONAL' }
-  let cleaned = false
-  const proxy = new ConnectorProxy(async () => [connector], async (_request, response, _connector, signal) => {
-    signal.addEventListener('abort', () => { cancelled.resolve(undefined) }, { once: true })
-    entered.resolve(undefined)
-    response.end('accepted')
-    await release.promise
-    cleaned = true
-  })
-  onTestFinished(async () => { release.resolve(undefined); await proxy.close() })
-  await proxy.start()
-  const [entry] = proxy.catalog([connector]) as { url: string; headers: Record<string, string> }[]
-  if (!entry) throw new Error('No relay connector')
-  expect(await (await fetch(entry.url, { headers: entry.headers })).text()).toBe('accepted')
-  await entered.promise
-  let closed = false
-  const closing = proxy.close().then(() => { closed = true })
-  await cancelled.promise
-  await expect(fetch(entry.url)).rejects.toThrow()
-  expect(closed).toBe(false)
-  release.resolve(undefined)
-  await closing
-  expect(cleaned).toBe(true)
-})
-
 it('does not start a connector after a cancelled catalog returns late', async () => {
   const entered = Promise.withResolvers<AbortSignal>()
   const release = Promise.withResolvers<undefined>()
-  const connector = { id: 'late', version: '1.0.0', status: 'ready', transport: 'stdio', visibility: 'PERSONAL' }
-  const serveStdio = vi.fn(async () => undefined)
+  const connector = { id: 'late', version: '1.0.0', status: 'ready', transport: 'streamable-http', url: 'https://example.invalid/mcp' }
+  const upstream = vi.fn(async () => new Response('unexpected'))
+  const send = globalThis.fetch
+  const realFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+    String(input) === connector.url ? upstream() : send(input, init))
+  onTestFinished(() => { realFetch.mockRestore() })
   const proxy = new ConnectorProxy(async (signal) => {
     entered.resolve(signal)
     await release.promise
     return [connector]
-  }, serveStdio)
+  })
   onTestFinished(async () => { release.resolve(undefined); await proxy.close() })
   await proxy.start()
   const [entry] = proxy.catalog([connector]) as { url: string; headers: Record<string, string> }[]
@@ -211,7 +186,7 @@ it('does not start a connector after a cancelled catalog returns late', async ()
   release.resolve(undefined)
   await proxy.close()
   await request
-  expect(serveStdio).not.toHaveBeenCalled()
+  expect(upstream).not.toHaveBeenCalled()
 })
 
 it.each(['idle', 'disconnect', 'shutdown'] as const)(
@@ -232,7 +207,7 @@ it.each(['idle', 'disconnect', 'shutdown'] as const)(
     })
     const connector = { id: 'stalled', version: '1.0.0', status: 'ready', transport: 'streamable-http',
       url: 'https://connector.invalid/mcp', headers: {} }
-    const proxy = new ConnectorProxy(async () => [connector], undefined,
+    const proxy = new ConnectorProxy(async () => [connector],
       { responseTimeoutMs: 1000, streamIdleTimeoutMs: 1000 })
     const caller = new AbortController()
     onTestFinished(async () => {

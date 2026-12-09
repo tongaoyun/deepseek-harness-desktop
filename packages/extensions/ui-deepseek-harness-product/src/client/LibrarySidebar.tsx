@@ -1,7 +1,7 @@
 /** Authorized personal and shared directories rendered with the native file tree. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconClockOutlineRegular, IconFolderCloseRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRenderFactories, FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconClockOutlineRegular, IconFolderCloseRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsRenderFactories, FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TreeEntry, TreeDirectoryState } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { LibraryEntryPageSchema, LibraryPageSchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryLocation, LibraryText } from './LibraryBrowser.tsx'
@@ -271,8 +271,8 @@ export function LibrarySidebar({
   const [libraries, setLibraries] = useState<readonly Library[]>()
   const librarySnapshot = useRef(libraries)
   librarySnapshot.current = libraries
-  const projectedLibrary = useRef<Library>()
-  const projectedConfirmation = useRef<Library>()
+  const projectedLibrary = useRef<Library>(undefined)
+  const projectedConfirmation = useRef<Library>(undefined)
   const confirmedMetadata = useRef(new Map<string, Library>())
   const confirmed = location?.library
   const [page, setPage] = useState(1)
@@ -280,7 +280,7 @@ export function LibrarySidebar({
   const [pending, setPending] = useState(true)
   const [error, setError] = useState<unknown>()
   const [retry, setRetry] = useState(0)
-  const active = useRef<AbortController>()
+  const active = useRef<AbortController>(undefined)
   const [newOpen, setNewOpen] = useState(false)
   const newTrigger = useRef<HTMLButtonElement>(null)
   const capture = useResultFocus(navigation, newTrigger)

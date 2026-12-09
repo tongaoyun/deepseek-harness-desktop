@@ -1,6 +1,6 @@
 /** Native modal forms keep draft nodes mounted through discard confirmation. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryEntrySchema, LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
@@ -79,7 +79,7 @@ export function LibraryMutation({
     [],
   )
   const writing = useRef(false)
-  const operationKey = useRef<{ fingerprint: string; key: string }>()
+  const operationKey = useRef<{ fingerprint: string; key: string }>(undefined)
   const initialName = initialEntry?.name ?? (kind === 'editLibrary' ? initialLocation?.library.name : '') ?? ''
   const deleted = kind === 'delete' || kind === 'deleteLibrary'
   const guard = useEditorCloseGuard(

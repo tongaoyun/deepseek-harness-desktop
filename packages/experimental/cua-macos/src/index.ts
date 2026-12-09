@@ -8,17 +8,19 @@ import { CuaConfigFields } from '@deepseek-ai/dsh-cua/config'
 import { createPermissionParameters } from './permission-guide.ts'
 import { nativeHostArchitecture, prepareNativeExecutable, type SourceSigning } from './native-build.ts'
 import { createSharedNativeChannel } from './shared-native.ts'
-import { installHeldKeys } from './held-keys.ts'
+import type { NativeChannelFactory } from '@deepseek-ai/dsh-cua/native-client'
+import { watchWindowActivity } from './recent-activity.ts'
 import { AX_TRAVERSAL_MAX } from './ax-limits.ts'
-import { GUIDANCE } from './guidance.ts'
+import { InputGapConfig } from './input-gap.ts'
+import { macosGuidance } from './guidance.ts'
 export { GUIDANCE } from './guidance.ts'
 
 const CAPABILITIES: CuaStartupCapabilities = {
-  platform: 'macos', systemPointer: true,
+  platform: 'macos', systemInput: true,
   methods: [
-    'activate', 'click', 'drag', 'findApps', 'getApp', 'getCapabilities', 'getState', 'invoke',
+    'activate', 'click', 'drag', 'findApps', 'getActionSchema', 'getApp', 'getCapabilities', 'getState', 'invoke', 'launchApp',
     'listActions', 'listApps', 'listWindows', 'mouseMove', 'paste', 'performAction', 'pressKey', 'screenshot', 'scroll',
-    'selectText', 'sendKeyEvent', 'setValue', 'show', 'typeText',
+    'selectText', 'sendKeyEvent', 'setValue', 'show', 'toggleMouse', 'typeText',
   ],
   appLevelAccessibility: true,
   keyboard: ['app'],
@@ -27,11 +29,31 @@ const CAPABILITIES: CuaStartupCapabilities = {
 }
 
 /** Loader plugin identity. */
-export const name = 'experimental-cua-macos'
+export const name = 'cua-macos'
 /** Services required by the shared CUA executor and the native launcher. */
 export const inject = ['computerUse', 'tools', 'systemPrompt', 'subprocess', 'agents']
+interface InputGap {
+  /** Required idle time and recheck interval, in milliseconds. */
+  quietForMs: number
+  /** Maximum time to wait before dispatch, in milliseconds. */
+  maxWaitMs: number
+  /** Input events that restart the idle interval. */
+  events: 'keyboard' | 'all'
+}
+
 /** Native preparation, source-build signing, operation bounds, and profile-local application grants. */
 export interface Config extends CuaConfig {
+  /** Activity lookback in milliseconds. The literal "off" disables tracking and notices for this connection. */
+  recentActivityWindowMs: number | 'off'
+  /** Desktop input checked before dispatching each foreground action. */
+  inputGap: {
+    /** Before showing an application or window. */
+    show: InputGap
+    /** Before bringing an application to the foreground. */
+    activate: InputGap
+    /** Before dispatching system keyboard or pointer input. */
+    useSystemInput: InputGap
+  }
   /** Interval in milliseconds between permission and position checks while the native guide is open. */
   permissionPollIntervalMs: number
   /**
@@ -44,6 +66,8 @@ export interface Config extends CuaConfig {
 /** Validate shared operation bounds and macOS source signing before preparing the helper. */
 export const Config = Schema.object({
   ...CuaConfigFields,
+  recentActivityWindowMs: Schema.union([Schema.const('off'), Schema.number().step(1).min(1).max(2 ** 31 - 1)]).default(60_000),
+  inputGap: InputGapConfig,
   maxElements: CuaConfigFields.maxElements.max(AX_TRAVERSAL_MAX.maxElements).default(5000),
   maxDepth: CuaConfigFields.maxDepth.max(AX_TRAVERSAL_MAX.maxDepth).default(50),
   permissionPollIntervalMs: Schema.number().step(1).min(100).max(2 ** 31 - 1).default(1000),
@@ -64,11 +88,13 @@ export const Config = Schema.object({
  * @returns Completion after native preparation and tool registration.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const backend = { createChannel: createSharedNativeChannel, sendKeyEvent: installHeldKeys(ctx),
-    guidance: GUIDANCE, capabilities: CAPABILITIES,
-    permissionParameters: createPermissionParameters(config.permissionPollIntervalMs) }
+  const createChannel: NativeChannelFactory = (owner, native) => createSharedNativeChannel(owner, native, config)
+  const backend = { createChannel, ...config.recentActivityWindowMs === 'off' ? {} : { windowRead: watchWindowActivity(ctx) },
+    heldInputState: true,
+    getGuidance: (kind: 'raw' | 'standalone', systemInput: boolean) => macosGuidance(kind, config.recentActivityWindowMs !== 'off', systemInput, config.inputGap), capabilities: CAPABILITIES,
+    acceptsPidSelector: true, permissionParameters: createPermissionParameters(config.permissionPollIntervalMs) }
   if (config.helperPath !== undefined) {
-    if (!isAbsolute(config.helperPath)) throw new Error('dsh-cua helperPath must be absolute')
+    if (!isAbsolute(config.helperPath)) throw new Error('macOS CUA helperPath must be absolute')
     installCua(ctx, config, { helperPath: config.helperPath, ...backend })
     return
   }
@@ -83,7 +109,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     controller.abort()
     // The Loader receives preparation failures through apply; disposal only awaits quiescence.
     await prepared.catch(() => {})
-  }, 'dsh-cua.native-preparation')
+  }, 'cua-macos.native-preparation')
   const helperPath = await prepared
   controller.signal.throwIfAborted()
   installCua(ctx, config, { helperPath, ...backend })

@@ -1,8 +1,8 @@
 /** Explicitly archive one native deliverable; ordinary model outputs remain in their Session. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
@@ -32,11 +32,11 @@ export function LibraryArchive({
   const [progress, setProgress] = useState<'prepare' | 'save'>()
   const pending = progress !== undefined
   const [error, setError] = useState<DeepSeekHarnessProductKey | ProductFailureReport>()
-  const operation = useRef<AbortController>()
+  const operation = useRef<AbortController>(undefined)
   const writing = useRef(false)
-  const owned = useRef<string>()
+  const owned = useRef<string>(undefined)
   const key = useRef(randomUUID())
-  const destination = useRef<string>()
+  const destination = useRef<string>(undefined)
   const retry = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   const capture = useResultFocus(retry, cancel)

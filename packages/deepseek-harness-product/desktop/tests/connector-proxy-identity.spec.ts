@@ -106,13 +106,17 @@ it('revokes old HTTP capabilities and streams on identity changes while retainin
 it('waits for a cancelled catalog and never forwards its late result under the next identity', async () => {
   const entered = Promise.withResolvers<AbortSignal>()
   const release = Promise.withResolvers<undefined>()
-  const connector = { id: 'late-stdio', version: '1.0.0', status: 'ready', transport: 'stdio' }
-  const serveStdio = vi.fn(async () => undefined)
+  const connector = { id: 'late-http', version: '1.0.0', status: 'ready', transport: 'streamable-http', url: 'https://example.invalid/mcp' }
+  const upstream = vi.fn(async () => new Response('unexpected'))
+  const send = globalThis.fetch
+  const realFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+    String(input) === connector.url ? upstream() : send(input, init))
+  onTestFinished(() => { realFetch.mockRestore() })
   const proxy = new ConnectorProxy(async (signal) => {
     entered.resolve(signal)
     await release.promise
     return [connector]
-  }, serveStdio)
+  })
   const caller = new AbortController()
   const requests: Promise<unknown>[] = []
   onTestFinished(async () => {
@@ -138,51 +142,5 @@ it('waits for a cancelled catalog and never forwards its late result under the n
   release.resolve(undefined)
   await resetting
   await request
-  expect(serveStdio).not.toHaveBeenCalled()
-})
-
-it('invalidates capabilities synchronously and joins stdio cleanup before completing an identity reset', async () => {
-  const entered = Promise.withResolvers<AbortSignal>()
-  const aborted = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  const connector = { id: 'active-stdio', version: '1.0.0', status: 'ready', transport: 'stdio' }
-  let cleaned = false
-  const proxy = new ConnectorProxy(async () => [connector], async (_request, response, _connector, signal) => {
-    response.writeHead(200, { 'content-type': 'text/event-stream' })
-    response.write('data: ready\n\n')
-    const cancelled = new Promise<void>((resolve) => {
-      signal.addEventListener('abort', () => { aborted.resolve(undefined); response.destroy(); resolve() }, { once: true })
-    })
-    entered.resolve(signal)
-    await cancelled
-    await release.promise
-    cleaned = true
-  })
-  const caller = new AbortController()
-  onTestFinished(async () => {
-    caller.abort()
-    release.resolve(undefined)
-    await proxy.close()
-  })
-  await proxy.resetIdentity('A')
-  await proxy.start()
-  const old = address(proxy, connector)
-  const response = await fetch(old.url, { headers: old.headers, signal: caller.signal })
-  const reader = bodyReader(response)
-  expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: ready\n\n')
-  const signal = await entered.promise
-  const stopped = reader.read().then(value => value.done, () => true)
-  let resetCompleted = false
-  const resetting = proxy.resetIdentity('B').then(() => { resetCompleted = true })
-  expect(signal.aborted).toBe(true)
-  await aborted.promise
-  const rejected = await fetch(old.url, { headers: old.headers })
-  expect(rejected.status).toBe(502)
-  await rejected.text()
-  expect(resetCompleted).toBe(false)
-  expect(cleaned).toBe(false)
-  release.resolve(undefined)
-  await resetting
-  expect(cleaned).toBe(true)
-  expect(await stopped).toBe(true)
+  expect(upstream).not.toHaveBeenCalled()
 })

@@ -1,5 +1,5 @@
 diff --git a/packages/typert/generator/package.json b/packages/typert/generator/package.json
-index cc98095b9f2fc117c39f1cb60811e7f59abdb0a9..28816c2736224b9a6031080834bddffcbcfb4132 100644
+index a855055f5fa23a8d91b772d40e8dae03c9c06ec1..1a846bc73628381685834d3c035ebe2aab7c8e89 100644
 --- a/packages/typert/generator/package.json
 +++ b/packages/typert/generator/package.json
 @@ -47,5 +47,9 @@
@@ -31,10 +31,10 @@ index 0000000000000000000000000000000000000000..e11cfac6f94decfa365efbd8accb2cdc
 +  fixedExtension: false,
 +})
 diff --git a/scripts/compile-referenced-projects.ts b/scripts/compile-referenced-projects.ts
-index 492e277a6abc2a34447eb61eeeb069a1cae56624..d28a483a93231a29b01cd9dff361cab5a7e5606a 100644
+index 2cf2b4f971399168d6546bae2364804dbc68a410..a34f9d28ec09581592062a3ca9f62c8590de7700 100644
 --- a/scripts/compile-referenced-projects.ts
 +++ b/scripts/compile-referenced-projects.ts
-@@ -13,7 +13,7 @@ import { pnpmCommand } from './release/process.ts'
+@@ -15,7 +15,7 @@ import type { TypeScriptCompiler } from './typescript-compiler.ts'
  type CompilationMode = 'checked' | 'benchmark-emit'
  
  /** Identifier of one package-library build step. */
@@ -43,13 +43,3 @@ index 492e277a6abc2a34447eb61eeeb069a1cae56624..d28a483a93231a29b01cd9dff361cab5
  
  /** One package-library build step as a shell-free child-process invocation. */
  export interface LibraryStep {
-@@ -178,7 +178,8 @@ export function libraryBuildSteps(root: string, faces: 'host' | 'all', mode: Com
-   const host: LibraryStep[] = [
-     typertStep(),
-     compilerStep(root, 'host', mode, ['host-typert']),
--    pnpmStep('host-bundle', 'Host bundle', ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'], ['host-src']),
-+    pnpmStep('host-generator', 'Typert generator runtime', ['--filter', '@deepseek-ai/dsh-typert-generator', 'run', 'build'], ['host-src']),
-+    pnpmStep('host-bundle', 'Host bundle', ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'], ['host-generator']),
-   ]
-   if (faces === 'host') return host
-   return [

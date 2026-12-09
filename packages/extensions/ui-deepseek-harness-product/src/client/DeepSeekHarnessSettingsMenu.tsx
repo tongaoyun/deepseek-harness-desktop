@@ -1,8 +1,8 @@
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconSettingsOutlineMedium, IconQuestionOutlineRegular, IconDownloadOutlineRegular,
   IconUserOutlineMedium, Menu, Modal, focusWithoutRing,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
 import { DINGTALK_AUTHORIZATION_TIMEOUT_MS } from '@deepseek-harness/product/protocol'
@@ -28,13 +28,13 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   const [open, setOpen] = useState(false)
   const employeeButton = useRef<HTMLButtonElement>(null)
   const authorizationFocusArea = useRef<HTMLElement | null>(null)
-  const authorizationReturn = useRef<() => void>()
+  const authorizationReturn = useRef<() => void>(undefined)
   const preserveAuthorizationFocus = useResultFocus(authorizationFocusArea, () => {
     const employee = employeeButton.current
     if (employee?.isConnected && !employee.closest('[hidden], [inert]')) focusWithoutRing(employee, { preventScroll: true })
     else authorizationReturn.current?.()
   })
-  const signOutRequest = useRef<AbortController>()
+  const signOutRequest = useRef<AbortController>(undefined)
   const [signOutPending, setSignOutPending] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => () => { signOutRequest.current?.abort() }, [])
@@ -67,7 +67,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   const [loginVisible, setLoginVisible] = useState(false)
   const [authPending, setAuthPending] = useState(false)
   const [authError, setAuthError] = useState(false)
-  const authorization = useRef<AbortController>()
+  const authorization = useRef<AbortController>(undefined)
   const sessionRevision = useRef(0)
   const signInRequested = useRef(false)
   const requireSignIn = useCallback(() => {

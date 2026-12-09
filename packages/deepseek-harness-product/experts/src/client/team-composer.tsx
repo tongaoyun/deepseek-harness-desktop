@@ -6,7 +6,7 @@ import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx';
 import { TeamAvatars, TeamConfirm, teamIssue, IconEye } from './team-shared.tsx';
 import { Button, Input } from './plugin-ui.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives';
+import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useLibraryRemovalFocus } from './library-ui.tsx';
 /** 对话中的专家团选择；后台移除聚焦条目时返回搜索，不抢占其他控件。 */
 export function TeamMenu(props: {

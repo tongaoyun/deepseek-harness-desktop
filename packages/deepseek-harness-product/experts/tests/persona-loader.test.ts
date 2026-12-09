@@ -4,9 +4,9 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
 import SystemPrompt, { PERSONA_PREFIX_SECTION, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -42,7 +42,7 @@ async function runPersonaScenario(mode: 'expert' | 'team', cancel = false): Prom
     getProvider: () => ({ capabilities: { depthLimit: true } }),
     async startActivation(spec: SubagentActivationSpec) {
       const id = spec.childId ?? SessionId('unexpected-child')
-      const child = { ...createTeamAgent(ctx), id, session: Session.create(id) }
+      const child = await createTeamAgent(ctx, id)
       const scope = createScope(activationContext, child)
       child.ctx = scope.ctx
       await ctx.serial('agent/created', { agent: child, source: 'startup' })
@@ -75,7 +75,7 @@ async function runPersonaScenario(mode: 'expert' | 'team', cancel = false): Prom
   await ctx.loader.await()
   for (const entry of ctx.loader.entries()) await entry.fiber?.await()
   ctx.systemPrompt.variable('project', () => 'Resolved host variable')
-  const parent = createTeamAgent(ctx)
+  const parent = await createTeamAgent(ctx)
   const name = mode === 'expert' ? 'summon_expert' : 'summon_expert_team'
   const args = mode === 'expert' ? { expert: 'Reviewer', task: 'Review' } : { team: team.id, task: 'Review' }
   const controller = new AbortController()

@@ -123,7 +123,7 @@ it.each(['darwin', 'win32'] as const)('composes native browser and voice capabil
   })
   expect(entries.find(entry => entry.id === 'ui-voice-input')?.disabled).toBeUndefined()
   expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: platform === 'darwin' ? 'ptc' : 'standard' })
-  if (platform === 'darwin' && process.platform === 'darwin') expect(entries.find(entry => entry.id === 'cua')?.config).toMatchObject({ agentPreset: 'ptc' })
+  if (platform === 'darwin' && process.platform === 'darwin') expect(entries.find(entry => entry.id === 'cua-macos')?.config).toMatchObject({ agentPreset: 'ptc' })
 })
 
 it('retains native plugin opt-outs and browser edits across subsequent preparations', async () => {

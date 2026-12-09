@@ -6,7 +6,7 @@ import { customCopyName } from './copy-name.ts'
 import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input } from './plugin-ui.ts'
-import { SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard } from './library-ui.tsx'
 import { IconPlus } from './team-shared.tsx'
 import type { AgencyTeamsRemote } from './remote.ts'
@@ -29,7 +29,7 @@ import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import type { InputTriggerSource, ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 // Type-only: 拉入 api-remotes 的 ctx.remote 合并（client 侧 TypertClientRemote）。
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { PropsLocale, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: 拉入 ctx.locale 的 Context merge（跨插件协作只走服务，不做值导入）。
@@ -45,7 +45,7 @@ import { CustomExpertEditor, CustomDeleteDialog, CUSTOM_EDITOR_CSS } from './cus
 import { createPortal } from 'react-dom'
 import type { AgencyCatalogRemote } from './remote.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** agency-agents 客户端词条命名空间。 */
     agency: AgencyKey

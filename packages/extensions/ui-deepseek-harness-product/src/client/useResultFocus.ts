@@ -1,6 +1,6 @@
 /** Recover focus after a confirmed asynchronous result replaces its owned controls. */
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Capture owned focus immediately before committing an asynchronous result.
  * Retained controls keep focus; body, removed, hidden, or disabled targets use the fallback without scrolling.
@@ -9,8 +9,8 @@ import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
  * @param fallback Stable destination or native focus action when the focused control is removed.
  * @returns Capture action to call after validation and before updating rendered results or errors.
  */
-export function useResultFocus(area: RefObject<HTMLElement>, fallback: RefObject<HTMLElement> | (() => void)): () => void {
-  const pending = useRef<HTMLElement>()
+export function useResultFocus(area: RefObject<HTMLElement | null>, fallback: RefObject<HTMLElement | null> | (() => void)): () => void {
+  const pending = useRef<HTMLElement>(undefined)
   useLayoutEffect(() => {
     const focused = pending.current
     pending.current = undefined

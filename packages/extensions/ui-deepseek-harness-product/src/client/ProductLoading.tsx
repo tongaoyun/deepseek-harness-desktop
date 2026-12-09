@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from '../DeepSeekHarnessProduct.module.css'
 
 /** Reserve indicator space and announce pending reads; short reads keep the spinner hidden.

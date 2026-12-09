@@ -1,7 +1,7 @@
 /** Native file selection and per-file receipts retain successful uploads during retries. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
-import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryEntrySchema, LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { ProductError } from '@deepseek-harness/product/errors'

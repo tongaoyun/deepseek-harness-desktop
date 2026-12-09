@@ -25,7 +25,7 @@ import { createDestinationKit, defaultDestination, destinationPayload, destinati
 import { createSourceSelect } from "./source-select.ts";
 import { createSkillApi, TYPERT_REMOTE } from "./remote-client.ts";
 import type {} from "@deepseek-ai/dsh-api-gateway/client";
-import { Input, Button as PrimitiveButton, Modal as PrimitiveModal, SegmentedTabs, StateDot, Switch, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconRefreshOutlineRegular, IconUnarchiveOutlineRegular, IconFolderCloseRegular, IconGlobeOutlineRegular, IconBrowseOutlineRegular, focusWithoutRing, fileSizeText, type SegmentedTab } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Input, Button as PrimitiveButton, Modal as PrimitiveModal, SegmentedTabs, StateDot, Switch, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconRefreshOutlineRegular, IconUnarchiveOutlineRegular, IconFolderCloseRegular, IconGlobeOutlineRegular, IconBrowseOutlineRegular, focusWithoutRing, fileSizeText, type SegmentedTab } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type {} from "@deepseek-ai/dsh-client-ui-workspace/client";
 import { SkillBody } from "./skill-body.ts";
 import { useRetryFocus } from './retry-focus.ts';
@@ -34,7 +34,7 @@ import { useRetryFocus } from './retry-focus.ts';
     var react = React;
     var h = react.createElement;
     const NS = "skills-manager";
-    declare module "@deepseek-ai/dsh-client-ui-slots" {
+    declare module "@deepseek-ai/dsh-client-ui-slots/client" {
       interface LocaleNamespaceMap { "skills-manager": string }
     }
 
@@ -569,7 +569,7 @@ function createSkillsPage(localeService: ClientContext["locale"]) {
         }
         setUpload(null);
       }
-      function openNativePicker(ref: React.RefObject<HTMLInputElement>) { if (inflightRef.current || pickerOpenRef.current || !ref.current) return; pickerOpenRef.current = true; ref.current.value = ""; try { ref.current.click(); } catch (error) { pickerOpenRef.current = false; setResult({ ok: false, kind: 'failure', key: "error.upload.picker", cause: error }); } }
+      function openNativePicker(ref: React.RefObject<HTMLInputElement | null>) { if (inflightRef.current || pickerOpenRef.current || !ref.current) return; pickerOpenRef.current = true; ref.current.value = ""; try { ref.current.click(); } catch (error) { pickerOpenRef.current = false; setResult({ ok: false, kind: 'failure', key: "error.upload.picker", cause: error }); } }
       function submitImport() { const selection = upload; if (!selection || !destinationReady(importDestination, workspaceRows, userDestinations)) return; cancelRead("upload"); post("uploadSkill", async function (signal) { return { request: Object.assign({}, await buildUploadPayload(selection, signal), destinationPayload(importDestination)) }; }, function (data) { var summary = summarizeImportResult(t, data); return { ok: summary.ok, warning: summary.warning, kind: 'import', value: data }; }).then(function (data) { var summary = summarizeImportResult(t, data); if (summary.imported && !summary.failed) { setModal(null); setUpload(null); } }).catch(function (_error) { /* post displays the structured failure. */ }); }
       var data = snapshot.data || { roots: [], writeDestinations: [], projects: [], trash: [], warnings: [] }, allRoots = snapshot.error ? [] : data.roots || [];
       var filterKey = scope === "market" ? "market" : scope === "project" ? "project" : "user", filters = savedFilters[filterKey] || { query: "", source: "", status: "" }, query = filters.query, source = filters.source;

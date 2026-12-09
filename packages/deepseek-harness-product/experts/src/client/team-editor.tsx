@@ -6,7 +6,7 @@ import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
 import { Button, Input } from './plugin-ui.ts';
-import { SegmentedControl, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives';
+import { SegmentedControl, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { CategorySelect } from './category-select.ts';
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories';
 import { TeamDialog, TeamConfirm, Avatar, IconPlus, IconTrash, IconRefresh, IconSearch, } from './team-shared.tsx';

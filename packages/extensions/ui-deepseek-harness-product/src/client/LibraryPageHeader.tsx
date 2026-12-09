@@ -1,6 +1,6 @@
 /** Library title and native page actions share one responsive header. */
 import type { ReactNode } from 'react'
-import { Button, IconUsersOutlineRegular, IconUploadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconUsersOutlineRegular, IconUploadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryText } from './LibraryBrowser.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 

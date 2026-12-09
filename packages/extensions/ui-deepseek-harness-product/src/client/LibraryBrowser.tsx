@@ -6,7 +6,7 @@ import {
   IconDatabaseOutlineRegular,
   IconFolderCloseRegular,
   IconDeliverDocRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   LibrarySchema,
   LibraryEntryPageSchema,
@@ -22,7 +22,7 @@ import { productErrorMessage } from './product-errors.ts'
 import { LibraryLoading } from './LibraryLoading.tsx'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import { LibraryPreview } from './LibraryPreview.tsx'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LibraryUpload } from './LibraryUpload.tsx'
 type View = 'folder' | 'recent'
 export type LibraryText = (key: DeepSeekHarnessProductKey) => string
@@ -71,10 +71,10 @@ export function LibraryBrowser({
   const [view, setView] = useState<View>('folder')
   const [revision, setRevision] = useState(0)
   const [pending, setPending] = useState(true)
-  const activeRead = useRef<AbortController>()
+  const activeRead = useRef<AbortController>(undefined)
   const [error, setError] = useState<{ readonly failure: unknown; readonly folder?: LibraryEntry }>()
   const errorRevision = useRef(0)
-  const pageCorrection = useRef<{ key: string; feedbackRevision: number }>()
+  const pageCorrection = useRef<{ key: string; feedbackRevision: number }>(undefined)
   const reportError = useCallback((failure?: unknown, folder?: LibraryEntry) => {
     errorRevision.current++
     setError(failure === undefined ? undefined : { failure, ...(folder ? { folder } : {}) })
@@ -95,7 +95,7 @@ export function LibraryBrowser({
     modalArea.current = root.current?.ownerDocument.body ?? null
     captureModalClose()
   }
-  const operation = useRef<AbortController>()
+  const operation = useRef<AbortController>(undefined)
   const [openingId, setOpeningId] = useState<string>()
   const operationPending = openingId !== undefined
   useEffect(

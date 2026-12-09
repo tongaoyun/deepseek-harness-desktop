@@ -1,7 +1,7 @@
-import type { PropsLocale, PropsRuntime, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReactNode } from 'react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, IconChevronDownOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Menu, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconLinkOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Menu, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ConnectorRefreshResultSchema, ExtensionRemovalResultSchema, ExtensionSubmissionResultSchema } from '@deepseek-harness/product/connector-draft'
 import { NS, type DeepSeekHarnessProductKey } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -10,7 +10,6 @@ import { productErrorMessage, type ProductFailureReport } from './product-errors
 import { productFailure } from '@deepseek-harness/product/errors'
 import { type Catalog, type ProductItem, type ProductDetail, METHODS, CATEGORY_KEYS, items, normalizedSearch, localizedCategory, itemMetadata, localDetail } from './catalog-shared.tsx'
 import { ConnectorDetailModal } from './ConnectorView.tsx'
-import { ConnectorEditor } from './ConnectorEditor.tsx'
 import { ResourceActionsMenu } from './ResourceActionsMenu.tsx'
 import { EmployeeIdentity } from './EmployeeContent.tsx'
 import { ProductLoading } from './ProductLoading.tsx'
@@ -56,7 +55,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
   const [connectorFilter, setConnectorFilter] = useState<'market' | 'mine'>('market')
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false)
   const [selected, setSelected] = useState<ProductDetail>()
-  const [editor, setEditor] = useState<{ connector?: { id: string; version: string } }>()
   const [confirmation, setConfirmation] = useState<{ action: 'submit' | 'delete'; id: string; version: string; name: string }>()
   const [managementPending, setManagementPending] = useState(false)
   const [managementError, setManagementError] = useState<ProductFailureReport>()
@@ -94,7 +92,7 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
     setCatalogLoaded(false)
     setUnavailableConnectorIds([])
     setSelected(undefined)
-    setEditor(undefined); setConfirmation(undefined)
+    setConfirmation(undefined)
     setManagementPending(false); setManagementError(undefined)
   }
 
@@ -175,7 +173,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
     setQuery('')
     setCategoryFilter('all')
     setConnectorFilter('market')
-    setEditor(undefined)
     setCategoryMenuOpen(false)
     setUnavailableConnectorIds([])
     setSelected(undefined)
@@ -218,7 +215,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
     setConnectorFilter(filter); setCategoryFilter('all'); setCategoryMenuOpen(false)
   }
   const closeDetail = () => { preserveManagementFocus(); cancelReads(); setSelected(undefined) }
-  const closeEditor = () => { preserveManagementFocus(); setEditor(undefined) }
   const refreshConnectorDetails = async (beforeCommit: () => void): Promise<void> => {
     const api = productApi()
     if (!api) throw new Error(t('unavailable'))
@@ -284,7 +280,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
     }
   }
   const managementActions = (resource: ProductItem | ProductDetail) => <ResourceActionsMenu resource={resource} pending={managementPending}
-    onEdit={() => { if (resource.version) { closeDetail(); setEditor({ connector: { id: resource.id, version: resource.version } }) } }}
     onSubmit={() => { confirmManagement('submit', resource) }} onDelete={() => { confirmManagement('delete', resource) }} t={t} />
   if (authRequired === undefined) return <section ref={catalogRoot} tabIndex={-1} className={css.catalogPage} aria-label={t(labelKey)}>
     <div className={css.catalogScroll}><div className="product-capability-content">
@@ -309,7 +304,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
           <h1 className="product-capability-title">{t(labelKey)}</h1>
           <p className="product-capability-description">{t('connectorsDescription')}</p>
         </div>
-        {!authRequired && <Button variant="primary" onClick={() => { setEditor({}) }}><IconPlusOutlineRegular size={16} />{t('addExtension')}</Button>}
       </header>
       {!authRequired && (error === undefined || catalogLoaded) && <div className={css.catalogTabs}
         role="tablist" aria-label={t('connectorFilter')}>
@@ -382,9 +376,6 @@ export function DeepSeekHarnessCatalogSection(props: CatalogSectionProps): React
       <ConnectorDetailModal detail={selected}
         onClose={closeDetail} onCatalogChanged={refreshConnectorDetails}
         managementActions={selected && managementActions(selected)} t={t} />
-      {editor && <ConnectorEditor editing={editor.connector} onClose={closeEditor}
-        onSaved={() => { closeEditor(); selectConnectorFilter('mine'); void refresh() }}
-        t={t} />}
       <Modal open={confirmation !== undefined} onClose={closeManagement}
         className={`${css.boundedModal} ${css.resourceConfirmation}`} contentClassName={css.detailModalContent as string}
         title={confirmation?.action === 'delete' ? t('resourceDeleteTitle').replace('{name}', confirmation.name) : t('submitResourceTitle')} closeLabel={t('close')}

@@ -81,7 +81,7 @@ process.on('message', message => {
     await symlink(root, aliasPath, process.platform === 'win32' ? 'junction' : 'dir')
     alias = aliasPath
     host = new DesktopHostProcess(require('electron') as string, join(alias, 'app.asar', 'dsh'), profile,
-      undefined, { ...process.env, ...(preserveSymlinks ? { NODE_OPTIONS: '--preserve-symlinks' } : {}) })
+      { environment: { ...process.env, ...(preserveSymlinks ? { NODE_OPTIONS: '--preserve-symlinks' } : {}) } })
     const { url } = await host.start()
     const canonical = join(realpathSync.native(archive), 'dsh')
     expect(await (await fetch(url)).json()).toEqual({

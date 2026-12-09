@@ -1,6 +1,6 @@
 /** Stable file rows with native icons and authorized actions. */
 import { useRef, useState, type ReactNode } from 'react'
-import { FileTypeIcon, IconEllipsisOutlineRegular, Menu, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FileTypeIcon, IconEllipsisOutlineRegular, Menu, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry, LibraryFile } from '@deepseek-harness/product/library'
 import type { LibraryText } from './LibraryBrowser.tsx'
 import type { LibraryLocation } from './LibraryBrowser.tsx'

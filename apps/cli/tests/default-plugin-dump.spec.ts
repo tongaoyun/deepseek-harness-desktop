@@ -20,7 +20,7 @@ it('composes default inserts before user edits before later overlays', () => {
   writeFileSync(file, JSON.stringify(overlays))
   const loaded = loadProfileDirectory('test', directory, join(home, 'package.json'))
   const context: ProfileContext = { name: 'test', dir: directory, patchPath: loaded.patchPath, installAnchor: join(home, 'package.json'),
-    home, cwd: home, startedBundles: [], telemetryDisabledEnv: undefined, overlays }
+    home, cwd: home, startedBundles: [], telemetryDisabledEnv: undefined, overlayPaths: [file] }
   const dumped = composeEntries(collectConfigDumpLayers(loaded, false, [file]).map(layer => layer.patches))
   expect(dumped).toEqual(composeEntries([readProfilePatches('test', context, loaded)]))
   expect(dumped).toEqual([{ id: 'plugin', name: 'stable-package', config: { value: 'employee' }, disabled: true }])

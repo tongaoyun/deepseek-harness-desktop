@@ -1,6 +1,6 @@
 import type * as React from "react";
 import type { SourceSelectProps } from "./client-types.ts";
-import { Menu, Button, IconChevronDownOutlineRegular, focusWithoutRing, type MenuEntry } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Menu, Button, IconChevronDownOutlineRegular, focusWithoutRing, type MenuEntry } from "@deepseek-ai/dsh-client-ui-primitives/client";
 
 /** 筛选与操作沿用原生菜单；忙碌保留按钮焦点并关闭菜单，恢复后须重新打开。 */
 export function createSourceSelect(react: typeof React) {

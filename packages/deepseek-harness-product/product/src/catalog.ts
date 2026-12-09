@@ -26,7 +26,7 @@ const item = z.object({
   transport: optionalText, authMode: optionalText, authorizationStatus: optionalText,
   createdAt: optionalText, updatedAt: optionalText, visibility: optionalText, reviewStatus: optionalText,
   managed: z.boolean().optional(), canEdit: z.boolean().optional(), canSubmit: z.boolean().optional(),
-  canDelete: z.boolean().optional(), canConfigure: z.boolean().optional(),
+  canDelete: z.boolean().optional(),
   canRead: z.boolean().optional(), canManage: z.boolean().optional(),
   tools: ConnectorCatalogToolsSchema,
 }).transform(({ name, displayName, summary, description, ...value }, context) => {

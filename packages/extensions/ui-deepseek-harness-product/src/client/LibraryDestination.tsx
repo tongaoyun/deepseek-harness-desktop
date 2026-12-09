@@ -1,7 +1,7 @@
 /** Create folders or upload to the current directory; otherwise choose a destination. */
 import { useCallback, useState, type ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LibraryBrowser, type LibraryLocation, type LibraryText } from './LibraryBrowser.tsx'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import { LibraryUpload } from './LibraryUpload.tsx'

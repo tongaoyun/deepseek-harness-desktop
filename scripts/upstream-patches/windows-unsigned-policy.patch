@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/scripts/desktop-package-environment.mjs b/apps/desktop/scripts/desktop-package-environment.mjs
-index 83e9dbbc0f8faa017ed22ee2da1e74005ba59f8a..f60e7b24a73b8db2641aaa48c59b9872823efe85 100644
+index d301ac4b3134d777076bd58979c505b4c833413b..38df0f82c6d6025fd26fd32c681538a6110c05c2 100644
 --- a/apps/desktop/scripts/desktop-package-environment.mjs
 +++ b/apps/desktop/scripts/desktop-package-environment.mjs
 @@ -121,7 +121,7 @@ export function validateDesktopPackageEnvironment(environment, target, options =

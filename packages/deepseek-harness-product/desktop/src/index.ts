@@ -18,9 +18,7 @@ import { z } from 'zod'
 import { builtinCapabilityPatches } from './builtin-capabilities.ts'
 import { inferenceProfile } from './inference-profile.ts'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
-import { ConnectorDraftSchema } from '@deepseek-harness/product/connector-draft'
-import { PersonalConnectors } from './personal-connectors.ts'
-import { confirmConnectorReleaseReceipt } from './connector-receipts.ts'
+import { confirmConnectorDeletionReceipt, confirmConnectorReleaseReceipt } from './connector-receipts.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
 import { waitForNativeDialog } from './native-dialog.ts'
@@ -150,12 +148,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
       displayScalePercents: screen.getAllDisplays().map(display => Math.round(display.scaleFactor * 100)),
       encryptedStorage: safeStorage.isEncryptionAvailable() }),
   })
-  const personalConnectors = new PersonalConnectors(join(app.getPath('userData'), 'personal-connectors'), safeStorage,
-    () => productBridge.getSession().employeeId, async (id, signal) => {
-      const value = await productBridge.invokeRuntime('connectors.list', { ids: [id] }, signal)
-      const entries: readonly unknown[] = Array.isArray(value) ? value : []
-      return entries.find(entry => typeof entry === 'object' && entry !== null && 'id' in entry && entry.id === id)
-    }, () => { productBridge.invalidateConnectorCatalog() })
   const productBridgeOptions: ProductBridgeOptions = {
     support: (method, input, api, session, signal) => support.invoke(method, input, api, session, signal),
     libraryFiles: (method, input, api, session, signal) => {
@@ -179,7 +171,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         pending.push(libraryFiles.resetIdentity())
       }
       pending.push(connectorProxy.resetIdentity(employeeId))
-      pending.push(personalConnectors.resetIdentity(employeeId))
       pending.push(Promise.resolve().then(() => { persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken) }))
       const operation = Promise.allSettled(pending).then((results) => {
         const errors: unknown[] = []
@@ -198,16 +189,16 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
       const lifetime = signal ?? lifecycle.signal
       const employee = session.employeeId
       if (!employee) throw new Error('Authenticated employee is required')
-      if (method.startsWith('extensions.connector.')) return personalConnectors.manage(method, payload, api, employee, lifetime)
-      if (method === 'extensions.save') {
-        const draft = ConnectorDraftSchema.parse(payload)
-        await personalConnectors.save(draft, api, employee, lifetime)
-        return { kind: 'connector', id: draft.id, version: draft.version, visibility: 'PERSONAL' }
+      const { id, version } = payload
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{2,63}$/.test(id)) throw new Error('Invalid connector ID')
+      if (method === 'extensions.connector.delete') {
+        const receipt = await api.request(`/api/v1/connectors/${encodeURIComponent(id)}`, { method: 'DELETE', signal: lifetime })
+        lifetime.throwIfAborted()
+        confirmConnectorDeletionReceipt(receipt, id)
+        return { id, removed: true }
       }
       if (method === 'extensions.submit') {
-        const { id, version } = payload
-        if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{2,63}$/.test(id)
-          || typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error('Invalid connector coordinate')
+        if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error('Invalid connector version')
         const receipt = await api.request(`/api/v1/extension-submissions/connector/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/submissions`, { method: 'POST', signal: lifetime })
         lifetime.throwIfAborted()
         confirmConnectorReleaseReceipt(receipt, { id, version, employeeId: employee }, true)
@@ -215,11 +206,9 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
       }
       throw new Error('Unsupported connector management operation')
     },
-    connectorRuntime: (value, signal, discoverTools) => personalConnectors.enrich(value, signal, discoverTools),
   }
   const productBridge = new DeepSeekHarnessProductBridge(productBridgeOptions)
   const connectorProxy = new ConnectorProxy((signal, ids) => productBridge.readConnectorTransports(ids, signal),
-    (request, response, connector, signal) => personalConnectors.serveStdio(request, response, connector, signal),
     config.connectorProxy)
   void connectorProxy.resetIdentity(productBridge.getSession().employeeId)
   let deepseekHarnessAuthAttempt: { readonly controller: AbortController; readonly owners: Set<symbol>; promise: Promise<void> } | undefined
@@ -516,7 +505,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         await cleanup(() => support.close())
         await cleanup(() => libraryFiles.close())
         await cleanup(() => connectorProxy.close())
-        await cleanup(() => personalConnectors.close())
         await Promise.allSettled([...operations])
         await Promise.allSettled([...authenticationOperations])
         if (errors.length > 0) throw new AggregateError(errors, 'Product extension cleanup failed')

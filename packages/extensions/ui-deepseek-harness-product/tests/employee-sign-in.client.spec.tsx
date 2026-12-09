@@ -36,6 +36,7 @@ const actions = {
   useContextMenu: contextMenuHook(),
   usePanelInfo: unusedSlot, useRemoteAccess: unusedSlot, useSessionAccess: unusedSlot, useWorkspaceAccess: unusedSlot,
   useSessions: unusedSlot, useSessionStatus: unusedSlot, useSessionRetainInfo: unusedSlot,
+  useDocumentPortal: unusedSlot, useDocumentViewport: unusedSlot, useTheme: unusedSlot, useMediaQuery: unusedSlot, useMobile: unusedSlot,
   useWorkspaces: unusedSlot, useResource: unusedSlot, useAccess: unusedSlot, renderFactorySlot: (() => null),
 }
 
@@ -132,7 +133,7 @@ it.each(['library', 'connectors', 'skills', 'experts'] as const)('keeps signed-o
   act(() => { f.changeSession({ authenticated: true, employeeId: 'alice', displayName: '员工甲' }) })
   await act(async () => {})
   const node = catalog === 'library' ? await screen.findByRole('searchbox', { name: zh.librarySearch })
-    : catalog === 'connectors' ? await screen.findByRole('button', { name: zh.addExtension })
+    : catalog === 'connectors' ? await screen.findByRole('searchbox', { name: zh.search })
       : screen.getByRole('button', { name: 'Private product content' })
   node.focus()
   act(() => { f.changeSession({ authenticated: true, employeeId: 'alice', displayName: '员工甲' }) })
@@ -208,7 +209,7 @@ it.each(['connectors', 'library'] as const)('routes signed-out %s through the pe
   expect(screen.queryByRole('heading', { level: 1, name: zh[catalog] })).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByText(zh.authTitle)).toBeNull()
-  expect(screen.queryByRole('button', { name: zh.addExtension })).toBeNull()
+  expect(screen.queryByRole('searchbox', { name: zh.search })).toBeNull()
   expect(screen.queryByRole('button', { name: zh.libraryNewFolder })).toBeNull()
   expect(f.resources).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: zh.employeeSignedOut }))
@@ -455,7 +456,7 @@ it.each(['connectors'] as const)('waits for identity verification before showing
   render(f.tree(catalog))
   expect(screen.getByRole('button', { name: zh.loading })).toHaveProperty('disabled', true)
   expect(screen.queryByRole('button', { name: zh.signIn })).toBeNull()
-  expect(screen.queryByRole('button', { name: zh.addExtension })).toBeNull()
+  expect(screen.queryByRole('searchbox', { name: zh.search })).toBeNull()
   expect(screen.queryByRole('button', { name: zh.libraryNewFolder })).toBeNull()
   await act(async () => { initial.resolve({ authenticated: false }) })
   await screen.findByRole('button', { name: zh.employeeSignedOut })
@@ -598,12 +599,13 @@ it('cancels waiting authorization and releases its event subscription with the l
   expect(f.getSession).toHaveBeenCalledTimes(reads)
 })
 
-it.each(['connectors'] as const)('closes the %s editor after definitive authorization failure despite a stale local snapshot', async (catalog) => {
+it('closes connector details after definitive authorization failure despite a stale local snapshot', async () => {
   const f = fixture()
   f.changeSession({ authenticated: true, employeeId: 'employee' })
-  await renderAfterInitialPrompt(f.tree(catalog))
-  fireEvent.click(await screen.findByRole('button', { name: zh.addExtension }))
-  await screen.findByRole('dialog')
+  f.resources.mockResolvedValueOnce([{ id: 'erp', version: '1.0.0', name: 'ERP', visibility: 'COMPANY', reviewStatus: 'PUBLISHED' }])
+  await renderAfterInitialPrompt(f.tree('connectors'))
+  fireEvent.click(await screen.findByRole('button', { name: 'ERP' }))
+  await screen.findByRole('dialog', { name: zh.connectorDetails })
   f.resources.mockRejectedValue(new ProductError('EMPLOYEE_UNAUTHORIZED', 'Private server diagnostic'))
   act(() => { f.refreshCatalog(); f.requireSignIn() })
   const login = await screen.findByRole('dialog', { name: zh.authTitle })

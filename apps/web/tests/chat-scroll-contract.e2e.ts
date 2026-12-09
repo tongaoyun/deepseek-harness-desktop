@@ -10,11 +10,12 @@ import type { Browser, Page, Route } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
-import { ToolCallId, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { type ToolCallId, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { AssistantStreamFrame } from '@deepseek-ai/dsh-agent'
 import type { ReplayEntry, ReplayOverrideDoc } from '@deepseek-ai/dsh-llm-replay'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session'
 import { createChatScrollFixture, type ChatScrollFixture } from './chat-scroll-fixture.ts'
 import {
   launchWebScaffold,
@@ -28,7 +29,7 @@ import { expandOwningTurnProcess, newEnglishPage, openSettings, saveFailureShot 
 
 const MODE = webSnapshotMode()
 const HISTORY_SESSION_ID = 'chat-scroll-history-e2e'
-const TOOL_SESSION_ID = SessionId('chat-scroll-tool-e2e')
+const TOOL_SESSION_ID = brandString<SessionId>('chat-scroll-tool-e2e')
 const RESTORE_SESSION_A_ID = 'chat-scroll-restore-a-e2e'
 const RESTORE_SESSION_B_ID = 'chat-scroll-restore-b-e2e'
 const REPLAY_CONTEXT_WINDOW = 10_000_000
@@ -39,7 +40,7 @@ const LIVE_TEXT_PROMPT = 'CHAT_SCROLL_LIVE_USER Continue this long conversation 
 const LIVE_TEXT_FIRST = 'CHAT_SCROLL_LIVE_FIRST'
 const LIVE_TEXT_DONE = 'CHAT_SCROLL_LIVE_DONE'
 const LIVE_TOOL_PROMPT = 'CHAT_SCROLL_TOOL_USER Run the requested diagnostic and then summarize it.'
-const LIVE_TOOL_CALL_ID = ToolCallId('chat-scroll-live-tool-call')
+const LIVE_TOOL_CALL_ID = brandString<ToolCallId>('chat-scroll-live-tool-call')
 const LIVE_TOOL_RESULT = 'CHAT_SCROLL_LIVE_TOOL_RESULT'
 const LIVE_TOOL_FIRST = 'CHAT_SCROLL_TOOL_STREAM_FIRST'
 const LIVE_TOOL_DONE = 'CHAT_SCROLL_TOOL_STREAM_DONE'
@@ -47,29 +48,29 @@ const TOOL_READY_FILE = '.chat-scroll-tool-ready'
 const TOOL_RELEASE_FILE = '.chat-scroll-tool-release'
 const INPUTS_SESSION_ID = 'chat-scroll-inputs-e2e'
 const RAIL_SESSION_ID = 'chat-scroll-rail-e2e'
-const FLING_SESSION_ID = SessionId('chat-scroll-fling-e2e')
+const FLING_SESSION_ID = brandString<SessionId>('chat-scroll-fling-e2e')
 const LIVE_FLING_PROMPT = 'CHAT_SCROLL_FLING_USER Keep streaming while I fling back through older output.'
 const LIVE_FLING_FIRST = 'CHAT_SCROLL_FLING_STREAM_FIRST'
 const LIVE_FLING_DONE = 'CHAT_SCROLL_FLING_STREAM_DONE'
 
-const HISTORY_FIXTURE = createChatScrollFixture({
+const HISTORY_FIXTURE = await createChatScrollFixture({
   markerPrefix: 'HISTORY',
   title: 'CHAT_SCROLL_HISTORY long paging session',
 })
-const TOOL_FIXTURE = createChatScrollFixture({
+const TOOL_FIXTURE = await createChatScrollFixture({
   markerPrefix: 'TOOL',
   title: 'CHAT_SCROLL_TOOL live tool session',
 })
-const RESTORE_FIXTURE_A = createChatScrollFixture({
+const RESTORE_FIXTURE_A = await createChatScrollFixture({
   markerPrefix: 'RESTORE_A',
   title: 'CHAT_SCROLL_RESTORE_A long session',
 })
-const RESTORE_FIXTURE_B = createChatScrollFixture({
+const RESTORE_FIXTURE_B = await createChatScrollFixture({
   markerPrefix: 'RESTORE_B',
   title: 'CHAT_SCROLL_RESTORE_B comparison session',
   turns: 32,
 })
-const INPUTS_FIXTURE = createChatScrollFixture({
+const INPUTS_FIXTURE = await createChatScrollFixture({
   markerPrefix: 'INPUTS',
   title: 'CHAT_SCROLL_INPUTS non-wheel reader input session',
 })
@@ -263,8 +264,8 @@ async function withScrollWorld(
     runFailure = error
     try {
       await saveFailureShot(world.page, options.failureShot)
-    } catch {
-      // Best-effort evidence must never prevent cleanup of the owned world.
+    } catch (_failureShotFailed) {
+      // A missing screenshot loses evidence only; cleanup of the owned world and the rethrown run failure still follow.
     }
   }
   let cleanupFailure: unknown
@@ -623,7 +624,7 @@ describe('web e2e: long Chat scroll contract', () => {
     { name: 'content-growth-during-fold', bodyParagraphs: 32, inputLines: 1, reduced: false },
   ]) {
     it.skipIf(MODE === 'record')(`uses only visible fold room in one upward movement: ${scenario.name}`, async () => {
-      const base = createChatScrollFixture({ markerPrefix: 'VISIBLE_FOLD', title: `CHAT_VISIBLE_FOLD_${scenario.name}`, turns: 8 })
+      const base = await createChatScrollFixture({ markerPrefix: 'VISIBLE_FOLD', title: `CHAT_VISIBLE_FOLD_${scenario.name}`, turns: 8 })
       const parsed = parseSeedFixture(base.log)
       const boundary = parsed.events.findIndex(event => event.type === 'turn/start' && event.data.turn === 8)
       const drafts: (SessionEvent | { type: string; data: object; surfaceOp?: 'append' })[] = [
@@ -749,7 +750,7 @@ describe('web e2e: long Chat scroll contract', () => {
             yield chunk
           }
         })
-        const resolved = await world.scaffold.ctx.sessionController.resolveAgent(SessionId(`visible-fold-${scenario.name}`))
+        const resolved = await world.scaffold.ctx.sessionController.resolveAgent(brandString<SessionId>(`visible-fold-${scenario.name}`))
         if ('error' in resolved) throw resolved.error
         // Maintenance keeps the accepted message in the inbox, so its echo folds the earlier work before the Turn starts.
         const promptGate = Promise.withResolvers<undefined>()
@@ -984,7 +985,7 @@ describe('web e2e: long Chat scroll contract', () => {
   }
 
   it.skipIf(MODE === 'record')('resets transcript height when switching from Verbose back to Standard during a reply', async () => {
-    const fixture = createChatScrollFixture({ markerPrefix: 'MODE', title: 'CHAT_MODE_HEIGHT', turns: 8 })
+    const fixture = await createChatScrollFixture({ markerPrefix: 'MODE', title: 'CHAT_MODE_HEIGHT', turns: 8 })
     await mkdir(fileURLToPath(new URL('../../../.artifacts/screenshots/chat-mode-height/', import.meta.url)), { recursive: true })
     await withScrollWorld({
       failureShot: 'screenshots/chat-mode-height/web-e2e-chat-mode-height',
@@ -1057,8 +1058,8 @@ describe('web e2e: long Chat scroll contract', () => {
   })
 
   it.skipIf(MODE === 'record')('keeps a running Session stationary when returning with output held', async () => {
-    const fixtureA = createChatScrollFixture({ markerPrefix: 'RETURN_A', title: 'CHAT_RUNNING_RETURN_A' })
-    const fixtureB = createChatScrollFixture({ markerPrefix: 'RETURN_B', title: 'CHAT_RUNNING_RETURN_B', turns: 32 })
+    const fixtureA = await createChatScrollFixture({ markerPrefix: 'RETURN_A', title: 'CHAT_RUNNING_RETURN_A' })
+    const fixtureB = await createChatScrollFixture({ markerPrefix: 'RETURN_B', title: 'CHAT_RUNNING_RETURN_B', turns: 32 })
     const heldMarker = 'CHAT_RUNNING_RETURN_HELD'
     const grownMarker = 'CHAT_RUNNING_RETURN_GROWN'
     const doneMarker = 'CHAT_RUNNING_RETURN_DONE'
@@ -1304,7 +1305,7 @@ describe('web e2e: long Chat scroll contract', () => {
           const top = viewport.top + element.clientTop
           return Math.max(
             Math.abs((railBox.top + railBox.bottom) / 2 - (top + composerBox.top) / 2),
-            Math.abs(viewport.left + element.clientLeft + element.clientWidth - railBox.right - 12),
+            Math.abs(railBox.left - viewport.left - element.clientLeft - 12),
             Math.abs(composerBox.top - buttonBox.bottom - 16),
           )
         }), { timeout: 10_000 }).toBeLessThanOrEqual(GEOMETRY_TOLERANCE)
@@ -1734,7 +1735,7 @@ describe('web e2e: long Chat scroll contract', () => {
       await expectBottom(world.page)
       await expectMarkerAboveComposer(world.page, LIVE_TOOL_DONE)
 
-      const liveRowSelector = `[data-chat-call-id="${LIVE_TOOL_CALL_ID}"] [data-sample="bash"]`
+      const liveRowSelector = `[data-chat-call-id="${LIVE_TOOL_CALL_ID}"] [data-sample="bash"] [data-disclosure-row]`
       const liveRow = world.page.locator(liveRowSelector)
       await expandOwningTurnProcess(world.page, liveRow)
       await wheelUntilVisible(world.page, liveRowSelector, -300)
@@ -1903,7 +1904,7 @@ describe('web e2e: long Chat scroll contract', () => {
       // handler passes scrolling keys through). End first normalizes the
       // focus-driven scrollIntoView back to the floor.
       const lastToolRow = world.page.locator(
-        `[data-chat-call-id="chat-scroll-${String(INPUTS_FIXTURE.turns).padStart(3, '0')}-1"] [data-sample="bash"]`,
+        `[data-chat-call-id="chat-scroll-${String(INPUTS_FIXTURE.turns).padStart(3, '0')}-1"] [data-sample="bash"] [data-disclosure-row]`,
       )
       await expandOwningTurnProcess(world.page, lastToolRow)
       await lastToolRow.focus()

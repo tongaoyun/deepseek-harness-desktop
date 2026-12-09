@@ -1,7 +1,7 @@
 /** Enterprise connector discovery and native approval on public Harness extension points. */
 import type { Context } from '@deepseek-ai/cordis'
 import * as McpClient from '@deepseek-ai/dsh-mcp-client'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import Tools from '@deepseek-ai/dsh-tools'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { installConnectorDiscovery, discoveryOptions, type DiscoveryOptions, type ConnectorCatalog } from './connector-discovery.ts'
@@ -135,18 +135,18 @@ function connectorConfig(connector: Connector): McpClient.Config {
   const serverName = connectorServerName(connector.id)
   if (connector.transport === 'streamable-http') {
     if (connector.url === undefined) throw new Error(`deepseek-harness product: connector ${connector.id} has no URL`)
-    return {
+    return McpClient.Config({
       transport: 'streamable-http', serverName, url: connector.url, headers: { ...connector.headers },
       toolCallTimeoutMs: connector.timeoutSeconds * 1000, startupTimeoutMs: connector.timeoutSeconds * 1000,
       closeTimeoutMs: 5000, expandTemplates: false, failOnStartupError: true,
-    }
+    })
   }
   if (connector.command === undefined) throw new Error(`deepseek-harness product: connector ${connector.id} has no command`)
-  return {
+  return McpClient.Config({
     transport: 'stdio', serverName, command: connector.command, args: [...connector.arguments],
     env: { ...connector.environment }, cwd: '', toolCallTimeoutMs: connector.timeoutSeconds * 1000, startupTimeoutMs: connector.timeoutSeconds * 1000,
     closeTimeoutMs: 5000, expandTemplates: false, failOnStartupError: true,
-  }
+  })
 }
 
 function installConnectorPolicy(
@@ -161,7 +161,7 @@ function installConnectorPolicy(
     const resourceConnector = connectors.find(value => connectorServerName(value.id) === resourceServer)
     const policy = resourceConnector ? 'read-only' : connectorToolPolicy(connectors, exec.name)
     if (policy === 'unrelated') return next()
-    if (!ctx.tools.get(exec.name, exec.agent)) return { kind: 'deny' as const, reason: 'Discover this connector tool in the current conversation before calling it.' }
+    if (exec.definition === undefined) return { kind: 'deny' as const, reason: 'Discover this connector tool in the current conversation before calling it.' }
     const connector = resourceConnector ?? connectors.find(value => connectorToolPolicy([value], exec.name) !== 'unrelated')
     if (connector === undefined) return { kind: 'deny' as const, reason: 'Connector definition is missing.' }
     const live = parseConnectorCatalog(await product.invoke('connectors.list', { ids: [connector.id] }, exec.signal))

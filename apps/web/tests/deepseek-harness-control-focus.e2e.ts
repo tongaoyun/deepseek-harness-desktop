@@ -68,7 +68,7 @@ it.each(['REQUIRED', 'EXPIRED', 'AUTHORIZED'] as const)(
     onTestFinished(() => { gate.resolve(undefined) })
     const revoking = status === 'AUTHORIZED'
     const entry = { id: 'authorization-layout', version: '1.0.0', name: 'Authorization layout connector', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', canConfigure: true, authMode: 'oauth', tools: Array.from({ length: 21 }, (_, index) => ({
+      reviewStatus: 'PUBLISHED', authMode: 'oauth', tools: Array.from({ length: 21 }, (_, index) => ({
         name: `order.get_${index}`, displayName: `Read order ${index}`, description: `Order capability ${index}`, access: 'READ',
       })) }
     let writes = 0, reads = 0, completed = false
@@ -77,7 +77,7 @@ it.each(['REQUIRED', 'EXPIRED', 'AUTHORIZED'] as const)(
         writes++
         await gate.promise
         if (revoking) { completed = true; return { connectorId: entry.id, status: 'REQUIRED' } }
-        return { connectorId: entry.id, status: 'PENDING', authorizationUrl: 'https://auth.example.test/' }
+        return { connectorId: entry.id, status: 'PENDING', authorizationUrl: 'https://auth.example.test/', state: 'fixture-state', expiresAt: 2_000_000_000 }
       }
       switch (method) {
         case 'connectors.authorization.status': completed = true; return { connectorId: entry.id, status: 'AUTHORIZED' }
@@ -95,229 +95,26 @@ it.each(['REQUIRED', 'EXPIRED', 'AUTHORIZED'] as const)(
     const originalSearch = await search.elementHandle()
     const action = dialog.getByRole('button', { name: revoking ? 'Disconnect account' : status === 'EXPIRED' ? 'Reconnect account' : 'Connect account', exact: true })
     const originalAction = await action.elementHandle()
-    const configure = dialog.getByRole('button', { name: 'Configure this device', exact: true })
-    const originalConfigure = await configure.elementHandle()
-    const actionBounds = await action.boundingBox(), configureBounds = await configure.boundingBox()
+    const actionBounds = await action.boundingBox()
     await action.press('Enter')
     await expect.poll(() => writes).toBe(1)
     const progress = dialog.getByRole('button', { name: revoking ? 'Working…' : 'Waiting for browser authorization…', exact: true })
     expect(await progress.evaluate((node, previous) => node === previous && node === document.activeElement, originalAction)).toBe(true)
     expect(await progress.boundingBox()).toEqual(actionBounds)
-    expect(await configure.boundingBox()).toEqual(configureBounds)
     await page.keyboard.press('Enter'); await page.keyboard.press(' ')
     expect(writes).toBe(1)
     await capture(page, `authorization-${status}-pending`, dialog, progress)
-    const pendingBounds = await progress.boundingBox(), neighborBounds = await configure.boundingBox()
+    const pendingBounds = await progress.boundingBox()
     gate.resolve(undefined)
     const confirmed = dialog.getByRole('button', { name: revoking ? 'Connect account' : 'Disconnect account', exact: true })
     await expect.poll(() => confirmed.getAttribute('aria-busy')).toBe('false')
     expect(await confirmed.evaluate((node, previous) => node === previous && node === document.activeElement, originalAction)).toBe(true)
     expect(await confirmed.boundingBox()).toEqual(pendingBounds)
-    expect(await configure.boundingBox()).toEqual(neighborBounds)
-    expect(await configure.evaluate((node, previous) => node === previous, originalConfigure)).toBe(true)
     expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
     expect(await search.evaluate(node => node instanceof HTMLInputElement && [node.value, node.selectionStart, node.selectionEnd])).toEqual(['order', 1, 3])
     expect(reads).toBe(2)
     expect(writes).toBe(1)
     await capture(page, `authorization-${status}-confirmed`, dialog, confirmed)
-  },
-)
-
-it.each((['success', 'failure'] as const).flatMap(outcome => [false, true].map(elsewhere => ({ outcome, elsewhere }))))(
-  'retains device entry focus during authorization refresh ($outcome, elsewhere=$elsewhere)', async ({ outcome, elsewhere }) => {
-    const revoked = Promise.withResolvers<undefined>()
-    const refreshed = Promise.withResolvers<undefined>(), retried = Promise.withResolvers<undefined>()
-    onTestFinished(() => { revoked.resolve(undefined); refreshed.resolve(undefined); retried.resolve(undefined) })
-    const connector = { id: 'device-refresh-entry', version: '1.0.0', name: 'Device refresh entry', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', canConfigure: true, authMode: 'oauth', authorizationStatus: 'AUTHORIZED', tools: [] }
-    let reads = 0, writes = 0, configurations = 0
-    const page = await boot(async (method) => {
-      switch (method) {
-        case 'connectors.list':
-          if (++reads === 2) {
-            await refreshed.promise
-            if (outcome === 'failure') return { fixtureFailure: {
-              code: 'SERVER_ERROR', message: 'Fixture refresh failure', retryable: true, resources: [],
-            } }
-          }
-          if (reads === 3) await retried.promise
-          if (reads > 3) throw new Error('Duplicate entry refresh')
-          return [{ ...connector, authorizationStatus: writes > 0 ? 'REQUIRED' : 'AUTHORIZED' }]
-        case 'connectors.authorization.revoke':
-          writes++
-          await revoked.promise
-          return { connectorId: connector.id, status: 'REQUIRED' }
-        case 'extensions.connector.configuration.read':
-          configurations++
-          return { id: connector.id, version: connector.version, transport: 'streamable-http', url: 'https://example.test/mcp',
-            arguments: [], headers: ['Authorization'], environment: [], configured: false, timeoutSeconds: 60 }
-        default: throw new Error(`Unexpected device entry method: ${method}`)
-      }
-    })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    await page.getByRole('button', { name: connector.name, exact: true }).click()
-    const detail = page.getByRole('dialog', { name: 'Connector details', exact: true })
-    const configure = detail.getByRole('button', { name: 'Configure this device', exact: true })
-    const close = detail.getByRole('button', { name: 'Close', exact: true })
-    const original = await configure.elementHandle()
-    const bounds = await configure.boundingBox()
-    const style = await configure.evaluate(node => [getComputedStyle(node).opacity,
-      getComputedStyle(node).color, getComputedStyle(node).backgroundColor])
-    await detail.getByRole('button', { name: 'Disconnect account', exact: true }).press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    const target = elsewhere ? close : configure
-    await target.focus()
-    revoked.resolve(undefined)
-    await expect.poll(() => reads).toBe(2)
-    expect(await target.evaluate(node => node === document.activeElement)).toBe(true)
-    expect(await configure.evaluate((node, previous) => node === previous, original)).toBe(true)
-    expect(await configure.evaluate(node => node instanceof HTMLButtonElement && node.disabled)).toBe(false)
-    expect(await configure.getAttribute('aria-disabled')).toBe('true')
-    expect(await configure.boundingBox()).toEqual(bounds)
-    expect(await configure.evaluate(node => [getComputedStyle(node).opacity,
-      getComputedStyle(node).color, getComputedStyle(node).backgroundColor])).toEqual(style)
-    await configure.dispatchEvent('click')
-    await configure.dispatchEvent('click')
-    expect(configurations).toBe(0)
-    expect(await page.getByRole('dialog').count()).toBe(1)
-    if (!elsewhere) await capture(page, `device-entry-refresh-${outcome}`, detail, configure)
-    refreshed.resolve(undefined)
-    if (outcome === 'failure') {
-      const retry = detail.getByRole('button', { name: 'Refresh', exact: true })
-      await retry.waitFor()
-      await expect.poll(() => (elsewhere ? close : retry).evaluate(node => node === document.activeElement)).toBe(true)
-      await retry.press('Enter')
-      await expect.poll(() => reads).toBe(3)
-      if (elsewhere) await close.focus()
-      await retry.dispatchEvent('click')
-      expect(reads).toBe(3)
-      retried.resolve(undefined)
-      await retry.waitFor({ state: 'hidden' })
-      await expect.poll(() => (elsewhere ? close : detail.getByRole('button', { name: 'Connect account', exact: true }))
-        .evaluate(node => node === document.activeElement)).toBe(true)
-    } else {
-      await expect.poll(() => configure.getAttribute('aria-disabled')).toBe('false')
-      expect(await target.evaluate(node => node === document.activeElement)).toBe(true)
-      expect(await configure.evaluate((node, previous) => node === previous, original)).toBe(true)
-    }
-    await configure.click()
-    const configuration = page.getByRole('dialog', { name: 'Configure this device', exact: true })
-    await configuration.getByLabel('Authorization', { exact: true }).waitFor()
-    await configuration.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect.poll(() => configure.evaluate(node => node === document.activeElement)).toBe(true)
-    expect(configurations).toBe(1)
-    expect(writes).toBe(1)
-  },
-)
-
-it.each((['none', 'oauth'] as const).flatMap(mode => (['success', 'failure'] as const).map(outcome => ({ mode, outcome }))))(
-  'returns $mode device configuration focus after a confirmed save and refresh $outcome', async ({ mode, outcome }) => {
-    const saved = Promise.withResolvers<undefined>()
-    const refreshed = Promise.withResolvers<undefined>()
-    const retried = Promise.withResolvers<undefined>()
-    onTestFinished(() => { saved.resolve(undefined); refreshed.resolve(undefined); retried.resolve(undefined) })
-    const tools = Array.from({ length: 21 }, (_, index) => ({ name: `order.get_${index}`, displayName: `Read order ${index}`,
-      description: `Read order capability ${index}`, access: 'READ' }))
-    const entry = { id: 'device-return', version: '1.0.0', name: 'Device return connector', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', canConfigure: true, authMode: mode, authorizationStatus: 'AUTHORIZED', tools }
-    let reads = 0, writes = 0, configurations = 0
-    const page = await boot(async (method) => {
-      switch (method) {
-        case 'connectors.list':
-          if (++reads === 2) {
-            await refreshed.promise
-            if (outcome === 'failure') return { fixtureFailure: {
-              code: 'SERVER_ERROR', message: 'Fixture catalog refresh failure', retryable: true, resources: [],
-            } }
-          }
-          if (reads === 3) await retried.promise
-          if (reads > 3) throw new Error('Duplicate device catalog refresh')
-          return [entry]
-        case 'extensions.connector.configuration.read':
-          configurations++
-          return { id: entry.id, version: entry.version, transport: 'streamable-http', url: 'https://example.test/mcp',
-            arguments: [], headers: ['Authorization'], environment: [], configured: writes > 0, timeoutSeconds: 60 }
-        case 'extensions.connector.configuration.save':
-          writes++
-          await saved.promise
-          return { id: entry.id, version: entry.version, configured: true }
-        default: throw new Error(`Unexpected device return method: ${method}`)
-      }
-    })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    await page.getByRole('button', { name: entry.name, exact: true }).click()
-    const detail = page.getByRole('dialog', { name: 'Connector details', exact: true })
-    await detail.locator('summary').filter({ hasText: 'View capabilities (21)' }).click()
-    const search = detail.getByRole('searchbox', { name: 'Search capabilities', exact: true })
-    await search.fill('order')
-    await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
-    const originalSearch = await search.elementHandle()
-    const configure = detail.getByRole('button', { name: 'Configure this device', exact: true })
-    const originalConfigure = await configure.elementHandle()
-    if (outcome === 'failure') {
-      await page.emulateMedia({ colorScheme: 'dark' })
-      await page.setViewportSize({ width: 390, height: 560 })
-    }
-    const scroller = await configure.evaluateHandle((node) => {
-      for (let element = node.parentElement; element; element = element.parentElement) {
-        if (['auto', 'scroll'].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight) return element
-      }
-      throw new Error('Missing scrollable connector detail')
-    })
-    const title = detail.getByRole('heading', { name: 'Connector details', exact: true })
-    const close = detail.getByRole('button', { name: 'Close', exact: true })
-    const titleBounds = await title.boundingBox(), closeBounds = await close.boundingBox()
-    await scroller.evaluate((node) => { node.scrollTop = node.scrollHeight - node.clientHeight })
-    expect(await title.boundingBox()).toEqual(titleBounds)
-    expect(await close.boundingBox()).toEqual(closeBounds)
-    await scroller.evaluate((node) => { node.scrollTop = 32 })
-    expect(await title.boundingBox()).toEqual(titleBounds)
-    expect(await close.boundingBox()).toEqual(closeBounds)
-    await configure.click()
-    const scrollBefore = await scroller.evaluate(node => node.scrollTop)
-    expect(scrollBefore).toBeGreaterThan(0)
-    const dialog = page.getByRole('dialog', { name: 'Configure this device', exact: true })
-    await dialog.getByLabel('Authorization', { exact: true }).fill('synthetic-fixture')
-    const save = dialog.getByRole('button', { name: 'Save connector', exact: true })
-    const originalSave = await save.elementHandle()
-    await save.press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    await page.keyboard.press('Enter')
-    await page.keyboard.press(' ')
-    expect(writes).toBe(1)
-    saved.resolve(undefined)
-    await expect.poll(() => reads).toBe(2)
-    expect(await dialog.getByRole('button', { name: 'Connecting and discovering tools…', exact: true })
-      .evaluate((node, original) => node === original && node === document.activeElement, originalSave)).toBe(true)
-    refreshed.resolve(undefined)
-    await dialog.waitFor({ state: 'hidden' })
-    const target = outcome === 'success' ? configure : detail.getByRole('button', { name: 'Refresh', exact: true })
-    await expect.poll(() => target.evaluate(node => node === document.activeElement), {
-      message: JSON.stringify(await page.evaluate(() => ({ tag: document.activeElement?.tagName,
-        role: document.activeElement?.getAttribute('role'), label: document.activeElement?.getAttribute('aria-label') }))),
-    }).toBe(true)
-    if (outcome === 'success') expect(await scroller.evaluate(node => node.scrollTop)).toBe(scrollBefore)
-    if (mode === 'none') await capture(page, `device-save-return-${outcome}`, detail, target)
-    if (outcome === 'failure') {
-      const notice = await detail.getByRole('alert').elementHandle()
-      const originalRetry = await target.elementHandle()
-      await target.press('Enter')
-      await expect.poll(() => reads).toBe(3)
-      await page.keyboard.press('Enter')
-      await page.keyboard.press(' ')
-      expect(reads).toBe(3)
-      expect(await target.evaluate((node, original) => node === original && node === document.activeElement, originalRetry)).toBe(true)
-      expect(await detail.getByRole('alert').evaluate((node, original) => node === original, notice)).toBe(true)
-      expect(writes).toBe(1)
-      retried.resolve(undefined)
-      const restored = mode === 'oauth' ? detail.getByRole('button', { name: 'Disconnect account', exact: true }) : configure
-      await expect.poll(() => restored.evaluate(node => node === document.activeElement)).toBe(true)
-    } else expect(await configure.evaluate((node, original) => node === original, originalConfigure)).toBe(true)
-    expect(await search.evaluate((node, original) => node === original, originalSearch)).toBe(true)
-    expect(await search.inputValue()).toBe('order')
-    expect(await search.evaluate(node => node instanceof HTMLInputElement && [node.selectionStart, node.selectionEnd])).toEqual([1, 3])
-    expect(writes).toBe(1)
-    expect(configurations).toBe(1)
   },
 )
 
@@ -1055,11 +852,9 @@ it.each(['light', 'dark'] as const)('keeps skill body copy focus, selection and 
 })
 
 it.each([
-  ...(['detail', 'editor'] as const).flatMap(surface => (['removed', 'regrouped', 'retained'] as const)
-    .map(change => ({ surface, change, close: 'escape' as const }))),
-  ...(['detail', 'editor'] as const).flatMap(surface => (['button', 'mask'] as const)
-    .map(close => ({ surface, change: 'removed' as const, close }))),
-])('returns connector $surface focus after a $change catalog change (close=$close)', async ({ surface, change, close }) => {
+  ...(['removed', 'regrouped', 'retained'] as const).map(change => ({ change, close: 'escape' as const })),
+  ...(['button', 'mask'] as const).map(close => ({ change: 'removed' as const, close })),
+])('returns connector detail focus after a $change catalog change (close=$close)', async ({ change, close }) => {
   const response = Promise.withResolvers<undefined>()
   onTestFinished(() => { response.resolve(undefined) })
   const entry = { id: 'return-connector', version: '1.0.0', name: 'Return connector', visibility: 'PERSONAL',
@@ -1074,9 +869,6 @@ it.each([
         await response.promise
         return change === 'removed' ? [] : [{ ...entry, name: 'Return connector refreshed',
           category: change === 'regrouped' ? 'data-analysis' : entry.category }]
-      case 'extensions.connector.read': return { draft: { kind: 'connector', id: entry.id, version: '1.0.1', name: entry.name,
-        summary: 'Read-only fixture', category: entry.category, transport: 'stdio', command: 'node', arguments: [] },
-      configured: true, savePending: false }
       default: throw new Error(`Unexpected return focus method: ${method}`)
     }
   })
@@ -1087,12 +879,10 @@ it.each([
   await search.fill('Return')
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
   const originalSearch = await search.elementHandle()
-  const trigger = catalog.getByRole('button', { name: surface === 'detail' ? entry.name : 'More actions', exact: true })
+  const trigger = catalog.getByRole('button', { name: entry.name, exact: true })
   const originalTrigger = await trigger.elementHandle()
   await trigger.click()
-  if (surface === 'editor') await page.getByRole('menuitem', { name: 'Modify', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  if (surface === 'editor') await expect.poll(() => dialog.getByRole('textbox', { name: 'Server name', exact: true }).inputValue()).toBe(entry.name)
   await dialog.getByRole('button', { name: 'Close', exact: true }).focus()
   refreshing = true
   await page.evaluate(() => { globalThis.dispatchEvent(new CustomEvent('control-product-event', { detail: { type: 'catalog.changed' } })) })
@@ -1104,14 +894,13 @@ it.each([
   else if (close === 'mask') await page.locator('[role="presentation"] > [aria-hidden="true"]').last().click({ position: { x: 4, y: 4 } })
   else await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
-  const target = change === 'retained' ? surface === 'detail'
-    ? catalog.getByRole('button', { name: 'Return connector refreshed', exact: true }) : trigger : search
+  const target = change === 'retained' ? catalog.getByRole('button', { name: 'Return connector refreshed', exact: true }) : search
   await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
   expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
   expect(await search.inputValue()).toBe('Return')
   expect(await search.evaluate(node => node instanceof HTMLInputElement ? [node.selectionStart, node.selectionEnd] : [])).toEqual([1, 4])
   if (change === 'retained') expect(await target.evaluate((node, previous) => node === previous, originalTrigger)).toBe(true)
-  if (change === 'removed' && close === 'escape') await capture(page, `connector-return-${surface}`, catalog, target)
+  if (change === 'removed' && close === 'escape') await capture(page, 'connector-return-detail', catalog, target)
 })
 
 async function capture(page: Page, name: string, region: Locator, focused: Locator) {
@@ -1560,12 +1349,12 @@ it.each([
   }
 })
 
-it.each((['oauth', 'device'] as const).flatMap(mode => [false, true].map(elsewhere => ({ mode, elsewhere }))))(
-  'recovers connector $mode detail refresh focus after confirmation (elsewhere=$elsewhere)', async ({ mode, elsewhere }) => {
+it.each([false, true])(
+  'recovers connector authorization refresh focus (elsewhere=%s)', async (elsewhere) => {
     const response = Promise.withResolvers<undefined>()
     onTestFinished(() => { response.resolve(undefined) })
     const entry = { id: 'refresh-focus', version: '1.0.0', name: 'Refresh focus connector', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', canConfigure: true, authMode: mode === 'oauth' ? 'oauth' : 'none',
+      reviewStatus: 'PUBLISHED', authMode: 'oauth',
       authorizationStatus: 'AUTHORIZED', tools: [{ name: 'order.get', displayName: 'Read order', access: 'READ' }] }
     let reads = 0
     let writes = 0
@@ -1577,23 +1366,13 @@ it.each((['oauth', 'device'] as const).flatMap(mode => [false, true].map(elsewhe
           if (reads > 3) throw new Error('Duplicate detail refresh')
           return [{ ...entry, authorizationStatus: writes ? 'REQUIRED' : 'AUTHORIZED' }]
         case 'connectors.authorization.revoke': writes++; return { connectorId: entry.id, status: 'REQUIRED' }
-        case 'extensions.connector.configuration.read': return { id: entry.id, version: entry.version, transport: 'streamable-http',
-          url: 'https://example.test/mcp', arguments: [], headers: ['Authorization'], environment: [], configured: false, timeoutSeconds: 60 }
-        case 'extensions.connector.configuration.save': writes++; return { id: entry.id, version: entry.version, configured: true }
         default: throw new Error(`Unexpected connector refresh method: ${method}`)
       }
     })
     await page.getByRole('button', { name: 'Connectors', exact: true }).click()
     await page.getByRole('button', { name: entry.name, exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Connector details', exact: true })
-    if (mode === 'oauth') await dialog.getByRole('button', { name: 'Disconnect account', exact: true }).press('Enter')
-    else {
-      await dialog.getByRole('button', { name: 'Configure this device', exact: true }).click()
-      const configuration = page.getByRole('dialog', { name: 'Configure this device', exact: true })
-      await configuration.getByLabel('Authorization', { exact: true }).fill('synthetic-fixture')
-      await configuration.getByRole('button', { name: 'Save connector', exact: true }).press('Enter')
-      await configuration.waitFor({ state: 'hidden' })
-    }
+    await dialog.getByRole('button', { name: 'Disconnect account', exact: true }).press('Enter')
     await dialog.getByRole('alert').waitFor()
     const retry = dialog.getByRole('button', { name: 'Refresh', exact: true })
     const original = await retry.elementHandle()
@@ -1606,11 +1385,11 @@ it.each((['oauth', 'device'] as const).flatMap(mode => [false, true].map(elsewhe
     if (elsewhere) await close.focus()
     response.resolve(undefined)
     await dialog.getByRole('heading', { name: 'Business capabilities', exact: true }).waitFor()
-    const target = elsewhere ? close : dialog.getByRole('button', { name: mode === 'oauth' ? 'Connect account' : 'Configure this device', exact: true })
+    const target = elsewhere ? close : dialog.getByRole('button', { name: 'Connect account', exact: true })
     await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
     expect(await retry.count()).toBe(0)
     expect(writes).toBe(1)
-    if (!elsewhere) await capture(page, `connector-refresh-${mode}`, dialog, target)
+    if (!elsewhere) await capture(page, 'connector-refresh-oauth', dialog, target)
   },
 )
 
@@ -1810,69 +1589,6 @@ it.each((['identity', 'retry', 'removed', 'failed'] as const)
   },
 )
 
-it.each([
-  { mode: 'edit', elsewhere: false }, { mode: 'device', elsewhere: false }, { mode: 'provider', elsewhere: false },
-  { mode: 'edit', elsewhere: true }, { mode: 'device', elsewhere: true }, { mode: 'provider', elsewhere: true },
-] as const)('recovers connector $mode read focus after retry (elsewhere: $elsewhere)', async ({ mode, elsewhere }) => {
-  const response = Promise.withResolvers<undefined>()
-  onTestFinished(() => { response.resolve(undefined) })
-  const connector = { id: 'focus-connector', version: '1.0.0', name: 'Focus connector', tools: [],
-    visibility: mode === 'device' ? 'COMPANY' : 'PERSONAL', canEdit: true, canConfigure: true,
-    reviewStatus: mode === 'device' ? 'PUBLISHED' : 'DRAFT', status: 'needs-configuration', authMode: 'none' }
-  const provider = { id: 'company-oauth', version: '1.0.0', name: 'Company OAuth', authMode: 'oauth', visibility: 'COMPANY', tools: [] }
-  let reads = 0, catalogs = 0
-  const read = async () => {
-    if (++reads === 1) return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture read failure', retryable: true, resources: [] } }
-    if (reads !== 2) throw new Error('Unexpected duplicate connector read')
-    await response.promise
-    return mode === 'provider' ? [provider] : mode === 'device' ? { id: connector.id, version: connector.version,
-      transport: 'streamable-http', url: 'https://example.test/mcp', arguments: [], headers: ['Authorization'],
-      environment: [], configured: false, timeoutSeconds: 60 }
-      : { draft: { kind: 'connector', id: connector.id, version: '1.0.1', name: connector.name, summary: 'Fixture connector',
-        category: 'other', transport: 'streamable-http', url: 'https://example.test/mcp' }, configured: true, savePending: false }
-  }
-  const page = await boot(async (method) => {
-    if (method === 'connectors.list') return mode === 'provider' ? ++catalogs === 1 ? [] : read() : [connector]
-    if (method === 'extensions.connector.read' || method === 'extensions.connector.configuration.read') return read()
-    throw new Error(`Unexpected connector recovery method: ${method}`)
-  })
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  if (mode === 'edit') {
-    await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-    await page.getByRole('button', { name: 'More actions', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Modify', exact: true }).click()
-  } else if (mode === 'device') {
-    await page.getByText(connector.name, { exact: true }).click()
-    await page.getByRole('button', { name: 'Configure this device', exact: true }).click()
-  } else {
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByLabel('Server type', { exact: true }).selectOption('streamable-http')
-  }
-  const dialog = page.getByRole('dialog').last()
-  const retry = dialog.getByRole('button', { name: 'Retry', exact: true })
-  await retry.waitFor()
-  const original = await retry.elementHandle()
-  // Focusing a clipped control can scroll it into view before the request starts.
-  await retry.focus()
-  expect(await controlIsUnclipped(retry)).toBe(true)
-  const bounds = await retry.boundingBox()
-  await retry.press('Enter')
-  await expect.poll(() => reads).toBe(2)
-  expect(await retry.evaluate((node, prior) => node === prior && node === globalThis.document.activeElement, original)).toBe(true)
-  expect(await retry.boundingBox()).toEqual(bounds)
-  await page.keyboard.press('Enter')
-  expect(reads).toBe(2)
-  const other = dialog.getByRole('button', { name: 'Close', exact: true })
-  if (elsewhere) await other.focus()
-  response.resolve(undefined)
-  await retry.waitFor({ state: 'hidden' })
-  const target = elsewhere ? other : dialog.getByLabel(mode === 'device' ? 'Timeout' : 'Server type', { exact: true })
-  await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-  expect(await dialog.getByRole('alert').count()).toBe(0)
-  expect(reads).toBe(2)
-  await capture(page, `connector-read-${mode}-${elsewhere ? 'elsewhere' : 'recovered'}`, dialog, target)
-})
-
 it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication focused through waiting and retry', async (stage) => {
   const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
   onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
@@ -2065,119 +1781,6 @@ it.each(['light', 'dark'] as const)('keeps long publication review readable with
   expect(await composer.textContent()).toBe('Retain the publication draft.')
 })
 
-it.each(['stdio', 'streamable-http'] as const)('keeps %s configuration focus beside removed rows and inside new rows', async (transport) => {
-  const page = await boot(async () => [])
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add MCP server', exact: true })
-  if (transport === 'streamable-http') await dialog.getByLabel('Server type', { exact: true }).selectOption(transport)
-  const section = dialog.getByRole('region', { name: transport === 'stdio' ? 'Environment variables' : 'Private headers' })
-  const add = section.getByRole('button', { name: transport === 'stdio' ? 'Add variable' : 'Add entry', exact: true })
-  for (let index = transport === 'stdio' ? 2 : 1; index <= 3; index++) {
-    await add.press('Enter')
-    const field = section.getByRole('textbox', { name: `Key ${index}`, exact: true })
-    expect(await field.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-  }
-  await section.getByRole('textbox', { name: 'Key 1', exact: true }).fill('FIRST')
-  await section.getByRole('textbox', { name: 'Key 3', exact: true }).fill('LAST')
-  const retained = await section.getByRole('textbox', { name: 'Key 3', exact: true }).elementHandle()
-  for (const index of [2, 2, 1]) {
-    await section.getByRole('button', { name: `Remove ${index}`, exact: true }).press('Enter')
-    const count = await section.getByRole('textbox', { name: /^Key \d+$/ }).count()
-    const target = count ? section.getByRole('textbox', { name: `Key ${count}`, exact: true }) : add
-    expect(await target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    if (index === 2 && count === 2) {
-      expect(await target.evaluate((node, original) => node === original, retained)).toBe(true)
-      await capture(page, `connector-${transport}`, dialog, target)
-    }
-  }
-})
-
-it.each((['stdio', 'streamable-http'] as const).flatMap(transport =>
-  (['append', 'update', 'empty'] as const).map(action => ({ transport, action })),
-))('keeps $transport inputs focused after clipboard $action failure and retry', async ({ transport, action }) => {
-  const caseChange = transport === 'streamable-http' && action === 'update'
-  const gates = Array.from({ length: caseChange ? 4 : 2 }, () => Promise.withResolvers<undefined>())
-  onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
-  const page = await boot(async () => [])
-  let reads = 0
-  await page.exposeFunction('__readConfiguration', async () => {
-    const index = reads++, gate = gates[index]
-    if (!gate) throw new Error('Unexpected clipboard read')
-    await gate.promise
-    if (index === 0) throw new Error('Clipboard temporarily unavailable')
-    if (index === 2) return 'retained_key=first\nRETAINED_KEY=second'
-    if (index === 3) return 'retained_key=corrected-value'
-    return action === 'update' ? `${caseChange ? 'retained_key' : 'RETAINED_KEY'}=updated-value` : 'NEW_KEY=new-value'
-  })
-  await page.evaluate(() => {
-    const bridge = globalThis as typeof globalThis & { __readConfiguration(): Promise<string> }
-    Object.defineProperty(navigator, 'clipboard', { value: { readText: () => bridge.__readConfiguration() } })
-  })
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add MCP server', exact: true })
-  if (transport === 'streamable-http') {
-    await dialog.getByLabel('Server type', { exact: true }).selectOption(transport)
-    await dialog.getByRole('button', { name: 'Add entry', exact: true }).click()
-  }
-  const section = dialog.getByRole('region', { name: transport === 'stdio' ? 'Environment variables' : 'Private headers' })
-  const key = section.getByLabel('Key 1', { exact: true }), value = section.getByLabel('Value 1', { exact: true })
-  const originalKey = await key.elementHandle(), originalValue = await value.elementHandle()
-  if (action !== 'empty') {
-    await key.fill('RETAINED_KEY')
-    await value.fill('private-fixture-value')
-  }
-  const paste = section.getByRole('button', { name: 'Paste', exact: true })
-  const focused = action === 'append' ? value : key
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const notice = attempt === 1 ? await dialog.getByRole('alert').elementHandle() : null
-    await paste.press('Enter')
-    await expect.poll(() => reads).toBe(attempt + 1)
-    await page.keyboard.press('Tab')
-    if (action === 'append') await page.keyboard.press('Tab')
-    expect(await focused.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    await focused.evaluate((node, empty) => {
-      if (!(node instanceof HTMLInputElement)) throw new Error('Missing configuration input')
-      node.setSelectionRange(empty ? 0 : 1, empty ? 0 : 4)
-    }, action === 'empty')
-    if (notice) expect(await dialog.getByRole('alert').evaluate((node, prior) => node === prior, notice)).toBe(true)
-    gates[attempt]!.resolve(undefined)
-    if (attempt === 0) await dialog.getByRole('alert').waitFor()
-  }
-  await expect.poll(() => dialog.getByRole('alert').count()).toBe(0)
-  expect(await key.evaluate((node, original) => node === original, originalKey)).toBe(true)
-  expect(await value.evaluate((node, original) => node === original, originalValue)).toBe(true)
-  expect(await focused.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-  if (action !== 'empty') expect(await focused.evaluate(node => node instanceof HTMLInputElement
-    ? [node.selectionStart, node.selectionEnd] : [])).toEqual([1, 4])
-  expect(await key.inputValue()).toBe(action === 'empty' ? 'NEW_KEY' : 'RETAINED_KEY')
-  expect(await value.inputValue()).toBe(action === 'append' ? 'private-fixture-value' : action === 'update' ? 'updated-value' : 'new-value')
-  expect(await section.getByRole('textbox', { name: /^Key \d+$/ }).count()).toBe(action === 'append' ? 2 : 1)
-  if (caseChange) {
-    const beforeDuplicate = await dialog.boundingBox(), pasteNode = await paste.elementHandle()
-    await paste.press('Enter')
-    await expect.poll(() => reads).toBe(3)
-    gates[2]!.resolve(undefined)
-    await dialog.getByRole('alert').waitFor()
-    expect(await value.inputValue()).toBe('updated-value')
-    expect(await section.getByRole('textbox', { name: /^Key \d+$/ }).count()).toBe(1)
-    expect(await dialog.boundingBox()).toEqual(beforeDuplicate)
-    expect(await paste.evaluate(node => node === document.activeElement)).toBe(true)
-    const notice = await dialog.getByRole('alert').elementHandle()
-    await paste.press('Enter')
-    await expect.poll(() => reads).toBe(4)
-    expect(await dialog.getByRole('alert').evaluate((node, prior) => node === prior, notice)).toBe(true)
-    gates[3]!.resolve(undefined)
-    await expect.poll(() => dialog.getByRole('alert').count()).toBe(0)
-    expect(await value.inputValue()).toBe('corrected-value')
-    expect(await key.evaluate((node, original) => node === original, originalKey)).toBe(true)
-    expect(await value.evaluate((node, original) => node === original, originalValue)).toBe(true)
-    expect(await paste.evaluate((node, original) => node === original && node === document.activeElement, pasteNode)).toBe(true)
-  }
-  await capture(page, `clipboard-${transport}-${action}`, dialog, caseChange ? paste : focused)
-})
-
 it('returns to the feedback draft and caret after removing a screenshot', async () => {
   const page = await boot(async () => [])
   await page.getByRole('button', { name: 'Control reviewer', exact: true }).click()
@@ -2203,147 +1806,13 @@ it('returns to the feedback draft and caret after removing a screenshot', async 
   }
 })
 
-it.each((['create', 'edit', 'device'] as const).flatMap(surface => [1440, 390].map(width => ({ surface, width }))))(
-  'keeps connector $surface failure feedback from resizing the draft viewport ($width)', async ({ surface, width }) => {
-    const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
-    onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
-    const entry = { id: 'stable-connector', version: '1.0.0', name: 'Stable connector', visibility: surface === 'device' ? 'COMPANY' : 'PERSONAL',
-      reviewStatus: surface === 'device' ? 'PUBLISHED' : 'DRAFT', canConfigure: true, canEdit: true, authMode: 'none', tools: [] }
-    const draft = { id: entry.id, version: entry.version, name: entry.name, kind: 'connector', summary: 'Retained connector notes. '.repeat(10), category: 'other',
-      transport: 'stdio', command: 'node', arguments: ['fixture.js'], headers: {}, environment: {}, timeoutSeconds: 60 }
-    const method = surface === 'create' ? 'extensions.save' : surface === 'edit' ? 'extensions.connector.update' : 'extensions.connector.configuration.save'
-    const requests: unknown[] = []
-    const page = await boot(async (requested, payload) => {
-      if (requested === method) {
-        requests.push(payload)
-        if (requests.length > 2) throw new Error('Duplicate connector save')
-        await gates[requests.length - 1]!.promise
-        if (requests.length === 1) return { fixtureFailure: { code: 'CONNECTOR_DISCOVERY_FAILED', message: 'Fixture connection failed', retryable: true, resources: [] } }
-        if (surface === 'device') return { id: entry.id, version: entry.version, configured: true }
-        if (typeof payload !== 'object' || payload === null) throw new Error('Missing connector draft')
-        const saved = surface === 'edit' && 'draft' in payload ? payload.draft : payload
-        if (typeof saved !== 'object' || saved === null || !('id' in saved) || !('version' in saved)) throw new Error('Missing connector identity')
-        return { id: saved.id, version: saved.version, kind: 'connector', visibility: 'PERSONAL' }
-      }
-      switch (requested) {
-        case 'connectors.list': return surface === 'create' ? [] : [entry]
-        case 'extensions.connector.read': return { draft, configured: true, savePending: false }
-        case 'extensions.connector.configuration.read': return { id: entry.id, version: entry.version,
-          transport: 'stdio', command: draft.command, arguments: draft.arguments, headers: [], environment: ['API_KEY'], configured: false, timeoutSeconds: 60 }
-        default: throw new Error(`Unexpected connector viewport request: ${requested}`)
-      }
-    })
-    await page.emulateMedia({ colorScheme: surface === 'edit' ? 'light' : 'dark' })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    if (surface === 'create') await page.getByRole('button', { name: 'Add', exact: true }).click()
-    else if (surface === 'edit') {
-      await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-      await page.getByRole('button', { name: 'More actions', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Modify', exact: true }).click()
-    } else {
-      await page.getByRole('button', { name: entry.name, exact: true }).click()
-      await page.getByRole('button', { name: 'Configure this device', exact: true }).click()
-    }
-    const dialog = page.getByRole('dialog', { name: surface === 'create' ? 'Add MCP server' : surface === 'edit' ? 'Edit connector' : 'Configure this device', exact: true })
-    await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
-    const field = dialog.getByLabel(surface === 'device' ? 'API_KEY' : 'Description', { exact: true })
-    const text = surface === 'device' ? 'retained-synthetic-secret' : draft.summary
-    if (surface === 'create') {
-      await dialog.getByLabel('Server name', { exact: true }).fill(entry.name)
-      await dialog.getByLabel('Command', { exact: true }).fill('node fixture.js')
-    }
-    await field.fill(text)
-    await field.evaluate((node) => {
-      if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
-        node.setSelectionRange(2, 7)
-        node.scrollTop = 20
-      }
-    })
-    const originalField = await field.elementHandle()
-    const selection = () => field.evaluate(node => (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
-    && [node.selectionStart, node.selectionEnd, node.scrollTop])
-    const originalSelection = await selection()
-    await dialog.getByRole('button', { name: surface === 'create' ? 'Add' : 'Save connector', exact: true }).waitFor()
-    const action = dialog.locator('button[aria-busy]').last()
-    const originalAction = await action.elementHandle()
-    const footer = action.locator('..')
-    const bounds = await action.boundingBox(), footerBounds = await footer.boundingBox(), dialogBounds = await dialog.boundingBox()
-    const fieldBounds = await field.boundingBox()
-    const geometry = () => Promise.all([dialog.boundingBox(), footer.boundingBox(), action.boundingBox(), field.boundingBox()])
-    const initialGeometry = [dialogBounds, footerBounds, bounds, fieldBounds]
-    const scrollState = () => field.evaluate((node) => {
-      const positions = []
-      for (let element: Element | null = node; element; element = element.parentElement) {
-        positions.push([element.scrollTop, element.scrollLeft])
-        if (element.getAttribute('role') === 'dialog') break
-      }
-      return positions
-    })
-    const initialScroll = await scrollState()
-    const close = dialog.getByRole('button', { name: 'Close', exact: true }).first()
-    const originalClose = await close.elementHandle()
-    await action.press('Enter')
-    await expect.poll(() => requests.length).toBe(1)
-    await page.keyboard.press('Escape')
-    await dialog.getByRole('status').filter({ hasText: 'Wait for the current operation to finish.' }).waitFor()
-    const blockedImages = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-    await mkdir(blockedImages, { recursive: true })
-    await page.screenshot({ path: join(blockedImages, `connector-${surface}-${width}-blocked.png`), animations: 'disabled' })
-    expect(await geometry()).toEqual(initialGeometry)
-    expect(await scrollState()).toEqual(initialScroll)
-    await footer.getByRole('status').filter({ hasText: 'Wait for the current operation to finish.' }).waitFor()
-    expect(await action.evaluate((node, original) => node === original && node === document.activeElement, originalAction)).toBe(true)
-    await close.click()
-    expect(await close.evaluate((node, original) => node === original && node === document.activeElement, originalClose)).toBe(true)
-    expect(await geometry()).toEqual(initialGeometry)
-    expect(await field.evaluate((node, original) => node === original, originalField)).toBe(true)
-    expect(await selection()).toEqual(originalSelection)
-    gates[0]!.resolve(undefined)
-    const notice = dialog.getByRole('alert')
-    await notice.waitFor()
-    expect(await geometry()).toEqual(initialGeometry)
-    expect(await scrollState()).toEqual(initialScroll)
-    expect(await dialog.getByRole('status').count()).toBe(0)
-    expect(await footer.boundingBox()).toEqual(footerBounds)
-    expect(await action.boundingBox()).toEqual(bounds)
-    expect(await dialog.boundingBox()).toEqual(dialogBounds)
-    expect(await close.evaluate((node, original) => node === original && node === document.activeElement, originalClose)).toBe(true)
-    expect(await field.evaluate((node, original) => node === original, originalField)).toBe(true)
-    expect(await field.inputValue()).toBe(text)
-    expect(await selection()).toEqual(originalSelection)
-    const originalNotice = await notice.elementHandle()
-    expect(await notice.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
-    await action.press('Shift+Tab')
-    expect(await notice.evaluate(node => node === document.activeElement)).toBe(true)
-    await page.keyboard.press('End')
-    await expect.poll(() => notice.evaluate(node => node.scrollTop > 0
-    && Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop) <= 1)).toBe(true)
-    await action.focus()
-    await action.press('Enter')
-    await expect.poll(() => requests.length).toBe(2)
-    expect(await footer.boundingBox()).toEqual(footerBounds)
-    expect(await notice.evaluate((node, original) => node === original, originalNotice)).toBe(true)
-    await page.keyboard.press('Escape')
-    expect(await geometry()).toEqual(initialGeometry)
-    expect(await scrollState()).toEqual(initialScroll)
-    expect(await notice.evaluate((node, original) => node === original, originalNotice)).toBe(true)
-    await page.keyboard.press('Enter')
-    await page.keyboard.press(' ')
-    expect(requests).toHaveLength(2)
-    expect(requests[1]).toEqual(requests[0])
-    await capture(page, `connector-${surface}-${width}-feedback`, dialog, action)
-    gates[1]!.resolve(undefined)
-    await dialog.waitFor({ state: 'hidden' })
-  })
-
-it.each(['feedback', 'connector', 'device', 'authorize', 'revoke', 'resource-delete', 'resource-submit'] as const)(
+it.each(['feedback', 'authorize', 'revoke', 'resource-delete', 'resource-submit'] as const)(
   'retains %s submission focus through a failed request and retry', async (surface) => {
     const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
     onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
     const authorization = surface === 'authorize' || surface === 'revoke'
     const resource = surface === 'resource-delete' || surface === 'resource-submit'
-    const method = { feedback: 'support.feedback.submit', connector: 'extensions.save',
-      device: 'extensions.connector.configuration.save',
+    const method = { feedback: 'support.feedback.submit',
       authorize: 'connectors.authorization.begin', revoke: 'connectors.authorization.revoke',
       'resource-delete': 'extensions.connector.delete', 'resource-submit': 'extensions.submit' }[surface]
     let writes = 0
@@ -2357,12 +1826,9 @@ it.each(['feedback', 'connector', 'device', 'authorize', 'revoke', 'resource-del
       }
       switch (requested) {
         case 'connectors.list': return resource ? [{ id: 'focus-resource', version: '1.0.0', name: 'Focus resource', visibility: 'PERSONAL',
-          canEdit: true, canSubmit: true, canDelete: true, reviewStatus: 'DRAFT' }] : surface === 'device' || authorization ? [{ id: 'focus-connector', version: '1.0.0',
+          canEdit: true, canSubmit: true, canDelete: true, reviewStatus: 'DRAFT' }] : authorization ? [{ id: 'focus-connector', version: '1.0.0',
           name: 'Focus connector', visibility: 'COMPANY', reviewStatus: 'PUBLISHED', canConfigure: true,
-          authorizationStatus: surface === 'revoke' ? 'AUTHORIZED' : 'REQUIRED', authMode: authorization ? 'oauth' : 'none', tools: [] }] : []
-        case 'extensions.connector.configuration.read': return { id: 'focus-connector', version: '1.0.0',
-          transport: 'streamable-http', url: 'https://example.test/mcp', arguments: [], headers: ['Authorization'],
-          environment: [], configured: false, timeoutSeconds: 60 }
+          authorizationStatus: surface === 'revoke' ? 'AUTHORIZED' : 'REQUIRED', authMode: 'oauth', tools: [] }] : []
         default: throw new Error(`Unexpected submission method: ${requested}`)
       }
     })
@@ -2384,20 +1850,12 @@ it.each(['feedback', 'connector', 'device', 'authorize', 'revoke', 'resource-del
         await page.getByRole('tab', { name: 'Mine', exact: true }).click()
         await page.getByRole('button', { name: 'More actions', exact: true }).click()
         await page.getByRole('menuitem', { name: surface === 'resource-delete' ? 'Delete' : 'Submit for publication', exact: true }).click()
-      } else if (surface !== 'connector') {
-        await page.getByText('Focus connector', { exact: true }).click()
-        if (surface === 'device') {
-          await page.getByRole('button', { name: 'Configure this device', exact: true }).click()
-          await page.getByLabel('Authorization', { exact: true }).fill('synthetic-fixture')
-        }
       } else {
-        await page.getByRole('button', { name: 'Add', exact: true }).click()
-        await page.getByLabel('Server name', { exact: true }).fill('Retain my connector')
-        await page.getByLabel('Command', { exact: true }).fill('node fixture.js')
+        await page.getByText('Focus connector', { exact: true }).click()
       }
     }
     const region = page.getByRole('dialog').last()
-    const actionName = { feedback: 'Submit feedback', connector: 'Add', device: 'Save connector', authorize: 'Connect account', revoke: 'Disconnect account',
+    const actionName = { feedback: 'Submit feedback', authorize: 'Connect account', revoke: 'Disconnect account',
       'resource-delete': 'Delete', 'resource-submit': 'Submit for publication' }[surface]
     await region.getByRole('button', { name: actionName, exact: true }).waitFor()
     const action = region.locator('button[aria-busy]').last()
@@ -2409,13 +1867,10 @@ it.each(['feedback', 'connector', 'device', 'authorize', 'revoke', 'resource-del
     const cancel = ['resource-delete', 'resource-submit'].includes(surface)
       ? await region.getByRole('button', { name: 'Cancel', exact: true }).elementHandle() : null
     const cancelBounds = await cancel?.boundingBox()
-    const neighbor = authorization ? region.getByRole('button', { name: 'Configure this device', exact: true }) : null
-    const neighborBounds = await neighbor?.boundingBox()
     await action.press('Enter')
     await expect.poll(() => writes).toBe(1)
     expect(await action.boundingBox()).toEqual(actionBounds)
     if (cancel) expect(await cancel.boundingBox()).toEqual(cancelBounds)
-    if (neighbor) expect(await neighbor.boundingBox()).toEqual(neighborBounds)
     expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
     await page.keyboard.press('Enter')
     await page.keyboard.press(' ')
@@ -2426,18 +1881,15 @@ it.each(['feedback', 'connector', 'device', 'authorize', 'revoke', 'resource-del
     expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
     if (authorization) {
       expect(await action.boundingBox()).toEqual(actionBounds)
-      expect(await neighbor?.boundingBox()).toEqual(neighborBounds)
     }
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.setViewportSize({ width: 390, height: 560 })
     const retryBounds = await action.boundingBox()
     const retryCancelBounds = await cancel?.boundingBox()
-    const retryNeighborBounds = await neighbor?.boundingBox()
     await action.press('Enter')
     await expect.poll(() => writes).toBe(2)
     expect(await action.boundingBox()).toEqual(retryBounds)
     if (cancel) expect(await cancel.boundingBox()).toEqual(retryCancelBounds)
-    if (neighbor) expect(await neighbor.boundingBox()).toEqual(retryNeighborBounds)
     expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
     expect(await region.getByRole('alert').evaluate((node, original) => node === original, notice)).toBe(true)
     await page.keyboard.press('Enter')
@@ -2564,64 +2016,43 @@ it.each([
   await dialog.waitFor({ state: 'detached' })
 })
 
-it.each((['edit', 'device', 'library'] as const).flatMap(surface => [1440, 390].map(width => ({ surface, width }))))(
-  'scopes blocked-close feedback to the current $surface write ($width)', async ({ surface, width }) => {
+it.each([1440, 390])(
+  'scopes blocked-close feedback to the current library write (%s)', async (width) => {
     const first = Promise.withResolvers<undefined>(), retried = Promise.withResolvers<undefined>()
     onTestFinished(() => { first.resolve(undefined); retried.resolve(undefined) })
-    const entry = { id: 'close-notice-connector', version: '1.0.0', name: 'Close notice connector',
-      visibility: surface === 'device' ? 'COMPANY' : 'PERSONAL', reviewStatus: surface === 'device' ? 'PUBLISHED' : 'DRAFT',
-      canConfigure: true, canEdit: true, authMode: 'none', tools: [] }
-    const draft = { id: entry.id, version: entry.version, name: entry.name, kind: 'connector', summary: 'Retained description', category: 'other',
-      transport: 'stdio', command: 'node', arguments: ['fixture.js'], headers: {}, environment: {}, timeoutSeconds: 60 }
     const now = '2026-11-13T01:00:00Z'
     const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Close notice library', description: 'Retained library',
       scope: 'PERSONAL', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
       version: 1, createdAt: now, updatedAt: now }
-    const method = surface === 'edit' ? 'extensions.connector.update' : surface === 'device'
-      ? 'extensions.connector.configuration.save' : 'library.update'
     let writes = 0
     const page = await boot(async (requested) => {
-      if (requested === method) {
+      if (requested === 'library.update') {
         const attempt = ++writes
         if (attempt === 1) {
           await first.promise
           return { fixtureFailure: { code: 'EXTERNAL_SERVICE_ERROR', message: 'Write unavailable', retryable: true, resources: [] } }
         }
         await retried.promise
-        return surface === 'device' ? { id: entry.id, version: entry.version, configured: true }
-          : surface === 'edit' ? { id: entry.id, version: entry.version, kind: 'connector', visibility: 'PERSONAL' } : true
+        return true
       }
       switch (requested) {
-        case 'connectors.list': return [entry]
-        case 'extensions.connector.read': return { draft, configured: true, savePending: false }
-        case 'extensions.connector.configuration.read': return { id: entry.id, version: entry.version, transport: 'stdio',
-          command: draft.command, arguments: draft.arguments, headers: [], environment: ['API_KEY'], configured: false, timeoutSeconds: 60 }
         case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
         default: throw new Error(`Unexpected close-notice request: ${requested}`)
       }
     })
     await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' })
-    await page.getByRole('button', { name: surface === 'library' ? 'Libraries' : 'Connectors', exact: true }).click()
-    if (surface === 'library') await page.getByRole('button', { name: 'Edit library', exact: true }).click()
-    else if (surface === 'edit') {
-      await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-      await page.getByRole('button', { name: 'More actions', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Modify', exact: true }).click()
-    } else {
-      await page.getByRole('button', { name: entry.name, exact: true }).click()
-      await page.getByRole('button', { name: 'Configure this device', exact: true }).click()
-    }
-    const dialog = page.getByRole('dialog', { name: surface === 'library' ? 'Edit library'
-      : surface === 'edit' ? 'Edit connector' : 'Configure this device', exact: true })
+    await page.getByRole('button', { name: 'Libraries', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit library', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit library', exact: true })
     await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
-    const field = dialog.getByLabel(surface === 'library' ? 'Name' : surface === 'edit' ? 'Description' : 'API_KEY', { exact: true })
+    const field = dialog.getByLabel('Name', { exact: true })
     const text = 'Retained draft value'
     await field.fill(text)
     await field.evaluate((node) => {
       if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) node.setSelectionRange(2, 7)
     })
     const fieldNode = await field.elementHandle()
-    await dialog.getByRole('button', { name: surface === 'library' ? 'Save' : 'Save connector', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).waitFor()
     const save = dialog.locator('button[aria-busy]').last()
     const saveNode = await save.elementHandle()
     await save.press('Enter'); await save.press(' ')
@@ -2654,7 +2085,7 @@ it.each((['edit', 'device', 'library'] as const).flatMap(surface => [1440, 390].
     expect(await dialog.getByText('Discard unsaved changes?', { exact: true }).count()).toBe(0)
     expect(writes).toBe(2)
     await mkdir(join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus'), { recursive: true })
-    await page.screenshot({ path: join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus', `close-notice-${surface}-${width}.png`) })
+    await page.screenshot({ path: join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus', `close-notice-library-${width}.png`) })
     retried.resolve(undefined)
     await dialog.waitFor({ state: 'detached' })
     expect(writes).toBe(2)
@@ -2947,70 +2378,5 @@ it.each([{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as cons
       expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       await page.screenshot({ path: join(screenshots, 'member-read-error-dark-short.png') })
     }
-  },
-)
-
-it.each((['edit', 'device'] as const).flatMap(surface => (['error', 'close'] as const).map(focus => ({ surface, focus }))))(
-  'recovers connector $surface read feedback focus without moving $focus focus', async ({ surface, focus }) => {
-    const recovered = Promise.withResolvers<undefined>()
-    onTestFinished(() => { recovered.resolve(undefined) })
-    const entry = { id: 'read-feedback', version: '1.0.0', name: 'Read feedback connector',
-      visibility: surface === 'device' ? 'COMPANY' : 'PERSONAL', reviewStatus: surface === 'device' ? 'PUBLISHED' : 'DRAFT',
-      canConfigure: true, canEdit: true, authMode: 'none', tools: [] }
-    const draft = { id: entry.id, version: entry.version, name: entry.name, kind: 'connector', summary: 'Retain the error reader.', category: 'other', transport: 'stdio',
-      command: 'node', arguments: ['fixture.js'], headers: {}, environment: {}, timeoutSeconds: 60 }
-    const method = surface === 'edit' ? 'extensions.connector.read' : 'extensions.connector.configuration.read'
-    let reads = 0
-    const page = await boot(async (requested) => {
-      if (requested === 'connectors.list') return [entry]
-      if (requested !== method) throw new Error(`Unexpected connector feedback method: ${requested}`)
-      if (++reads === 1) return { fixtureFailure: { code: 'ORGANIZATION_SYNC_EXPIRED', message: 'Organization unavailable', retryable: true, resources: [] } }
-      await recovered.promise
-      return surface === 'edit' ? { draft, configured: true, savePending: false }
-        : { id: entry.id, version: entry.version, transport: 'stdio', command: 'node', arguments: ['fixture.js'],
-          headers: [], environment: [], configured: false, timeoutSeconds: 60 }
-    })
-    await waitForInitialComposer(page)
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    if (surface === 'edit') {
-      await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-      await page.getByRole('button', { name: 'More actions', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Modify', exact: true }).click()
-    } else {
-      await page.getByRole('button', { name: entry.name, exact: true }).click()
-      await page.getByRole('button', { name: 'Configure this device', exact: true }).click()
-    }
-    await page.emulateMedia({ colorScheme: surface === 'device' ? 'dark' : 'light' })
-    await page.setViewportSize({ width: surface === 'device' ? 390 : 1440, height: surface === 'device' ? 560 : 900 })
-    const dialog = page.getByRole('dialog', { name: surface === 'edit' ? 'Edit connector' : 'Configure this device', exact: true })
-    const alert = dialog.getByRole('alert'), retry = dialog.getByRole('button', { name: 'Retry', exact: true })
-    await alert.waitFor()
-    await dialog.evaluate(async (node) => {
-      await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished))
-    })
-    const retryNode = await retry.elementHandle(), alertNode = await alert.elementHandle()
-    const bounds = await retry.boundingBox()
-    await retry.press('Enter'); await retry.press(' ')
-    await expect.poll(() => reads).toBe(2)
-    expect(await alert.evaluate((node, original) => node === original, alertNode)).toBe(true)
-    expect(await retry.boundingBox()).toEqual(bounds)
-    expect(await retry.evaluate((node, original) => node === original && node === document.activeElement, retryNode)).toBe(true)
-    const close = dialog.getByRole('button', { name: 'Close', exact: true })
-    const target = focus === 'error' ? alert : close
-    if (focus === 'error') await retry.press('Tab')
-    else await close.focus()
-    expect(await target.evaluate(node => node === document.activeElement)).toBe(true)
-    const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-    await mkdir(screenshots, { recursive: true })
-    await page.screenshot({ path: join(screenshots, `connector-${surface}-read-${focus}-pending.png`) })
-    recovered.resolve(undefined)
-    await alert.waitFor({ state: 'detached' })
-    const field = dialog.getByLabel(surface === 'edit' ? 'Server type' : 'Timeout', { exact: true })
-    await field.waitFor()
-    expect(await (focus === 'error' ? field : close).evaluate(node => node === document.activeElement)).toBe(true)
-    expect(await controlIsUnclipped(close)).toBe(true)
-    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    expect(reads).toBe(2)
-    await page.screenshot({ path: join(screenshots, `connector-${surface}-read-${focus}-recovered.png`) })
   },
 )

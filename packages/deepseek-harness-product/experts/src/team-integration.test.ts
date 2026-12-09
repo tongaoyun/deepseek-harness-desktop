@@ -108,9 +108,9 @@ describe('专家团宿主与远端集成', () => {
     const invoke = async (
       name: string,
       args: unknown,
-      exec: unknown = { agent: createTeamAgent() },
+      exec?: unknown,
     ) => {
-      const result = (await tools.get(name)!.execute(args, exec)) as {
+      const result = (await tools.get(name)!.execute(args, exec ?? { agent: await createTeamAgent() })) as {
         report: string
       }
       return JSON.parse(result.report)
@@ -181,7 +181,7 @@ describe('专家团宿主与远端集成', () => {
     expect(notReady.engine).toMatchObject({ state: 'disabled', mode: 'subagent', recommendation: expect.stringContaining('重启') })
     const priorStarts = starts.length
     const nativeReport = await invoke('summon_expert_team', { team: team.id, task: '评审整体方案' }, {
-      agent: createTeamAgent(createTestContext({ get: (key: string) => key === 'tools' ? { get: () => ({}) } : undefined })), signal: new AbortController().signal,
+      agent: await createTeamAgent(createTestContext({ get: (key: string) => key === 'tools' ? { get: () => ({}) } : undefined })), signal: new AbortController().signal,
     })
     expect(nativeReport.engine).toMatchObject({ state: 'enabled', mode: 'native' })
     expect(nativeReport.dispatch.started).toBe(3)

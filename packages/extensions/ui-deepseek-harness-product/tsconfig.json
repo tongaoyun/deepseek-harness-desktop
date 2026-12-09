@@ -34,7 +34,7 @@
       "path": "../../../packages/client/ui-conversation/tsconfig.client.json"
     },
     {
-      "path": "../../../packages/client/ui-tool/tsconfig.json"
+      "path": "../../../packages/client/ui-tool/tsconfig.client.json"
     },
     {
       "path": "../../../packages/client/ui-commands/tsconfig.json"
@@ -64,7 +64,7 @@
       "path": "../../../packages/client/ui-settings-general/tsconfig.client.json"
     },
     {
-      "path": "../../../packages/client/ui-workspace/tsconfig.json"
+      "path": "../../../packages/client/ui-workspace/tsconfig.client.json"
     },
     {
       "path": "../../../packages/core/session"

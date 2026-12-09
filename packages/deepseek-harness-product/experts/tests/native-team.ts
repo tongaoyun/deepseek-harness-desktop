@@ -4,17 +4,19 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { TeamTaskId, type TeamTaskView } from '@deepseek-ai/dsh-agent-team'
 import type SubagentService from '@deepseek-ai/dsh-subagent'
 import type { SubagentDescendantListEntry, SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
-import { MessageId } from '@deepseek-ai/dsh-llm/brand'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { MessageId } from '@deepseek-ai/dsh-llm'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { randomUUID } from 'node:crypto'
 import { onTestFinished, vi } from 'vitest'
 import type { NativeTeamService } from '../src/team-engine.ts'
 
 /** Create a structural Agent with native identity, Session and scoped lifecycle. */
-export function createTeamAgent(ctx = new Context()): Agent {
-  onTestFinished(() => ctx.fiber.dispose())
-  const id = SessionId(randomUUID())
-  return { id, ctx, options: {}, model: { current: () => undefined, select() {} }, session: Session.create(id), status: 'idle',
+export async function createTeamAgent(ctx?: Context, id = SessionId(randomUUID())): Promise<Agent> {
+  const owner = new Context()
+  onTestFinished(() => owner.fiber.dispose())
+  await owner.plugin(MemorySessionDataService)
+  return { id, ctx: ctx ?? owner, options: {}, model: { current: () => undefined, select() {} }, session: await createUnpublishedSession(owner, { id }), status: 'idle',
     inbox: { nextTurn: [], nextStep: [], clear() {}, append() {}, prepend() {},
       replace: () => false, remove: () => false, splice: () => [] },
     send() {}, followup() {}, steer() {}, inject() {}, cancel() {},

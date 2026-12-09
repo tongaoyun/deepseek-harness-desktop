@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { localizeTeamTool } from './team-tool-locale.ts'
 import { createHostLocaleReader } from './i18n.ts'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 
 // 可指定实际 DSH 的 package.json，直接运行安装目录中的服务，而非 mock 注册器。

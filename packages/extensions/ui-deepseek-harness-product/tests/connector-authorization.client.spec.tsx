@@ -16,6 +16,7 @@ const actions = {
   useContextMenu: contextMenuHook(), openEmployeeSignIn: vi.fn(),
   usePanelInfo: unusedSlot, useRemoteAccess: unusedSlot, useSessionAccess: unusedSlot, useWorkspaceAccess: unusedSlot,
   useSessions: unusedSlot, useSessionStatus: unusedSlot, useSessionRetainInfo: unusedSlot,
+  useDocumentPortal: unusedSlot, useDocumentViewport: unusedSlot, useTheme: unusedSlot, useMediaQuery: unusedSlot, useMobile: unusedSlot,
   useWorkspaces: unusedSlot, useResource: unusedSlot, useAccess: unusedSlot, renderFactorySlot: unusedSlot,
 }
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -38,21 +39,21 @@ it('retains expanded tools and their filters while refreshing after authorizatio
   disclosure.open = true
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: zh.searchConnectorTools })
   fireEvent.change(search, { target: { value: '订单' } })
-  const configure = screen.getByRole<HTMLButtonElement>('button', { name: zh.configureDevice })
+  const revoke = screen.getByRole<HTMLButtonElement>('button', { name: zh.revokeAuthorization })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.revokeAuthorization })) })
   try {
     expect(changed).toHaveBeenCalledOnce()
     expect(screen.getByRole('searchbox', { name: zh.searchConnectorTools })).toBe(search)
     expect(search.value).toBe('订单')
     expect(disclosure.open).toBe(true)
-    expect(screen.getByRole('button', { name: zh.configureDevice })).toBe(configure)
-    expect(configure.disabled).toBe(false)
-    expect(configure.getAttribute('aria-disabled')).toBe('true')
-    expect(configure.classList.contains('product-control-pending')).toBe(true)
+    expect(screen.getByRole('button', { name: zh.authorizationWorking })).toBe(revoke)
+    expect(revoke.disabled).toBe(false)
+    expect(revoke.getAttribute('aria-disabled')).toBe('true')
+    expect(revoke.classList.contains('product-control-pending')).toBe(true)
   } finally { await act(async () => { refresh.resolve(undefined) }) }
   expect(screen.getByRole('searchbox', { name: zh.searchConnectorTools })).toBe(search)
   expect(search.value).toBe('订单')
-  expect(configure.disabled).toBe(false)
+  expect(revoke.disabled).toBe(false)
 })
 
 it.each(['removed', 'empty', 'pagination', 'retained', 'elsewhere'] as const)(
@@ -318,7 +319,7 @@ it('releases cancellation listeners after authorization succeeds', async () => {
   expect(api.cancel).not.toHaveBeenCalled()
 })
 
-it.each(['authorize', 'revoke', 'configure'] as const)('retains catalog connector details and retries only reads after confirmed %s', async (operation) => {
+it.each(['authorize', 'revoke'] as const)('retains catalog connector details and retries only reads after confirmed %s', async (operation) => {
   let reads = 0
   let authorized = operation !== 'authorize'
   const api = transport(async (method) => {
@@ -330,31 +331,21 @@ it.each(['authorize', 'revoke', 'configure'] as const)('retains catalog connecto
     if (method === 'connectors.authorization.begin') return launch
     if (method === 'connectors.authorization.status') { authorized = true; return { connectorId: 'erp', status: 'AUTHORIZED' } }
     if (method === 'connectors.authorization.revoke') { authorized = false; return { connectorId: 'erp', status: 'REQUIRED' } }
-    if (method === 'extensions.connector.configuration.read') return { id: 'erp', version: '1.0.0',
-      transport: 'streamable-http', url: 'https://mcp.example.test', arguments: [], headers: [], environment: [], configured: false, timeoutSeconds: 60 }
-    if (method === 'extensions.connector.configuration.save') return { id: 'erp', version: '1.0.0', configured: true }
     throw new Error(`Unexpected method ${method}`)
   })
   render(<ConnectorsPanel {...actions} t={t} />)
   fireEvent.click(await screen.findByRole('button', { name: /^ERP 连接器/ }))
   const dialog = await screen.findByRole('dialog', { name: zh.connectorDetails })
-  if (operation === 'configure') {
-    fireEvent.click(within(dialog).getByRole('button', { name: zh.configureDevice }))
-    fireEvent.click(await screen.findByRole('button', { name: zh.saveConnector }))
-  } else {
-    if (operation === 'authorize') vi.useFakeTimers()
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: operation === 'authorize' ? zh.authorize : zh.revokeAuthorization })) })
-    if (operation === 'authorize') { await act(async () => { await vi.advanceTimersByTimeAsync(1_000) }); vi.useRealTimers() }
-  }
+  if (operation === 'authorize') vi.useFakeTimers()
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: operation === 'authorize' ? zh.authorize : zh.revokeAuthorization })) })
+  if (operation === 'authorize') { await act(async () => { await vi.advanceTimersByTimeAsync(1_000) }); vi.useRealTimers() }
   expect((await screen.findByRole('alert')).textContent).toBe(zh.connectorRefreshFailed)
   expect(screen.getByRole('dialog', { name: zh.connectorDetails })).toBe(dialog)
-  expect(screen.queryByRole('dialog', { name: zh.configureDevice })).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: zh.refresh }))
   await within(dialog).findByRole('button', { name: authorized ? zh.revokeAuthorization : zh.authorize })
   expect(reads).toBe(3)
   expect(screen.queryByRole('alert')).toBeNull()
-  const write = operation === 'configure' ? 'extensions.connector.configuration.save'
-    : operation === 'authorize' ? 'connectors.authorization.begin' : 'connectors.authorization.revoke'
+  const write = operation === 'authorize' ? 'connectors.authorization.begin' : 'connectors.authorization.revoke'
   expect(api.invoke.mock.calls.filter(call => call[1] === write)).toHaveLength(1)
 })
 

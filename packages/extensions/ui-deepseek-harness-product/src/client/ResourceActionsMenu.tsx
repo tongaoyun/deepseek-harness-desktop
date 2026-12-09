@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useRef, useState } from 'react'
-import { IconEllipsisOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEllipsisOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import type { ProductItem } from './catalog-shared.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -11,10 +11,9 @@ type ResourceAccess = Partial<Pick<ProductItem, 'canEdit' | 'canSubmit' | 'canDe
  * @param props - Resource permissions, mutation callbacks, pending state, and localized labels.
  * @returns Available owner actions, or nothing when no action applies.
  */
-export function ResourceActionsMenu({ resource, pending = false, onEdit, onSubmit, onDelete, t }: {
+export function ResourceActionsMenu({ resource, pending = false, onSubmit, onDelete, t }: {
   readonly resource: ResourceAccess
   readonly pending?: boolean
-  readonly onEdit: () => void
   readonly onSubmit: () => void
   readonly onDelete: () => void
   readonly t: (key: DeepSeekHarnessProductKey) => string
@@ -26,7 +25,6 @@ export function ResourceActionsMenu({ resource, pending = false, onEdit, onSubmi
   if (requestedOpen && (!owner || pending)) setOpen(false)
   if (!owner) return null
   const entries: MenuEntry[] = []
-  entries.push({ id: 'edit', label: t('modifyResource'), icon: <IconEditOutlineRegular size={16} /> })
   const reviewKey = resource.reviewStatus === 'SUBMITTED' ? 'reviewPending'
     : resource.reviewStatus === 'PUBLISHED' ? 'resourceShared'
       : resource.reviewStatus === 'CHANGES_REQUESTED' ? 'resourceChangesRequested'
@@ -43,8 +41,7 @@ export function ResourceActionsMenu({ resource, pending = false, onEdit, onSubmi
       if (pending) return
       if (trigger.current) focusWithoutRing(trigger.current)
       setOpen(false)
-      if (id === 'edit') onEdit()
-      else if (id === 'submit') onSubmit()
+      if (id === 'submit') onSubmit()
       else if (id === 'delete') onDelete()
     }} anchor={<Tooltip label={t('resourceActions')} side="top" portal>
       <button ref={trigger} type="button" className={`${css.cardAction}${pending ? ' product-control-pending' : ''}`} aria-disabled={pending} aria-label={t('resourceActions')}

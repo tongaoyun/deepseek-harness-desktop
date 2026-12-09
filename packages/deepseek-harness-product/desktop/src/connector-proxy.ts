@@ -1,7 +1,7 @@
 /** Main-process MCP proxy keeps employee and connector credentials out of Host. */
 import { randomUUID } from 'node:crypto'
 import { addAbortListener } from 'node:events'
-import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { deadline, idleWatchdog } from '@deepseek-ai/dsh-timeout'
@@ -44,7 +44,6 @@ export class ConnectorProxy {
   private readonly catalogSource: (signal: AbortSignal, ids: readonly string[]) => Promise<unknown>
 
   constructor(catalogSource: (signal: AbortSignal, ids: readonly string[]) => Promise<unknown>,
-    serveStdio?: (request: IncomingMessage, response: ServerResponse, connector: unknown, signal: AbortSignal) => Promise<void>,
     policy: ConnectorProxyPolicy = resolveConnectorProxyPolicy()) {
     this.catalogSource = catalogSource
     this.server = createServer((request, response) => {
@@ -71,10 +70,6 @@ export class ConnectorProxy {
         if (connector.version !== version) {
           response.statusCode = 409
           response.end('Connector version changed; prepare a new task')
-          return
-        }
-        if (connector.transport === 'stdio' && serveStdio) {
-          await serveStdio(request, response, connector, lifetime)
           return
         }
         if (connector.transport !== 'streamable-http' || connector.url === undefined) throw new Error('Invalid connector transport')
@@ -181,14 +176,14 @@ export class ConnectorProxy {
       throw new Error('Connector relay is unavailable')
     }
     const origin = `http://127.0.0.1:${address.port}`
-    return value.map((entry: Connector) => entry.transport === 'streamable-http' || entry.transport === 'stdio' ? {
+    return value.map((entry: Connector) => entry.transport === 'streamable-http' ? {
       ...entry, url: `${origin}/${encodeURIComponent(entry.id)}/${encodeURIComponent(entry.version)}`,
       transport: 'streamable-http', command: undefined, arguments: [],
       headers: { Authorization: `Bearer ${this.identity.key}` }, environment: {},
     } : entry)
   }
 
-  /** Abort in-flight MCP calls, close loopback connections and await catalog and stdio cleanup. */
+  /** Abort in-flight MCP calls and close loopback connections. */
   async close(): Promise<void> {
     this.lifetime.abort()
     await this.starting?.catch(() => {

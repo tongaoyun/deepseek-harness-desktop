@@ -1,4 +1,4 @@
-import { Input, Button as PrimitiveButton, StateDot, IconChevronDownOutlineRegular, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Input, Button as PrimitiveButton, StateDot, IconChevronDownOutlineRegular, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type * as React from 'react';
 import { TextArea } from './plugin-ui.ts';
 import { useRetryFocus } from './retry-focus.ts';

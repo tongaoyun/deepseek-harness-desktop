@@ -3,7 +3,7 @@ import {
   Input as PrimitiveInput,
   Modal as PrimitiveModal,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 
 /** 多行输入使用标准 textarea 属性和产品输入样式。 */

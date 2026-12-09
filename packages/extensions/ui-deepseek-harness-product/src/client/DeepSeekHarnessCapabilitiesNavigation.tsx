@@ -5,9 +5,9 @@ import {
   IconDeliverDocRegular,
   IconDatabaseOutlineRegular,
   IconSparkleRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'

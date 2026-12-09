@@ -1,9 +1,9 @@
 diff --git a/apps/desktop/src/update-coordinator.ts b/apps/desktop/src/update-coordinator.ts
-index 475a560667f1917630093a22b42a82c0637931aa..d1d5e4867e27a971f066eb3c015334a6d70e323a 100644
+index c29e4783bb1778cf71cb1d58f8597eedcb58bde6..161e11e324a1c998745b8acccd45b89ba5186d5e 100644
 --- a/apps/desktop/src/update-coordinator.ts
 +++ b/apps/desktop/src/update-coordinator.ts
-@@ -11,6 +11,8 @@ import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-
- import type { DesktopUpdateChannel } from './update-channel.ts'
+@@ -13,6 +13,8 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
+ import type { DesktopUpdateConfigVersion } from './update-settings.ts'
  import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
  import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
 +import { DesktopUpdateMirrorProvider } from './update-mirror-provider.ts'
@@ -11,32 +11,40 @@ index 475a560667f1917630093a22b42a82c0637931aa..d1d5e4867e27a971f066eb3c015334a6
  
  const { autoUpdater } = electronUpdater
  
-@@ -56,6 +58,7 @@ export class DesktopUpdateCoordinator {
-    * @param channel - Installed package channel; omitted test/local callers retain nightly.
+@@ -59,6 +61,7 @@ export class DesktopUpdateCoordinator {
+    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
     * @param discard - Clears settled library targets and platform resources before another channel is used.
-    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
-+   * @param mirror - Optional installer-owned public package mirror for immutable payloads.
+    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
++   * @param mirror - Product installer distribution, when configured.
     */
    constructor(
      private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
-@@ -66,6 +69,7 @@ export class DesktopUpdateCoordinator {
-     private readonly downloadResult?: (success: boolean, reason?: string) => void,
-     private channel: DesktopUpdateChannel = 'nightly',
-     private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
+@@ -74,6 +77,7 @@ export class DesktopUpdateCoordinator {
+       readonly unlocked: boolean
+       readonly bundledDshVersion?: string
+     },
 +    mirror?: DesktopUpdateMirror,
    ) {
      if (updater === autoUpdater) {
        // electron-updater omits this internal transport property from its public declarations.
-@@ -74,8 +78,13 @@ export class DesktopUpdateCoordinator {
+@@ -82,8 +86,9 @@ export class DesktopUpdateCoordinator {
        transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
          Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
          (authInfo, callback) => { updater.emit('login', authInfo, callback) },
 +        mirror,
        )
+-      installDesktopUpdateProvider(updater, () => {
++      if (mirror === undefined) installDesktopUpdateProvider(updater, () => {
+         const state = this.feedState?.()
+         const clientVersion = this.currentVersion()
+         return {
+@@ -95,6 +100,10 @@ export class DesktopUpdateCoordinator {
+         }
+       })
      }
 +    if (mirror !== undefined) {
 +      this.updater.setFeedURL({ provider: 'custom', updateProvider: DesktopUpdateMirrorProvider,
-+        url: `https://github.com/${mirror.githubRepository}/releases/latest/download/`, channel, mirror })
++        url: `https://github.com/${mirror.githubRepository}/releases/latest/download/`, channel: 'nightly', mirror })
 +    }
      this.updater.autoDownload = false
      this.updater.autoInstallOnAppQuit = false

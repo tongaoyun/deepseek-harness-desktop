@@ -2,7 +2,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
-import { StateDot, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives';
+import { StateDot, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { localizedExperts, useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { LibraryCard, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx';

@@ -1,6 +1,6 @@
 /** Session-free adapters reuse the Sidebar's native document renderers. */
 import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { ImageDocumentView } from '../image/ImageBody.tsx'
 import { MarkdownDocumentView } from '../markdown/MarkdownBody.tsx'

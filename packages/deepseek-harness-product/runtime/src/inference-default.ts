@@ -7,7 +7,8 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import { SettingsConflictError } from '@deepseek-ai/dsh-settings'
-import { assertUsableApiKey, LlmError } from '@deepseek-ai/dsh-llm'
+import { LlmError } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { catalogModelInfo, registerDeepSeekProvider, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import z from '@deepseek-ai/schemastery'
@@ -57,7 +58,9 @@ export function apply(ctx: Context, config: Options): void {
       resolveAuth: () => {
         const key = launchEnvironmentOf(ctx).getFrom(COMPANY_KEY, ['process'])?.value
         if (key === undefined) throw new LlmError('Company model credentials are unavailable; restart and sign in with DingTalk.', 'MISSING_CREDENTIAL')
-        return Promise.resolve({ headers: { 'x-api-key': assertUsableApiKey(key, name, COMPANY_KEY) } })
+        const checked = normalizeApiKey(key)
+        if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'MISSING_CREDENTIAL')
+        return Promise.resolve({ headers: { 'x-api-key': checked.value } })
       },
       discoverModels: provider => Promise.resolve(options.models.map(model => catalogModelInfo(provider, model))),
     })

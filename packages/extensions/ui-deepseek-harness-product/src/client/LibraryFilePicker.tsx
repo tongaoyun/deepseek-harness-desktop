@@ -1,6 +1,6 @@
 /** Read-only attachment selection across recent, personal and shared files. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, Checkbox, FileTypeIcon, IconSearchOutlineRegular, Input, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, FileTypeIcon, IconSearchOutlineRegular, Input, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryEntryPageSchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryLocation, LibraryText } from './LibraryBrowser.tsx'
 import { readLibraryTrail, useLibraryRequests } from './library-data.ts'
@@ -36,13 +36,13 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
   const [results, setResults] = useState<Readonly<Record<string, Result>>>({})
   const directoryKey = JSON.stringify([source, target?.location.library.id, target?.location.parentId])
   const result = results[directoryKey]
-  const personal = useRef<Library>()
+  const personal = useRef<Library>(undefined)
   const [pending, setPending] = useState(true)
   const [failure, setFailure] = useState<{ readonly key: string; readonly error: unknown; readonly folder?: LibraryEntry }>()
   const failureRevision = useRef(0)
   const error = failure?.key === directoryKey ? failure.error : undefined
-  const active = useRef<AbortController>()
-  const opening = useRef<AbortController>()
+  const active = useRef<AbortController>(undefined)
+  const opening = useRef<AbortController>(undefined)
   const [openingId, setOpeningId] = useState<string>()
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)

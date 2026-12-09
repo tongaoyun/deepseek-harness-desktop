@@ -57,10 +57,10 @@
       "path": "../../../packages/core/tools"
     },
     {
-      "path": "../../../packages/core/tool-executor-native"
+      "path": "../../../packages/core/tool-registry-native"
     },
     {
-      "path": "../../../packages/core/tool-executor-ptc"
+      "path": "../../../packages/core/tool-registry-ptc"
     },
     {
       "path": "../../../packages/jobs/jobs"

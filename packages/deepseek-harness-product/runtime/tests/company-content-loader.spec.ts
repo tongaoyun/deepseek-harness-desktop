@@ -8,7 +8,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { CompanyContent } from '../src/company-content.ts'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import type { DeepSeekHarnessProductIpc } from '../src/deepseek-harness-product-ipc.ts'
@@ -24,6 +26,7 @@ async function fixture(bridge: Pick<DeepSeekHarnessProductIpc, 'invoke'>, settle
   const root = await mkdtemp(join(tmpdir(), 'company-content-loader-'))
   vi.stubEnv('DSH_HOME', root)
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   onTestFinished(async () => {
     settle()
     try { await ctx.fiber.dispose() }
@@ -91,7 +94,7 @@ it('keeps a native Session observation for remaining readers and cancels it when
   const invoke = vi.fn<DeepSeekHarnessProductIpc['invoke']>(async () => roots)
   const { ctx, company } = await fixture({ invoke }, () => { gate.resolve(undefined) })
   const sessionId = SessionId('shared-company-session')
-  ctx.sessions.create(sessionId)
+  await createLiveSession(ctx, { id: sessionId })
   const observe = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
   let signal: AbortSignal | undefined
   vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementationOnce(async (id, options) => {
@@ -127,7 +130,7 @@ it.each(['observation', 'verification'] as const)(
     })
     const { ctx, company, fiber } = await fixture({ invoke }, () => { gate.resolve(undefined) })
     const sessionId = SessionId('unloaded-company-session')
-    ctx.sessions.create(sessionId)
+    await createLiveSession(ctx, { id: sessionId })
     if (phase === 'observation') {
       const observe = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
       vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementationOnce(async (id, options) => {

@@ -31,10 +31,3 @@ it.each([
   expect(screen.getByRole('button', { name: action })).toBeTruthy()
   expect(screen.queryByText(/已配置|就绪|待配置|停用|不可用|已连接/)).toBeNull()
 })
-
-it('offers device configuration only when required by the connector', () => {
-  const entry = items([{ id: 'crm', name: 'CRM', authMode: 'none', canConfigure: true, tools: [] }])[0]!
-  render(<ConnectorDetail product={localDetail(entry)} t={t} onCatalogChanged={async () => {}} />)
-  expect(screen.getByRole('button', { name: zh.configureDevice })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: zh.authorize })).toBeNull()
-})

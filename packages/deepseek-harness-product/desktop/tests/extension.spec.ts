@@ -7,7 +7,7 @@ import { ProductError } from '@deepseek-harness/product/errors'
 import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
 import { createExtension } from '../src/index.ts'
 import { isProductMethod } from '@deepseek-harness/product/protocol'
-import { PersonalConnectors } from '../src/personal-connectors.ts'
+import { ConnectorProxy } from '../src/connector-proxy.ts'
 import { setImmediate } from 'node:timers/promises'
 
 const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek-harness/product/dingtalk-auth').ensureDingTalkSession>(),
@@ -72,7 +72,7 @@ vi.mock('@deepseek-harness/product/bridge', () => ({ DeepSeekHarnessProductBridg
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
-  vi.spyOn(PersonalConnectors.prototype, 'close').mockImplementation(fixture.connectorsClose)
+  vi.spyOn(ConnectorProxy.prototype, 'close').mockImplementation(fixture.connectorsClose)
   fixture.session = { authenticated: true, employeeId: 'fixture' }
   fixture.invokeRuntime.mockReset().mockResolvedValue([])
   fixture.companyContent.mockReset().mockResolvedValue(null)
@@ -555,7 +555,7 @@ it('invalidates employee resources in session order before awaiting an old compa
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   const closingCompany = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  const resets = vi.spyOn(PersonalConnectors.prototype, 'resetIdentity')
+  const resets = vi.spyOn(ConnectorProxy.prototype, 'resetIdentity')
   const pending: Promise<unknown>[] = []
   try {
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
@@ -619,7 +619,7 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
   const failure = new Error('Local session storage is unavailable')
-  const resets = vi.spyOn(PersonalConnectors.prototype, 'resetIdentity')
+  const resets = vi.spyOn(ConnectorProxy.prototype, 'resetIdentity')
   let pending: Promise<unknown> | undefined
   try {
     const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession

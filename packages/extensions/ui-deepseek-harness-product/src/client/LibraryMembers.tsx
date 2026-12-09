@@ -1,6 +1,6 @@
 /** Explicit team membership managed with native dialogs and the existing library transport. */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, Input, Menu, Modal, SegmentedControl, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, Input, Menu, Modal, SegmentedControl, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibrarySchema, LibraryMemberPageSchema, LibraryCandidateSchema, LibraryCandidatePageSchema, type Library, type LibraryMember } from '@deepseek-harness/product/library'
 import { z } from 'zod'
 import { productFailure } from '@deepseek-harness/product/errors'
@@ -65,8 +65,8 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
   const [role, setRole] = useState<'EDITOR' | 'VIEWER'>('VIEWER')
   const [mutation, setMutation] = useState<MemberAction>()
   const busy = mutation !== undefined
-  const writing = useRef<AbortController>()
-  const reading = useRef<AbortController>()
+  const writing = useRef<AbortController>(undefined)
+  const reading = useRef<AbortController>(undefined)
   const root = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   const area = useRef<HTMLElement | null>(null)
   const captureResult = useResultFocus(area, () => {

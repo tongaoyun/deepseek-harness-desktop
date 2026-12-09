@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { makeTranslate, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ConversationController } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { InputHub } from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/hub.ts'
 import { ComposerBlockRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/blocks.ts'
@@ -21,7 +22,7 @@ async function fixture() {
   const reference = runtime.sessions.retain('library-session' as never)
   await reference.ready
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
-  const fiber = runtime.ctx.plugin(ConversationController, { input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: 2 })
+  const fiber = runtime.ctx.plugin(ConversationController, { input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: createSnapshotStore(2) })
   await fiber.await()
   const conversation = runtime.ctx.get('conversation') as ConversationController
   const binding = runtime.sessions.binding('library-session')

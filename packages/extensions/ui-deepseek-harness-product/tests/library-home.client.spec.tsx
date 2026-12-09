@@ -439,8 +439,9 @@ it('creates a folder from home, retaining its failed draft and receipt, then ret
   expect(writes[0]?.[1]).toMatchObject({ libraryId: library.id, parentId: null, name: '合同模板' })
   expect(document.activeElement).toBe(trigger)
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
+  const retry = await screen.findByRole('button', { name: zh.retry })
   failedRefresh = false
-  fireEvent.click(screen.getByRole('button', { name: zh.retry }))
+  fireEvent.click(retry)
   await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   expect(f.read.mock.calls.filter(([method]) => method === 'library.folders.create')).toHaveLength(2)
   expect(screen.getByRole('button', { name: zh.libraryPersonal }).getAttribute('aria-current')).toBe('page')

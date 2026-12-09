@@ -145,7 +145,7 @@
     "resumedResult": [
       {
         "type": "text",
-        "text": "{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"Executed catalog_read_00\"\n    }\n  ]\n}"
+        "text": "Executed catalog_read_00\n"
       }
     ]
   },

@@ -10,10 +10,11 @@ import { boot, initProfile, readProfilePatches, type ProfileContext } from '@dee
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import Settings from '@deepseek-ai/dsh-settings'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Skills from '@deepseek-ai/dsh-skill'
-import Sessions from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionQuery from '@deepseek-ai/dsh-session-query-sqlite'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
@@ -98,6 +99,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     { id: 'executor', name: 'cordis:executor' }, { id: 'tools', name: 'cordis:tools' }, { id: 'prompt', name: 'cordis:prompt' },
     { id: 'skills', name: 'cordis:skills' }, { id: 'sessions', name: 'cordis:sessions' },
     { id: 'query', name: 'cordis:query', config: { path: ':memory:', openAt: 'never' } },
+    { id: 'session-data', name: 'cordis:sessionData' },
     { id: 'persistence', name: 'cordis:persistence', config: { root: join(home, 'sessions'), compression: 'none' } },
     { id: 'projections', name: 'cordis:projections' }, { id: 'fs', name: 'cordis:fs' },
     { id: 'directory', name: 'cordis:directory' }, { id: 'llm', name: 'cordis:llm' },
@@ -115,7 +117,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   writeFileSync(join(directory, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),
-    cwd: home, home, overlays: [], telemetryDisabledEnv: undefined }
+    cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
   let pinCount = 0
   let holdPins = false
   const pendingPins: AbortSignal[] = []
@@ -124,7 +126,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, tools: Tools, executor: NativeExecutor,
       prompt: SystemPrompt, subagents: Subagents, agentTeams: AgentTeams, teamTools: TeamTools,
       subagentTools: SubagentTools, subagentControl: SubagentControl, spawn: Spawn,
-      skills: Skills, sessions: Sessions, web: WebServer, typert: Typert, gateway: Gateway, access: Access,
+      skills: Skills, sessions: Sessions, sessionData: PersistedSessionData, web: WebServer, typert: Typert, gateway: Gateway, access: Access,
       query: SessionQuery, persistence: SessionPersistence, projections: SessionProjections, fs: FileSystem, directory: WorkingDirectory,
       llm: Llm, agents: Agents, loop: AgentLoop, company: { inject: ['sessions', 'sessionQuery', 'systemPrompt'], apply(owner: Context) {
         new CompanyContent(owner, { invoke: async (method, payload, signal) => {
@@ -300,19 +302,21 @@ it('restores personal experts through the builtin profile and official Settings 
   initProfile(directory, [])
   writeFileSync(join(directory, 'cordis.yml'), '[]\n')
   writeFileSync(join(directory, 'cordis.patch.yml'), JSON.stringify([
-    { insert: [{ id: 'editor', name: 'cordis:editor' }, { id: 'settings', name: 'cordis:settings' },
+    { insert: [{ id: 'sessions', name: 'cordis:sessions' }, { id: 'projections', name: 'cordis:projections' }, { id: 'editor', name: 'cordis:editor' }, { id: 'settings', name: 'cordis:settings' },
       { id: 'executor', name: 'cordis:executor' }, { id: 'tools', name: 'cordis:tools' }, { id: 'prompt', name: 'cordis:prompt' },
       { id: 'web', name: 'cordis:web', config: { host: '127.0.0.1', port: 0 } }] },
   ]))
+  const overlay = join(directory, 'experts.overlay.yml')
+  writeFileSync(overlay, JSON.stringify(builtinCapabilityPatches().flatMap(patch => 'insert' in patch && patch.insert !== undefined
+    ? [{ ...patch, insert: patch.insert.filter(entry => entry.id === 'agency-agents') }] : [])))
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),
-    cwd: home, home, overlays: builtinCapabilityPatches().flatMap(patch => 'insert' in patch && patch.insert !== undefined
-      ? [{ ...patch, insert: patch.insert.filter(entry => entry.id === 'agency-agents') }] : []), telemetryDisabledEnv: undefined }
+    cwd: home, home, overlayPaths: [overlay], telemetryDisabledEnv: undefined }
   const start = () => boot('test', join(directory, 'cordis.yml'), readProfilePatches('test', profile), (ctx) => {
     ctx.provide('profileContext', profile)
     ctx.provide('subagents', { getProvider: () => ({ capabilities: {} }) })
     Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, tools: Tools, executor: NativeExecutor,
-      prompt: SystemPrompt, subagents: Subagents, agentTeams: AgentTeams, teamTools: TeamTools,
+      prompt: SystemPrompt, sessions: Sessions, projections: SessionProjections, subagents: Subagents, agentTeams: AgentTeams, teamTools: TeamTools,
       subagentTools: SubagentTools, subagentControl: SubagentControl, spawn: Spawn, web: WebServer })
   })
   const first = await start()

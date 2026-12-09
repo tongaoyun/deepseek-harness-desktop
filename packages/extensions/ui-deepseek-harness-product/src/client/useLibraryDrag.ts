@@ -23,8 +23,8 @@ export function useLibraryDrag(options: {
   readonly onFinish: () => void
 }): LibraryDragProps {
   const request = useLibraryRequests()
-  const source = useRef<LibraryItem>()
-  const active = useRef<AbortController>()
+  const source = useRef<LibraryItem>(undefined)
+  const active = useRef<AbortController>(undefined)
   const [moving, setMoving] = useState<string>()
   const [target, setTarget] = useState<string>()
   useEffect(() => () => { active.current?.abort(); source.current = undefined }, [])

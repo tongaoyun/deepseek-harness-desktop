@@ -13,9 +13,11 @@ import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentLayerInput } fro
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import ProductCredentials from '../src/credentials.ts'
-import { hasProviderApiKey } from '@deepseek-ai/dsh-api-session-controller/src/catalog.ts'
+import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
 import Agents from '@deepseek-ai/dsh-agent'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import Projections from '@deepseek-ai/dsh-session-projection'
 import Llm, { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import * as PiAi from '@deepseek-ai/dsh-llm-pi-ai'
@@ -57,19 +59,20 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
     { id: 'settings', name: 'cordis:settings' },
     { id: 'agent-default-model', name: 'cordis:model', config: initial },
     ...nativeRows,
+    { id: 'deepseek-auth', name: 'cordis:deepseek-auth' },
     { id: 'llm-deepseek', name: 'cordis:native-deepseek', config: { models: [{ id: 'deepseek-flash' }] } },
   ] }]))
   await writeFile(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = { name: 'test', startedBundles: ['test-bundle'], dir,
     patchPath: join(dir, 'cordis.patch.yml'), installAnchor: join(home, 'package.json'), cwd: home, home,
-    overlays: [], telemetryDisabledEnv: undefined }
+    overlayPaths: [], telemetryDisabledEnv: undefined }
   const start = async () => {
     const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (ctx) => {
       ctx.provide('profileContext', profile)
       ctx.provide('appReady', { onReady: (listener: () => void) => { listener(); return () => {} } })
       ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: environment }, ...fallbacks]))
       Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, model: DefaultModel,
-        credentials: ProductCredentials, 'test-llm': Llm, 'test-pi': PiAi, 'native-deepseek': DeepSeekApiKey, 'product-inference': ProductInference })
+        credentials: ProductCredentials, 'deepseek-auth': DeepSeekAuth, 'test-llm': Llm, 'test-pi': PiAi, 'native-deepseek': DeepSeekApiKey, 'product-inference': ProductInference })
     })
     started.push(ctx)
     const edit = ctx.configEditor.edit.bind(ctx.configEditor)
@@ -92,6 +95,7 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
 
 async function createAgent(ctx: Awaited<ReturnType<typeof fixture>>['ctx'], id: string, provider: string, model: string) {
   await ctx.plugin(Sessions)
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(Projections)
   await ctx.plugin(Agents)
   await ctx.plugin(Tools)
@@ -131,11 +135,9 @@ it.each([true, false])('uses native provider credential detection for a DeepSeek
   expect(await ctx.credentials.describe(credentialRef('DEEPSEEK_API_KEY'))).toMatchObject({ configured: false })
   expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: present,
     ...present ? { source: 'env' } : {} })
-  expect(await hasProviderApiKey(ctx)).toBe(present)
   await configure([credentials])
   expect(ctx.llm.listConfigurableProviders().map(row => row.provider)).not.toContain('product-deepseek')
   expect(ctx.settings.describe().map(row => row.ns)).not.toContain('product-inference-default')
-  expect(await hasProviderApiKey(ctx)).toBe(false)
 })
 
 it('advertises company credentials before a generic-only route completes its native configuration write', async () => {
@@ -160,7 +162,7 @@ it('advertises company credentials before a generic-only route completes its nat
   expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-gateway')
   expect(ctx.llm.listConfigurableProviders()).toContainEqual({ provider: 'product-deepseek', displayName: 'Enterprise DeepSeek',
     settingsNs: 'product-inference-default', settingsPath: [] })
-  expect(await hasProviderApiKey(ctx)).toBe(true)
+  expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: true })
   release.resolve(undefined)
   await entered.promise
   expect(ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
@@ -208,7 +210,6 @@ it.each(['current-employee-key', '', undefined])('uses only the signed-in employ
   const companyKey = credentialRef('DSH_PRODUCT_MODEL_API_KEY')
   expect(await ctx.credentials.resolve(companyKey)).toEqual(present ? { value: 'current-employee-key', source: 'env' } : undefined)
   expect(await ctx.credentials.describe(companyKey)).toEqual({ configured: present, writable: false, ...present ? { source: 'env' } : {} })
-  expect(await hasProviderApiKey(ctx)).toBe(true)
   expect(await ctx.llm.listModels('product-gateway')).toHaveLength(present ? 1 : 0)
   const chunks = []
   for await (const chunk of ctx.llm.stream({ provider: 'product-gateway', model: 'gpt-example', messages: [] })) chunks.push(chunk)

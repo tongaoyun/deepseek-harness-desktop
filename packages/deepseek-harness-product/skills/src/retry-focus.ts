@@ -1,6 +1,6 @@
 /** Focus recovery for skill read retries removed by a confirmed result. */
 import { useCallback, useLayoutEffect, useRef, type RefCallback } from 'react'
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Hand a removed retry's focus to its current result without scrolling or taking another control's focus.
  * @param getTarget Resolve the focus destination after React commits the result.
@@ -8,7 +8,7 @@ import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
  */
 export function useRetryFocus(getTarget: () => HTMLElement | null | undefined): RefCallback<HTMLButtonElement> {
   const retry = useRef<HTMLButtonElement | null>(null)
-  const removed = useRef<HTMLButtonElement>()
+  const removed = useRef<HTMLButtonElement>(undefined)
   const ref = useCallback((node: HTMLButtonElement | null) => {
     const previous = retry.current
     if (!node && previous && previous.ownerDocument.activeElement === previous) removed.current = previous

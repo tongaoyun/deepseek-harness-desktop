@@ -17,12 +17,14 @@ import Subprocess from '@deepseek-ai/dsh-subprocess-local'
 import Sandbox from '@deepseek-ai/dsh-sandbox-local'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import NodePtcRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-registry-ptc'
 import Tools from '@deepseek-ai/dsh-tools'
 import Llm, { LlmAdapter, ToolCallId, createUserMessage, projectToolUpdates,
   type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import Sessions, { SessionId, interruptedTurnClosers, type SessionEvent } from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { SessionId, interruptedTurnClosers, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
 import Approval, { type ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
@@ -156,6 +158,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     { id: 'prompt', name: 'cordis:prompt' }, { id: 'tools', name: 'cordis:tools' },
     { id: 'llm', name: 'cordis:llm' }, { id: 'sessions', name: 'cordis:sessions' },
     { id: 'projections', name: 'cordis:projections' },
+    { id: 'session-data', name: 'cordis:sessionData' },
     { id: 'persistence', name: 'cordis:persistence', config: { root: join(home, 'sessions'), compression: 'none' } },
     { id: 'agents', name: 'cordis:agents' }, { id: 'loop', name: 'cordis:loop', config: { agents: [] } },
     { id: 'presets', name: 'cordis:presets', config: { default: 'minimal' } }, { id: 'approval', name: 'cordis:approval' },
@@ -170,12 +173,12 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   await writeFile(join(directory, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),
-    cwd: home, home, overlays: [], telemetryDisabledEnv: undefined }
+    cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
   const start = async () => {
     const ctx = await boot('test', join(directory, 'cordis.yml'), readProfilePatches('test', profile), async (ctx) => {
       ctx.provide('profileContext', profile)
       ctx.provide('sessionQuery', { listSessions: async () => [] })
-      Object.assign(ctx.loader.builtins, { prompt: SystemPrompt, tools: Tools, llm: Llm, sessions: Sessions,
+      Object.assign(ctx.loader.builtins, { prompt: SystemPrompt, tools: Tools, llm: Llm, sessions: Sessions, sessionData: PersistedSessionData,
         projections: SessionProjections, persistence: Jsonl, agents: Agents, loop: AgentLoop, presets: Presets, approval: Approval,
         'working-directory': WorkingDirectory, 'mcp-resources': McpResources, fs: FileSystem, subprocess: Subprocess,
         sandbox: Sandbox, 'sandbox-policy': SandboxPolicy, ptc: NodePtcRuntime,
@@ -188,7 +191,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     await runtimeFiber
     runtimeFibers.set(ctx, runtimeFiber)
     contexts.push(ctx)
-    expect(ctx.tools.schemas().filter(tool => names.includes(tool.name))).toHaveLength(0)
+    expect(ctx.tools.getAll().filter(tool => names.includes(tool.name))).toHaveLength(0)
     ctx.on('approval/request', (request) => {
       approvals.push(request.toolName)
       return Promise.resolve(answers.shift() ?? 'rejected')
@@ -223,7 +226,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const resources = await executeTool(ctx, a.handle.agent, 'list_mcp_resources', { server: serverName }, ToolCallId('native-resource'))
   expect(resources.isError).toBe(false)
   expect(JSON.stringify(resources.content)).toContain('erp://orders/policy')
-  expect(ctx.tools.schemas(a.handle.agent).filter(tool => names.includes(tool.name))).toEqual([])
+  expect(ctx.tools.getAll(a.handle.agent).filter(tool => names.includes(tool.name))).toEqual([])
   // A malicious/incorrect model cannot call an undiscovered registered tool directly.
   answers.push('rejected', 'allowed-once', 'rejected')
   await run(a.handle.agent, a.model, [call('orders_read_00'), discover('订单', 2), call('orders_read_00'),
@@ -244,9 +247,9 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   expect(interruptedPrefix.filter(event => event.type === 'request/header').at(-1)?.data.header.tools
     ?.some(tool => names.includes(tool.name))).toBe(false)
   const crash = await create(ctx, 'erp-proof-crash', false, [...interruptedPrefix, ...interruptedTurnClosers(interruptedPrefix)])
-  expect(ctx.tools.schemas(crash.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
+  expect(ctx.tools.getAll(crash.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
   await crash.handle.dispose()
-  expect(ctx.tools.schemas(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(ctx.tools.getAll(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   const first = a.model.requests[0]!
   expect(JSON.stringify(first.messages)).toContain('ERP fixture instructions: use exact record identifiers.')
   const afterDiscovery = a.model.requests[2]!
@@ -258,17 +261,17 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   }
   // Discovery bounds and undeclared metadata cannot widen the catalog.
   await run(b.handle.agent, b.model, [discover('查询', 11), discover('Undeclared', 10), discover('不存在', 2)])
-  expect(ctx.tools.schemas(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(ctx.tools.getAll(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   expect(calls).toEqual(['orders_read_00', 'orders_write'])
   // Keep an unrelated native tool available; this mask applies only to the ERP namespace.
-  expect(ctx.tools.schemas(a.handle.agent).some(tool => tool.name.startsWith('knowledge_'))).toBe(false)
+  expect(ctx.tools.getAll(a.handle.agent).some(tool => tool.name.startsWith('knowledge_'))).toBe(false)
   available = false
   const resourceCalls = protocol.filter(method => method === 'resources/list').length
   expect((await executeTool(ctx, a.handle.agent, 'list_mcp_resources', { server: serverName }, ToolCallId('revoked-resource'))).isError).toBe(true)
   expect(protocol.filter(method => method === 'resources/list')).toHaveLength(resourceCalls)
   await run(a.handle.agent, a.model, [call('orders_read_00')])
   await run(b.handle.agent, b.model, [discover('库存', 1)])
-  expect(ctx.tools.schemas(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(ctx.tools.getAll(b.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   available = true
   version = '2.0.0'
   await run(a.handle.agent, a.model, [call('orders_read_00')])
@@ -283,8 +286,8 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   ])
   expect(calls.slice(callsBeforeParallel).sort()).toEqual(['orders_read_00', 'warehouse_read_00'])
   expect(protocol.filter(method => method === 'initialize')).toHaveLength(connectionsBeforeParallel)
-  expect(ctx.tools.schemas(a.handle.agent).some(tool => tool.name === publicName('warehouse_read_00'))).toBe(false)
-  expect(ctx.tools.schemas(b.handle.agent).some(tool => tool.name === publicName('orders_read_00'))).toBe(false)
+  expect(ctx.tools.getAll(a.handle.agent).some(tool => tool.name === publicName('warehouse_read_00'))).toBe(false)
+  expect(ctx.tools.getAll(b.handle.agent).some(tool => tool.name === publicName('orders_read_00'))).toBe(false)
   // Native JSONL, followed by a fresh Loader/context/MCP connection (no in-memory seed).
   const persistedEvents = a.handle.agent.session.snapshotEvents()
   await a.handle.dispose()
@@ -293,10 +296,10 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const restarted = await start()
   const restored = await create(restarted, 'erp-proof-a', true)
   const recoveredCrash = await create(restarted, 'erp-proof-crash', true)
-  expect(restarted.tools.schemas(recoveredCrash.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
+  expect(restarted.tools.getAll(recoveredCrash.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
   await recoveredCrash.handle.dispose()
   expect(ctx.get('tools')).toBeUndefined()
-  expect(restarted.tools.schemas(restored.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(3)
+  expect(restarted.tools.getAll(restored.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(3)
   expect(restored.handle.agent.session.snapshotEvents().slice(0, persistedEvents.length)).toEqual(persistedEvents)
   const persisted = await restarted.sessionPersistence.open(SessionId('erp-proof-b'), 'read')
   try { expect((await persisted.read()).events.some(event => event.type === 'tool/result')).toBe(true) }
@@ -339,7 +342,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     const content = result.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
     const found = z.object({ tools: z.array(z.object({ toolName: z.string() })) }).parse(JSON.parse(content))
     expect(found.tools.map(tool => tool.toolName)).toEqual(expected ? [expected] : [])
-    expect(restarted.tools.schemas(search.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name))
+    expect(restarted.tools.getAll(search.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name))
       .toEqual(expected ? [publicName(expected)] : [])
     expect(JSON.stringify(search.model.requests.at(-1)?.messages)).toContain(query.query)
     for (const variant of query.queryVariants ?? []) expect(JSON.stringify(search.model.requests.at(-1)?.messages)).toContain(variant)
@@ -348,7 +351,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     await search.handle.dispose()
     if (index === 0) {
       const recovered = await create(restarted, `erp-reformulation-${index}`, true)
-      expect(restarted.tools.schemas(recovered.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name))
+      expect(restarted.tools.getAll(recovered.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name))
         .toEqual([publicName('orders_write')])
       expect(recovered.handle.agent.session.snapshotEvents().filter(event => event.type === 'tool/call').at(-1))
         .toMatchObject({ data: { arguments: JSON.stringify({ ...query, limit: 1 }) } })
@@ -359,7 +362,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   // Exact references bypass keyword ranking, preserve raw identities and retain native write approval.
   const precise = await create(restarted, 'erp-exact')
   await run(precise.handle.agent, precise.model, [discover('完全不相关的别名', 1)])
-  expect(restarted.tools.schemas(precise.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll(precise.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   answers.push('rejected', 'allowed-once')
   const beforeExact = calls.length
   await run(precise.handle.agent, precise.model, [exact(['orders_read_07', 'finance_write']),
@@ -376,13 +379,13 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const exactEnd = exactEvents.indexOf(exactResult)
   const exactPrefix = exactEvents.slice(0, exactEnd + 1)
   const exactCrash = await create(restarted, 'erp-exact-crash', false, [...exactPrefix, ...interruptedTurnClosers(exactPrefix)])
-  expect(restarted.tools.schemas(exactCrash.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name).sort())
+  expect(restarted.tools.getAll(exactCrash.handle.agent).filter(tool => names.includes(tool.name)).map(tool => tool.name).sort())
     .toEqual([publicName('orders_read_07'), publicName('finance_write')].sort())
   await exactCrash.handle.dispose()
   expect(JSON.stringify(exactEvents)).not.toContain(credential)
   await precise.handle.dispose()
   const preciseRestored = await create(restarted, 'erp-exact', true)
-  expect(restarted.tools.schemas(preciseRestored.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
+  expect(restarted.tools.getAll(preciseRestored.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
   await preciseRestored.handle.dispose()
   const invalidExact = await create(restarted, 'erp-exact-invalid')
   const expectExactFailure = async (step: Step, message: string) => {
@@ -391,7 +394,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     const result = invalidExact.handle.agent.session.snapshotEvents().filter(event => event.type === 'tool/result').at(-1)
     expect(result).toMatchObject({ data: { message: { isError: true } } })
     expect(JSON.stringify(result)).toContain(message)
-    expect(restarted.tools.schemas(invalidExact.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+    expect(restarted.tools.getAll(invalidExact.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
     expect(calls).toHaveLength(before)
   }
   await expectExactFailure(exact(['orders_read_08', 'undeclared_admin']), '未声明或已移除')
@@ -429,8 +432,8 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const shadowName = publicToolName(connectorServerName('erp-shadow'), 'orders_read_08')
   await run(shadow.handle.agent, shadow.model, [exact(['orders_read_08'], 'erp-shadow'),
     { name: shadowName, arguments: { recordId: 'shadow' } }])
-  expect(restarted.tools.schemas(shadow.handle.agent).some(tool => tool.name === shadowName)).toBe(true)
-  expect(restarted.tools.schemas(shadow.handle.agent).some(tool => tool.name === publicName('orders_read_08'))).toBe(false)
+  expect(restarted.tools.getAll(shadow.handle.agent).some(tool => tool.name === shadowName)).toBe(true)
+  expect(restarted.tools.getAll(shadow.handle.agent).some(tool => tool.name === publicName('orders_read_08'))).toBe(false)
   expect(calls.at(-1)).toBe('orders_read_08')
   await shadow.handle.dispose()
   missingNative = false
@@ -439,10 +442,10 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const capacity = await create(restarted, 'erp-exact-capacity')
   const seven = definitions.slice(10, 17).map(tool => tool.name)
   await run(capacity.handle.agent, capacity.model, [exact(seven), exact(['orders_read_17', 'orders_read_18'])])
-  expect(restarted.tools.schemas(capacity.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(7)
-  expect(restarted.tools.schemas(capacity.handle.agent).some(tool => tool.name === publicName('orders_read_17'))).toBe(false)
+  expect(restarted.tools.getAll(capacity.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(7)
+  expect(restarted.tools.getAll(capacity.handle.agent).some(tool => tool.name === publicName('orders_read_17'))).toBe(false)
   await run(capacity.handle.agent, capacity.model, [exact(['orders_read_17']), exact(seven)])
-  expect(restarted.tools.schemas(capacity.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(8)
+  expect(restarted.tools.getAll(capacity.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(8)
   await capacity.handle.dispose()
   const cancelled = await create(restarted, 'erp-proof-cancel')
   const controller = new AbortController()
@@ -454,7 +457,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   heldCatalog.release.resolve(null)
   expect((await cancelling).isError).toBe(true)
   heldCatalog = undefined
-  expect(restarted.tools.schemas(cancelled.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll(cancelled.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   await cancelled.handle.dispose()
   // Refresh hides the background generation, keeps loaded schemas pinned and recovers identical definitions.
   const refreshControl = control
@@ -464,7 +467,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   heldCatalog = { started: Promise.withResolvers<null>(), release: Promise.withResolvers<null>() }
   const refreshing = refreshControl.refreshConnectors()
   await heldCatalog.started.promise
-  expect(restarted.tools.schemas().some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll().some(tool => names.includes(tool.name))).toBe(false)
   expect((await executeTool(restarted, refreshAgent.handle.agent, publicName('warehouse_read_00'), { recordId: 'x' }, ToolCallId('during-refresh'))).isError).toBe(true)
   heldCatalog.release.resolve(null)
   await refreshing
@@ -481,7 +484,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const newDefinition = { ...definitions[0]!, name: 'returns_read', description: '退货售后查询' }
   definitions.push(newDefinition)
   await refreshControl.refreshConnectors()
-  expect(restarted.tools.schemas().some(tool => tool.name === publicName('returns_read'))).toBe(false)
+  expect(restarted.tools.getAll().some(tool => tool.name === publicName('returns_read'))).toBe(false)
   await run(refreshAgent.handle.agent, refreshAgent.model, [discover('退货', 1), call('returns_read')])
   expect(calls.at(-1)).toBe('returns_read')
   await refreshAgent.handle.dispose()
@@ -492,9 +495,9 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   restarted.llm.registerAdapter(['child'], childModel)
   const child = await restarted.agents.create({ sessionId: SessionId('erp-child'), meta: { parentSession: parent.handle.agent.id, origin: 'subagent', delegationDepth: 1 },
     agentOptions: { provider: 'child', model: 'fixture' }, setup(owner) { owner.tools.restrict({ deny: [DISCOVER] }) } })
-  expect(restarted.tools.schemas(child.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll(child.agent).some(tool => names.includes(tool.name))).toBe(false)
   await run(child.agent, childModel, [discover('库存', 1), call('orders_read_00')])
-  expect(restarted.tools.schemas(child.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll(child.agent).some(tool => names.includes(tool.name))).toBe(false)
   await child.dispose()
   await parent.handle.dispose()
   const ptc = await create(restarted, 'erp-ptc')
@@ -505,9 +508,9 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   expect(ptc.handle.agent.session.snapshotEvents().some(event => event.type === 'tool/result' && event.data.message.isError)).toBe(true)
   await run(ptc.handle.agent, ptc.model, [
     { name: 'run_code', arguments: { description: 'Discover the catalog lookup tool',
-      code: `return await tools.${DISCOVER}({ connectorId: "erp", toolNames: ["catalog_read_00"] });` } },
+      code: `inspect(await tools.${DISCOVER}({ connectorId: "erp", toolNames: ["catalog_read_00"] }));` } },
     { name: 'run_code', arguments: { description: 'Read the selected catalog record',
-      code: `return await tools.${publicName('catalog_read_00')}({ recordId: "ptc" });` } },
+      code: `inspect(await tools.${publicName('catalog_read_00')}({ recordId: "ptc" }));` } },
   ])
   expect(calls.slice(ptcCalls), JSON.stringify(ptc.handle.agent.session.snapshotEvents()
     .filter(event => event.type === 'tool/result' || event.type === 'tool/ptc-dispatch'))).toEqual(['catalog_read_00'])
@@ -518,11 +521,11 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   await ptc.handle.dispose()
   const ptcRestored = await create(restarted, 'erp-ptc', true)
   ptcRestored.handle.agent.model.select({ provider: ptcRestored.provider, model: 'fixture' })
+  expect(restarted.tools.getAll(ptcRestored.handle.agent).some(tool => tool.name === publicName('catalog_read_00'))).toBe(true)
   await ptcRestored.handle.agent.ctx.plugin(PtcToolExecutor, { maxParallelSubCalls: 10 })
-  expect(restarted.tools.schemas(ptcRestored.handle.agent).some(tool => tool.name === publicName('catalog_read_00'))).toBe(true)
   await run(ptcRestored.handle.agent, ptcRestored.model, [
     { name: 'run_code', arguments: { description: 'Read the restored catalog record',
-      code: `return await tools.${publicName('catalog_read_00')}({ recordId: "ptc-restored" });` } },
+      code: `inspect(await tools.${publicName('catalog_read_00')}({ recordId: "ptc-restored" }));` } },
   ])
   expect(calls.slice(ptcCalls)).toEqual(['catalog_read_00', 'catalog_read_00'])
   const ptcEvidence = {
@@ -546,7 +549,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
       { connectorId: 'erp', toolNames: ['catalog_read_00'] }, ToolCallId(`ptc-${id}-direct`))
     expect(denied.isError).toBe(true)
     expect(calls).toHaveLength(callsBefore)
-    expect(restarted.tools.schemas(damagedPtc.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+    expect(restarted.tools.getAll(damagedPtc.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
     await damagedPtc.handle.dispose()
   }
   // Complete UTF-8 output is bounded before installing any definition.
@@ -556,8 +559,8 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   const bounded = await create(restarted, 'erp-bounded')
   await run(bounded.handle.agent, bounded.model, [discover('oversizedunique', 1), exact(['orders_read_08', 'oversized_read'])])
   expect(bounded.handle.agent.session.snapshotEvents().some(event => event.type === 'tool/result' && event.data.message.isError)).toBe(true)
-  expect(restarted.tools.schemas(bounded.handle.agent).some(tool => tool.name === publicName('oversized_read'))).toBe(false)
-  expect(restarted.tools.schemas(bounded.handle.agent).some(tool => tool.name === publicName('orders_read_08'))).toBe(false)
+  expect(restarted.tools.getAll(bounded.handle.agent).some(tool => tool.name === publicName('oversized_read'))).toBe(false)
+  expect(restarted.tools.getAll(bounded.handle.agent).some(tool => tool.name === publicName('orders_read_08'))).toBe(false)
   await bounded.handle.dispose()
   definitions.pop()
   await refreshControl.refreshConnectors()
@@ -567,7 +570,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
     ? { kind: 'block', feedback: [{ type: 'text', text: 'Fixture rejects discovery result.' }] } : next())
   await run(rejected.handle.agent, rejected.model, [discover('财务', 1)])
   rejectDiscovery()
-  expect(restarted.tools.schemas(rejected.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(restarted.tools.getAll(rejected.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   await rejected.handle.dispose()
   const damaged = await create(restarted, 'erp-live-damaged')
   await run(damaged.handle.agent, damaged.model, [discover('库存', 1)])
@@ -617,7 +620,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   await restarted.fiber.dispose()
   const changed = await start()
   const exactRestarted = await create(changed, 'erp-exact', true)
-  expect(changed.tools.schemas(exactRestarted.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
+  expect(changed.tools.getAll(exactRestarted.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(2)
   await exactRestarted.handle.dispose()
   const blocked = await create(changed, 'erp-proof-a', true)
   const beforeCalls = [...calls]
@@ -628,7 +631,7 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   expect(calls).toEqual(beforeCalls)
   await blocked.handle.dispose()
   const isolated = await create(changed, 'erp-proof-isolated')
-  expect(changed.tools.schemas(isolated.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
+  expect(changed.tools.getAll(isolated.handle.agent).some(tool => names.includes(tool.name))).toBe(false)
   await isolated.handle.dispose()
   // Owner disposal removes both masks and the registrations it introduced.
   const live = await create(changed, 'erp-proof-unload')
@@ -643,8 +646,8 @@ it('proves scoped discovery over 300 ERP tools with native policy, approval, dur
   expect((await pendingDiscovery).isError).toBe(true)
   await unloading
   heldCatalog = undefined
-  expect(changed.tools.schemas(live.handle.agent).some(tool => tool.name === DISCOVER)).toBe(false)
-  expect(changed.tools.schemas(live.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(0)
+  expect(changed.tools.getAll(live.handle.agent).some(tool => tool.name === DISCOVER)).toBe(false)
+  expect(changed.tools.getAll(live.handle.agent).filter(tool => names.includes(tool.name))).toHaveLength(0)
   await live.handle.dispose()
   await expect(JSON.stringify({ ...evidence, discoverySchema, searchEvidence, exactContent: recordedExact, ptcExecution: ptcEvidence,
     exactReferencesAtomic: true, exactReferencesKeepApproval: true, exactReferencesResume: true, exactConnectorIdentity: true,

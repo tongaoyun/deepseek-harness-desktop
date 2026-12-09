@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Menu, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, Menu, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryText } from './LibraryBrowser.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 

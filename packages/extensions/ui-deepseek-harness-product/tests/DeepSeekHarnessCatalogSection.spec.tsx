@@ -1,7 +1,6 @@
+// @vitest-environment jsdom
 import type { ProductApi } from '../src/client/product-api.ts'
 import { productFailure, ProductError } from '@deepseek-harness/product/errors'
-import { ConnectorDraftSchema } from '@deepseek-harness/product/connector-draft'
-// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { StrictMode } from 'react'
@@ -435,28 +434,6 @@ describe('DeepSeekHarness capability navigation', () => {
     expect(invoke.mock.calls.filter(([method]) => method === 'connectors.refresh')).toHaveLength(2)
   })
 
-  it('opens personal connectors after saving and keeps published connectors in the marketplace', async () => {
-    const shared = { id: 'shared-mcp', name: 'Shared MCP', version: '1.0.0', visibility: 'COMPANY', canEdit: false }
-    const invoke = vi.fn(async (method: string, payload?: unknown) => {
-      if (method === 'connectors.list') return [shared]
-      const value = ConnectorDraftSchema.parse(payload)
-      return { kind: 'connector', id: value.id, version: value.version, visibility: 'PERSONAL' }
-    })
-    installProductApi({ invoke })
-    render(<ConnectorsPanel t={t} {...actions()} />)
-    await screen.findByRole('button', { name: new RegExp(shared.name) })
-    fireEvent.click(screen.getByRole('button', { name: zh.addExtension }))
-    fireEvent.change(screen.getByLabelText(zh.mcpServerName), { target: { value: 'My MCP' } })
-    fireEvent.change(screen.getByLabelText(zh.mcpCommand), { target: { value: 'node server.js' } })
-    fireEvent.click(within(screen.getByRole('dialog', { name: zh.addMcpServer })).getByRole('button', { name: zh.addMcp }))
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: zh.addMcpServer })).toBeNull() })
-    const mine = screen.getByRole('tab', { name: zh.mineExtensions })
-    expect(mine.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(mine.id)
-    fireEvent.click(screen.getByRole('tab', { name: zh.extensionMarket }))
-    expect(screen.getByRole('button', { name: new RegExp(shared.name) })).toBeTruthy()
-  })
-
   it('reports partial reconnect failures by name without hiding working connectors and clears them after retry', async () => {
     let available = false
     const pending = deferred<{ connectedIds: string[]; unavailableIds: string[] }>()
@@ -486,40 +463,6 @@ describe('DeepSeekHarness capability navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: zh.refresh }))
     await screen.findByRole('alert')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: zh.refresh }).disabled).toBe(false)
-  })
-  it('configures private values for a shared connector without editing its resource or version', async () => {
-    const entry = { id: 'shared-orders', name: '共享订单连接器', version: '1.0.0', visibility: 'COMPANY',
-      status: 'needs-configuration', ready: false, canEdit: false, canConfigure: true, authMode: 'none', tools: [] }
-    let fail = true
-    const invoke = vi.fn(async (method: string, _payload?: unknown, _requestId?: string) => {
-      if (method === 'connectors.list') return [entry]
-      if (method === 'extensions.connector.configuration.read') return { id: entry.id, version: entry.version, transport: 'streamable-http',
-        url: 'https://mcp.example.test', arguments: [], headers: ['Authorization'], environment: [], configured: false, timeoutSeconds: 60 }
-      if (method === 'extensions.connector.configuration.save') {
-        if (fail) throw new ProductError('CONNECTOR_DISCOVERY_FAILED', 'Discovery failed', true)
-        return { id: entry.id, version: entry.version, configured: true }
-      }
-      return []
-    })
-    installProductApi({ invoke, cancel: vi.fn(), getSession: async () => ({ authenticated: true, employeeId: 'recipient' }) })
-    render(<ConnectorsPanel t={t} {...actions()} />)
-    fireEvent.click(await screen.findByRole('button', { name: /共享订单连接器/ }))
-    fireEvent.click(await screen.findByRole('button', { name: zh.configureDevice }))
-    expect(screen.queryByRole('button', { name: zh.editConnector })).toBeNull()
-    const secret = await screen.findByLabelText<HTMLInputElement>('Authorization')
-    const input = screen.getByDisplayValue<HTMLInputElement>('https://mcp.example.test')
-    fireEvent.change(secret, { target: { value: 'recipient-private-key' } })
-    expect(secret.type).toBe('password')
-    fireEvent.click(screen.getByRole('button', { name: zh.saveConnector }))
-    await screen.findByRole('alert')
-    expect(secret.value).toBe('recipient-private-key')
-    expect(input.readOnly).toBe(true)
-    fail = false
-    fireEvent.click(screen.getByRole('button', { name: zh.saveConnector }))
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: zh.configureDevice })).toBeNull() })
-    expect(invoke).toHaveBeenCalledWith('extensions.connector.configuration.save', { id: entry.id, version: '1.0.0',
-      configuration: { headers: { Authorization: 'recipient-private-key' }, environment: {}, timeoutSeconds: 60 } }, expect.any(String))
-    expect(invoke.mock.calls.some(([method]) => method === 'extensions.connector.update' || method === 'extensions.save')).toBe(false)
   })
 
   it('opens official settings while signed out and routes feedback through employee sign-in', async () => {
@@ -920,7 +863,7 @@ describe('DeepSeekHarness capability navigation', () => {
     const invoke = vi.fn(async (method: string): Promise<unknown> => {
       if (method === 'connectors.list') return [{ id: 'erp', displayName: 'ERP 连接器',
         authMode: 'oauth', authorizationStatus: 'REQUIRED', tools: [] }]
-      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/' }
+      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/', state: 'fixture-state', expiresAt: 2_000_000_000 }
       if (method === 'connectors.authorization.status') {
         subscriber?.({ type: 'catalog.changed' })
         return { connectorId: 'erp', status: 'AUTHORIZED' }
@@ -947,7 +890,7 @@ describe('DeepSeekHarness capability navigation', () => {
     const invoke = vi.fn(async (method: string): Promise<unknown> => {
       if (method === 'connectors.list') return [{ id: 'erp', displayName: 'ERP 连接器',
         authMode: 'oauth', authorizationStatus: 'REQUIRED', tools: [] }]
-      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/' }
+      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/', state: 'fixture-state', expiresAt: 2_000_000_000 }
       if (method === 'connectors.authorization.status') return { connectorId: 'erp', status: 'PENDING' }
       throw new Error(`unexpected method: ${method}`)
     })
@@ -1013,7 +956,7 @@ describe('DeepSeekHarness capability navigation', () => {
     const invoke = vi.fn(async (method: string): Promise<unknown> => {
       if (method === 'connectors.list') return [{ id: 'erp', displayName: 'ERP 连接器', authMode: 'oauth',
         authorizationStatus: authorized ? 'AUTHORIZED' : 'REQUIRED', tools: [] }]
-      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/' }
+      if (method === 'connectors.authorization.begin') return { connectorId: 'erp', status: 'PENDING', authorizationUrl: 'https://auth.example/', state: 'fixture-state', expiresAt: 2_000_000_000 }
       if (method === 'connectors.authorization.status') { authorized = true; return { connectorId: 'erp', status: 'AUTHORIZED' } }
       if (method === 'connectors.authorization.revoke') { authorized = false; return { connectorId: 'erp', status: 'REQUIRED' } }
       throw new Error('Organization directory unavailable')
@@ -1028,7 +971,6 @@ describe('DeepSeekHarness capability navigation', () => {
     expect(invoke.mock.calls.some(call => call[0] === 'catalog.refresh')).toBe(false)
     expect(screen.queryByRole('alert')).toBeNull()
     vi.useRealTimers()
-    fireEvent.click(screen.getByRole('button', { name: /ERP 连接器/ }))
     expect(await screen.findByRole('button', { name: authorized ? zh.revokeAuthorization : zh.authorize })).not.toBeNull()
   })
 })

@@ -44,8 +44,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     expect(isProductMethod('support.device.report')).toBe(true)
   })
 
-  it.each(['extensions.save', 'extensions.submit',
-    'extensions.connector.update', 'extensions.connector.delete'])(
+  it.each(['extensions.submit', 'extensions.connector.delete'])(
     'returns committed %s without waiting for a stalled connector catalog', async (method) => {
       const started = Promise.withResolvers<undefined>()
       const committed = vi.fn(async () => ({ committed: true }))
@@ -160,7 +159,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     })
     const events: ProductEvent[] = []
     bridge.subscribe(event => events.push(event))
-    const pending = bridge.invoke('extensions.save', { kind: 'connector' })
+    const pending = bridge.invoke('extensions.submit', { kind: 'connector' })
     const rejected = expect(pending).rejects.toThrow()
     try {
       await vi.waitFor(() => { expect(settle).toBeDefined() })
@@ -342,21 +341,17 @@ describe('DeepSeekHarnessProductBridge', () => {
   it('discovers only requested runtime connectors and rejects invalid selection without disclosing credentials', async () => {
     const connector = { id: 'erp', name: 'ERP', status: 'ready', authMode: 'none', transport: 'streamable-http',
       url: 'https://example.test/mcp', headers: {}, arguments: [], environment: {}, tools: [{ name: 'read', access: 'READ' }] }
-    const enrich = vi.fn(async (value: unknown) => value)
     const fetch = vi.fn(catalogTransport({ ...immutableCatalog, '/api/v1/connectors': [connector, { ...connector, id: 'stalled' }] }))
     const bridge = new DeepSeekHarnessProductBridge({
       serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-secret',
-      initialSession: { authenticated: true, employeeId: 'employee-1' }, connectorRuntime: enrich,
+      initialSession: { authenticated: true, employeeId: 'employee-1' },
       fetch,
     })
     try {
       await expect(bridge.invokeRuntime('connectors.list', { ids: ['erp'] })).resolves.toEqual([expect.objectContaining({ id: 'erp' })])
-      expect(enrich).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'erp' })], expect.any(AbortSignal), true)
       expect(fetch.mock.calls.map(([input]) => requestUrl(input).pathname)).toEqual(['/api/v1/connectors/erp/configuration-template'])
       await bridge.invoke('connectors.list')
-      expect(enrich).toHaveBeenLastCalledWith(expect.any(Array), expect.any(AbortSignal), false)
       await bridge.readConnectorTransports(['erp'], new AbortController().signal)
-      expect(enrich).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'erp' })], expect.any(AbortSignal), false)
       const reads = fetch.mock.calls.length
       await expect(bridge.invokeRuntime('connectors.list', { ids: [] })).resolves.toEqual([])
       await expect(bridge.invokeRuntime('connectors.list', { ids: 'erp' })).rejects.toThrow()

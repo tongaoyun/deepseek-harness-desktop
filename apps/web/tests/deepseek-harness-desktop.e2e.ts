@@ -220,6 +220,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
       await copyFile(join(REPO_ROOT, 'apps/product-desktop/tests/fixtures/desktop-module-diagnostics.mjs'), diagnosticPlugin)
       await writeFile(join(profile, 'cordis.patch.yml'),
         '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n'
+        + (mode === 'product' && process.platform === 'darwin' ? '- id: cua-macos\n  disabled: true\n' : '')
         + '- id: ui-plugin-manager\n  config:\n    registryProbeEnabled: false\n'
         + `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(join(root, 'Documents'))}\n`
         + `- insert:\n  - id: acceptance-module-diagnostics\n    name: ${JSON.stringify(pathToFileURL(diagnosticPlugin).href)}\n    config:\n      output: ${JSON.stringify(hostDiagnostic)}\n`)
@@ -279,6 +280,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
       const observeShutdown = async (application: ElectronApplication) => {
         const child = application.process()
         child.stderr?.on('data', (chunk: Buffer) => diagnostics.push(chunk.toString()))
+        child.stdout?.on('data', (chunk: Buffer) => diagnostics.push(chunk.toString()))
         child.once('exit', (exitCode, signalCode) => diagnostics.push(
           `Acceptance child exit: ${JSON.stringify({ pid: child.pid, exitCode, signalCode })}\n`,
         ))
@@ -472,6 +474,10 @@ for (const { mode, installed, surface } of desktopCarriers) {
         assertCompanyInference()
         const sessionId = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
         await composer.fill('Keep this task draft')
+        await page.getByRole('button', { name: /^(Plugins|插件)$/, exact: true }).click()
+        const plugins = page.locator('[data-plugin-panel]')
+        await plugins.getByRole('tab', { name: /^(Connectors|连接器)$/, exact: true }).click()
+        await plugins.getByRole('button', { name: /^(Add MCP server|添加 MCP 服务器)$/, exact: true }).waitFor()
         for (const name of [/^(Connectors|连接器)$/, /^(Libraries|资料库)$/]) {
           await page.getByRole('button', { name, exact: true }).click()
           const directory = page.getByRole('region', { name, exact: true }).first()

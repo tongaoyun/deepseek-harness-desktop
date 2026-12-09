@@ -18,8 +18,8 @@ it('derives detached rows and retains the declaring Loader base URL', async () =
   const dispose = await foreign.agentPresets.register(derived)
   onTestFinished(dispose)
   await using scope = await ctx.agentPresets.acquireScope('derived')
-  expect(ctx.tools.schemas(scope.key).map(tool => tool.name)).toEqual(['changed'])
-  expect(ctx.tools.schemas()).toEqual([])
+  expect(ctx.tools.getAll(scope.key).map(tool => tool.name)).toEqual(['changed'])
+  expect(ctx.tools.getAll()).toEqual([])
   expect(() => ctx.agentPresets.derive('missing', { id: 'bad', plugins: [] })).toThrow('Unknown agent preset')
 })
 
@@ -41,7 +41,7 @@ it('flattens hidden derivations to their selectable origin while executing and l
   ctx.on('agent-preset/resolve-selection', async (_agent, _requested, next) => { await next(); return second.id })
   expect(await ctx.agentPresets.select(agent, 'minimal')).toBe(second.id)
   expect(ctx.agentPresets.presetForSession(agent.session)).toBe(second.id)
-  expect(ctx.tools.schemas(agent).map(row => row.name)).toEqual(['minimal'])
+  expect(ctx.tools.getAll(agent).map(row => row.name)).toEqual(['minimal'])
   expect(() => ctx.agentPresets.derive('minimal', {
     id: 'misnamed', selectable: false, selectionBase: 'standard', plugins: [],
   })).toThrow('selectable origin')
@@ -85,7 +85,7 @@ it('diagnoses missing and hidden bases without changing the current composition 
     await expect(ctx.agentPresets.select(agent, id)).rejects.toThrow(reason)
   }
   expect(ctx.agentPresets.composedPreset(agent.ctx)).toBe('standard')
-  expect(ctx.tools.schemas(agent).map(tool => tool.name)).toEqual(['standard'])
+  expect(ctx.tools.getAll(agent).map(tool => tool.name)).toEqual(['standard'])
   expect(selected).toEqual([])
 })
 
@@ -130,11 +130,11 @@ it('waits for a concurrently declared base after registering a real Loader hidde
   expect(await ctx.agentPresets.resolve('snapshot')).toEqual({
     id: 'snapshot', selectable: false, defaultable: false, selectionBase: 'standard',
   })
-  expect(ctx.tools.schemas(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
+  expect(ctx.tools.getAll(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
   await ctx.loader.root.update([])
   await settle()
   expect(await ctx.agentPresets.list()).toEqual([])
-  expect(ctx.tools.schemas(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
+  expect(ctx.tools.getAll(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
 })
 
 it('re-audits unloaded and replaced bases while retaining a live composition revision', async () => {
@@ -146,14 +146,14 @@ it('re-audits unloaded and replaced bases while retaining a live composition rev
   await base.dispose()
   expect((await ctx.agentPresets.resolve('snapshot')).broken).toContain('is not registered')
   await expect(ctx.agentPresets.acquireScope('snapshot')).rejects.toThrow('is not registered')
-  expect(ctx.tools.schemas(agent).map(tool => tool.name)).toEqual(['snapshot'])
+  expect(ctx.tools.getAll(agent).map(tool => tool.name)).toEqual(['snapshot'])
   const hidden = await declare(ctx, { ...contribution('standard'), selectable: false })
   expect((await ctx.agentPresets.resolve('snapshot')).broken).toContain('must be selectable')
   await hidden.dispose()
   await declare(ctx, contribution('standard'))
   expect((await ctx.agentPresets.resolve('snapshot')).broken).toBeUndefined()
   await using lease = await ctx.agentPresets.acquireScope('snapshot')
-  expect(ctx.tools.schemas(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
+  expect(ctx.tools.getAll(lease.key).map(tool => tool.name)).toEqual(['snapshot'])
 })
 
 it('retains visibility and selectable-origin metadata through the real Loader declaration schema', async () => {

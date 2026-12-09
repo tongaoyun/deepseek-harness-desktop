@@ -1,7 +1,7 @@
 /** File-first product navigation, backed by employee-authorized server pagination. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, FileTypeIcon, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, FileTypeIcon, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import { ProductError } from '@deepseek-harness/product/errors'
 import type { LibraryText, LibraryLocation } from './LibraryBrowser.tsx'
@@ -43,13 +43,13 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const confirmedLibraries = useRef(new Map<string, Library>())
   const [confirmedLibrary, setConfirmedLibrary] = useState<Library>()
   const [directory, setDirectory] = useState<Directory>()
-  const personalRoot = useRef<Library>()
+  const personalRoot = useRef<Library>(undefined)
   const confirmedTrail = useRef<{
     readonly libraryId: string
     readonly parentId: string | null
     readonly revision: number
     readonly trail: readonly LibraryEntry[]
-  }>()
+  }>(undefined)
   const [pending, setPending] = useState(true)
   const [readError, setReadError] = useState<unknown>()
   const [writeError, setWriteError] = useState<ProductFailureReport>()
@@ -60,9 +60,9 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const [teamEditor, setTeamEditor] = useState<{ kind: 'createLibrary' | 'editLibrary' | 'deleteLibrary'; library?: Library }>()
   const [membersLibrary, setMembersLibrary] = useState<Library>()
   const [creating, setCreating] = useState<{ readonly kind: 'upload' | 'folder'; readonly location?: LibraryLocation }>()
-  const activeRead = useRef<AbortController>()
+  const activeRead = useRef<AbortController>(undefined)
   const writing = useRef(false)
-  const activeOpen = useRef<AbortController>()
+  const activeOpen = useRef<AbortController>(undefined)
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLElement | null>(null)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { Modal as NativeModal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Modal as NativeModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'

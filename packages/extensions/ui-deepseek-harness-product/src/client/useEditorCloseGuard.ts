@@ -1,6 +1,6 @@
 /** Close protection for unsaved editor drafts and unresolved save operations. */
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type RefObject } from 'react'
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Guard every modal dismissal and document unload while an edit is unresolved.
  * Returning from discard confirmation preserves the form's focus, selection and modal scroll positions.
@@ -18,14 +18,14 @@ export function useEditorCloseGuard(dirty: boolean, saving: boolean | (() => boo
   readonly requestClose: () => void
   readonly keepEditing: () => void
   readonly discard: () => void
-  readonly editorProps: { readonly ref: RefObject<HTMLDivElement>; readonly onFocusCapture: FocusEventHandler<HTMLDivElement> }
-  readonly keepEditingRef: RefObject<HTMLButtonElement>
+  readonly editorProps: { readonly ref: RefObject<HTMLDivElement | null>; readonly onFocusCapture: FocusEventHandler<HTMLDivElement> }
+  readonly keepEditingRef: RefObject<HTMLButtonElement | null>
 } {
   const [confirming, setConfirming] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const editor = useRef<HTMLDivElement>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
-  const lastField = useRef<HTMLElement>()
+  const lastField = useRef<HTMLElement>(undefined)
   const scrollPositions = useRef<readonly { element: HTMLElement; top: number; left: number }[]>([])
   const previousConfirming = useRef(false)
   useLayoutEffect(() => {

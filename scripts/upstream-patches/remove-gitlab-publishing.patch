@@ -196,10 +196,10 @@ index f970626f7994d59b64e1a18f1ecd3f996ea2c815..00000000000000000000000000000000
 -    - export TWINE_REPOSITORY_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/pypi"
 -    - python -m twine upload --non-interactive release/*/*.whl || { echo 'Publish failed. GitLab does not overwrite an existing version; create a new python-v<repository-version> tag.'; exit 1; }
 diff --git a/scripts/ci-workflow.spec.ts b/scripts/ci-workflow.spec.ts
-index f92873eb190c4b4d66d3b415f1d5142c2bbd5fb1..a9891b4cd9b264eca63e956bd09e1843fb6ce852 100644
+index 3818bee53ed92312bafc618329f124ee81e5a724..ef45211cf1513476f0b264ab132f0f844840e2ba 100644
 --- a/scripts/ci-workflow.spec.ts
 +++ b/scripts/ci-workflow.spec.ts
-@@ -1413,56 +1413,6 @@ describe('Python release workflows', () => {
+@@ -1729,56 +1729,6 @@ describe('Python release workflows', () => {
      }
    })
  
@@ -255,4 +255,4 @@ index f92873eb190c4b4d66d3b415f1d5142c2bbd5fb1..a9891b4cd9b264eca63e956bd09e1843
 -  })
  })
  
- describe('Weighted approval workflow', () => {
+ const readTokenExpression = '${{ steps.read-token.outputs.token }}'

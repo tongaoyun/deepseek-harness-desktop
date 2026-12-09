@@ -1075,7 +1075,7 @@ describe('@ 菜单分组标题本地化', () => {
         expect(version).not.toMatch(/0\.1\./u);
       }
     }
-    expect(peers?.["@deepseek-ai/dsh-client-ui-primitives"]).toBe(range);
+    expect(peers?.["@deepseek-ai/dsh-client-ui-primitives/client"]).toBe(range);
     expect(PACKAGE_MANIFEST.dsh).toBeUndefined();
   });
 
@@ -1090,7 +1090,7 @@ describe('@ 菜单分组标题本地化', () => {
         expect(version).toBe('workspace:*')
       }
     }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('workspace:*')
+    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives/client']).toBe('workspace:*')
   })
 
   it('公司插件页面不注册独立更新和外部反馈入口', () => {
