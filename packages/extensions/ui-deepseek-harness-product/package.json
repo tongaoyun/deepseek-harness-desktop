@@ -62,7 +62,6 @@
   "devDependencies": {
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-agent-preset-registry": "workspace:*",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
     "@deepseek-ai/dsh-api-session-controller": "workspace:*",
     "@deepseek-ai/dsh-api-workspace-controller": "workspace:*",
@@ -87,7 +86,6 @@
     "@deepseek-harness/product": "workspace:~",
     "@deepseek-harness/product-experts": "workspace:~",
     "react": "^19.3.1",
-    "shell-quote": "^1.12.0",
     "zod": "^4.6.6"
   }
 }

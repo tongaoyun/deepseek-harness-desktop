@@ -36,7 +36,6 @@ export function requireAgentTeam(ctx: Context, agent: Agent, locale: LocaleId): 
         throw new Error(teamText(locale, 'Agent Team 工具未就绪，请检查插件配置后重试。'));
     return service;
 }
-const activeLeads = new WeakSet<Agent>();
 /**
  * Identify the exact named teammate that can accept a follow-up.
  * @param teamId Stable team id.
@@ -56,15 +55,30 @@ type NativeDispatchArgs = Omit<Parameters<typeof dispatchTeamMembers>[0], 'dispa
     provider: string;
     signal: AbortSignal;
 };
-/** 原生调用固定本次团队配置并只返回委派确认；成员结论通过宿主消息与任务板异步交回主会话。 */
-export async function dispatchNativeTeam(args: NativeDispatchArgs) {
+/**
+ * Own team dispatch admission for one mounted expert plugin.
+ * @returns Native dispatcher rejecting overlapping team creation for the same Agent within this instance.
+ */
+export function createTeamDispatcher() {
+    const activeLeads = new WeakSet<Agent>();
+    return async (args: NativeDispatchArgs) => {
+        args.signal.throwIfAborted();
+        if (activeLeads.has(args.agent))
+            throw new Error(teamText(args.locale ?? 'zh', "当前会话正在创建专家团，请等待本次委派完成。"));
+        activeLeads.add(args.agent);
+        try {
+            return await dispatchNativeTeam(args);
+        }
+        finally {
+            activeLeads.delete(args.agent);
+        }
+    };
+}
+/** Freeze the roster and delegate through native subagents and Agent Team tasks. */
+async function dispatchNativeTeam(args: NativeDispatchArgs) {
     const tx = (key: string, values?: readonly unknown[]) => teamText(args.locale ?? 'zh', key, values);
 
     const team = structuredClone(args.team);
-    args.signal.throwIfAborted();
-    if (activeLeads.has(args.agent))
-        throw new Error(tx("当前会话正在创建专家团，请等待本次委派完成。"));
-    activeLeads.add(args.agent);
     const launched: SessionId[] = [];
     const tasks = new Map<string, {
         name: string;
@@ -143,8 +157,5 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
                 throw new AggregateError([error, ...errors], tx("已取消委派，但部分队友中断失败，请检查团队状态。"));
         }
         throw error;
-    }
-    finally {
-        activeLeads.delete(args.agent);
     }
 }

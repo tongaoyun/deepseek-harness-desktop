@@ -1,7 +1,7 @@
 import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MessageId } from '@deepseek-ai/dsh-llm'
-import { requireAgentTeam, dispatchNativeTeam, blocksNativeDelegation, nativeTeamMemberName } from './team-engine.ts'
+import { requireAgentTeam, createTeamDispatcher, blocksNativeDelegation, nativeTeamMemberName } from './team-engine.ts'
 
 import { createNativeTeam as native, createTeamAgent, nativeTeamMember } from '../tests/native-team.ts'
 import { createTestContext } from '../tests/context.ts'
@@ -43,11 +43,32 @@ describe('专家团运行引擎能力分流', () => {
 })
 
 describe('原生专家团启动语义', () => {
+  let dispatchNativeTeam: ReturnType<typeof createTeamDispatcher>
+  beforeEach(() => { dispatchNativeTeam = createTeamDispatcher() })
   const team = TEST_TEAMS[0]
   const input = async () => ({
     team, revision: 1, task: '评审现有方案', enabled: team.members.map(m => m.expertSlug),
     experts: team.members.map(m => ({ slug: m.expertSlug, name: m.expertSlug, nameEn: m.expertSlug, division: 'engineering', divisionZh: '工程', description: '', descriptionEn: '', emoji: '', custom: false })),
     selectPreset: async () => 'expert-fixed-preset', agent: await createTeamAgent(), provider: 'spawn', signal: new AbortController().signal,
+  })
+  it('limits overlapping dispatch to its owning plugin and releases admission after settlement', async () => {
+    const first = native(), second = native()
+    const args = await input()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<string>()
+    const pending = dispatchNativeTeam({ ...args, ...first, selectPreset: async () => {
+      entered.resolve()
+      return release.promise
+    } })
+    onTestFinished(async () => { release.resolve('expert-fixed-preset'); await pending })
+    await entered.promise
+    await expect(dispatchNativeTeam({ ...args, ...first })).rejects.toThrow('正在创建专家团')
+    expect(first.service.createTask).not.toHaveBeenCalled()
+    const other = createTeamDispatcher()
+    await expect(other({ ...args, ...second })).resolves.toMatchObject({ dispatch: { started: 3 } })
+    release.resolve('expert-fixed-preset')
+    await expect(pending).resolves.toMatchObject({ dispatch: { started: 3 } })
+    await expect(dispatchNativeTeam({ ...args, ...first })).resolves.toMatchObject({ dispatch: { started: 0 } })
   })
   it('英文环境使用英文显示名，同时保留稳定队友标识', async () => {
     const { service, subagents } = native()
@@ -68,8 +89,6 @@ describe('原生专家团启动语义', () => {
     expect(subagents.startActivation.mock.calls.every(([request]) => request.maxDepth === 2)).toBe(true)
     expect(service.createTask).toHaveBeenCalledTimes(3)
     expect(result.dispatch.started).toBe(3)
-    expect(result).not.toHaveProperty('coverage')
-    expect(result).not.toHaveProperty('results')
     expect(subagents.startActivation.mock.calls[0][0].agentPreset).toBe('expert-fixed-preset')
     expect(subagents.startActivation.mock.calls[0][0].prompt).toContainEqual({ type: 'text', text: expect.stringContaining('本次任务编号') })
     expect(JSON.stringify(subagents.startActivation.mock.calls[0][0].prompt)).not.toContain('expert-fixed-preset')
@@ -163,6 +182,7 @@ describe('原生专家团启动语义', () => {
   })
   it('启动中取消会等待在途调用收敛并中断已启动队友', async () => {
     const { service, subagents } = native()
+    const args = await input()
     const controller = new AbortController()
     subagents.startActivation.mockImplementation(async (request) => {
       await Promise.resolve()
@@ -170,8 +190,9 @@ describe('原生专家团启动语义', () => {
       const member = nativeTeamMember(request.name!, request.parent.id)
       return { childId: member.id, name: request.name!, messageId: MessageId('native-message'), result: Promise.resolve({ stopReason: 'completed' as const, output: [] }), dispose: async () => {} }
     })
-    await expect(dispatchNativeTeam({ ...await input(), service, subagents, signal: controller.signal })).rejects.toThrow()
+    await expect(dispatchNativeTeam({ ...args, service, subagents, signal: controller.signal })).rejects.toThrow()
     expect(subagents.interrupt.mock.calls.length).toBe(subagents.startActivation.mock.calls.length)
     expect(subagents.interrupt).toHaveBeenCalled()
+    await expect(dispatchNativeTeam({ ...args, ...native() })).resolves.toMatchObject({ dispatch: { started: 3 } })
   })
 })

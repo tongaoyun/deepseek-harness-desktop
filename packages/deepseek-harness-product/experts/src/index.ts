@@ -31,7 +31,7 @@ import { TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import { requireAgentTeam, dispatchNativeTeam, blocksNativeDelegation } from './team-engine.ts'
+import { requireAgentTeam, createTeamDispatcher, blocksNativeDelegation } from './team-engine.ts'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -258,6 +258,7 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const { maxDepth } = config
+  const dispatchNativeTeam = createTeamDispatcher()
   const settingsNamespace = expertSettingsNamespace('agency-agents')
   const activeLocale = createHostLocaleReader(ctx)
   const teamTx = (key: string, values?: readonly unknown[]) => teamText(activeLocale(), key, values)

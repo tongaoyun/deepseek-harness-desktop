@@ -38,6 +38,8 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 
 `list_experts` 返回目录摘要。`summon_expert` 从当前会话的 Agent Preset 派生专家配置并委派给原生 Subagent。专家团通过原生 Agent Team 或子代理协作，主会话汇总结论。工具权限、写入审批和会话记录由 DSH 管理。公司目录 I/O 错误和专家缺失通过 `HarnessError` 报告，保留错误码、本地化文案和原因。
 
+每个插件实例独立管理派发状态。同一会话一次只创建一个专家团，派发成功、失败或取消后均释放该限制。
+
 <a id="model-experience"></a>
 ## 模型体验
 
