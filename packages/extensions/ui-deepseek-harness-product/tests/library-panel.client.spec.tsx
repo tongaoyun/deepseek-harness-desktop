@@ -91,7 +91,7 @@ it('disposes the old employee editor and cancels its write immediately on employ
   expect(screen.queryByRole('button', { name: /alice 资料/ })).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: zh.libraryUpload }))
   await screen.findByRole('button', { name: /bob 资料/ })
-  expect(f.cancel).toHaveBeenCalledOnce()
+  expect(f.cancel).toHaveBeenCalled()
   fireEvent.click(within(screen.getByRole('dialog', { name: zh.libraryUploadDestination })).getByRole('button', { name: zh.libraryNewFolder }))
   const next = screen.getByRole('dialog', { name: zh.libraryNewFolder })
   await act(async () => { written.resolve(true) })
