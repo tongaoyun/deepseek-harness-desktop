@@ -1,4 +1,5 @@
 /** Team snapshots use experts and team definitions from one immutable company release. */
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -69,12 +70,13 @@ it.each(['refresh', 'cancel', 'failure'] as const)('keeps team definitions and e
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools,
     experts: Experts, remote: Remote, typert: Typert, access: Access, gateway: Gateway })
   const config = join(root, 'cordis.yml')
   await writeFile(config, JSON.stringify(['prompt', 'tools', 'typert', 'access', 'gateway', 'remote', 'experts']
-    .map(name => ({ name: `cordis:${name}`, ...name === 'experts' ? { config: { personalContentClaimed: true,
+    .map(name => ({ name: `cordis:${name}`, ...name === 'experts' ? { config: {
       personalLibraries: { [createHash('sha256').update('employee').digest('hex')]: {
         enabled: [...first.shared.experts.keys(), ...second.shared.experts.keys()],
         enabledTeams: [first.shared.teams[0].id, second.shared.teams[0].id],

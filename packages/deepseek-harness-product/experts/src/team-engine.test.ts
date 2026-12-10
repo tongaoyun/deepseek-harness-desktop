@@ -1,22 +1,20 @@
 import { TEST_TEAMS } from './fixtures/teams.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { MessageId } from '@deepseek-ai/dsh-llm'
-import { detectTeamEngine, resolveTeamEngine, dispatchNativeTeam, blocksNativeDelegation, nativeTeamMemberName } from './team-engine.ts'
+import { requireAgentTeam, dispatchNativeTeam, blocksNativeDelegation, nativeTeamMemberName } from './team-engine.ts'
 
 import { createNativeTeam as native, createTeamAgent, nativeTeamMember } from '../tests/native-team.ts'
 import { createTestContext } from '../tests/context.ts'
 
 describe('专家团运行引擎能力分流', () => {
-  it('未安装能力时普通执行，不推荐不存在的能力', async () => {
-    expect(detectTeamEngine(undefined, false)).toMatchObject({ state: 'unsupported', mode: 'subagent', recommendation: '' })
-  })
-  it('安装能力不代表启用，未就绪时提示重启且允许普通调用', async () => {
-    expect(detectTeamEngine(undefined, true)).toMatchObject({ state: 'disabled', mode: 'subagent', recommendation: expect.stringContaining('重启') })
-  })
-  it('当前原生服务和会话工具就绪才使用原生模式', async () => {
+  it('requires the official service and an enabled session', async () => {
+    const agent = await createTeamAgent()
+    const ctx = createTestContext({ get: () => undefined })
+    expect(() => requireAgentTeam(ctx, agent, 'en')).toThrow('Agent Team is unavailable')
     const { service } = native()
-    expect(detectTeamEngine(service, false)).toMatchObject({ state: 'enabled', mode: 'native' })
-    expect(detectTeamEngine(service, true, false).mode).toBe('subagent')
+    service.isEnabled.mockReturnValue(false)
+    const host = createTestContext({ get: () => service })
+    expect(() => requireAgentTeam(host, agent, 'en')).toThrow('Enable Agent Team')
   })
   it('只拦截本插件队友的递归委派，不影响通信和主理人', async () => {
     const { subagents } = native()
@@ -33,20 +31,14 @@ describe('专家团运行引擎能力分流', () => {
     const get = vi.fn((_name: string, scope?: unknown) => scope === agent ? {} : undefined)
     const agent = await createTeamAgent(createTestContext({ get: (key: string) => key === 'tools' ? { get } : undefined }))
     const ctx = createTestContext({ get: (key: string) => key === 'agentTeams' ? service : undefined })
-    expect(resolveTeamEngine(ctx, agent).status.mode).toBe('native')
-    expect(get).toHaveBeenCalledWith('subagent', agent)
+    expect(requireAgentTeam(ctx, agent, 'en')).toBe(service)
+    expect(get).toHaveBeenCalledWith('wait_agent', agent)
   })
-  it('原生服务已挂载但当前 Agent 未装配工具时明确使用普通子代理', async () => {
+  it('requires Agent Team tools in the session scope', async () => {
     const { service } = native()
-    const ctx = createTestContext({ get: (key: string) => key === 'agentTeams' ? service : undefined })
-    const status = resolveTeamEngine(ctx, await createTeamAgent()).status
-    expect({ state: status.state, mode: status.mode, reason: status.reason }).toMatchInlineSnapshot(`
-      {
-        "mode": "subagent",
-        "reason": "Agent Team services or conversation tools are not ready.",
-        "state": "disabled",
-      }
-    `)
+    const ctx = createTestContext({ get: () => service })
+    const agent = await createTeamAgent()
+    expect(() => requireAgentTeam(ctx, agent, 'en')).toThrow('Agent Team tools are unavailable')
   })
 })
 
@@ -55,7 +47,7 @@ describe('原生专家团启动语义', () => {
   const input = async () => ({
     team, revision: 1, task: '评审现有方案', enabled: team.members.map(m => m.expertSlug),
     experts: team.members.map(m => ({ slug: m.expertSlug, name: m.expertSlug, nameEn: m.expertSlug, division: 'engineering', divisionZh: '工程', description: '', descriptionEn: '', emoji: '', custom: false })),
-    readPersona: async () => '专家职责正文', agent: await createTeamAgent(), provider: 'spawn', signal: new AbortController().signal,
+    selectPreset: async () => 'expert-fixed-preset', agent: await createTeamAgent(), provider: 'spawn', signal: new AbortController().signal,
   })
   it('英文环境使用英文显示名，同时保留稳定队友标识', async () => {
     const { service, subagents } = native()
@@ -78,7 +70,9 @@ describe('原生专家团启动语义', () => {
     expect(result.dispatch.started).toBe(3)
     expect(result).not.toHaveProperty('coverage')
     expect(result).not.toHaveProperty('results')
-    expect(subagents.startActivation.mock.calls[0][0].prompt).toContainEqual({ type: 'text', text: expect.stringContaining('专家职责正文') })
+    expect(subagents.startActivation.mock.calls[0][0].agentPreset).toBe('expert-fixed-preset')
+    expect(subagents.startActivation.mock.calls[0][0].prompt).toContainEqual({ type: 'text', text: expect.stringContaining('本次任务编号') })
+    expect(JSON.stringify(subagents.startActivation.mock.calls[0][0].prompt)).not.toContain('expert-fixed-preset')
     expect(result.instruction).toContain('wait_agent')
   })
   it('读取专家期间团队被编辑时，任务和队友仍使用本次冻结的团队', async () => {
@@ -86,17 +80,17 @@ describe('原生专家团启动语义', () => {
     const args = { ...await input(), team: structuredClone(team) }
     const captured = structuredClone(args.team)
     const persona = Promise.withResolvers<string>()
-    const pending = dispatchNativeTeam({ ...args, service, subagents, readPersona: () => persona.promise })
+    const pending = dispatchNativeTeam({ ...args, service, subagents, selectPreset: () => persona.promise })
     args.team.id = 'team-custom-replacement'
     args.team.name = '另一个专家团'
-    persona.resolve('专家职责正文')
+    persona.resolve('expert-fixed-preset')
     const result = await pending
     expect(result.team).toEqual(captured)
     expect(service.createTask.mock.calls.map(call => call[1].subject)).toEqual(
       captured.members.map(member => `${captured.name}：${member.expertSlug}`),
     )
     expect(subagents.startActivation.mock.calls.map(call => call[0].name)).toEqual(
-      captured.members.map(member => nativeTeamMemberName(captured.id, member.expertSlug)),
+      captured.members.map(member => nativeTeamMemberName(captured.id, member.expertSlug, member.expertSha256!, 'expert-fixed-preset')),
     )
     expect({ team: result.team.id, tasks: service.createTask.mock.calls.map(call => call[1].subject),
       members: result.dispatch.members.map(member => member.name) }).toMatchSnapshot()
@@ -106,7 +100,7 @@ describe('原生专家团启动语义', () => {
     subagents.startActivation.mockRejectedValue(new Error('名额已满'))
     const result = await dispatchNativeTeam({ ...await input(), service, subagents })
     expect(result.dispatch.started).toBe(0)
-    expect(result.dispatch.members.every(m => m.error?.includes('名额已满'))).toBe(true)
+    expect(result.dispatch.members.every(m => m.status === 'failed' && m.error.includes('名额已满'))).toBe(true)
     expect(service.updateTask).toHaveBeenCalledTimes(3)
     expect(result.dispatch.members.every(m => m.taskId === undefined)).toBe(true)
   })
@@ -122,10 +116,29 @@ describe('原生专家团启动语义', () => {
     expect(subagents.startActivation).toHaveBeenCalledTimes(3)
     expect(subagents.sendMessage).toHaveBeenCalledTimes(3)
   })
+  it.each(['package', 'preset'] as const)('starts a fresh teammate when its %s changes', async change => {
+    const { service, subagents, members } = native()
+    const args = { ...await input(), team: structuredClone(team), service, subagents }
+    const first = await dispatchNativeTeam(args)
+    members.splice(0, members.length, ...members.map(member => ({ ...member, activity: 'inactive' as const })))
+    const updated = args.team.members[0]
+    const selectPreset = async (expert: { slug: string }) =>
+      change === 'preset' && expert.slug === updated.expertSlug ? 'expert-updated-preset' : 'expert-fixed-preset'
+    if (change === 'package') {
+      updated.expertSha256 = 'b'.repeat(64)
+      updated.expertVersion = `0.0.0-${'b'.repeat(56)}`
+    }
+    const second = await dispatchNativeTeam({ ...args, selectPreset })
+    expect(second.dispatch.started).toBe(3)
+    expect(second.dispatch.members[0].name).not.toBe(first.dispatch.members[0].name)
+    expect(second.dispatch.members.slice(1).map(member => member.name)).toEqual(first.dispatch.members.slice(1).map(member => member.name))
+    expect(subagents.startActivation).toHaveBeenCalledTimes(4)
+    expect(subagents.sendMessage).toHaveBeenCalledTimes(2)
+  })
   it.each(['one-shot', 'external'] as const)('区分原生 %s 目录成员与可恢复专家队友', async (mode) => {
     const { service, subagents, members } = native()
     const args = await input()
-    const name = nativeTeamMemberName(team.id, team.members[0].expertSlug)
+    const name = nativeTeamMemberName(team.id, team.members[0].expertSlug, team.members[0].expertSha256!, 'expert-fixed-preset')
     const { name: _name, mode: _mode, ...member } = nativeTeamMember(name, args.agent.id, 'inactive')
     members.push(mode === 'one-shot' ? { ...member, mode } : { ...member, mode, name })
     const result = await dispatchNativeTeam({ ...args, service, subagents })

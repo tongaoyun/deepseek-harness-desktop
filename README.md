@@ -4,9 +4,9 @@ English | [中文](README.zh.md)
 
 ## DeepSeek Harness downstream desktop
 
-This repository extends DeepSeek Harness `dsh-v0.2.2-rc.3`, pinned by [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT). `apps/desktop` runs the official profile; `apps/product-desktop` assembles the enterprise extension through the same Electron shell.
+This repository tracks the DeepSeek Harness release in [`UPSTREAM_TAG`](UPSTREAM_TAG) at the revision in [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT). `apps/desktop` runs the official profile. `apps/product-desktop` loads the enterprise extension in the same Electron shell.
 
-The [product subsystem](docs/subsystems/deepseek-harness-product.md) adds skills management, expert kits, connectors, and material libraries, with enterprise authentication and permissions. These extensions reuse native Harness capabilities through public APIs; product refactoring preserves native behavior. [Registered patches](scripts/upstream-patches/manifest.json) record every official difference and its verification.
+The [product subsystem](docs/subsystems/deepseek-harness-product.md) provides enterprise sign-in, expert kits, teams, and file libraries with employee access controls. Skills and connectors use the official Harness providers and entry points. [Registered patches](scripts/upstream-patches/manifest.json) record changes to upstream code and their verification.
 
 Gitea runs desktop CI and manually synchronizes a selected commit to the GitHub build repository. [Product desktop delivery](apps/product-desktop/README.md) owns Windows x64 and macOS ARM64 builds, verification, and GitHub and Gitea publishing; that document also defines signing configuration and software update requirements.
 

@@ -48,6 +48,20 @@ def wait_for_exit(pid, seconds):
     return False
 
 
+def unregister_application(application):
+    command = ["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+               "-u", str(application)]
+    result = subprocess.run(command, capture_output=True, timeout=10)
+    if result.returncode == 0:
+        return
+    # Launch Services can omit a helper nested in another application from its index.
+    missing = f"failed to scan {application}: -10814\n from spotlight".encode()
+    if result.returncode == 1 and result.stderr.strip() == missing and not result.stdout:
+        return
+    report_output(result.stdout, result.stderr)
+    result.check_returncode()
+
+
 def main():
     executable = Path(sys.argv[1]).resolve(strict=True)
     key = hashlib.sha256(executable.read_bytes()).hexdigest()
@@ -67,7 +81,7 @@ def main():
                 hello = {"type": "hello", "protocol": 1, "runtimeKey": key, "config": {
                     "maxRequestBytes": 1048576, "maxResponseBytes": 33554432, "axTimeoutMs": 3000,
                     "textEventIntervalMs": 0.25, "maxClickHoldMs": 5000, "screenshotTimeoutMs": 5000,
-                    "timeoutMs": 30000, "graceMs": 5000,
+                    "timeoutMs": 30000, "graceMs": 5000, "recentActivityWindowMs": 60000,
                 }}
                 stream.write((json.dumps(hello) + "\n").encode())
                 admitted = json.loads(stream.readline())
@@ -78,8 +92,10 @@ def main():
                     assert response["id"] == method and "result" in response, response
                     result = response["result"]
                     if method == "getCapabilities":
-                        assert result["platform"] == "macos", result
+                        permissions = result["permissions"]
+                        assert all(isinstance(permissions[key], bool) for key in ("accessibility", "screenRecording")), result
                     else:
+                        assert result["platform"] == "darwin", result
                         assert result["launchApplication"]["name"] == executable.parents[2].name, result.get("launchApplication", {}).get("name")
                         assert isinstance(result["accessibility"], bool) and isinstance(result["screenRecording"], bool)
                 connection.shutdown(socket.SHUT_WR)
@@ -87,7 +103,6 @@ def main():
                 stream.close()
             assert wait_for_exit(pid, 10), "helper remained alive after its final connection closed"
             pid = None
-            print("CUA distribution smoke: capabilities, helper identity and cleanup passed")
         finally:
             if pid is not None:
                 for action in [signal.SIGTERM, signal.SIGKILL]:
@@ -99,8 +114,8 @@ def main():
                         break
                 else:
                     raise RuntimeError("failed helper did not exit during cleanup")
-            run_checked(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-                         "-u", str(executable.parents[2])], 10)
+            unregister_application(executable.parents[2])
+    print("CUA distribution smoke: capabilities, helper identity and cleanup passed")
 
 
 if __name__ == "__main__":

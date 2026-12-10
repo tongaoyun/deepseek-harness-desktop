@@ -1,16 +1,13 @@
 /** Main-process product bridge. It owns credentials and exposes only product methods. */
 
-import { addAbortListener } from 'node:events'
+import { waitForProductOperation } from './operation.ts'
 import { DeepSeekHarnessApiClient, DeepSeekHarnessApiError } from './http-client.ts'
 import { assertProductMethod, assertProductPayload,
   type LibraryFileMethod, type ProductEvent, type ProductMethod, type ProductRuntimeMethod, type ProductSession } from './protocol.ts'
-import { ProductCatalogManager } from './catalog-manager.ts'
-import { ConnectorCatalogToolsSchema } from './catalog.ts'
 import { invokeLibrary } from './library-bridge.ts'
 import { ProductError } from './errors.ts'
 import { z } from 'zod'
 import { invokeContentSubmission } from './content-submission-bridge.ts'
-import { parseConnectorAuthorization, parseConnectorAuthorizationLaunch } from './connector-authorization.ts'
 
 /** Main-process-only inference bootstrap. Secrets in this object never cross the preload bridge. */
 export interface ProductRuntimeBootstrap {
@@ -55,9 +52,6 @@ export interface ProductBridgeOptions {
   /** Testable main-process HTTP transport. Renderer code never supplies this function. */
   readonly fetch?: typeof fetch
   readonly persistSession?: (session: ProductSession, sessionToken: string | undefined, refreshToken?: string) => void | Promise<void>
-  /** Main-owned connector management, with authenticated API access and UI-safe employee identity. */
-  readonly connectorManagement?: (method: string, payload: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
-    session: ProductSession, signal?: AbortSignal) => Promise<unknown>
   /** Main-owned device metadata and employee-initiated feedback; no arbitrary transport is exposed. */
   readonly support?: (method: string, payload: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     session: ProductSession, signal: AbortSignal) => Promise<unknown>
@@ -73,9 +67,7 @@ export class DeepSeekHarnessProductBridge {
   private session: ProductSession
   private readonly listeners = new Set<(event: ProductEvent) => void>()
   private readonly api?: DeepSeekHarnessApiClient
-  private readonly connectorManagement?: ProductBridgeOptions['connectorManagement']
   private readonly support?: ProductBridgeOptions['support']
-  private readonly catalog: ProductCatalogManager
   private readonly libraryFiles: ProductBridgeOptions['libraryFiles']
   private sessionSignOut: Promise<void> | undefined
   private sessionRefresh: Promise<void> | undefined
@@ -90,22 +82,13 @@ export class DeepSeekHarnessProductBridge {
     this.sessionToken = options.sessionToken
     this.session = options.initialSession ?? (options.sessionToken === undefined ? { authenticated: false } : { authenticated: true })
     this.persistSession = options.persistSession
-    this.connectorManagement = options.connectorManagement
     this.support = options.support
     if (options.serverUrl !== undefined && options.serverUrl !== '') {
       this.api = new DeepSeekHarnessApiClient({ baseUrl: options.serverUrl, getSessionToken: () => this.sessionToken,
         getEmployeeId: () => this.session.employeeId,
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }) })
     }
-    this.catalog = new ProductCatalogManager({
-      api: this.api,
-      getSession: () => this.session,
-      ensureFreshSession: () => this.ensureFreshSession(),
-      getIdentitySignal: () => this.identityLifecycle.signal,
-      emit: (event) => { this.emit(event) },
-    })
     this.scheduleSessionRefresh()
-    this.catalog.schedule()
   }
 
   /** Return the current UI-safe employee session snapshot.
@@ -173,7 +156,6 @@ export class DeepSeekHarnessProductBridge {
         this.sessionRefresh = undefined
         this.sessionSignOut = undefined
       }
-      if (identityChanged) this.catalog.reset()
     }
     const persisted = this.persistSession?.(this.session, this.sessionToken, this.refreshToken)
     if (persisted instanceof Promise) {
@@ -182,36 +164,16 @@ export class DeepSeekHarnessProductBridge {
       })
     }
     this.scheduleSessionRefresh()
-    this.catalog.schedule()
     this.emit({ type: 'session.changed', payload: this.session })
-    if (session.authenticated) void this.catalog.refresh().catch(() => undefined)
   }
 
-  /** Subscribe to product session and catalog events.
+  /** Subscribe to product session events.
    * @param listener - Callback invoked for each product event.
    * @returns An unsubscribe function.
    */
   subscribe(listener: (event: ProductEvent) => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
-  }
-
-  /** Refresh employee-visible directories independently, committing each successful result.
-   * Background callers share one request; cancellable callers own separate requests.
-   * Failed directories retain their last display result and are excluded from dependency estimates.
-   * @param signal - Optional caller cancellation.
-   * @returns Completion after all directory requests settle.
-   */
-  async refreshCatalog(signal?: AbortSignal): Promise<void> {
-    return this.catalog.refresh(signal)
-  }
-
-  private catalogChanged(): void {
-    this.catalog.reset()
-    this.emit({ type: 'catalog.changed' })
-    void this.catalog.refresh().catch((_error: unknown) => {
-      // Cached permissions remain invalid; foreground directory reads report refresh failures.
-    })
   }
 
   /** Cancel and await background requests, suppressing later events and timers. */
@@ -224,7 +186,7 @@ export class DeepSeekHarnessProductBridge {
     this.api?.close()
     if (this.sessionRefreshTimer !== undefined) clearTimeout(this.sessionRefreshTimer)
     this.sessionRefreshTimer = undefined
-    await Promise.allSettled([this.catalog.dispose(), ...this.refreshOperations])
+    await Promise.allSettled([...this.refreshOperations])
   }
 
   /** Validate and dispatch one allowlisted product operation.
@@ -272,19 +234,13 @@ export class DeepSeekHarnessProductBridge {
         session: this.session.authenticated ? this.getSession() : null }
     }
     if (method === 'auth.signOut') {
-      const cancelled = Promise.withResolvers<never>()
-      if (signal?.aborted) signal.throwIfAborted()
-      using _listener = signal ? addAbortListener(signal, () => { cancelled.reject(signal.reason) }) : undefined
-      await Promise.race([this.signOutEmployee(), cancelled.promise])
-      signal?.throwIfAborted()
+      await waitForProductOperation(() => this.signOutEmployee(), signal)
       return this.session
     }
     if (method === 'auth.refresh') {
       const lifetime = AbortSignal.any([this.identityLifecycle.signal, ...signal ? [signal] : []])
       lifetime.throwIfAborted()
-      const cancelled = Promise.withResolvers<never>()
-      using _listener = addAbortListener(lifetime, () => { cancelled.reject(lifetime.reason) })
-      try { await Promise.race([this.refreshEmployeeSession(), cancelled.promise]) }
+      try { await waitForProductOperation(() => this.refreshEmployeeSession(), lifetime) }
       catch (error) {
         signal?.throwIfAborted()
         if (!this.getSession().authenticated) {
@@ -295,15 +251,10 @@ export class DeepSeekHarnessProductBridge {
       lifetime.throwIfAborted()
       return this.session
     }
-    if (method === 'catalog.refresh') {
-      await this.refreshCatalog(signal)
-      return { refreshed: true }
-    }
     return this.withEmployeeSession(signal, lifetime => this.invokeAuthenticated(method, input, lifetime))
   }
 
-  /** Dispatch one Host-owned product request. Connector results receive private
-   * runtime headers here and never enter the Renderer catalog snapshot.
+  /** Dispatch one Host-owned product request.
    * @param method - Allowlisted Host product method.
    * @param payload - Optional method payload.
    * @param signal - Request cancellation.
@@ -317,41 +268,7 @@ export class DeepSeekHarnessProductBridge {
         return await this.libraryFiles(method as LibraryFileMethod, assertProductPayload(payload), this.api, this.session, lifetime)
       })
     }
-    if (method !== 'connectors.list') return this.invoke(method, payload, signal)
-    return this.readRuntimeConnectors(payload, signal)
-  }
-
-  private readRuntimeConnectors(payload: unknown, signal: AbortSignal | undefined): Promise<unknown> {
-    return this.withEmployeeSession(signal, lifetime => this.catalog.withCurrentCatalog(lifetime, async (lifetime) => {
-      const api = this.api
-      const sessionToken = this.sessionToken
-      if (api === undefined || sessionToken === undefined) {
-        throw new Error('deepseek-harness product: connector runtime requires an employee session')
-      }
-      const input = assertProductPayload(payload)
-      const ids = input.ids === undefined ? undefined : z.array(z.string().regex(/^[A-Za-z0-9._-]{1,128}$/)).max(1000).parse(input.ids)
-      const selected = ids === undefined ? await this.catalog.read('connectors.list', lifetime)
-        : (await Promise.all([...new Set(ids)].map(async (id) => {
-          try { return z.looseObject({ id: z.literal(id) }).parse(await api.request(`/api/v1/connectors/${encodeURIComponent(id)}/configuration-template`, { signal: lifetime })) }
-          catch (error) {
-            if (error instanceof DeepSeekHarnessApiError && error.status === 404
-              && ['CONNECTOR_NOT_FOUND', 'CONNECTOR_RELEASE_NOT_FOUND'].includes(error.code)) return undefined
-            throw error
-          }
-        }))).filter(entry => entry !== undefined)
-      lifetime.throwIfAborted()
-      if (!Array.isArray(selected)) throw new Error('deepseek-harness product: invalid connector catalog')
-      return selected.map(entry => runtimeConnector(entry, api, sessionToken))
-    }))
-  }
-
-  /** Resolve transport credentials for main's relay without connecting to MCP servers.
-   * @param ids Connectors addressed by an authenticated relay request.
-   * @param signal Relay request cancellation.
-   * @returns Main-only current configuration; the relay must validate its pinned version before forwarding.
-   */
-  readConnectorTransports(ids: readonly string[], signal: AbortSignal): Promise<unknown> {
-    return this.readRuntimeConnectors({ ids }, signal)
+    return this.invoke(method, payload, signal)
   }
 
   private async invokeAuthenticated(
@@ -369,45 +286,12 @@ export class DeepSeekHarnessProductBridge {
       if (!this.session.authenticated || !this.session.employeeId) throw new ProductError('EMPLOYEE_UNAUTHORIZED', 'Employee sign-in is required')
       return invokeContentSubmission(method, input, this.api, signal)
     }
-    if (method.startsWith('extensions.')) {
-      if (!this.session.authenticated || !this.session.employeeId) throw new Error('Authenticated employee is required')
-      if (this.connectorManagement === undefined) throw new Error('Personal extension editor is unavailable')
-      try { return await this.connectorManagement(method, input, this.api, this.session, signal) }
-      finally {
-        if (!signal.aborted) {
-          this.catalogChanged()
-        }
-      }
-    }
-    if (method === 'connectors.authorization.status') {
-      const result = await this.api.request(
-        `/api/v1/connectors/${encodeURIComponent(requiredId(input))}/authorization`, { signal },
-      )
-      if (parseConnectorAuthorization(result, requiredId(input)).status === 'AUTHORIZED') this.catalogChanged()
-      return result
-    }
-    if (method === 'connectors.authorization.begin') {
-      const result = await this.api.request(`/api/v1/connectors/${encodeURIComponent(requiredId(input))}/authorization-requests`, {
-        method: 'POST', signal,
-      })
-      parseConnectorAuthorizationLaunch(result, requiredId(input))
-      return result
-    }
-    if (method === 'connectors.authorization.revoke') {
-      const result = await this.api.request(`/api/v1/connectors/${encodeURIComponent(requiredId(input))}/authorization`, {
-        method: 'DELETE', signal,
-      })
-      if (parseConnectorAuthorization(result, requiredId(input)).status !== 'REQUIRED') throw new Error('Connector revocation was not confirmed')
-      this.catalogChanged()
-      return result
-    }
     if (method.startsWith('library.files.') && !['library.files.policy', 'library.files.list'].includes(method)) {
       if (this.libraryFiles === undefined) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'File transport is unavailable', true)
       return this.libraryFiles(method as LibraryFileMethod, input, this.api, this.session, signal)
     }
     if (method.startsWith('library.')) return invokeLibrary(this.api, method, input, signal)
-    const value = await this.catalog.read(method, signal)
-    return method === 'connectors.list' && Array.isArray(value) ? value.map(rendererConnector) : value
+    throw new Error('Unsupported authenticated product operation')
   }
 
   private signOutEmployee(): Promise<void> {
@@ -512,11 +396,7 @@ export class DeepSeekHarnessProductBridge {
   private async withEmployeeSession<T>(signal: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const lifetime = AbortSignal.any([this.identityLifecycle.signal, ...signal ? [signal] : []])
     lifetime.throwIfAborted()
-    {
-      const cancelled = Promise.withResolvers<never>()
-      using _listener = addAbortListener(lifetime, () => { cancelled.reject(lifetime.reason) })
-      await Promise.race([this.ensureFreshSession(), cancelled.promise])
-    }
+    await waitForProductOperation(() => this.ensureFreshSession(), lifetime)
     lifetime.throwIfAborted()
     const token = this.sessionToken
     try {
@@ -540,74 +420,6 @@ export class DeepSeekHarnessProductBridge {
   }
 
   private readonly persistSession: ProductBridgeOptions['persistSession']
-}
-
-function runtimeConnector(value: unknown, api: DeepSeekHarnessApiClient, sessionToken: string): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('deepseek-harness product: invalid connector runtime entry')
-  }
-  const record = value as Record<string, unknown>
-  const authMode = record.authMode
-  if (!['none', 'employee-bearer', 'oauth'].includes(String(authMode))) {
-    throw new Error('deepseek-harness product: invalid connector authentication mode')
-  }
-  if (record.transport !== 'streamable-http' || authMode === 'none') return record
-  if (!/^[\x21-\x7e]+$/.test(sessionToken)) {
-    throw new Error('deepseek-harness product: invalid employee session token')
-  }
-  if (typeof record.url !== 'string' || record.url === '') {
-    throw new Error('deepseek-harness product: authenticated connector URL is missing')
-  }
-  const endpoint = new URL(api.absoluteUrl(record.url))
-  const expected = new URL(api.absoluteUrl(`/api/v1/connectors/${encodeURIComponent(String(record.id))}/mcp`))
-  if (endpoint.href !== expected.href || endpoint.username || endpoint.password) {
-    throw new Error('deepseek-harness product: authenticated connector must use the product server proxy')
-  }
-  const headers = new Headers(connectorHeaders(record.headers))
-  const version = z.string().min(1).max(128).parse(record.version)
-  headers.set('Authorization', `Bearer ${sessionToken}`)
-  headers.set('X-Harness-Connector-Version', version)
-  return { ...record, url: endpoint.href, headers: Object.fromEntries(headers) }
-}
-
-/**
- * Keep server supplied connector headers inside the authenticated main-process
- * boundary. A cast here would allow non-string values or CR/LF injection to
- * reach the MCP transport and turn a malformed catalog into a late request
- * failure.
- */
-function connectorHeaders(value: unknown): Record<string, string> {
-  if (value === undefined) return {}
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('deepseek-harness product: invalid connector headers')
-  }
-  const headers: Record<string, string> = {}
-  for (const [name, headerValue] of Object.entries(value)) {
-    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name)
-      || typeof headerValue !== 'string' || /[\r\n]/.test(headerValue)) {
-      throw new Error('deepseek-harness product: invalid connector header')
-    }
-    headers[name] = headerValue
-  }
-  return headers
-}
-
-function rendererConnector(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid connector catalog entry')
-  const record = value as Record<string, unknown>
-  const metadata = ['id', 'name', 'displayName', 'summary', 'description', 'category', 'icon', 'author', 'version',
-    'status', 'ready', 'authMode', 'authorizationStatus', 'transport', 'minimumDesktopVersion',
-    'visibility', 'ownerEmployeeId', 'canEdit', 'canSubmit', 'canDelete', 'reviewStatus', 'managed']
-  const tools = ConnectorCatalogToolsSchema.parse(record.tools)
-  return { ...Object.fromEntries(metadata.filter(key => key in record).map(key => [key, record[key]])), tools }
-}
-
-function requiredId(input: Readonly<Record<string, unknown>>): string {
-  const id = input.id
-  if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{2,63}$/.test(id)) {
-    throw new Error('deepseek-harness product: a valid product id is required')
-  }
-  return id
 }
 
 function employeeSessionReceipt(value: unknown): { session: ProductSession; token: string; refreshToken: string } {

@@ -1,21 +1,18 @@
-import { spawn } from 'node:child_process'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareDevelopmentApp } from '../scripts/development-app.ts'
 
-const state = vi.hoisted(() => ({ nativeStatus: 0 }))
+const state = vi.hoisted(() => ({
+  nativeStatus: 0,
+  run: vi.fn(async (_command: string, args: readonly string[]) => {
+    if (args.includes('build:native') && state.nativeStatus) throw new Error('native build failed')
+  }),
+}))
 
-vi.mock('node:child_process', async (importOriginal) => {
-  const { EventEmitter } = await import('node:events')
-  return {
-    ...await importOriginal<typeof import('node:child_process')>(),
-    execFileSync: vi.fn(() => '24.17.0'),
-    spawn: vi.fn((_command: string, args: readonly string[]) => {
-      const child = new EventEmitter()
-      queueMicrotask(() => child.emit('exit', args.includes('build:native') ? state.nativeStatus : 0, null))
-      return child
-    }),
-  }
-})
+vi.mock('execa', () => ({ execa: state.run }))
+vi.mock('node:child_process', async importOriginal => ({
+  ...await importOriginal<typeof import('node:child_process')>(),
+  execFileSync: vi.fn(() => '24.17.0'),
+}))
 vi.mock('node:fs', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs')>(),
   existsSync: vi.fn(() => true),
@@ -49,7 +46,7 @@ async function develop(platform: 'darwin' | 'win32', skipBuild = false) {
     await import('../scripts/dev.ts')
     expect(error).not.toHaveBeenCalled()
     expect(process.exitCode).toBeUndefined()
-    return { calls: vi.mocked(spawn).mock.calls, warnings: [...warning.mock.calls] }
+    return { calls: state.run.mock.calls, warnings: [...warning.mock.calls] }
   } finally {
     vi.unstubAllGlobals()
     host.argv = argv
@@ -78,6 +75,6 @@ it.each(['darwin', 'win32'] as const)('reports a native build failure and still 
   state.nativeStatus = 1
   const { calls, warnings } = await develop(platform)
   expect(warnings).toHaveLength(1)
-  expect(warnings[0]![0]).toContain('build:native exited with 1')
+  expect(warnings[0]![0]).toContain('native build failed')
   expect(calls.at(-1)![0]).toBe(platform === 'darwin' ? 'fixture-macos-launcher' : 'fixture-electron')
 })

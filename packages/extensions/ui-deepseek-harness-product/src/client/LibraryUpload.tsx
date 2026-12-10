@@ -1,14 +1,15 @@
 /** Native file selection and per-file receipts retain successful uploads during retries. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
-import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, fileSizeText, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryEntrySchema, LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { useLibraryRequests } from './library-data.ts'
-import type { LibraryLocation, LibraryText } from './LibraryBrowser.tsx'
+import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { LibraryItemButton } from './LibraryItemButton.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 /** Retry uses the original key for the same selected file; confirmed files are never submitted twice.
  * @param props Authorized destination and close/commit callbacks.
@@ -58,7 +59,7 @@ export function LibraryUpload({
     },
     [request],
   )
-  const choose = async (input: { readonly mode?: 'folder'; readonly paths?: readonly string[] } = {}) => {
+  const choose = useCallback(async (input: { readonly mode?: 'folder'; readonly paths?: readonly string[] } = {}) => {
     const signal = lifetime.current.signal
     if (busy.current) return
     busy.current = true
@@ -94,8 +95,8 @@ export function LibraryUpload({
       busy.current = false
       if (!signal.aborted) setPending(undefined)
     }
-  }
-  const upload = async () => {
+  }, [captureFeedback, request])
+  const upload = useCallback(async () => {
     const signal = lifetime.current.signal
     if (busy.current || files.length === 0) return
     busy.current = true
@@ -150,8 +151,8 @@ export function LibraryUpload({
       writing.current = false
       if (!signal.aborted) setPending(undefined)
     }
-  }
-  const remove = (selectionId: string) => {
+  }, [capture, files, location, onCommitted, request])
+  const remove = useCallback((selectionId: string) => {
     if (busy.current) return
     const selected = owned.current.find(file => file.selectionId === selectionId)
     const path = selected?.kind === 'FOLDER' ? [...selected.folders ?? [], selected.name] : undefined
@@ -165,15 +166,20 @@ export function LibraryUpload({
     for (const id of ids) void request('library.files.upload.discard', { selectionId: id }).catch((failure: unknown) => {
       console.warn('Library selection cleanup failed', failure)
     })
-  }
-  const close = () => {
+  }, [capture, request])
+  const close = useCallback(() => {
     if (!writing.current) {
       lifetime.current.abort()
       if (confirmed.current) onCommitted()
       else onClose()
     }
-  }
+  }, [onClose, onCommitted])
   const selecting = pending === 'select' || pending === 'folder' || pending === 'drop'
+  const startUpload = useCallback(() => {
+    void upload()
+  }, [upload])
+  const chooseFiles = useCallback(() => { void choose() }, [choose])
+  const chooseFolder = useCallback(() => { void choose({ mode: 'folder' }) }, [choose])
   return (
     <Modal
       open
@@ -204,9 +210,7 @@ export function LibraryUpload({
               variant="primary"
               aria-disabled={pending !== undefined || files.length === 0}
               aria-busy={pending !== undefined && !selecting}
-              onClick={() => {
-                void upload()
-              }}
+              onClick={startUpload}
             >
               {t('libraryUpload')}
             </Button>
@@ -236,19 +240,19 @@ export function LibraryUpload({
         <IconUploadOutlineRegular size={40} />
         <p>{t('libraryDropFiles')}</p>
         <Button ref={chooseButton} variant="primary" aria-disabled={pending !== undefined} aria-busy={pending === 'select'}
-          onClick={() => { void choose() }}>{t('libraryChooseLocalFiles')}</Button>
+          onClick={chooseFiles}>{t('libraryChooseLocalFiles')}</Button>
         <Button variant="ghost" aria-disabled={pending !== undefined} aria-busy={pending === 'folder'}
-          onClick={() => { void choose({ mode: 'folder' }) }}>{t('libraryChooseLocalFolder')}</Button>
+          onClick={chooseFolder}>{t('libraryChooseLocalFolder')}</Button>
       </div>
       <ul ref={selectionList} className={css.libraryUploadFiles}>
         {files.map(file => (
           <li key={file.selectionId} aria-busy={pending === file.selectionId}>
             <span>{file.kind === 'FOLDER' && <IconFolderCloseRegular size={16} />}
-              {[...file.folders ?? [], file.name].join('/')}{file.kind === 'FILE' && ` · ${Math.ceil(file.sizeBytes / 1024)} KB`}</span>
-            <Button variant="ghost" size="sm" aria-label={`${t('remove')}: ${file.name}`} aria-disabled={pending !== undefined}
-              onClick={() => { remove(file.selectionId) }}>
+              {[...file.folders ?? [], file.name].join('/')}{file.kind === 'FILE' && ` · ${fileSizeText(file.sizeBytes)}`}</span>
+            <LibraryItemButton variant="ghost" size="sm" aria-label={`${t('remove')}: ${file.name}`} aria-disabled={pending !== undefined}
+              item={file.selectionId} onActivate={remove}>
               {t('remove')}
-            </Button>
+            </LibraryItemButton>
           </li>
         ))}
       </ul>

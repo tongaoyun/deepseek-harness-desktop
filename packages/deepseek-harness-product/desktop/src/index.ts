@@ -2,7 +2,8 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, dialog, safeStorage, screen, shell, type BrowserWindow } from 'electron'
+import { app, dialog, safeStorage, screen, shell } from 'electron'
+import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
@@ -12,31 +13,14 @@ import { DINGTALK_AUTHORIZATION_TIMEOUT_MS, isProductRuntimeMethod, type Product
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
 import { DesktopSupport } from './desktop-support.ts'
-import { ConnectorProxy } from './connector-proxy.ts'
 import { CompanyContentSync, waitForCompanyContent } from './company-content-sync.ts'
 import { z } from 'zod'
 import { builtinCapabilityPatches } from './builtin-capabilities.ts'
 import { inferenceProfile } from './inference-profile.ts'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
-import { confirmConnectorDeletionReceipt, confirmConnectorReleaseReceipt } from './connector-receipts.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
 import { waitForNativeDialog } from './native-dialog.ts'
-interface ExtensionContext {
-  readonly getWindow: () => BrowserWindow | undefined
-  readonly isQuitting: () => boolean
-  readonly requestHost: (namespace: string, method: string, payload?: unknown, signal?: AbortSignal, timeoutMs?: number) => Promise<unknown>
-}
-interface ProductDesktopExtension {
-  readonly namespace: string
-  readonly ownsStartupDocument: boolean
-  prepareHost(profile: { readonly directory: string; readonly installAnchor: string }): Promise<NodeJS.ProcessEnv | undefined>
-  invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
-  invokeRuntime(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
-  subscribe(listener: (event: unknown) => void): () => void
-  focus(): Promise<void>
-  close(): Promise<void>
-}
 function deepseekHarnessAuthenticationPage(): string {
   const copy = EMPLOYEE_AUTH_COPY.zh
   const html = `<!doctype html>
@@ -96,7 +80,7 @@ function persistDeepSeekHarnessSession(serverUrl: string, session: ProductSessio
  * @param context Trusted shell access to its primary window and Host transport.
  * @returns Product extension; close joins owned work and releases all resources before reporting cleanup failures.
  */
-export function createExtension(context: ExtensionContext): ProductDesktopExtension {
+export function createExtension(context: DesktopExtensionContext): DesktopExtension {
   const lifecycle = new AbortController()
   const operations = new Set<Promise<unknown>>()
   const config = resolveDeepSeekHarnessProductConfig({
@@ -170,7 +154,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         libraryUploads.resetIdentity()
         pending.push(libraryFiles.resetIdentity())
       }
-      pending.push(connectorProxy.resetIdentity(employeeId))
       pending.push(Promise.resolve().then(() => { persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken) }))
       const operation = Promise.allSettled(pending).then((results) => {
         const errors: unknown[] = []
@@ -185,32 +168,8 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
     sessionToken,
     refreshToken: storedDeepSeekHarnessSession?.refreshToken,
     initialSession: storedDeepSeekHarnessSession?.session,
-    connectorManagement: async (method, payload, api, session, signal) => {
-      const lifetime = signal ?? lifecycle.signal
-      const employee = session.employeeId
-      if (!employee) throw new Error('Authenticated employee is required')
-      const { id, version } = payload
-      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{2,63}$/.test(id)) throw new Error('Invalid connector ID')
-      if (method === 'extensions.connector.delete') {
-        const receipt = await api.request(`/api/v1/connectors/${encodeURIComponent(id)}`, { method: 'DELETE', signal: lifetime })
-        lifetime.throwIfAborted()
-        confirmConnectorDeletionReceipt(receipt, id)
-        return { id, removed: true }
-      }
-      if (method === 'extensions.submit') {
-        if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error('Invalid connector version')
-        const receipt = await api.request(`/api/v1/extension-submissions/connector/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/submissions`, { method: 'POST', signal: lifetime })
-        lifetime.throwIfAborted()
-        confirmConnectorReleaseReceipt(receipt, { id, version, employeeId: employee }, true)
-        return { id, version, submitted: true }
-      }
-      throw new Error('Unsupported connector management operation')
-    },
   }
   const productBridge = new DeepSeekHarnessProductBridge(productBridgeOptions)
-  const connectorProxy = new ConnectorProxy((signal, ids) => productBridge.readConnectorTransports(ids, signal),
-    config.connectorProxy)
-  void connectorProxy.resetIdentity(productBridge.getSession().employeeId)
   let deepseekHarnessAuthAttempt: { readonly controller: AbortController; readonly owners: Set<symbol>; promise: Promise<void> } | undefined
   const authenticationOperations = new Set<Promise<void>>()
   let deepseekHarnessAuthenticationVisible = false
@@ -385,8 +344,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
       const operation = track(undefined, async (signal) => {
         await libraryFiles.prepare()
         signal.throwIfAborted()
-        await connectorProxy.start()
-        signal.throwIfAborted()
         const prepared = await prepareDeepSeekHarnessBootstrap()
         if (closed || prepared === undefined) return undefined
         const { bootstrap, employeeId } = prepared
@@ -413,7 +370,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         identitySignal.throwIfAborted()
         hostEmployeeId = employeeId
         return {
-          DSH_COMPANY_SKILLS_ROOT: roots.skillsRoot,
           DSH_COMPANY_EXPERTS_ROOT: roots.expertsRoot,
           DEEPSEEK_HARNESS_SESSION_TOKEN: undefined,
           DSH_PRODUCT_MODEL_API_KEY: bootstrap.modelApiKey,
@@ -440,13 +396,8 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
           await ensureDeepSeekHarnessAuth(false, signal)
           return productBridge.getSession()
         }
-        if (method === 'connectors.refresh') {
-          if (!productBridge.getSession().authenticated) throw new ProductError('EMPLOYEE_UNAUTHORIZED', '请先登录钉钉。', false)
-          const input = z.object({}).strict().parse(payload ?? {})
-          return context.requestHost('product', 'connectors.refresh', input, signal)
-        }
         const result = await productBridge.invoke(method, payload, signal)
-        if ((method === 'auth.beginDingTalk' || method === 'connectors.authorization.begin')
+        if (method === 'auth.beginDingTalk'
         && typeof result === 'object' && result !== null && 'authorizationUrl' in result && typeof result.authorizationUrl === 'string') {
           const url = new URL(result.authorizationUrl)
           if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid authorization URL')
@@ -484,11 +435,11 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         }
         const result = await productBridge.invokeRuntime(method, payload, signal)
         signal.throwIfAborted()
-        return method === 'connectors.list' ? connectorProxy.catalog(result) : result
+        return result
       })
     },
     subscribe: (listener: (event: unknown) => void) => productBridge.subscribe(listener),
-    focus: () => track(undefined, async (signal) => { reportDevice(); await productBridge.refreshCatalog(signal) }),
+    focus: async () => { reportDevice() },
     async close(): Promise<void> {
       if (closePromise !== undefined) return closePromise
       closePromise = (async () => {
@@ -504,7 +455,6 @@ export function createExtension(context: ExtensionContext): ProductDesktopExtens
         await cleanup(() => productBridge.dispose())
         await cleanup(() => support.close())
         await cleanup(() => libraryFiles.close())
-        await cleanup(() => connectorProxy.close())
         await Promise.allSettled([...operations])
         await Promise.allSettled([...authenticationOperations])
         if (errors.length > 0) throw new AggregateError(errors, 'Product extension cleanup failed')

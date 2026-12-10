@@ -660,6 +660,19 @@ test('does not finalize either destination when a remote checksum differs', asyn
   assert.equal(publicRepo.calls.includes('finalize'), false)
 })
 
+test('holds update metadata until every installer in the draft is verified', async () => {
+  const feed = { name: 'mac-arm64-nightly.yml', size: 5, sha256: 'c'.repeat(64) }
+  const signed = { ...release, files: [feed, ...release.files] }
+  const failed = destination('github', signed, { badHash: true })
+  await assert.rejects(publishDesktopRelease(signed, [failed]), /checksum/u)
+  assert.equal(failed.calls.includes(`upload ${feed.name}`), false)
+  const valid = destination('github', signed)
+  await publishDesktopRelease(signed, [valid])
+  assert.deepEqual(valid.calls.slice(-4), [
+    ...release.files.map(file => `upload ${file.name}`), `upload ${feed.name}`, 'finalize',
+  ])
+})
+
 test('rejects conflicting release identities and unknown assets without deletion or overwrite', async () => {
   for (const remote of [{ tag_name: release.tag, body: 'another source', prerelease: true },
     { tag_name: release.tag, body: release.body, prerelease: false }]) {

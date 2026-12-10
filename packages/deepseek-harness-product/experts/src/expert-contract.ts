@@ -1,3 +1,4 @@
+import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { z } from 'zod'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
@@ -38,7 +39,7 @@ export const customExpertSchema = customExpertInputSchema.omit({ prompt: true, a
   slug: z.string().regex(CUSTOM_EXPERT_SLUG),
   packageVersion: z.string().regex(/^0\.0\.0-[a-f0-9]{56}$/u),
   packageSha256: z.string().regex(/^[a-f0-9]{64}$/u),
-}).refine(value => value.packageVersion === `0.0.0-${value.packageSha256.slice(0, 56)}`)
+}).refine(value => value.packageVersion === contentPackageVersion(value.packageSha256))
 /** Editable expert fields before product defaults and normalization are applied. */
 export type CustomExpertInput = z.input<typeof customExpertInputSchema>
 export type CustomExpert = z.output<typeof customExpertSchema>

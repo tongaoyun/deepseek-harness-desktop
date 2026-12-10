@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { z } from 'zod'
 import { boot, initProfile, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import Settings from '@deepseek-ai/dsh-settings'
@@ -23,6 +22,7 @@ import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import FileSystem from '@deepseek-ai/dsh-fs-local'
 import Agents from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
+import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
 import Subagents from '@deepseek-ai/dsh-subagent'
 import AgentTeams from '@deepseek-ai/dsh-agent-team'
 import * as TeamTools from '@deepseek-ai/dsh-tool-agent-team'
@@ -34,7 +34,6 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import Typert from '@deepseek-ai/dsh-typert-registry'
 import Gateway from '@deepseek-ai/dsh-api-gateway'
 import Access from '@deepseek-ai/dsh-api-remote-access'
-import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { expertFiles, versionRef, contentIndex } from '../../product/tests/content-fixtures.ts'
 import * as Agency from '@deepseek-harness/product-experts'
 const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
@@ -61,7 +60,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   vi.stubEnv('DSH_HOME', home)
   onTestFinished(() => { vi.unstubAllEnvs() })
   const files: Record<string, string> = published ? {
-    'skills/orders/SKILL.md': Buffer.from('---\nname: orders\ndescription: 查询公司订单\n---\nCompany order skill body.').toString('base64'),
     ...expertFiles('orders', 'Company order expert persona.'),
   } : {}
   const presentation: Record<string, string> = { orders: '公司订单专家', 'long-header': 'Long published expert',
@@ -90,7 +88,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   onTestFinished(() => sync.close())
   await sync.prepare(); await sync.refresh()
   const roots = sync.read()
-  vi.stubEnv('DSH_COMPANY_SKILLS_ROOT', roots.skillsRoot)
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', roots.expertsRoot)
   const directory = join(home, 'profile')
   initProfile(directory, [])
@@ -104,6 +101,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     { id: 'projections', name: 'cordis:projections' }, { id: 'fs', name: 'cordis:fs' },
     { id: 'directory', name: 'cordis:directory' }, { id: 'llm', name: 'cordis:llm' },
     { id: 'agents', name: 'cordis:agents' }, { id: 'loop', name: 'cordis:loop', config: { agents: [] } },
+    { id: 'agent-presets', name: 'cordis:agentPresets' },
     ...lateCompany ? [] : [{ id: 'company', name: 'cordis:company' }],
     { id: 'subagent', name: 'cordis:subagents' }, { id: 'spawn', name: 'cordis:spawn' },
     { id: 'agent-team', name: 'cordis:agentTeams' }, { id: 'tool-agent-team', name: 'cordis:teamTools' },
@@ -126,9 +124,11 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, tools: Tools, executor: NativeExecutor,
       prompt: SystemPrompt, subagents: Subagents, agentTeams: AgentTeams, teamTools: TeamTools,
       subagentTools: SubagentTools, subagentControl: SubagentControl, spawn: Spawn,
-      skills: Skills, sessions: Sessions, sessionData: PersistedSessionData, web: WebServer, typert: Typert, gateway: Gateway, access: Access,
+      skills: Skills, sessions: Sessions, sessionData: PersistedSessionData, web: WebServer,
+      typert: Typert, gateway: Gateway, access: Access,
       query: SessionQuery, persistence: SessionPersistence, projections: SessionProjections, fs: FileSystem, directory: WorkingDirectory,
-      llm: Llm, agents: Agents, loop: AgentLoop, company: { inject: ['sessions', 'sessionQuery', 'systemPrompt'], apply(owner: Context) {
+      llm: Llm, agents: Agents, loop: AgentLoop, agentPresets: AgentPresets,
+      company: { inject: ['sessions', 'sessionQuery', 'systemPrompt'], apply(owner: Context) {
         new CompanyContent(owner, { invoke: async (method, payload, signal) => {
           if (method === 'runtime.companyContent.read') return sync.read()
           if (method === 'runtime.companyContent.refresh') { await sync.refresh(); return sync.read() }
@@ -155,10 +155,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   }, new URL('../', import.meta.url).href)
   onTestFinished(() => ctx.fiber.dispose())
   if (lateCompany) await ctx.plugin(ctx.loader.builtins.company)
-  const peer = new Peer(ctx, { principal: { kind: 'owner' } })
-  const invoke = (method: string, args: Record<string, unknown>) => ctx.typertGateway.invoke({
-    namespace: 'skillsManager', method, args, peer, signal: AbortSignal.timeout(5_000),
-  })
   const library = ctx.get(AGENCY_LIBRARY_SERVICE)
   expect(library).toBeDefined()
   expect(ctx.get('agentTeams')).toBeDefined()
@@ -189,34 +185,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     const healthy = catalog.experts.find(expert => expert.slug === 'orders')!
     expect((await persona.getPrompt(healthy.slug, healthy.division, 'zh')).prompt.length).toBeGreaterThan(0)
   }
-  const skillCatalog = z.object({ roots: z.array(z.object({ key: z.string(), localeKey: z.string().optional(),
-    skills: z.array(z.object({ name: z.string() })) })) }).parse(await invoke('readState', { scope: {}, refreshCompany: false }))
-  expect(skillCatalog.roots.find(root => root.key === 'company')).toMatchObject({ localeKey: 'company',
-    skills: published ? [expect.objectContaining({ name: 'orders' })] : [] })
-  expect((await ctx.skills.list()).some(skill => skill.name === 'orders')).toBe(published)
-  if (published) expect((await ctx.skills.get('orders'))?.content).toContain('Company order skill body.')
-  if (published) {
-    for (const [name, flags, invocation] of [
-      ['policy-manual-only', 'disable-model-invocation: true', { modelInvocable: false, userInvocable: true }],
-      ['policy-model-only', 'user-invocable: false', { modelInvocable: true, userInvocable: false }],
-      ['policy-invalid', 'disable-model-invocation: invalid', { modelInvocable: false, userInvocable: false }],
-    ] as const) {
-      const markdown = `---\nname: ${name}\ndescription: Invocation policy test\n${flags}\n---\nPolicy body.`
-      await invoke('uploadSkill', { request: { entries: [{ path: `${name}/SKILL.md`, data: Buffer.from(markdown).toString('base64') }] } })
-      await invoke('setSkillEnabled', { target: { root: 'dsh', name }, enabled: true })
-      expect((await ctx.skills.list()).find(skill => skill.name === name)?.invocation).toEqual(invocation)
-      await invoke('setSkillEnabled', { target: { root: 'dsh', name }, enabled: false })
-      expect((await ctx.skills.list()).find(skill => skill.name === name)?.invocation)
-        .toEqual({ modelInvocable: false, userInvocable: false })
-      await invoke('setSkillEnabled', { target: { root: 'dsh', name }, enabled: true })
-      expect((await ctx.skills.list()).find(skill => skill.name === name)?.invocation).toEqual(invocation)
-    }
-    const snapshot = z.object({ roots: z.array(z.object({ key: z.string(),
-      skills: z.array(z.object({ name: z.string(), enabled: z.boolean().optional(), effectiveModelInvocable: z.boolean() })),
-    })) }).parse(await invoke('readState', { scope: {}, refreshCompany: false }))
-    expect(snapshot.roots.find(root => root.key === 'dsh')?.skills.find(skill => skill.name === 'policy-manual-only'))
-      .toMatchObject({ enabled: true, effectiveModelInvocable: false })
-  }
   if (published && !refresh) {
     const task = await ctx.agents.create({ sessionId: SessionId('cancel-company-plugin'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => task.dispose())
@@ -225,8 +193,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect((await persona.getPrompt('orders', 'operations', 'zh', task.agent.id)).prompt).toContain('Company order expert persona.')
     expect(pinCount - beforeRead).toBe(1)
     const actions: Record<string, (signal: AbortSignal) => Promise<unknown>> = {
-      'skill-list': signal => ctx.skills.list({ scope: task.agent, signal }),
-      'skill-read': signal => ctx.skills.get('orders', { scope: task.agent, signal }),
       'expert-persona': signal => persona.getPrompt('orders', 'operations', 'zh', task.agent.id, signal),
       ...Object.fromEntries(['list_experts', 'summon_expert', 'summon_expert_team'].map(name => [name,
         (signal: AbortSignal) => ctx.tools.execute({ signal, agent: task.agent, calls: [{ type: 'tool-call', name, id: ToolCallId(`cancel-${name}`),
@@ -235,11 +201,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     }
     for (const [name, action] of Object.entries(actions)) {
       holdPins = false
-      if (name === 'skill-read') await ctx.skills.list({ scope: task.agent })
-      if (name === 'skill-list') {
-        const dispose = ctx.skills.registerProvider(() => ({ name: 'cancel-fixture-revision', list: async () => [], get: async () => undefined }))
-        dispose()
-      }
       holdPins = true
       const controller = new AbortController()
       const stopped = new Error(`Stopped ${name}`)
@@ -256,7 +217,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
       }
     }
     holdPins = false
-    expect((await ctx.skills.get('orders', { scope: task.agent }))?.content).toContain('Company order skill body.')
     await task.dispose()
   }
   if (refresh) {
@@ -264,9 +224,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     onTestFinished(() => old.dispose())
     const source = ctx.get('companyContent')!
     const before = await source.forSession(old.agent.session.id)
-    expect((await ctx.skills.get('orders', { scope: old.agent }))?.content).toContain('Company order skill body.')
     const next = { ...files,
-      'skills/orders/SKILL.md': Buffer.from('---\nname: orders\ndescription: updated orders\n---\nSecond company skill.').toString('base64'),
       ...expertFiles('orders', 'Second company expert.'),
     }
     const nextIndex = publish('2.0.0', next); remote = nextIndex
@@ -278,8 +236,6 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect((await persona.getPrompt('orders', 'operations', 'zh', old.agent.session.id)).prompt).toContain('Company order expert persona.')
     const fresh = await ctx.agents.create({ sessionId: SessionId('fresh-company-task'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => fresh.dispose())
-    expect((await ctx.skills.get('orders', { scope: fresh.agent }))?.content).toContain('Second company skill.')
-    expect((await ctx.skills.get('orders', { scope: old.agent }))?.content).toContain('Company order skill body.')
     const oldPrompt = await ctx.systemPrompt.assemble({ scope: old.agent })
     const freshPrompt = await ctx.systemPrompt.assemble({ scope: fresh.agent })
     expect(JSON.stringify(oldPrompt)).toContain(before.sha256)
@@ -316,7 +272,8 @@ it('restores personal experts through the builtin profile and official Settings 
     ctx.provide('profileContext', profile)
     ctx.provide('subagents', { getProvider: () => ({ capabilities: {} }) })
     Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, tools: Tools, executor: NativeExecutor,
-      prompt: SystemPrompt, sessions: Sessions, projections: SessionProjections, subagents: Subagents, agentTeams: AgentTeams, teamTools: TeamTools,
+      prompt: SystemPrompt, sessions: Sessions, projections: SessionProjections, subagents: Subagents,
+      agentTeams: AgentTeams, teamTools: TeamTools,
       subagentTools: SubagentTools, subagentControl: SubagentControl, spawn: Spawn, web: WebServer })
   })
   const first = await start()

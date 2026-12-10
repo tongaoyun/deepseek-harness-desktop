@@ -9,7 +9,6 @@ import { installConnection } from '@deepseek-ai/dsh-client-connection/client'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
 import * as Experts from '@deepseek-harness/product-experts/client'
-import * as Skills from '@deepseek-harness/product-skills/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 it('owns main pages, mention sources and remote mounts across unload and reload', async () => {
@@ -21,6 +20,7 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
   ctx.provide('sessions', {} as never)
   ctx.provide('conversation', {} as never)
   ctx.provide('layout', {} as never)
+  ctx.reflect.provide('fileActions', { save: vi.fn(), copyImage: vi.fn(), canSaveAs: false })
   ctx.reflect.provide('uiWorkspace', { startSession: vi.fn() })
   const sources = new Set<object>()
   ctx.provide('inputTriggers', { registerSource(source: object) {
@@ -45,22 +45,20 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
     'conversation.input.left': { kind: 'list', scope: 'session' },
   } }, (props: PropsRenderSlots<'main' | 'conversation.input.left'>) => { void props.renderSlot; return null })
   for (let index = 0; index < 2; index++) {
-    const owner = ctx.plugin((child: Context) => { child.plugin(Experts); child.plugin(Skills) })
+    const owner = ctx.plugin((child: Context) => { child.plugin(Experts) })
     await owner.await()
     await vi.waitFor(() => { expect(slots.entries('main').map(entry => entry.options.key).sort()).toEqual([
-      'deepseek-harness-experts', 'deepseek-harness-skills',
+      'deepseek-harness-experts',
     ]) })
     expect(slots.entries('settings.section')).toHaveLength(0)
     expect(sources.size).toBeGreaterThan(0)
     expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(1)
     expect(ctx.get('remote.agencyAgents')).toBeDefined()
-    expect(ctx.get('remote.skillsManager')).toBeDefined()
     await owner.dispose()
     expect(slots.entries('main')).toHaveLength(0)
     expect(slots.entries('conversation.input.left')).toHaveLength(0)
     expect(sources.size).toBe(0)
     expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(0)
     expect(ctx.get('remote.agencyAgents')).toBeUndefined()
-    expect(ctx.get('remote.skillsManager')).toBeUndefined()
   }
 })

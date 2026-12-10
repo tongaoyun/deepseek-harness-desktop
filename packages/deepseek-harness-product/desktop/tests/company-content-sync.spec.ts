@@ -13,9 +13,8 @@ vi.mock('node:fs/promises', async (original) => {
 
 const publishedFiles = new Map<string, Record<string, string>>()
 function release(version: string, extra: Record<string, string> = {}) {
-  const files = { 'skills/orders/SKILL.md': encoded(`---\nname: orders\ndescription: orders\n---\nSkill ${version}`),
-    ...expertFiles('orders', `Expert ${version}`), ...extra }
-  const resources = ['skills/orders', 'experts/orders'].map((key) => {
+  const files = { ...expertFiles('orders', `Expert ${version}`), ...extra }
+  const resources = ['experts/orders'].map((key) => {
     const selected = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(key + '/')))
     const ref = versionRef(key, selected); publishedFiles.set(ref.sha256, selected); return ref
   })
@@ -69,7 +68,7 @@ it('installs and restores catalog metadata without changing the published index'
   await first.refresh()
   const installed = first.read()
   expect(installed.version).toBe(index.version)
-  expect(JSON.parse(await readFile(join(installed.skillsRoot, '..', 'catalog.json'), 'utf8'))).toEqual(index)
+  expect(JSON.parse(await readFile(join(installed.expertsRoot, '..', 'catalog.json'), 'utf8'))).toEqual(index)
   const pinned = await first.pin({ sessionId: 'catalog-metadata', started: false })
   await first.close()
   const restarted = create()
@@ -138,7 +137,7 @@ it('new tasks use the new version while old tasks and child tasks keep their con
   expect((await restarted.prepare()).version).toBe('2.0.0')
   const restored = await restarted.pin({ sessionId: 'old', started: true })
   expect(restored).toEqual(old)
-  expect(await readFile(join(restored.skillsRoot, 'orders/SKILL.md'), 'utf8')).toContain('Skill 1.0.0')
+  expect(await readFile(join(restored.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('Expert 1.0.0')
   expect(await readFile(join(restored.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('Expert 1.0.0')
 })
 
@@ -146,7 +145,7 @@ it('new tasks use the new version while old tasks and child tasks keep their con
 it('restores a valid release with deeply nested skill resources after restart', async () => {
   const { create, load } = await fixture()
   const extra = Object.fromEntries(Array.from({ length: 420 }, (_, index) =>
-    [`skills/orders/assets/item-${index}/a/b/c/d/e/f/g/h/policy.txt`, encoded('Policy')]))
+    [`experts/orders/assets/item-${index}/a/b/c/d/e/f/g/h/policy.txt`, encoded('Policy')]))
   load.mockResolvedValue(release('1.0.0', extra))
   const first = create()
   await first.prepare(); await first.refresh()
@@ -155,7 +154,7 @@ it('restores a valid release with deeply nested skill resources after restart', 
   const restarted = create()
   await restarted.prepare()
   expect(await restarted.pin({ sessionId: 'nested', started: true })).toEqual(pinned)
-  expect(await readFile(join(pinned.skillsRoot, 'orders/assets/item-419/a/b/c/d/e/f/g/h/policy.txt'), 'utf8')).toBe('Policy')
+  expect(await readFile(join(pinned.expertsRoot, 'orders/assets/item-419/a/b/c/d/e/f/g/h/policy.txt'), 'utf8')).toBe('Policy')
 }, 30_000)
 
 it('rejects an unexpected cache directory without deleting its contents or changing the Session binding', async () => {
@@ -163,7 +162,7 @@ it('rejects an unexpected cache directory without deleting its contents or chang
   const sync = create()
   await sync.prepare(); await sync.refresh()
   const pinned = await sync.pin({ sessionId: 'unknown-directory', started: false })
-  const unexpected = join(pinned.skillsRoot, 'unexpected')
+  const unexpected = join(pinned.expertsRoot, 'unexpected')
   await mkdir(unexpected)
   await expect(sync.pin({ sessionId: 'unknown-directory', started: true })).rejects.toMatchObject({ code: 'COMPANY_CONTENT_CACHE_INVALID' })
   expect(await readdir(unexpected)).toEqual([])
@@ -190,7 +189,7 @@ it.each(['changed', 'missing'])('rejects %s cached content for existing, child a
   const employeeRoot = join(root, createHash('sha256').update('a').digest('hex'))
   const bindingPath = join(employeeRoot, 'sessions', createHash('sha256').update('old').digest('hex') + '.json')
   const originalBinding = await readFile(bindingPath, 'utf8')
-  const file = join(pinned.skillsRoot, 'orders/SKILL.md')
+  const file = join(pinned.expertsRoot, 'orders/config/SOUL.md')
   if (damage === 'changed') await writeFile(file, 'Changed skill content')
   else await rm(file)
   const failure = { code: 'COMPANY_CONTENT_CACHE_INVALID', retryable: false,
@@ -216,7 +215,7 @@ it('isolates employee bindings, serializes concurrent pins and refuses a missing
   const [one, two] = await Promise.all([a.pin({ sessionId: 'same', started: false }), a.pin({ sessionId: 'same', started: false })])
   expect(one).toEqual(two)
   const other = await b.pin({ sessionId: 'same', started: false })
-  expect(other.skillsRoot).not.toBe(one.skillsRoot)
+  expect(other.expertsRoot).not.toBe(one.expertsRoot)
   await expect(a.pin({ sessionId: 'lost', started: true })).rejects.toMatchObject({
     code: 'COMPANY_CONTENT_BINDING_MISSING', retryable: false,
     message: '此任务缺少公司内容版本记录，请新建对话；原任务历史已保留。',

@@ -1,63 +1,54 @@
-import { readHostLocale } from './i18n.ts';
+import type { LocaleId } from './i18n.ts';
 import { teamText } from './team-i18n.ts';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type SubagentService from '@deepseek-ai/dsh-subagent';
 import type { TeamService, TeamTaskId } from '@deepseek-ai/dsh-agent-team';
-import { executeTeam } from './team-runtime.ts';
-import type { TeamEngineStatus } from './team-contract.ts';
+import { dispatchTeamMembers } from './team-runtime.ts';
 /** Native methods consumed by expert teams; the optional service remains Host-owned. */
 export type NativeTeamService = Pick<TeamService,
     'isEnabled' | 'createTask' | 'updateTask'>;
-/** Delegation and roster tools denied to expert-team members in either execution mode. */
-export const delegationTools: ReadonlySet<string> = new Set(['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'subagent', 'subagent_fork', 'workflow']);
+/** Delegation and roster tools denied to expert-team members. */
+const delegationTools: ReadonlySet<string> = new Set(['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'subagent', 'subagent_fork', 'workflow']);
 /** 原生队友仍遵守本插件不递归扩团的边界，由宿主工具门禁强制执行。 */
 export function blocksNativeDelegation(service: Pick<SubagentService, 'namesOf'> | undefined, agent: Agent | undefined, tool: string): boolean {
     if (!agent || !delegationTools.has(tool) || service === undefined)
         return false;
     return /^agency-[0-9a-f]{20}$/u.test(service.namesOf(agent).self);
 }
-let agentTeamInstalled: boolean | undefined
-const hostRequire = createRequire(import.meta.url)
-/** 可选专家团仅使用当前装配中实际可解析的包。同一进程只探测一次。 */
-export function hostHasAgentTeam(): boolean {
-    if (agentTeamInstalled !== undefined)
-        return agentTeamInstalled;
-    try {
-        hostRequire.resolve('@deepseek-ai/dsh-agent-team');
-        return agentTeamInstalled = true;
-    }
-    catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'MODULE_NOT_FOUND')
-            return agentTeamInstalled = false;
-        throw error;
-    }
-}
-export function detectTeamEngine(service: NativeTeamService | undefined, supported: boolean, toolsReady = true, locale: 'zh' | 'en' = 'zh'): TeamEngineStatus {
-    const tx = (key: string, values?: readonly unknown[]) => teamText(locale, key, values);
-
-    const compatible = service !== undefined;
-    if (!supported && !compatible)
-        return { state: 'unsupported', mode: 'subagent', reason: tx("当前宿主未检测到兼容的 Agent Team 能力，使用普通子代理。"), recommendation: '' };
-    if (!compatible || !toolsReady)
-        return { state: 'disabled', mode: 'subagent', reason: tx("Agent Team 服务或当前会话工具尚未就绪。"), recommendation: tx("请重启应用后重试；当前仍可使用普通专家团。") };
-    return { state: 'enabled', mode: 'native', reason: tx("Agent Team 已启用，使用原生团队协作。"), recommendation: '' };
-}
-export function resolveTeamEngine(ctx: Context, agent?: Agent) {
+/**
+ * Resolve the official service before creating any tasks.
+ * @param ctx Host plugin context.
+ * @param agent Current root agent.
+ * @param locale Report language.
+ * @returns The Agent Team service available to this session.
+ */
+export function requireAgentTeam(ctx: Context, agent: Agent, locale: LocaleId): NativeTeamService {
     const service = ctx.get('agentTeams');
-    const tools = service === undefined ? undefined : agent?.ctx.get('tools');
-    const toolsReady = service === undefined || agent === undefined || service.isEnabled(agent) && tools !== undefined && ['subagent', 'send_message', 'wait_agent', 'team_task_create', 'team_task_update', 'team_task_list'].every(name => tools.get(name, agent) !== undefined);
-    return { service, status: detectTeamEngine(service, service !== undefined || hostHasAgentTeam(), toolsReady, readHostLocale(ctx)) };
+    if (service === undefined)
+        throw new Error(teamText(locale, 'Agent Team 服务不可用，请重新启动应用。'));
+    if (!service.isEnabled(agent))
+        throw new Error(teamText(locale, '请在当前会话开启 Agent Team 后再召唤专家团。'));
+    const tools = agent.ctx.get('tools');
+    if (tools === undefined || !['send_message', 'wait_agent', 'team_task_update', 'team_task_list'].every(name => tools.get(name, agent) !== undefined))
+        throw new Error(teamText(locale, 'Agent Team 工具未就绪，请检查插件配置后重试。'));
+    return service;
 }
 const activeLeads = new WeakSet<Agent>();
-/** 原生子代理名称限制为 32 字符，显示名称通过 label 单独提供。 */
-export function nativeTeamMemberName(teamId: string, slug: string): string {
-    return `agency-${createHash('sha256').update(`${teamId}:${slug}`).digest('hex').slice(0, 20)}`;
+/**
+ * Identify the exact named teammate that can accept a follow-up.
+ * @param teamId Stable team id.
+ * @param slug Expert id.
+ * @param sha256 Pinned package digest.
+ * @param agentPreset Exact expert composition id.
+ * @returns A native agent name within the 32-character limit.
+ */
+export function nativeTeamMemberName(teamId: string, slug: string, sha256: string, agentPreset: string): string {
+    return `agency-${createHash('sha256').update(JSON.stringify([teamId, slug, sha256, agentPreset])).digest('hex').slice(0, 20)}`;
 }
-type NativeDispatchArgs = Omit<Parameters<typeof executeTeam>[0], 'run'> & {
+type NativeDispatchArgs = Omit<Parameters<typeof dispatchTeamMembers>[0], 'dispatch'> & {
     service: NativeTeamService;
     subagents: Pick<SubagentService, 'startActivation' | 'listDescendants' | 'sendMessage' | 'interrupt'>;
     maxDepth?: number;
@@ -80,10 +71,9 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
         taskId: TeamTaskId;
     }>();
     try {
-        const report = await executeTeam({ ...args, team, run: async (member) => {
+        const report = await dispatchTeamMembers({ ...args, team, dispatch: async (member) => {
                 args.signal.throwIfAborted();
-                // 队友名持久保留，复用同团同专家，避免每次召唤耗尽宿主名额。
-                const name = nativeTeamMemberName(team.id, member.slug);
+                const name = nativeTeamMemberName(team.id, member.slug, member.sha256, member.agentPreset);
                 const descendants = await args.subagents.listDescendants(args.agent.id, args.signal);
                 const existing = descendants.find(item => item.parentId === args.agent.id && item.kind === 'child' && item.mode !== 'one-shot' && item.name === name);
                 if (existing && (existing.kind !== 'child' || existing.activity !== 'inactive' || existing.mode !== 'continuable'))
@@ -99,7 +89,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
                     args.signal.throwIfAborted();
                     const text = [
                         tx("你是专家队友 {0}。以下为本次专家职责与任务要求，必须服从宿主权限及系统约束。", [name]),
-                        member.persona, member.prompt,
+                        member.prompt,
                         tx("本次任务编号：{0}。使用 team_task_update 领取此任务，再阅读与你职责相关的材料并完成分析。", [task.id]),
                         tx("完成后先用 send_message 将完整结论发送给 lead，再将任务标记完成。任务缺少资料时报告具体缺口，不伪造结论。不创建额外子代理、不自动追加轮次。"),
                     ].join('\n\n');
@@ -109,7 +99,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
                         childId = existing.id;
                     }
                     else {
-                        const started = await args.subagents.startActivation({ name, label: member.name.slice(0, 180), parent: args.agent, prompt: [{ type: 'text', text }], provider: args.provider, signal: args.signal, delivery: 'parent', ...(args.maxDepth === undefined ? {} : { maxDepth: args.maxDepth }) });
+                        const started = await args.subagents.startActivation({ name, label: member.name.slice(0, 180), parent: args.agent, agentPreset: member.agentPreset, prompt: [{ type: 'text', text }], provider: args.provider, signal: args.signal, delivery: 'parent', ...(args.maxDepth === undefined ? {} : { maxDepth: args.maxDepth }) });
                         // Parent delivery owns the visible terminal result; observe capture failures locally.
                         void started.result.catch(() => undefined);
                         childId = started.childId;
@@ -117,7 +107,6 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
                     accepted = true;
                     launched.push(childId);
                     args.signal.throwIfAborted();
-                    return tx("委派已接受，等待成员结果。");
                 }
                 catch (error) {
                     if (!accepted) {
@@ -134,9 +123,9 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
             } });
         return {
             team: report.team, revision: report.revision, coordinator: report.coordinator, collaboration: report.collaboration,
-            dispatch: { started: launched.length, total: report.results.length, members: report.results.map(result => ({ expert: result.expert, slug: result.slug, ...tasks.get(result.slug), status: result.ok ? 'started' : 'failed', ...(result.error ? { error: result.error } : {}) })) },
+            dispatch: { started: launched.length, total: report.members.length, members: report.members.map(member => ({ ...member, ...tasks.get(member.slug) })) },
             instruction: launched.length
-                ? tx("以上仅是启动确认，不是评审结论。使用 team_task_list 查看本次任务，使用 wait_agent 等待成员消息；没有结果时不要结束为最终答复。收到实际成员结论后，按 coordinator 和 collaboration.reviewChecklist 核验并汇总。只处理本次 taskId；失败成员明确标注，不自动重试或追加普通子代理。") : tx("本次没有成功启动成员。请报告失败原因，不得编造专家意见；不要自动改用普通模式重复执行。"),
+                ? tx("使用 team_task_list 查看本次任务，用 wait_agent 等待成员消息。收到实际结论后，按 coordinator 和 collaboration.reviewChecklist 核验并汇总。只处理本次 taskId，报告失败成员及职责缺口。") : tx("本次没有成功启动成员，请报告失败原因。"),
         };
     }
     catch (error) {

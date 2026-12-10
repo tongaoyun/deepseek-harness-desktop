@@ -1,4 +1,5 @@
-import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
+import type { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { searchExpertDirectory } from './catalog-search.ts'
 
 export type TeamMemberPickerStatus = '' | 'enabled' | 'disabled'
 
@@ -13,7 +14,7 @@ export function filterTeamMemberCandidates<T extends {
   conflict?: boolean
   teamMember?: boolean
 }>(
-  experts: readonly T[],
+  experts: TextSearchIndex<T>,
   options: {
     source: 'all' | 'company' | 'custom'
     division: string
@@ -25,15 +26,12 @@ export function filterTeamMemberCandidates<T extends {
   },
 ): T[] {
   const enabled = new Set(options.enabled)
-  const needle = options.query.trim().toLowerCase()
-  return experts.filter((expert) => {
+  return searchExpertDirectory(experts, options.query, options.division).filter((expert) => {
     if (expert.conflict || expert.teamMember) return false
     if (options.taken.some((member, index) => member.expertSlug === expert.slug && index !== options.replacing)) return false
     if (options.source !== 'all' && expert.custom !== (options.source === 'custom')) return false
-    if (options.division !== '' && resolveContentCategory(expert.division).id !== resolveContentCategory(options.division).id) return false
     if (options.status === 'enabled' && !enabled.has(expert.slug)) return false
     if (options.status === 'disabled' && enabled.has(expert.slug)) return false
-    if (needle !== '' && !`${expert.name} ${expert.nameEn} ${expert.description}`.toLowerCase().includes(needle)) return false
     return true
   })
 }

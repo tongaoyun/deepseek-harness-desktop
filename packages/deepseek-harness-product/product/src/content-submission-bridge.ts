@@ -1,5 +1,6 @@
 /** Native company-content submission access; credentials remain in the authenticated API client. */
 import { z } from 'zod'
+import { fitsEncodedContentLimits } from './content-paths.ts'
 import { companyContentRelease, companyResourceRevision, companyResourceVersionSchema, contentDigest } from './company-content.ts'
 
 /** Validate one resource and either read its review status or submit it idempotently.
@@ -11,14 +12,14 @@ import { companyContentRelease, companyResourceRevision, companyResourceVersionS
  */
 export async function invokeContentSubmission(method: string, input: Readonly<Record<string, unknown>>,
   api: { request(path: string, init?: RequestInit): Promise<unknown> }, lifetime: AbortSignal): Promise<unknown> {
-  const candidate = z.object({ resourceKey: z.string().regex(/^(?:skills|experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+  const candidate = z.object({ resourceKey: z.string().regex(/^(?:experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
     files: z.record(z.string(), z.string()), catalog: companyResourceVersionSchema.shape.catalog.optional() }).strict().parse(input)
-  if (Object.keys(candidate.files).length > 2048 || Object.values(candidate.files).reduce((size, value) => size + value.length, 0) > 44_744_704) throw new Error('提交内容超过大小限制')
+  if (!fitsEncodedContentLimits(candidate.files)) throw new Error('提交内容超过大小限制')
   const sha256 = contentDigest(candidate.files)
   const release = companyContentRelease({ version: '1.0.0', sha256, files: candidate.files })
   const team = candidate.resourceKey.startsWith('teams/')
   if (!Object.keys(release.files).length || Object.keys(release.files).some(path => team ? path !== candidate.resourceKey + '.json'
-    : !path.startsWith(candidate.resourceKey + '/')) || team && Object.keys(release.files).length !== 1) throw new Error('一次只能提交一个技能、专家或专家团')
+    : !path.startsWith(candidate.resourceKey + '/')) || team && Object.keys(release.files).length !== 1) throw new Error('一次只能提交一个专家或专家团')
   const payload = { ...candidate, sha256 }
   if (method === 'content.submissions.inspect') {
     const revision = companyResourceRevision(sha256, candidate.catalog ?? {})

@@ -38,7 +38,7 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
   const catalog = React.useSyncExternalStore(cache.catalog.subscribe, cache.catalog.getSnapshot)
   const experts = React.useMemo(() => catalog.revision < 0 ? [] : [...catalog.experts], [catalog])
   const lifetime = React.useRef<AbortController | undefined>(undefined)
-  const refreshRequest = React.useRef<{ signal: AbortSignal; promise: Promise<void> }>()
+  const refreshRequest = React.useRef<{ signal: AbortSignal; promise: Promise<void> } | undefined>(undefined)
   const [pending, setPending] = React.useState<AbortSignal>()
   const callbacks = React.useRef(options)
   React.useLayoutEffect(() => { callbacks.current = options })

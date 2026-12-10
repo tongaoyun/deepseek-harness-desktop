@@ -8,8 +8,15 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { apply, inject } from '../src/client/index.ts'
-import type { DocumentPreviewFile, DocumentPreviewInput, DocumentPreviewSurfaceBodyProps } from '../src/client/document/surface-contract.ts'
+import type { DocumentPreviewFile, DocumentPreviewInput } from '../src/client/document/surface-contract.ts'
+import { OFFICE_BODY_ID } from '../src/client/office/fallback.ts'
 import { createResources, byteResult } from './fixtures.client.ts'
+
+const parseWorkbook = vi.hoisted(() => vi.fn(async () => ({
+  sheets: [{ name: 'Report', celldata: [] }], missingResults: 0, unsupportedFeatures: [],
+})))
+vi.mock('../src/client/excel/parse.ts', () => ({ parseExcel: parseWorkbook }))
+vi.mock('@fortune-sheet/react', () => ({ Workbook: () => null }))
 
 let runtime: SlotTestRuntime | undefined
 afterEach(async () => { await runtime?.dispose(); runtime = undefined })
@@ -29,7 +36,10 @@ async function boot(input: DocumentPreviewInput) {
   const workspaceRead = vi.fn()
   const workspaceBytes = vi.fn(async () => byteResult())
   rt.remote.provideNamespaces({ workspaceFiles: { read: workspaceRead, readBytes: workspaceBytes } })
-  const fiber = await rt.mount({ inject: [...inject], apply })
+  const fiber = await rt.mount({ inject: [...inject], apply }, {
+    office: { get: () => undefined },
+    excel: { get: () => undefined },
+  })
   let update: (next: DocumentPreviewInput | undefined) => void = () => { throw new Error('Root has not rendered.') }
   await rt.root.declare({}, ({ renderFactorySlot }: PropsRuntime<'root'> & PropsRenderFactories) => {
     const [current, setCurrent] = useState<DocumentPreviewInput | undefined>(input)
@@ -81,15 +91,11 @@ describe('original-byte document Factory', () => {
     const read = vi.fn(async (_signal: AbortSignal) => original('never preload queued Office input'))
     const renderOffice = vi.fn(async (_signal: AbortSignal) => original('%PDF converted original'))
     const h = await boot({ fileName: 'document.docx', read, renderOffice })
-    const definition = h.rt.ctx.documentPreviews.register({ id: 'test-office', extensions: ['docx'], loading: 'bytes-complete', title: () => 'Test Office' })
-    const body = h.rt.slots.register({ name: 'document.preview.body', key: 'test-office' }, (props: DocumentPreviewSurfaceBodyProps) => {
-      expect(props).not.toHaveProperty('sessionId')
-      return <span>{props.content.kind === 'bytes' ? new TextDecoder().decode(props.content.data) : ''}</span>
+    await waitFor(() => {
+      expect(h.view.container.querySelector('[data-document-preview-surface]')?.getAttribute('data-document-preview')).toBe(OFFICE_BODY_ID)
     })
-    await waitFor(() => { expect(h.view.container.textContent).toContain('%PDF converted original') })
     expect(read).not.toHaveBeenCalled()
     expect(renderOffice).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
-    body(); definition()
   })
 
   it('blocks unsupported binary and invalid text without displaying lossy bytes', async () => {
@@ -101,6 +107,17 @@ describe('original-byte document Factory', () => {
     await waitFor(() => { expect(read).toHaveBeenCalledOnce() })
     await waitFor(() => { expect(screen.getByRole('alert')).toBeTruthy() })
     expect(h.view.container.textContent).not.toContain('\uFFFD')
+  })
+
+  it('opens Office spreadsheets with the native workbook viewer and original bytes', async () => {
+    const workbook = new Uint8Array([1, 2, 3])
+    const read = vi.fn(async () => ({ data: workbook }))
+    const renderOffice = vi.fn()
+    const h = await boot({ fileName: 'report.xlsx', read, renderOffice })
+    await waitFor(() => { expect(h.view.container.querySelector('[data-excel-preview]')).not.toBeNull() })
+    expect(read).toHaveBeenCalledOnce()
+    expect(renderOffice).not.toHaveBeenCalled()
+    expect(parseWorkbook).toHaveBeenCalledExactlyOnceWith(workbook, 'xlsx', expect.any(Object), expect.any(AbortSignal))
   })
 
   it('uses the native static HTML sandbox without scripts or parent-origin permissions', async () => {

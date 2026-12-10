@@ -1,33 +1,18 @@
-import z from '@deepseek-ai/schemastery'
 import type { Context } from '@deepseek-ai/cordis'
 import { assertProductPayload } from '@deepseek-harness/product/protocol'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
-import type { DiscoveryOptions } from './connector-discovery.ts'
 import { ProductData } from './data.ts'
 import { CompanyContent } from './company-content.ts'
 import { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
-import { apply as mountRuntime, inject as runtimeInject, type DeepSeekHarnessRuntimeControl } from './runtime.ts'
 import { readLibraryArchive } from './library-archive.ts'
 import { renderLibraryOffice } from './library-preview.ts'
 
-export const inject = [...runtimeInject, 'workspaceFiles', 'sandboxPolicy']
+export const inject = [...CompanyContent.inject, 'workspaceFiles', 'sandboxPolicy']
 export const name = 'product-runtime'
-/** Runtime bounds for discovering and admitting connector tools. */
-export interface Config {
-  /** Result count, loaded-tool count, and complete response byte limits. */
-  readonly connectorDiscovery?: DiscoveryOptions
-}
-export const Config = z.object({ connectorDiscovery: z.object({
-  maxResults: z.number().step(1).min(1).max(50).default(8),
-  maxLoadedTools: z.number().step(1).min(1).max(500).default(64),
-  maxResultBytes: z.number().step(1).min(1024).max(1_048_576).default(32_768),
-}) })
-
 /** Loader entry owns process listeners, bridge requests, and all runtime registrations. */
-export async function apply(ctx: Context, config: Config = {}): Promise<void> {
+export function apply(ctx: Context): void {
   const product = new DeepSeekHarnessProductIpc()
   new ProductData(ctx, product)
-  let control: DeepSeekHarnessRuntimeControl | undefined
   let closed = false
   const operations = new Map<number, { controller: AbortController; settled: Promise<unknown> }>()
   const send = (message: object) => {
@@ -58,14 +43,9 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     if (closed || operations.has(requestId as number)) return
     const controller = new AbortController()
     const settled = (async () => {
-      if (control === undefined) throw new Error('Product runtime is unavailable')
       const payload = assertProductPayload('payload' in message ? message.payload : undefined)
       if (message.method === 'library.files.archive.read') return readLibraryArchive(ctx, payload, controller.signal)
       if (message.method === 'library.files.renderOffice') return renderLibraryOffice(ctx, product, payload, controller.signal)
-      if (message.method === 'connectors.refresh') {
-        if (Object.keys(payload).length !== 0) throw new Error('Connector refresh does not accept parameters')
-        return control.refreshConnectors(controller.signal)
-      }
       throw new Error('Unsupported product runtime operation')
     })().then((result) => { send({ type: 'extension-control', requestId, result }) },
       (error: unknown) => { const failure = productFailure(error); send({ type: 'extension-control', requestId, error: failure.message, failure }) })
@@ -81,5 +61,4 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     for (const operation of operations.values()) operation.controller.abort(new Error('Product plugin unloaded'))
     await Promise.allSettled([...operations.values()].map(operation => operation.settled))
   }, 'product-runtime.ipc')
-  await mountRuntime(ctx, { product, connectorDiscovery: config.connectorDiscovery ?? {}, publishControl: (value) => { control = value } })
 }

@@ -59,7 +59,7 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('builds %s native addons b
     await packageTarget(invocation, environment, run)
     const native = `run build:native --arch ${invocation.target.arch}`
     expect(stages.filter(stage => stage.startsWith('run build'))).toEqual([
-      mode === '--unsigned' ? 'run build:artifacts --profile local' : officialBuild, native,
+      mode === '--unsigned' ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild, native,
     ])
     const pack = mode === '--unsigned' ? localPack : `${releasePack} dsh `
     const packIndex = stages.findIndex(stage => stage.startsWith(pack))
@@ -226,7 +226,7 @@ it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['win-x64', mode], 'win32', 'x64'), environment, run)
   expect(stages.find(stage => stage.startsWith('run build:artifacts'))).toBe(
-    mode === '--unsigned' ? 'run build:artifacts --profile local' : officialBuild)
+    mode === '--unsigned' ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild)
   expect(stages).not.toContain('preflight:windows-signing')
   expect(stages).not.toContain('run sign:primary-runtime')
   expect(stages).not.toContain('run sign:primary-runtime --dsh')
@@ -253,15 +253,15 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the
       DSH_CLIENT_TITLE: 'Inherited title',
     }, run)
     const build = stages.find(stage => stage.startsWith('run build'))
-    expect(build).toBe(unsigned ? 'run build:artifacts --profile local' : officialBuild)
+    expect(build).toBe(unsigned ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild)
     expect(stages.some(stage => stage.startsWith(localPack))).toBe(unsigned)
     expect(stages.some(stage => stage.startsWith(`${releasePack} dsh`))).toBe(!unsigned)
   }
 })
 
 it.each([
-  ['mac-arm64', 'run build:artifacts --profile local'],
-  ['win-x64', 'run build:artifacts --profile local'],
+  ['mac-arm64', 'run build:artifacts --profile local --stage-dsh-docs'],
+  ['win-x64', 'run build:artifacts --profile local --stage-dsh-docs'],
   ['mac-arm64', 'run build:native --arch arm64'],
   ['win-x64', 'run build:native --arch x64'],
   ['mac-arm64', localPack],
@@ -274,7 +274,7 @@ it.each([
   const failedAt = stages.findIndex(stage => stage.startsWith(failure))
   expect(failedAt).toBeGreaterThanOrEqual(0)
   expect(stages.slice(failedAt + 1)).toEqual(
-    failure === 'run build:artifacts --profile local' ? ['run prepare:runtime --defer-primary-runtime-smoke --payload-only'] : [])
+    failure === 'run build:artifacts --profile local --stage-dsh-docs' ? ['run prepare:runtime --defer-primary-runtime-smoke --payload-only'] : [])
   expect(stages.some(stage => stage.startsWith('--dir apps/desktop-host pack'))).toBe(false)
   expect(writeFileSync).not.toHaveBeenCalled()
 })
@@ -514,14 +514,14 @@ it('starts source build and runtime downloads together, then copies CLI only aft
   const payload = Promise.withResolvers<undefined>()
   run.run.mockImplementation(async (stage) => {
     stages.push(stage)
-    if (stage === 'run build:artifacts --profile local') await source.promise
+    if (stage === 'run build:artifacts --profile local --stage-dsh-docs') await source.promise
     if (stage === 'run prepare:runtime --defer-primary-runtime-smoke --payload-only') await payload.promise
   })
   const operation = packageTarget(parseDesktopPackageInvocation(['win-x64', '--unsigned'], 'win32', 'x64'), environment, run)
   const outcome = operation.then(() => undefined, (error: unknown) => error)
   try {
     await vi.waitFor(() => {
-      expect(stages).toContain('run build:artifacts --profile local')
+      expect(stages).toContain('run build:artifacts --profile local --stage-dsh-docs')
       expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke --payload-only')
     })
     const runtime = run.run.mock.calls.find(([stage]) => stage.endsWith('--payload-only'))!

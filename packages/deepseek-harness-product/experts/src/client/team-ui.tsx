@@ -1,7 +1,8 @@
+import { teamSearchIndex } from './catalog-search.ts';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
-import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
 import { StateDot, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { localizedExperts, useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
@@ -205,10 +206,7 @@ export function TeamsPanel(props: {
         const signal = directory.getSignal();
         if ((operation.current && !operation.current.aborted) || !snapshot || !signal || signal.aborted)
             return;
-        if (reviewed && (reviewed.revision !== snapshot.revision
-            || !deepEqualJson(team, snapshot.teams.find(value => value.id === team.id) ?? null)
-            || reviewed.enabledTeams.includes(team.id) !== snapshot.enabledTeams.includes(team.id)
-            || team.members.some(member => reviewed.enabledExperts.includes(member.expertSlug) !== snapshot.enabledExperts.includes(member.expertSlug)))) {
+        if (reviewed && !teamReviewIsCurrent(team, reviewed, snapshot)) {
             setConfirm(null);
             setError("配置已更新，请读取最新内容后重试。");
             return;
@@ -254,10 +252,8 @@ export function TeamsPanel(props: {
                 if (signal.aborted)
                     return;
                 if (action === 'select') {
-                    const current = props.cache.teams.getSnapshot();
-                    const selected = current?.teams.find(value => value.id === team.id);
-                    if (!current || !selected || !current.enabledTeams.includes(team.id)
-                        || teamIssue(selected, props.cache.catalog.getSnapshot().experts, current.enabledExperts)) {
+                    const selected = teamForDraft(props.cache, team.id);
+                    if (!selected) {
                         throw new Error(tx("团队已停用或成员失效，请修复后再发送。"));
                     }
                     const inserted = await insert?.(selected, example);
@@ -296,11 +292,9 @@ export function TeamsPanel(props: {
             revision: snapshot!.revision,
         });
     };
-    const filtered = snapshot?.teams.filter((team) => Boolean('company' in team && team.company) === (props.source === 'company') && (!status ||
-            snapshot.enabledTeams.includes(team.id) === (status === 'enabled')) &&
-        `${team.name} ${team.description} ${team.members.map((m) => experts.find((e) => e.slug === m.expertSlug)?.name ?? '').join(' ')}`
-            .toLowerCase()
-            .includes(query.toLowerCase())) ?? [];
+    const index = React.useMemo(() => teamSearchIndex(snapshot?.teams ?? [], directory.experts), [snapshot?.teams, directory.experts]);
+    const filtered = index.search(query).filter(team => Boolean('company' in team && team.company) === (props.source === 'company')
+        && (!status || snapshot!.enabledTeams.includes(team.id) === (status === 'enabled')));
     const edit = (team: ExpertTeam) => setEditor({
         value: team,
         enabled: snapshot!.enabledTeams.includes(team.id),
@@ -393,7 +387,7 @@ export function TeamsPanel(props: {
                     });
                     setDetailsId(null);
                 }} onDelete={details.company ? undefined : () => void change(details, 'delete')}/>)}
-      {editor && (<TeamEditor initial={editor.value} experts={experts} enabled={editor.enabled} enabledExperts={snapshot?.enabledExperts ?? []} signal={directory.getSignal()} close={closeEditor} refresh={async () => {
+      {editor && (<TeamEditor initial={editor.value} experts={directory.experts} enabled={editor.enabled} enabledExperts={snapshot?.enabledExperts ?? []} signal={directory.getSignal()} close={closeEditor} refresh={async () => {
                 const signal = directory.getSignal();
                 if (!signal) throw new DOMException('Expert panel is unavailable', 'AbortError');
                 signal.throwIfAborted();

@@ -1,3 +1,4 @@
+import { contentPackageVersion } from './content-paths.ts'
 import { z } from 'zod'
 
 const text = (max: number) =>
@@ -78,7 +79,7 @@ export const publishedTeamSchema = z.object({
     id: z.never().optional(),
     members: z.array(teamMemberSchema.safeExtend({ expertSlug: text(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u) })
       .required({ expertVersion: true, expertSha256: true })
-      .refine(member => member.expertVersion === '0.0.0-' + member.expertSha256.slice(0, 56))).min(2).max(8)
+      .refine(member => member.expertVersion === contentPackageVersion(member.expertSha256))).min(2).max(8)
       .refine(items => new Set(items.map(item => item.expertSlug)).size === items.length),
   }),
 }).strict()

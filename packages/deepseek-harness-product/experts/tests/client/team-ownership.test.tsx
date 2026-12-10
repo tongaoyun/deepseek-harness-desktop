@@ -997,8 +997,7 @@ it.each(['menu', 'panel'] as const)('keeps a %s confirmation valid when only exe
     fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除专家团' }))
   }
-  const unchanged: TeamSnapshot = { ...value.cache.teams.getSnapshot()!,
-    engine: { state: 'enabled', mode: 'native', reason: 'Available', recommendation: '' } }
+  const unchanged = value.cache.teams.getSnapshot()!
   await act(async () => { response.resolve({ ok: true, value: unchanged }); await response.promise })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '启用团队及所需成员' : '确认删除' })) })
   if (kind === 'menu') {

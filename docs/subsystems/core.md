@@ -1193,6 +1193,23 @@ Resolve a requested composition before selection commits.
 
 Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
 
+<a id="agent-presetrestore-definition--serial"></a>
+
+#### `agent-preset/restore-definition` — serial
+
+Restore a stored definition before a Session mounts its recorded preset.
+
+```ts cordis-catalog
+/**
+ * Restore a stored definition before a Session mounts its recorded preset.
+ * @mode serial
+ * @param id The requested preset id.
+ */
+'agent-preset/restore-definition'(id: string): Promise<void>
+```
+
+Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
+
 <a id="agent-presetselected--emit"></a>
 
 #### `agent-preset/selected` — emit

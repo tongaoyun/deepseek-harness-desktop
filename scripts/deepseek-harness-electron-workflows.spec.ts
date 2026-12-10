@@ -47,10 +47,8 @@ describe('DeepSeekHarness Electron workflows', () => {
       expect(position).toBeLessThan(command.indexOf('pnpm run build:artifacts\n'))
     }
     expect(command).not.toContain('packages/deepseek-harness-product/experts/tsconfig.json')
-    expect(command).not.toContain('packages/deepseek-harness-product/skills run typecheck')
     expect(command).toMatch(/pnpm exec vitest run --maxWorkers=4 \\\n\s+packages\/deepseek-harness-product/u)
     expect(command).not.toContain('--config packages/deepseek-harness-product/experts/vitest.config.ts')
-    expect(command).not.toContain('--config packages/deepseek-harness-product/skills/vitest.config.ts')
     expect(command).toContain('node --test apps/product-desktop/tests/company-content.test.mjs')
     expect(command).toContain('pnpm run build:check\n')
     expect(command.indexOf('pnpm run build:artifacts\n')).toBeLessThan(command.indexOf('pnpm run build:check\n'))
@@ -67,13 +65,11 @@ describe('DeepSeekHarness Electron workflows', () => {
     for (const path of tests) expect(existsSync(resolve(import.meta.dirname, '..', path)), path).toBe(true)
   })
 
-  it('collects every expert and skill regression exactly once in the root CI configuration', { timeout: 90_000 }, () => {
+  it('collects each expert specification exactly once in the root CI configuration', { timeout: 90_000 }, () => {
     const root = resolve(import.meta.dirname, '..')
-    const expected = ['experts', 'skills'].flatMap(group => globSync(
-      `packages/deepseek-harness-product/${group}/{src,tests}/**/*.{test,spec}.{ts,tsx}`, { cwd: root },
-    )).map(path => path.replaceAll('\\', '/')).sort()
-    expect(expected.some(path => path.endsWith('.test.tsx'))).toBe(true)
-    expect(expected.some(path => path.endsWith('.test.ts'))).toBe(true)
+    const expected = globSync('packages/deepseek-harness-product/experts/tests/**/*.spec.{ts,tsx}', { cwd: root })
+      .map(path => path.replaceAll('\\', '/')).sort()
+    expect(expected).toContain('packages/deepseek-harness-product/experts/tests/market.spec.tsx')
     const temporary = mkdtempSync(join(tmpdir(), 'dsh-product-test-inventory-'))
     try {
       const output = join(temporary, 'files.json')
@@ -83,7 +79,7 @@ describe('DeepSeekHarness Electron workflows', () => {
       }
       const child = spawnSync(process.execPath, [resolve(root, 'node_modules/vitest/vitest.mjs'),
         'list', '--filesOnly', `--json=${output}`,
-        'packages/deepseek-harness-product/experts', 'packages/deepseek-harness-product/skills'], {
+        'packages/deepseek-harness-product/experts'], {
         cwd: root, env, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL',
       })
       if (child.error) throw child.error

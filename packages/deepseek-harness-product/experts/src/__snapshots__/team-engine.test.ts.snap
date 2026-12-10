@@ -3,9 +3,9 @@
 exports[`原生专家团启动语义 > 读取专家期间团队被编辑时，任务和队友仍使用本次冻结的团队 1`] = `
 {
   "members": [
-    "agency-b1489a9d72e6e02ab7de",
-    "agency-ac7e2715f9b91f422106",
-    "agency-25d8aced579a7658b995",
+    "agency-1f3e93e9f18af6c217bf",
+    "agency-829ad0a5ed9ddb2cbb4f",
+    "agency-e741e859f0c7768d0b12",
   ],
   "tasks": [
     "产品方案评审团：product-manager",

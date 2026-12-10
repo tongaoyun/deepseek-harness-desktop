@@ -1,4 +1,3 @@
-export * from './DeepSeekHarnessCatalogSection.tsx'
 export * from './DeepSeekHarnessCapabilitiesNavigation.tsx'
 export * from './DeepSeekHarnessSettingsMenu.tsx'
 
@@ -18,13 +17,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from '../locales.ts'
 import {
-  ConnectorsPanel,
-} from './DeepSeekHarnessCatalogSection.tsx'
-import {
   CAPABILITY_PANELS, EXTENSION_PANELS, CapabilitiesHeading, createCapabilityChildIcon,
 } from './DeepSeekHarnessCapabilitiesNavigation.tsx'
 import * as Experts from '@deepseek-harness/product-experts/client'
-import * as Skills from '@deepseek-harness/product-skills/client'
 import { DeepSeekHarnessSettingsMenu } from './DeepSeekHarnessSettingsMenu.tsx'
 import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
@@ -40,7 +35,6 @@ export const inject = [
 ]
 
 const PANEL_COMPONENTS = {
-  connectors: ConnectorsPanel,
   library: LibraryPanel,
 } as const
 
@@ -50,7 +44,6 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
   ctx.plugin(Experts, { PageAccess: EmployeeAccess })
-  ctx.plugin(Skills, { PageAccess: EmployeeAccess })
   const carrier = (globalThis as { dshDesktop?: { protocolVersion?: number; updates?: Pick<DesktopUpdateBridge, 'open'> } }).dshDesktop
   const updates = carrier?.protocolVersion === 1 ? carrier.updates : undefined
   const employeeSignIn = createEmployeeSignInActions(ctx)
@@ -103,10 +96,8 @@ export function apply(ctx: ClientContext): void {
     const ChildIcon = createCapabilityChildIcon(panel.icon)
     ctx.slots.inject('main', () => ctx.slots.register({
       name: 'main', key: panel.id, locale: NS, inject: () => ({
-        ...(panel.labelKey === 'library' ? {
-          startLibraryCreation: () => { ctx.uiWorkspace.startSession(undefined, { prompt: t('libraryPrompt'), whenDraftExists: 'append' }) },
-          openLibrarySource: (sessionId: string) => { ctx.uiWorkspace.openSession(sessionId as SessionId) },
-        } : {}),
+        startLibraryCreation: () => { ctx.uiWorkspace.startSession(undefined, { prompt: t('libraryPrompt'), whenDraftExists: 'append' }) },
+        openLibrarySource: (sessionId: string) => { ctx.uiWorkspace.openSession(sessionId as SessionId) },
       }),
     }, props => createElement(EmployeeAccess, null, createElement(Component, props))))
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

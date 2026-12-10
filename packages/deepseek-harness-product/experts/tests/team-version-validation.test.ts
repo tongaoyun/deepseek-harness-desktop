@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { agencySettingsSchema, validateAgencySettings, type AgencySettings } from '../src/expert-library.ts'
 import { MemorySettings } from '../src/settings-memory.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
-import { executeTeam } from '../src/team-runtime.ts'
+import { dispatchTeamMembers } from '../src/team-runtime.ts'
 import { TEST_TEAMS } from '../src/fixtures/teams.ts'
 import type { ExpertTeam } from '../src/team-contract.ts'
 import type { ExpertSummary } from '../src/expert-contract.ts'
@@ -40,11 +40,11 @@ it.each(['missing-version', 'missing-digest', 'reselect-required'] as const)(
     await expect(library.setEnabled(team.id, true, 0)).rejects.toThrow('团队成员需要重新选择并保存。')
     expect(store.read()).toEqual(before)
     expect(store.revision()).toBe(0)
-    const readPersona = vi.fn(async () => '说明'), run = vi.fn(async () => '结果')
-    await expect(executeTeam({ team, experts, enabled: before.enabled, task: '只读评审', revision: 0, readPersona, run }))
+    const selectPreset = vi.fn(async () => '说明'), dispatch = vi.fn(async () => {})
+    await expect(dispatchTeamMembers({ team, experts, enabled: before.enabled, task: '只读评审', revision: 0, selectPreset, dispatch }))
       .rejects.toThrow('团队成员需要重新选择并保存。')
-    expect(readPersona).not.toHaveBeenCalled()
-    expect(run).not.toHaveBeenCalled()
+    expect(selectPreset).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
     const disabled = await library.setEnabled(team.id, false, 0)
     expect(disabled.enabledTeams).not.toContain(team.id)
     const repaired = await library.save(team, true, disabled.revision)

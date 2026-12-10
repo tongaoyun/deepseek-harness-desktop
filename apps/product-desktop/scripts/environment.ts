@@ -26,13 +26,12 @@ export function resolveProductDevelopmentUserData(root: string, environment: Nod
     ?? join(root, 'apps/desktop/.desktop-build/product-development/electron-user-data')
 }
 
-/** Build the child environment without inheriting the official profile home. */
+/** Select product-specific overrides for the official development launcher. */
 export function productDevelopmentEnvironment(
   root: string,
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
   return {
-    ...environment,
     DSH_HOME: resolveProductDevelopmentHome(root, environment),
     DSH_DESKTOP_USER_DATA_DIR: resolveProductDevelopmentUserData(root, environment),
   }

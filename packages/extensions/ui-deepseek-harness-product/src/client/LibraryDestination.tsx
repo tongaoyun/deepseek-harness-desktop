@@ -2,7 +2,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { LibraryBrowser, type LibraryLocation, type LibraryText } from './LibraryBrowser.tsx'
+import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
+import { type LibraryLocation, type LibraryText } from './library-data.ts'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import { LibraryUpload } from './LibraryUpload.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -20,18 +21,20 @@ export function LibraryDestination(props: PropsRenderFactories & {
   const [location, setLocation] = useState<LibraryLocation>()
   const [destination, setDestination] = useState<LibraryLocation | undefined>(props.initialLocation)
   const changeLocation = useCallback((value: LibraryLocation | undefined) => { setLocation(value) }, [])
-  if (props.kind === 'folder') return <LibraryMutation kind="folder" t={props.t}
+  const finishUpload = useCallback(() => { props.onCommitted(destination) }, [destination, props])
+  const chooseDestination = useCallback(() => {
+    if (location?.library.canManage) setDestination(location)
+  }, [location])
+  if (props.kind === 'folder') return <LibraryMutation renderFactorySlot={props.renderFactorySlot} kind="folder" t={props.t}
     {...(props.initialLocation ? { location: props.initialLocation } : {})} onClose={props.onClose} onCommitted={props.onCommitted} />
   if (destination) return <LibraryUpload location={destination} t={props.t} onClose={props.onClose}
-    onCommitted={() => { props.onCommitted(destination) }} />
+    onCommitted={finishUpload} />
   return <Modal open title={props.t('libraryUploadDestination')} closeLabel={props.t('close')}
     onClose={props.onClose} className={`${css.detailModal} ${css.libraryModal} ${css.libraryPicker}`}
     contentClassName={css.detailModalContent as string} footer={<div className={css.libraryPickerActions}>
       <Button variant="outline" onClick={props.onClose}>{props.t('cancel')}</Button>
-      <Button variant="primary" aria-disabled={!location?.library.canManage} onClick={() => {
-        if (location?.library.canManage) setDestination(location)
-      }}>{props.t('libraryChoose')}</Button>
+      <Button variant="primary" aria-disabled={!location?.library.canManage} onClick={chooseDestination}>{props.t('libraryChoose')}</Button>
     </div>}>
-    <LibraryBrowser t={props.t} renderFactorySlot={props.renderFactorySlot} foldersOnly onLocation={changeLocation} />
+    <LibraryDirectoryPicker t={props.t} renderFactorySlot={props.renderFactorySlot} onLocation={changeLocation} />
   </Modal>
 }

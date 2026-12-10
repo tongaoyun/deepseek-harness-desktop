@@ -33,6 +33,12 @@ declare module '@deepseek-ai/cordis' {
      * @returns Registered composition to select; rejection leaves the selection unchanged.
      */
     'agent-preset/resolve-selection'(agent: Agent, requested: string, next: () => Promise<string>): Promise<string>
+    /**
+     * Restore a stored definition before a Session mounts its recorded preset.
+     * @mode serial
+     * @param id The requested preset id.
+     */
+    'agent-preset/restore-definition'(id: string): Promise<void>
   }
   interface Context {
     agentPresets: AgentPresetRegistry
@@ -316,6 +322,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
 
   private async retain(id?: string): Promise<Generation> {
     const wanted = this.requested(id)
+    if (id !== undefined && !this.definitions.has(wanted)) {
+      await this.owner.serial('agent-preset/restore-definition', wanted)
+    }
     while (true) {
       const record = this.definitions.get(wanted)
       if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,

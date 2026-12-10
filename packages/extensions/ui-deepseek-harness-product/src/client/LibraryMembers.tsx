@@ -1,13 +1,14 @@
 /** Explicit team membership managed with native dialogs and the existing library transport. */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, Input, Menu, Modal, SegmentedControl, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibrarySchema, LibraryMemberPageSchema, LibraryCandidateSchema, LibraryCandidatePageSchema, type Library, type LibraryMember } from '@deepseek-harness/product/library'
 import { z } from 'zod'
 import { productFailure } from '@deepseek-harness/product/errors'
-import type { LibraryText } from './LibraryBrowser.tsx'
-import { useLibraryRequests } from './library-data.ts'
+import type { LibraryText } from './library-data.ts'
+import { readLibrary, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { productErrorMessage } from './product-errors.ts'
+import { LibraryItemButton } from './LibraryItemButton.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 
 type MemberAction = { readonly kind: 'invite' | 'transfer' }
@@ -23,16 +24,43 @@ function MemberAccess({ value, label, locked, pending = false, t, onChange }: {
   readonly onChange: (value: 'EDITOR' | 'VIEWER') => void
 }): ReactNode {
   const [open, setOpen] = useState(false)
-  return <Menu portal align="end" open={open} onClose={() => { setOpen(false) }} selectedId={value}
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectRole = useCallback((id: string) => {
+    if (locked || (id !== 'VIEWER' && id !== 'EDITOR')) return
+    setOpen(false)
+    if (id !== value) onChange(id)
+  }, [locked, onChange, value])
+  const toggleMenu = useCallback(() => { if (!locked) setOpen(!open) }, [locked, open])
+  return <Menu portal align="end" open={open} onClose={closeMenu} selectedId={value}
     items={[{ id: 'VIEWER', label: t('libraryViewer') }, { id: 'EDITOR', label: t('libraryEditor') }]}
-    onSelect={(id) => {
-      if (locked || (id !== 'VIEWER' && id !== 'EDITOR')) return
-      setOpen(false)
-      if (id !== value) onChange(id)
-    }} anchor={<Button variant="ghost" size="sm" aria-label={label} aria-description={t(value === 'EDITOR' ? 'libraryEditor' : 'libraryViewer')} aria-haspopup="menu" aria-expanded={open}
-      aria-disabled={locked} aria-busy={pending} onClick={() => { if (!locked) setOpen(!open) }}>
+    onSelect={selectRole} anchor={<Button variant="ghost" size="sm" aria-label={label} aria-description={t(value === 'EDITOR' ? 'libraryEditor' : 'libraryViewer')} aria-haspopup="menu" aria-expanded={open}
+      aria-disabled={locked} aria-busy={pending} onClick={toggleMenu}>
       {t(value === 'EDITOR' ? 'libraryEditor' : 'libraryViewer')}<IconChevronDownOutlineRegular size={14} />
     </Button>} />
+}
+
+function MemberActions({ member, role, locked, mutation, t, write }: {
+  readonly member: LibraryMember
+  readonly role: 'EDITOR' | 'VIEWER'
+  readonly locked: boolean
+  readonly mutation: MemberAction | undefined
+  readonly t: LibraryText
+  readonly write: (method: string, payload: Readonly<Record<string, unknown>>, action: MemberAction) => Promise<void>
+}) {
+  const { subjectType, subjectId } = member
+  const changeRole = useCallback((value: 'EDITOR' | 'VIEWER') => {
+    void write('library.members.save', { subjectType, subjectId, role: value }, { kind: 'access', subjectType, subjectId })
+  }, [subjectId, subjectType, write])
+  const remove = useCallback(() => {
+    void write('library.members.remove', { subjectType, subjectId }, { kind: 'remove', subjectType, subjectId })
+  }, [subjectId, subjectType, write])
+  const active = mutation && 'subjectType' in mutation && mutation.subjectType === subjectType && mutation.subjectId === subjectId
+  return <>
+    <MemberAccess value={role} label={`${t('libraryMemberRole')}: ${member.name}`} locked={locked} t={t}
+      pending={Boolean(active && mutation.kind === 'access')} onChange={changeRole} />
+    <Button variant="ghost" size="sm" aria-label={`${t('libraryMemberRemove')}: ${member.name}`} aria-disabled={locked}
+      aria-busy={Boolean(active && mutation.kind === 'remove')} onClick={remove}>{t('libraryMemberRemove')}</Button>
+  </>
 }
 
 /**
@@ -82,7 +110,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
     const controller = new AbortController()
     reading.current = controller; setPending(true)
     const read = async () => {
-      const received = LibrarySchema.parse(await request('library.get', { libraryId: library.id }, controller.signal))
+      const received = await readLibrary(request, library.id, controller.signal)
       controller.signal.throwIfAborted()
       const meta = onConfirmed ? onConfirmed(received) : received
       capture(); setCurrent(meta)
@@ -113,12 +141,12 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
       .finally(() => { if (reading.current === controller) reading.current = undefined; if (!controller.signal.aborted) setPending(false) })
     return () => { controller.abort(); if (reading.current === controller) reading.current = undefined }
   }, [request, library.id, mode, query, page, revision, type, candidatePage, capture, onConfirmed])
-  const changeMode = (next: typeof mode) => {
+  const changeMode = useCallback((next: typeof mode) => {
     if (writing.current) return
     capture(); setPending(true); setMode(next); setSelected(undefined); setType('EMPLOYEE'); setCandidates(undefined); setCandidatePages(0)
     setQuery(''); setCandidatePage(1); setReadError(undefined); setWriteError(undefined)
-  }
-  const write = async (method: string, payload: Readonly<Record<string, unknown>>, action: MemberAction) => {
+  }, [capture, mode])
+  const write = useCallback(async (method: string, payload: Readonly<Record<string, unknown>>, action: MemberAction) => {
     if (writing.current || reading.current || pending || readError !== undefined || conflict || !owner) return
     const controller = new AbortController(); writing.current = controller; setMutation(action)
     try {
@@ -131,34 +159,73 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
       onChanged(next)
     } catch (error) { if (!controller.signal.aborted) setWriteError(error) }
     finally { if (writing.current === controller) { writing.current = undefined; if (!controller.signal.aborted) setMutation(undefined) } }
-  }
+  }, [capture, conflict, current, onChanged, owner, pending, readError, request, selected])
   const roleLabel = (value: LibraryMember['role']) =>
     t(value === 'OWNER' ? 'libraryOwner' : value === 'EDITOR' ? 'libraryEditor' : 'libraryViewer')
   const candidateItems = candidates?.filter(item => type !== 'EMPLOYEE' || item.id !== current.ownerId)
+  const closeDialog = useCallback(() => { if (!writing.current) onClose() }, [onClose])
+  const cancel = useCallback(() => {
+    if (!writing.current) { if (mode === 'transfer') changeMode('members'); else onClose() }
+  }, [changeMode, mode, onClose])
+  const transferOwnership = useCallback(() => {
+    if (subject) void write('library.owner.transfer', { employeeId: subject }, { kind: 'transfer' })
+  }, [subject, write])
+  const closeMoreMenu = useCallback(() => { setMoreOpen(false) }, [])
+  const startTransfer = useCallback(() => {
+    if (moreTrigger.current) focusWithoutRing(moreTrigger.current)
+    setMoreOpen(false); changeMode('transfer')
+  }, [changeMode])
+  const toggleMoreMenu = useCallback(() => { if (!writing.current) setMoreOpen(value => !value) }, [])
+  const changeSubjectType = useCallback((value: typeof type) => {
+    if (writing.current || value === type) return
+    capture(); setPending(true); setType(value); setSelected(undefined); setCandidates(undefined); setCandidatePages(0)
+    setQuery(''); setCandidatePage(1); setReadError(undefined)
+  }, [capture, type])
+  const searchMembers = useCallback((event: ChangeEvent<HTMLInputElement>) => { if (!writing.current) {
+    setPending(true)
+    setQuery(event.target.value)
+    if (!owner && mode === 'members') setPage(1)
+    else setCandidatePage(1)
+  } }, [mode, owner])
+  const selectCandidate = useCallback((item: z.infer<typeof LibraryCandidateSchema>) => {
+    if (!writing.current && !reading.current && !pending && readError === undefined) setSelected(item)
+  }, [pending, readError])
+  const previousCandidatePage = useCallback(() => {
+    if (!reading.current && !writing.current && candidatePage > 1) setCandidatePage(candidatePage - 1)
+  }, [candidatePage])
+  const nextCandidatePage = useCallback(() => {
+    if (!reading.current && !writing.current && candidatePage < candidatePages) setCandidatePage(candidatePage + 1)
+  }, [candidatePage, candidatePages])
+  const inviteMember = useCallback(() => {
+    const id = type === 'COMPANY' ? current.companyId : subject
+    if (id) void write('library.members.save', { subjectType: type, subjectId: id, role }, { kind: 'invite' })
+  }, [current, role, subject, type, write])
+  const previousPage = useCallback(() => { if (!reading.current && !writing.current && page > 1) setPage(page - 1) }, [page])
+  const nextPage = useCallback(() => {
+    if (!reading.current && !writing.current && page < (members?.totalPages ?? 0)) setPage(page + 1)
+  }, [members, page])
+  const retryRead = useCallback(() => {
+    if (!reading.current && !writing.current) setRevision(value => value + 1)
+  }, [])
   return <Modal open title={t(mode === 'transfer' ? 'libraryTransfer' : 'libraryMembers')} closeLabel={t('close')}
-    onClose={() => { if (!writing.current) onClose() }} className={`${css.libraryModal} ${css.libraryMembersModal}`}
+    onClose={closeDialog} className={`${css.libraryModal} ${css.libraryMembersModal}`}
     contentClassName={css.detailModalContent as string}
     footer={<>
-      <Button variant="outline" aria-disabled={busy} onClick={() => {
-        if (!writing.current) { if (mode === 'transfer') changeMode('members'); else onClose() }
-      }}>{t(mode === 'members' ? 'close' : 'cancel')}</Button>
+      <Button variant="outline" aria-disabled={busy} onClick={cancel}>{t(mode === 'members' ? 'close' : 'cancel')}</Button>
       {mode === 'transfer' && owner && <Button variant="primary"
         aria-disabled={busy || pending || readError !== undefined || conflict || !subject} aria-busy={mutation?.kind === 'transfer'}
-        onClick={() => { if (subject) void write('library.owner.transfer', { employeeId: subject }, { kind: 'transfer' }) }}>
+        onClick={transferOwnership}>
         {t('libraryTransfer')}</Button>}
     </>}>
     <div ref={root} className={css.libraryMemberBody}>
       <div className={css.libraryMemberIntro}>
         <div className={css.libraryMemberContext}>
           <IconUsersOutlineRegular size={16} /><span>{current.name}</span>
-          {mode === 'members' && owner && <Menu portal align="end" open={moreOpen} onClose={() => { setMoreOpen(false) }}
+          {mode === 'members' && owner && <Menu portal align="end" open={moreOpen} onClose={closeMoreMenu}
             items={[{ id: 'transfer', label: t('libraryTransfer') }]}
-            onSelect={() => {
-              if (moreTrigger.current) focusWithoutRing(moreTrigger.current)
-              setMoreOpen(false); changeMode('transfer')
-            }} anchor={<Tooltip portal label={t('libraryTeamActions')}><Button ref={moreTrigger} variant="ghost" size="sm" aria-label={t('libraryTeamActions')}
+            onSelect={startTransfer} anchor={<Tooltip portal label={t('libraryTeamActions')}><Button ref={moreTrigger} variant="ghost" size="sm" aria-label={t('libraryTeamActions')}
               aria-haspopup="menu" aria-expanded={moreOpen} aria-disabled={busy}
-              onClick={() => { if (!writing.current) setMoreOpen(value => !value) }}>
+              onClick={toggleMoreMenu}>
               <IconEllipsisOutlineRegular size={16} /></Button></Tooltip>} />}
         </div>
         <p className={css.libraryMemberHint}>{t(mode === 'transfer' ? 'libraryTransferHint' : 'libraryMemberAccessHint')}</p>
@@ -167,22 +234,13 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
         <SegmentedControl id={subjectsId} label={t('librarySubjectType')} value={type} options={[
           { value: 'EMPLOYEE', label: t('libraryEmployee') }, { value: 'DEPARTMENT', label: t('libraryDepartment') },
           { value: 'COMPANY', label: t('libraryCompany') },
-        ]} onChange={(value) => {
-          if (writing.current || value === type) return
-          capture(); setPending(true); setType(value); setSelected(undefined); setCandidates(undefined); setCandidatePages(0)
-          setQuery(''); setCandidatePage(1); setReadError(undefined)
-        }} />
+        ]} onChange={changeSubjectType} />
       </div>}
       <div className={css.libraryMemberToolbar} hidden={type !== 'EMPLOYEE' && owner}>
         <Input ref={search} data-modal-autofocus type="search" maxLength={180} icon={<IconSearchOutlineRegular size={16} />}
           aria-label={t('libraryMemberSearch')} placeholder={t('libraryMemberSearch')}
           value={query} readOnly={busy}
-          onChange={(event) => { if (!writing.current) {
-            setPending(true)
-            setQuery(event.target.value)
-            if (!owner && mode === 'members') setPage(1)
-            else setCandidatePage(1)
-          } }} />
+          onChange={searchMembers} />
       </div>
       {owner && <div className={css.libraryMemberSelection}
         {...(mode === 'members' ? { id: `${subjectsId}-${type}-panel`, role: 'tabpanel', 'aria-labelledby': `${subjectsId}-${type}` } : {})}>
@@ -191,19 +249,17 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
             {candidates === undefined && pending && <div role="status" aria-label={t('loading')} className={css.libraryMemberSkeleton}>
               <span /><span /><span /><span />
             </div>}
-            {candidateItems?.map(item => <Button key={item.id} variant="ghost" aria-pressed={subject === item.id}
-              aria-disabled={busy || pending || readError !== undefined} onClick={() => {
-                if (!writing.current && !reading.current && !pending && readError === undefined) setSelected(item)
-              }}>
+            {candidateItems?.map(item => <LibraryItemButton key={item.id} variant="ghost" aria-pressed={subject === item.id}
+              aria-disabled={busy || pending || readError !== undefined} item={item} onActivate={selectCandidate}>
               {type === 'EMPLOYEE' ? <IconUserOutlineRegular size={16} /> : <IconUsersOutlineRegular size={16} />}
               <span>{item.name}</span><IconCheckOutlineRegular size={16} aria-hidden="true" />
-            </Button>)}
+            </LibraryItemButton>)}
             {!pending && readError === undefined && candidateItems?.length === 0 && <p>{t('libraryCandidatesEmpty')}</p>}
           </div>
           <div className={css.libraryMemberPagination} hidden={candidatePage <= 1 && candidatePages <= 1}>
-            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage <= 1} onClick={() => { if (!reading.current && !writing.current && candidatePage > 1) setCandidatePage(candidatePage - 1) }}>{t('libraryPrevious')}</Button>
+            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage <= 1} onClick={previousCandidatePage}>{t('libraryPrevious')}</Button>
             <span>{candidatePage} / {Math.max(1, candidatePages)}</span>
-            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage >= candidatePages} onClick={() => { if (!reading.current && !writing.current && candidatePage < candidatePages) setCandidatePage(candidatePage + 1) }}>{t('libraryNext')}</Button>
+            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage >= candidatePages} onClick={nextCandidatePage}>{t('libraryNext')}</Button>
           </div>
           <p className={css.libraryMemberSelected} aria-live="polite">{selected ? t('librarySelectedMember').replace('{name}', selected.name) : t('libraryChooseMember')}</p>
         </>}
@@ -211,10 +267,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
           <span>{t('libraryMemberRole')}</span><MemberAccess value={role} label={t('libraryMemberRole')} locked={busy} t={t} onChange={setRole} />
           <Button variant="primary" size="sm" aria-busy={mutation?.kind === 'invite'}
             aria-disabled={busy || pending || readError !== undefined || conflict || !(type === 'COMPANY' ? current.companyId : subject)}
-            onClick={() => {
-              const id = type === 'COMPANY' ? current.companyId : subject
-              if (id) void write('library.members.save', { subjectType: type, subjectId: id, role }, { kind: 'invite' })
-            }}>{t('libraryInvite')}</Button>
+            onClick={inviteMember}>{t('libraryInvite')}</Button>
         </div>}
       </div>}
       <div hidden={mode !== 'members'}>
@@ -223,32 +276,21 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
           {members === undefined && pending && <div className={css.libraryMemberPlaceholder} aria-label={t('loading')} role="status" />}
           <ul className={css.libraryMembers}>{members?.data.map(member => <li key={`${member.subjectType}:${member.subjectId}`}>
             <div><span>{member.name}</span><small>{t(member.subjectType === 'EMPLOYEE' ? 'libraryEmployee' : member.subjectType === 'DEPARTMENT' ? 'libraryDepartment' : 'libraryCompany')}</small></div>
-            {owner && member.role !== 'OWNER' ? <>
-              <MemberAccess value={member.role} label={`${t('libraryMemberRole')}: ${member.name}`} locked={busy || pending || readError !== undefined || conflict} t={t}
-                pending={mutation?.kind === 'access' && mutation.subjectType === member.subjectType && mutation.subjectId === member.subjectId}
-                onChange={(value) => { void write('library.members.save', { subjectType: member.subjectType, subjectId: member.subjectId, role: value },
-                  { kind: 'access', subjectType: member.subjectType, subjectId: member.subjectId }) }} />
-              <Button variant="ghost" size="sm" aria-label={`${t('libraryMemberRemove')}: ${member.name}`} aria-disabled={busy || pending || readError !== undefined || conflict}
-                aria-busy={mutation?.kind === 'remove' && mutation.subjectType === member.subjectType && mutation.subjectId === member.subjectId} onClick={() => {
-                  void write('library.members.remove', { subjectType: member.subjectType, subjectId: member.subjectId },
-                    { kind: 'remove', subjectType: member.subjectType, subjectId: member.subjectId })
-                }}>{t('libraryMemberRemove')}</Button>
-            </> : <span>{roleLabel(member.role)}</span>}
+            {owner && member.role !== 'OWNER' ? <MemberActions member={member} role={member.role} t={t} mutation={mutation}
+              locked={busy || pending || readError !== undefined || conflict} write={write} /> : <span>{roleLabel(member.role)}</span>}
           </li>)}</ul>
           {members?.data.length === 0 && <p>{t('libraryMembersEmpty')}</p>}
         </div>
         <div className={css.libraryMemberPagination} hidden={page <= 1 && (members?.totalPages ?? 0) <= 1}>
-          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page <= 1} onClick={() => { if (!reading.current && !writing.current && page > 1) setPage(page - 1) }}>{t('libraryPrevious')}</Button>
+          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page <= 1} onClick={previousPage}>{t('libraryPrevious')}</Button>
           <span>{page} / {Math.max(1, members?.totalPages ?? 0)}</span>
-          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page >= (members?.totalPages ?? 0)} onClick={() => { if (!reading.current && !writing.current && page < (members?.totalPages ?? 0)) setPage(page + 1) }}>{t('libraryNext')}</Button>
+          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page >= (members?.totalPages ?? 0)} onClick={nextPage}>{t('libraryNext')}</Button>
         </div>
       </div>
       <div className={css.libraryMemberFeedback}>
         {(readError !== undefined || writeError !== undefined) && <p role="alert" tabIndex={0} className={css.catalogError}>
           {productErrorMessage(readError ?? writeError, t, readError !== undefined ? 'libraryLoadFailed' : 'saveFailed')}</p>}
-        {(readError !== undefined || writeError !== undefined) && <Button variant="ghost" size="sm" aria-disabled={pending || busy} onClick={() => {
-          if (!reading.current && !writing.current) setRevision(value => value + 1)
-        }}>{t('retry')}</Button>}
+        {(readError !== undefined || writeError !== undefined) && <Button variant="ghost" size="sm" aria-disabled={pending || busy} onClick={retryRead}>{t('retry')}</Button>}
       </div>
     </div>
   </Modal>

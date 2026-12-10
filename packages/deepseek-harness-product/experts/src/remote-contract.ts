@@ -1,5 +1,6 @@
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
 import type { TypertRemoteCodecSpec, TypertRemoteMethodSpec } from '@deepseek-ai/dsh-typert-protocol'
+import { fitsEncodedContentLimits } from '@deepseek-harness/product/content-paths'
 import { z } from 'zod'
 import { TYPERT_REMOTE as generated } from './generated/typert.remote-client.js'
 import { teamInputSchema, teamSnapshotSchema } from './team-contract.ts'
@@ -23,7 +24,7 @@ type ValidationRules = {
 // Product semantics complement compiler-owned wire facts: TS cannot describe bounds,
 // UUIDs, defaults, transformations or exact-object checks. Missing/new parameters fail closed.
 const validationRules = {
-  'agencyAgents/importExpert': { parameters: { files: z.record(z.string(), z.string()).refine(files => Object.keys(files).length <= 2048 && Object.values(files).reduce((sum, value) => sum + value.length, 0) <= 44_744_704) }, result: customExpertInputSchema },
+  'agencyAgents/importExpert': { parameters: { files: z.record(z.string(), z.string()).refine(fitsEncodedContentLimits) }, result: customExpertInputSchema },
   'agencyAgents/exportExpert': { parameters: { slug: z.string().regex(CUSTOM_EXPERT_SLUG) }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()), catalog: z.record(z.string(), z.string()) }).strict() },
   'agencyAgents/getTeams': { parameters: {}, result: teamSnapshotSchema },
   'agencyAgents/saveTeam': { parameters: { team: teamInputSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: teamSnapshotSchema },

@@ -1,8 +1,10 @@
+import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Main owns refresh coalescing, employee isolation and durable Session bindings. */
-import { addAbortListener } from 'node:events'
-import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { waitForProductOperation } from '@deepseek-harness/product'
+import { createHash } from 'node:crypto'
+import { lstat, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
 import { ProductError } from '@deepseek-harness/product/errors'
 import type { CompanyContentRoots } from '@deepseek-harness/product/protocol'
@@ -69,13 +71,13 @@ export class CompanyContentSync {
   expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string> {
     const control = signal === undefined ? this.lifecycle.signal : AbortSignal.any([signal, this.lifecycle.signal])
     return this.track(async () => {
-      const ref = { resourceKey: 'experts/' + slug, version: `0.0.0-${sha256.slice(0, 56)}`, sha256 }
+      const ref = { resourceKey: 'experts/' + slug, version: contentPackageVersion(sha256), sha256 }
       const { roots } = await installCompanyResource(this.options.root, this.options.employeeId, ref, this.options.loadResource, control)
       return join(roots.expertsRoot, slug)
     })
   }
 
-  /** Check once per configured monotonic interval; concurrent expert and skill pages share work.
+  /** Check once per configured monotonic interval; concurrent catalog requests share work.
    * @param signal - Cancel this caller without aborting other catalog readers.
    * @returns Completion after the validated catalog and its pointer commit together.
    */
@@ -178,12 +180,7 @@ export class CompanyContentSync {
   }
 
   private async writeJson(path: string, value: unknown, signal = this.lifecycle.signal): Promise<void> {
-    const temporary = `${path}.${randomUUID()}.tmp`
-    try {
-      await writeFile(temporary, JSON.stringify(value), { flag: 'wx', mode: 0o600, signal })
-      signal.throwIfAborted()
-      await rename(temporary, path)
-    } finally { await rm(temporary, { force: true }) }
+    await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700, signal })
   }
 }
 
@@ -198,12 +195,8 @@ function missing(error: unknown): boolean {
  */
 export function waitForCompanyContent<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return pending
-  signal.throwIfAborted()
-  return (async () => {
-    const cancelled = Promise.withResolvers<never>()
-    using _listener = addAbortListener(signal, () => {
-      cancelled.reject(signal.reason instanceof Error ? signal.reason : new Error('Company content request cancelled'))
-    })
-    return await Promise.race([cancelled.promise, pending])
-  })()
+  return waitForProductOperation(() => pending, signal).catch((error) => {
+    if (signal.aborted && error === signal.reason && !(error instanceof Error)) throw new Error('Company content request cancelled')
+    throw error
+  })
 }

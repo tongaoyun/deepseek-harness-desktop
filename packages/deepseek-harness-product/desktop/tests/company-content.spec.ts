@@ -1,5 +1,5 @@
 import { contentIndex, expertFiles, teamFixture, versionRef } from '../../product/tests/content-fixtures.ts'
-import { mkdtemp, readFile, rm, readdir, rename, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, rm, readdir, rename, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { installCompanyContent, installCompanyIndex, installCompanyResource, res
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
-  return { ...fs, rename: vi.fn(fs.rename), readFile: vi.fn(fs.readFile) }
+  return { ...fs, rename: vi.fn(fs.rename), lstat: vi.fn(fs.lstat) }
 })
 
 async function fixture() {
@@ -17,7 +17,7 @@ async function fixture() {
   return root
 }
 function release(body = 'first') {
-  const files = { 'skills/orders/SKILL.md': Buffer.from(`---\nname: orders\ndescription: orders\n---\n${body}`).toString('base64') }
+  const files = expertFiles('orders', body)
   return { version: '1.0.0', sha256: contentDigest(files), files }
 }
 
@@ -26,9 +26,9 @@ it('keeps installed content immutable across updates and isolates employees', as
   const first = await installCompanyContent(root, 'employee-a', release(), signal)
   const next = await installCompanyContent(root, 'employee-a', release('second'), signal)
   const other = await installCompanyContent(root, 'employee-b', release(), signal)
-  expect(first.skillsRoot).not.toEqual(next.skillsRoot)
-  expect(first.skillsRoot).not.toEqual(other.skillsRoot)
-  expect(await readFile(join(first.skillsRoot, 'orders/SKILL.md'), 'utf8')).toContain('first')
+  expect(first.expertsRoot).not.toEqual(next.expertsRoot)
+  expect(first.expertsRoot).not.toEqual(other.expertsRoot)
+  expect(await readFile(join(first.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('first')
   expect(await installCompanyContent(root, 'employee-a', release(), signal)).toEqual(first)
 })
 
@@ -38,14 +38,14 @@ it('does not publish partial or cancelled content and rejects damaged caches', a
   await expect(installCompanyContent(root, 'a', release(), controller.signal)).rejects.toThrow()
   expect(await readdir(root)).toEqual([])
   const first = await installCompanyContent(root, 'a', release(), new AbortController().signal)
-  await writeFile(join(first.skillsRoot, 'orders/SKILL.md'), 'damaged')
+  await writeFile(join(first.expertsRoot, 'orders/config/SOUL.md'), 'damaged')
   await expect(installCompanyContent(root, 'a', release(), new AbortController().signal)).rejects.toThrow('损坏')
 })
 
 it('rejects directory case aliases before creating employee content on disk', async () => {
   const root = await fixture()
-  const files = { ...release().files, 'skills/orders/Assets/one.txt': Buffer.from('one').toString('base64'),
-    'skills/orders/assets/two.txt': Buffer.from('two').toString('base64') }
+  const files = { ...release().files, 'experts/orders/Assets/one.txt': Buffer.from('one').toString('base64'),
+    'experts/orders/assets/two.txt': Buffer.from('two').toString('base64') }
   await expect(installCompanyContent(root, 'employee-a', { version: '1.0.0', sha256: contentDigest(files), files },
     new AbortController().signal)).rejects.toThrow('文件或目录名称冲突')
   expect(await readdir(root)).toEqual([])
@@ -64,10 +64,10 @@ it('joins concurrent installs and rejects unexpected files and intermediate link
     installCompanyContent(root, 'same', release(), signal), installCompanyContent(root, 'same', release(), signal),
   ])
   expect(first).toEqual(second)
-  await writeFile(join(first.skillsRoot, 'orders/extra.md'), 'unexpected')
+  await writeFile(join(first.expertsRoot, 'orders/extra.md'), 'unexpected')
   await expect(installCompanyContent(root, 'same', release(), signal)).rejects.toThrow('损坏')
-  await rm(join(first.skillsRoot, 'orders/extra.md'))
-  const original = join(first.skillsRoot, 'orders')
+  await rm(join(first.expertsRoot, 'orders/extra.md'))
+  const original = join(first.expertsRoot, 'orders')
   const other = join(root, 'other')
   const { rename } = await import('node:fs/promises')
   await rename(original, other)
@@ -83,7 +83,7 @@ it('verifies the winning directory after a Windows rename collision and cleans s
     throw Object.assign(new Error('Destination exists'), { code: 'EPERM' })
   })
   const installed = await installCompanyContent(root, 'windows-race', release(), signal)
-  expect(await readFile(join(installed.skillsRoot, 'orders/SKILL.md'), 'utf8')).toContain('first')
+  expect(await readFile(join(installed.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('first')
   vi.mocked(rename).mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'EPERM' }))
   await expect(installCompanyContent(root, 'windows-race', release('new'), signal)).rejects.toThrow()
   const [employee] = await readdir(root)
@@ -95,11 +95,11 @@ it('reads each cache file once per check and still detects later changes', async
   const value = release()
   const installed = await installCompanyContent(root, 'a', value, signal)
   for (let check = 0; check < 2; check++) {
-    vi.mocked(readFile).mockClear()
+    vi.mocked(lstat).mockClear()
     expect(await restoreCompanyContent(root, 'a', value.version, value.sha256, signal)).toEqual(installed)
-    expect(readFile).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(lstat).mock.calls.filter(([path]) => String(path).endsWith('/config/SOUL.md'))).toHaveLength(1)
   }
-  await writeFile(join(installed.skillsRoot, 'orders/SKILL.md'), 'changed')
+  await writeFile(join(installed.expertsRoot, 'orders/config/SOUL.md'), 'changed')
   await expect(restoreCompanyContent(root, 'a', value.version, value.sha256, signal)).rejects.toThrow('损坏')
 })
 

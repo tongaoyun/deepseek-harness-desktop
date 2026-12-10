@@ -6,31 +6,15 @@ import { Context, FiberState, Service } from '@deepseek-ai/cordis'
 import { parseEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import type { Entry, EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-hmr'
-import { composeEntries, loadProfileDirectory, readBundlePatches, readProfilePatches, reconcileProfilePatches } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, flattenProfileEntries, parseProfilePatchDocument, removeProfilePatchItem, loadProfileDirectory, readBundlePatches, readProfilePatches, reconcileProfilePatches } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
-import { isMap, isNode, isSeq, parseDocument, Scalar, visit, type Document, type YAMLSeq } from 'yaml'
+import { isMap, isSeq, Scalar, visit, type Document, type YAMLSeq } from 'yaml'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Persistent edits to the active profile's plugin configuration. */
     configEditor: ConfigEditor
   }
-}
-
-function flatten(rows: EntryOptions[]): EntryOptions[] {
-  return rows.flatMap(row => [row, ...row.group && Array.isArray(row.config) ? flatten(row.config as EntryOptions[]) : []])
-}
-
-/** Delete one top-level patch item. The comment above it, which can be the file header, moves above the item that
- * takes its place, stays above an emptied list, or follows the items that remain. */
-function deleteItem(document: Document, items: YAMLSeq, index: number): void {
-  const [item] = items.items.splice(index, 1)
-  const comment = isNode(item) && item.commentBefore
-  if (!comment) return
-  const next = items.items[index]
-  if (isNode(next)) next.commentBefore = next.commentBefore ? `${comment}\n${next.commentBefore}` : comment
-  else if (items.items.length === 0) items.commentBefore = comment
-  else document.comment = document.comment ? `${comment}\n${document.comment}` : comment
 }
 
 /** Persist complete raw configs and profile rows, and apply them through the normal Loader path. */
@@ -67,7 +51,7 @@ export class ConfigEditor extends Service {
     const inserted = new Set(loaded.patches.flatMap(patch => patch.insert ?? []).map(row => row.id))
     const composed = new Map<string, EntryOptions>()
     if (entries.some(entry => !overridden.has(entry.options.id))) {
-      for (const row of flatten(composeEntries([readBundlePatches('dsh', profile, loaded), loaded.patches]))) {
+      for (const row of flattenProfileEntries(composeEntries([readBundlePatches('dsh', profile, loaded), loaded.patches]))) {
         if (!composed.has(row.id)) composed.set(row.id, row)
       }
     }
@@ -89,7 +73,7 @@ export class ConfigEditor extends Service {
       const rest = { ...patch }; Reflect.deleteProperty(rest, 'config')
       return rest
     })
-    const row = flatten(composeEntries([readBundlePatches('dsh', this.ownerContext.profileContext, loaded), patches])).find(row => row.id === entry.options.id)
+    const row = flattenProfileEntries(composeEntries([readBundlePatches('dsh', this.ownerContext.profileContext, loaded), patches])).find(row => row.id === entry.options.id)
     return structuredClone((row?.config ?? {}) as Record<string, unknown>)
   }
 
@@ -134,7 +118,7 @@ export class ConfigEditor extends Service {
     await this.exclusive(async () => {
       const beforePatches = readProfilePatches('dsh', this.ownerContext.profileContext)
       await this.reconcile(beforePatches)
-      if (flatten(composeEntries([beforePatches])).some(existing => existing.id === row.id)) {
+      if (flattenProfileEntries(composeEntries([beforePatches])).some(existing => existing.id === row.id)) {
         throw new Error(`Configuration entry "${row.id}" already exists`)
       }
       await this.commit(beforePatches, new Map([[row.id, row.config]]), (document, items) => {
@@ -169,8 +153,8 @@ export class ConfigEditor extends Service {
             if (position < 0) continue
             inserted = true
             list.items.splice(position, 1)
-            if (list.items.length === 0) deleteItem(document, items, index)
-          } else if (isMap(item) && item.get('id') === id) deleteItem(document, items, index)
+            if (list.items.length === 0) removeProfilePatchItem(document, items, index)
+          } else if (isMap(item) && item.get('id') === id) removeProfilePatchItem(document, items, index)
         }
         if (!inserted) throw new Error(`Configuration entry "${id}" is not a row this profile adds`)
       })
@@ -198,7 +182,7 @@ export class ConfigEditor extends Service {
             const row = items.items[index]
             if (!isMap(row) || document.getIn([index, 'id']) !== id || row.has('insert')) continue
             row.delete('config')
-            if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) deleteItem(document, items, index)
+            if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) removeProfilePatchItem(document, items, index)
           }
         } else if (index < 0) document.add(document.createNode({ id, name: entry.options.name, config: next }))
         else document.setIn([index, 'config'], document.createNode(next))
@@ -252,13 +236,9 @@ export class ConfigEditor extends Service {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       before = '[]\n'
     }
-    const document = parseDocument(before, {
-      customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
-    })
-    if (document.errors[0] !== undefined) throw document.errors[0]
-    if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
-    document.contents.flow = false
-    rewrite(document, document.contents)
+    const { document, sequence } = parseProfilePatchDocument(before)
+    sequence.flow = false
+    rewrite(document, sequence)
     visit(document, { Map(_key, node) {
       if (node.items.length !== 1 || typeof node.get('__jsExpr') !== 'string') return
       const expression = new Scalar(node.get('__jsExpr'))
@@ -268,7 +248,7 @@ export class ConfigEditor extends Service {
     const profile = this.ownerContext.profileContext
     const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
     const patches = readProfilePatches('dsh', profile, { ...loaded, patches: parseEntryYaml(String(document)) as PatchOptions[] })
-    const effective = flatten(composeEntries([patches]))
+    const effective = flattenProfileEntries(composeEntries([patches]))
     for (const [id, config] of expected) {
       if (!isDeepStrictEqual(effective.find(row => row.id === id)?.config ?? {}, config)) {
         throw new Error(`Configuration for "${id}" is overridden by a home patch or command-line overlay`)

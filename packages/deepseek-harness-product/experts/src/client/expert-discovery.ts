@@ -80,6 +80,6 @@ export const DISCOVERY_CSS = `
 .aag-discovery-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .aag-discovery-action{flex:none;color:var(--dsw-alias-label-secondary);font-size:11px;padding:2px 6px;border-radius:var(--dsw-radius-xs,4px);background:var(--dsw-alias-bg-layer-2)}
 .aag-discovery-feedback{display:flex;align-items:center;gap:8px;flex:none;min-height:48px;padding:4px 2px;box-sizing:border-box}
-.aag-discovery-feedback>.aag-editor-feedback{flex:1;height:auto;min-height:40px}
-.aag-discovery-feedback>.aag-editor-feedback>.aag-error{position:static;box-sizing:border-box;max-height:120px;padding:8px}
+.aag-discovery-feedback>.aag-editor-feedback{flex:1;height:60px}
+.aag-discovery-feedback>.aag-editor-feedback>.aag-error{box-sizing:border-box;padding:0 4px}
 `

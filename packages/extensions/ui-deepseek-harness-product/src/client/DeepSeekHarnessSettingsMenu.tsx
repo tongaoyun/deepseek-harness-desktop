@@ -9,7 +9,7 @@ import { DINGTALK_AUTHORIZATION_TIMEOUT_MS } from '@deepseek-harness/product/pro
 import { NS } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 import { DesktopFeedback } from './DesktopFeedback.tsx'
-import { invokeProduct, productApi, type ProductApi } from './product-api.ts'
+import { invokeProduct, observeEmployeeSession, productApi, type ProductApi } from './product-api.ts'
 import type { EmployeeSignInActions } from './employee-sign-in.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
 import { useResultFocus } from './useResultFocus.ts'
@@ -38,7 +38,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   const [signOutPending, setSignOutPending] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => () => { signOutRequest.current?.abort() }, [])
-  const signOut = async (): Promise<void> => {
+  const signOut = useCallback(async (): Promise<void> => {
     if (signOutRequest.current) return
     const api = productApi()
     if (!api) { setSignOutError(true); return }
@@ -57,7 +57,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         if (!controller.signal.aborted) setSignOutPending(false)
       }
     }
-  }
+  }, [])
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const feedbackAfterSignIn = useRef(false)
   const [updateError, setUpdateError] = useState(false)
@@ -129,39 +129,15 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     void signIn()
   }), [subscribeEmployeeSignIn, signIn])
   useEffect(() => {
-    const api = productApi()
-    let live = true
-    const revision = sessionRevision.current
-    const unsubscribe = api?.subscribe((event) => {
-      const value = event.payload
-      if (event.type === 'auth.required') {
-        sessionRevision.current += 1
-        setEmployee({ phase: 'ready', session: { authenticated: false } })
-        requireSignIn()
-        return
-      }
-      if (event.type !== 'session.changed' || typeof value !== 'object' || value === null
-        || !('authenticated' in value) || typeof value.authenticated !== 'boolean') return
-      sessionRevision.current += 1
-      setEmployee({ phase: 'ready', session: { authenticated: value.authenticated,
-        ...'employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {},
-        ...'displayName' in value && typeof value.displayName === 'string' ? { displayName: value.displayName } : {} } })
-      if (value.authenticated) finishAuthorization()
-      else { setFeedbackOpen(false); requireSignIn() }
-    })
-    if (api === undefined) setEmployee({ phase: 'unavailable' })
-    else void api.getSession().then((session) => {
-      if (live && revision === sessionRevision.current) {
-        setEmployee({ phase: 'ready', session })
-        if (session.authenticated) signInRequested.current = false
-        else requireSignIn()
-      }
-    }).catch(() => {
-      if (live && revision === sessionRevision.current) setEmployee({ phase: 'unavailable' })
-    })
+    const unsubscribe = observeEmployeeSession(productApi(), (session, _changed, initial) => {
+      if (!initial) sessionRevision.current += 1
+      setEmployee({ phase: 'ready', session })
+      if (!session.authenticated) { setFeedbackOpen(false); requireSignIn() }
+      else if (initial) signInRequested.current = false
+      else finishAuthorization()
+    }, () => setEmployee({ phase: 'unavailable' }))
     return () => {
-      live = false
-      unsubscribe?.()
+      unsubscribe()
       authorization.current?.abort()
       authorization.current = undefined
     }
@@ -170,7 +146,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     operation.current.live = true
     return () => { operation.current.live = false }
   }, [])
-  const update = async () => {
+  const update = useCallback(async () => {
     if (openSoftwareUpdate === undefined || operation.current.pending) return
     operation.current.pending = true
     setUpdatePending(true); setUpdateError(false)
@@ -180,11 +156,27 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       operation.current.pending = false
       if (operation.current.live) setUpdatePending(false)
     }
-  }
+  }, [openSoftwareUpdate])
   const signedIn = employee.phase === 'ready' && employee.session.authenticated === true
   const employeeLabel = employee.phase === 'ready'
     ? signedIn ? employee.session.displayName?.trim() || t('employeeSignedIn') : t('employeeSignedOut')
     : t(employee.phase === 'checking' ? 'loading' : 'employeeStatusUnavailable')
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectAction = useCallback((id: string) => {
+    if (employeeButton.current) focusWithoutRing(employeeButton.current)
+    setOpen(false)
+    if (id === 'signin') openEmployeeSignIn()
+    if (id === 'signout') void signOut()
+    if (id === 'settings') openSettings()
+    if (id === 'feedback') {
+      if (signedIn) setFeedbackOpen(true)
+      else { feedbackAfterSignIn.current = true; openEmployeeSignIn() }
+    }
+    if (id === 'software-update') void update()
+  }, [openEmployeeSignIn, openSettings, signOut, signedIn, update])
+  const closeLogin = useCallback(() => { cancelAuthorization(); setLoginVisible(false) }, [cancelAuthorization])
+  const startSignIn = useCallback(() => { void signIn() }, [signIn])
+  const closeFeedback = useCallback(() => { setFeedbackOpen(false) }, [])
   return <div className={css.menuRoot}>
     {signOutError && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
     {updateError && <p role="alert" className={css.catalogError}>{t('softwareUpdateFailed')}</p>}
@@ -205,38 +197,27 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         { id: 'feedback', label: t('feedbackTitle'), icon: <IconQuestionOutlineRegular size={16} /> },
         ...signedIn ? [{ id: 'signout', label: t('signOut'), icon: <IconUserOutlineMedium size={16} />, disabled: signOutPending }] : [],
       ]}
-      onClose={() => { setOpen(false) }}
-      onSelect={(id) => {
-        if (employeeButton.current) focusWithoutRing(employeeButton.current)
-        setOpen(false)
-        if (id === 'signin') openEmployeeSignIn()
-        if (id === 'signout') void signOut()
-        if (id === 'settings') openSettings()
-        if (id === 'feedback') {
-          if (signedIn) setFeedbackOpen(true)
-          else { feedbackAfterSignIn.current = true; openEmployeeSignIn() }
-        }
-        if (id === 'software-update') void update()
-      }} />
+      onClose={closeMenu}
+      onSelect={selectAction} />
     <Modal open={loginVisible} title={t('authTitle')} headless backdropBlur={false}
       className={EMPLOYEE_AUTH_CLASS_NAME}
-      onClose={() => { cancelAuthorization(); setLoginVisible(false) }}>
+      onClose={closeLogin}>
       <style>{EMPLOYEE_AUTH_CSS}</style>
       <main ref={(node) => { authorizationFocusArea.current = node?.closest<HTMLElement>('[role="dialog"]') ?? null }}>
         <div data-product-auth-mark={authPending ? 'pending' : 'idle'} aria-hidden="true" />
         <h1><ProductActionLabel pending={authPending} label={t('authTitle')} pendingLabel={t('authConnecting')} /></h1>
         <p>{t('authBrowserHint')}</p>
         <div data-product-auth-actions>
-          <Button variant="outline" onClick={() => { cancelAuthorization(); setLoginVisible(false) }}>{t('cancel')}</Button>
+          <Button variant="outline" onClick={closeLogin}>{t('cancel')}</Button>
           <Button variant="primary" aria-disabled={authPending} aria-busy={authPending}
             data-modal-autofocus className={authPending ? 'product-control-pending' : undefined}
-            onClick={() => { void signIn() }}>
+            onClick={startSignIn}>
             <ProductActionLabel pending={authPending} label={t('signIn')} pendingLabel={t('signingIn')} />
           </Button>
         </div>
         <p role={authError ? 'alert' : undefined} aria-hidden={!authError} data-product-auth-error>{t('signInFailed')}</p>
       </main>
     </Modal>
-    <DesktopFeedback open={feedbackOpen} onClose={() => { setFeedbackOpen(false) }} t={t} />
+    <DesktopFeedback open={feedbackOpen} onClose={closeFeedback} t={t} />
   </div>
 }

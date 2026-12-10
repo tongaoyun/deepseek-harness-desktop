@@ -18,6 +18,12 @@
       "path": "../../subprocess/subprocess"
     },
     {
+      "path": "../../util/file-drag"
+    },
+    {
+      "path": "../../document/office-kit"
+    },
+    {
       "path": "../product"
     },
     {

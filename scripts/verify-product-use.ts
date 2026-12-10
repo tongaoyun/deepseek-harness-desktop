@@ -26,7 +26,6 @@ const DYNAMIC_MOUNTS: Readonly<Record<string, readonly string[]>> = {
 // putting them in the global client tsconfig would cross the extension rootDir.
 const PRODUCT_SOURCE_PATHS: Readonly<Record<string, string>> = {
   '@deepseek-harness/product-experts/client': 'packages/deepseek-harness-product/experts/src/client/index.ts',
-  '@deepseek-harness/product-skills/client': 'packages/deepseek-harness-product/skills/src/client.ts',
 }
 
 interface Package {

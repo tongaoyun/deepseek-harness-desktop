@@ -1,6 +1,7 @@
 /** Run the internal source, hosted build and two-destination development release pipeline. */
 import { execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
+import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { createReadStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -204,15 +205,8 @@ export function releaseDestination(name, client, repository, { github = false, t
       }
       const chunks = github ? await client.download(`${prefix}/assets/${asset.id}`)
         : (await client.response(asset.browser_download_url, { download: true, timeoutMs: 15 * 60_000 })).body
-      const hash = createHash('sha256')
-      let size = 0
-      for await (const chunk of chunks) {
-        size += chunk.length
-        if (size > asset.size) throw new Error('Remote release asset exceeds declared size')
-        hash.update(chunk)
-      }
+      const { size, digest: computed } = await digestDesktopBytes(chunks, 'sha256', 'hex', asset.size)
       if (size !== asset.size) throw new Error('Remote release asset is truncated')
-      const computed = hash.digest('hex')
       if (github && asset.digest !== `sha256:${computed}`) throw new Error('Hosted asset digest differs from downloaded bytes')
       return computed
     }, { label: `${name} asset verification` }),

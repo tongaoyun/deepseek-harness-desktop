@@ -13,9 +13,6 @@ export interface LibraryFilePolicy {
   readonly maxTransfers: number
 }
 
-/** Fixed maximum payload size for one JSON or structured-clone file chunk. */
-export const LIBRARY_FILE_CHUNK_BYTES = 256 * 1024
-
 /** Resolve and validate deployment configuration before accepting file requests.
  * @param value - Optional libraryFiles object from the main-owned product configuration.
  * @returns Complete limits aligned with the official preview defaults.

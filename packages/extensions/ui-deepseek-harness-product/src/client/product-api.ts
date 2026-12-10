@@ -1,4 +1,5 @@
 /** Product protocol adapter over the desktop's namespace-only transport. */
+import type { ProductSession } from '@deepseek-harness/product/protocol'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { isProductFailure, ProductError } from '@deepseek-harness/product/errors'
 
@@ -6,7 +7,7 @@ import { isProductFailure, ProductError } from '@deepseek-harness/product/errors
 export interface ProductApi {
   invoke(method: string, payload?: unknown, requestId?: string, timeoutMs?: number): Promise<unknown>
   cancel(requestId: string): void
-  getSession(): Promise<{ readonly authenticated?: boolean; readonly employeeId?: string; readonly displayName?: string }>
+  getSession(): Promise<ProductSession>
   subscribe(listener: (event: { readonly type: string; readonly payload?: unknown }) => void): () => void
 }
 interface Transport {
@@ -40,6 +41,50 @@ export async function invokeProduct(api: ProductApi, method: string, payload: un
   } finally { signal.removeEventListener('abort', cancel) }
 }
 
+function parseEmployeeSession(value: unknown): ProductSession {
+  if (typeof value !== 'object' || value === null || !('authenticated' in value) || typeof value.authenticated !== 'boolean') throw new Error('Invalid employee session response')
+  if ('employeeId' in value && value.employeeId !== undefined && typeof value.employeeId !== 'string') throw new Error('Invalid employee identity')
+  if ('displayName' in value && value.displayName !== undefined && typeof value.displayName !== 'string') throw new Error('Invalid employee display name')
+  return { authenticated: value.authenticated,
+    ...'employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {},
+    ...'displayName' in value && typeof value.displayName === 'string' ? { displayName: value.displayName } : {} }
+}
+
+/** Observe employee identity across initial load and subsequent notifications.
+ * @param api Product desktop bridge, when available.
+ * @param update Receives the session and identity change flags.
+ * @param failed Receives initial read failures.
+ * @returns Unsubscribe from further notifications.
+ */
+export function observeEmployeeSession(
+  api: ProductApi | undefined,
+  update: (session: ProductSession, identityChanged: boolean, initial: boolean) => void,
+  failed?: (error: unknown) => void,
+): () => void {
+  let live = true
+  let previous: ProductSession | undefined
+  const accept = (session: ProductSession, initial: boolean) => {
+    if (!live) return
+    const changed = previous === undefined ? !initial
+      : previous.authenticated !== session.authenticated || previous.employeeId !== session.employeeId
+    previous = session
+    update(session, changed, initial)
+  }
+  const unsubscribe = api?.subscribe((event) => {
+    if (event.type === 'auth.required') accept({ authenticated: false }, false)
+    if (event.type !== 'session.changed') return
+    let session: ProductSession
+    try { session = parseEmployeeSession(event.payload) }
+    catch { return }
+    accept(session, false)
+  })
+  if (!api) failed?.(new Error('Product transport unavailable'))
+  else void api.getSession().then((session) => {
+    if (previous === undefined) accept(session, true)
+  }, (error) => { if (live && previous === undefined) failed?.(error) })
+  return () => { live = false; unsubscribe?.() }
+}
+
 /** Bind product methods to the desktop namespace transport.
  * @returns Product adapter, or undefined outside an extended desktop.
  */
@@ -60,13 +105,7 @@ export function productApi(): ProductApi | undefined {
     invoke,
     cancel: (requestId) => { transport.cancel('product', requestId) },
     async getSession() {
-      const result = await invoke('auth.getSession')
-      if (typeof result !== 'object' || result === null || !('authenticated' in result) || typeof result.authenticated !== 'boolean') throw new Error('Invalid employee session response')
-      if ('employeeId' in result && result.employeeId !== undefined && typeof result.employeeId !== 'string') throw new Error('Invalid employee identity')
-      if ('displayName' in result && result.displayName !== undefined && typeof result.displayName !== 'string') throw new Error('Invalid employee display name')
-      return { authenticated: result.authenticated,
-        ...'employeeId' in result && typeof result.employeeId === 'string' ? { employeeId: result.employeeId } : {},
-        ...'displayName' in result && typeof result.displayName === 'string' ? { displayName: result.displayName } : {} }
+      return parseEmployeeSession(await invoke('auth.getSession'))
     },
     subscribe: listener => transport.subscribe('product', (event) => {
       if (typeof event === 'object' && event !== null && 'type' in event && typeof event.type === 'string') listener({ type: event.type,

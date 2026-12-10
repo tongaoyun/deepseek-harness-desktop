@@ -8,11 +8,8 @@ import { importPackageFiles, addPackageResources, base64ByteLength, draftPackage
 import { contentDigest } from '@deepseek-harness/product/company-content'
 import { ExpertPackageStore, expertPackageFiles } from '../src/expert-packages.ts'
 import { importExpertPackage } from '../src/package-transfer.ts'
-import { migratePersonalExperts } from '../src/personal-migration.ts'
-import { readAgencySettings, personalSettingsDocument } from '../src/settings.ts'
+import { readAgencySettings } from '../src/settings.ts'
 import { customExpertInputSchema } from '../src/expert-contract.ts'
-import { TEST_TEAMS } from '../src/fixtures/teams.ts'
-import type { ExpertSettingsStore } from '../src/expert-library.ts'
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'expert-package-roundtrip-'))
@@ -35,30 +32,18 @@ it.each((['bytes', 'files'] as const).flatMap(limit => [false, true].map(overflo
     const original = expertPackageFiles(draft.slug, input)
     const edited = overflow ? { ...input, ...(limit === 'bytes' ? { prompt: input.prompt + 'x' } : { agents: 'Optional rules' }) } : input
     const files = draftPackageFiles(edited)
-    const anchor = { href: '', download: '', click: vi.fn() }
-    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:expert-package-test')
-    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-    vi.stubGlobal('document', { createElement: () => anchor })
-    vi.useFakeTimers()
-    onTestFinished(() => {
-      vi.runOnlyPendingTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
-      create.mockRestore(); revoke.mockRestore()
-    })
+    const save = vi.fn<Parameters<typeof downloadPackage>[1]['save']>().mockResolvedValue({ status: 'requested' })
     if (overflow) {
       expect(() => expertPackageFiles(draft.slug, edited)).toThrow()
-      expect(() => { downloadPackage(files) }).toThrow('custom.packageTooLarge')
-      expect(create).not.toHaveBeenCalled()
-      expect(anchor.click).not.toHaveBeenCalled()
+      await expect(downloadPackage(files, { save })).rejects.toThrow('custom.packageTooLarge')
+      expect(save).not.toHaveBeenCalled()
     } else {
-      downloadPackage(files)
-      expect(anchor.click).toHaveBeenCalledOnce()
-      expect(anchor.download).toBe(draft.slug + '.zip')
-      const blob = create.mock.calls[0]?.[0]
-      if (!(blob instanceof Blob)) throw new Error('Expected a complete ZIP download')
-      const archive = new File([await blob.arrayBuffer()], anchor.download)
+      await downloadPackage(files, { save })
+      expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: draft.slug + '.zip', mediaType: 'application/zip' }), 'download')
+      const [source] = save.mock.calls[0]!
+      const blob = await source.read!(new AbortController().signal)
+      const archive = new File([await blob.arrayBuffer()], source.name!)
       expect(await importPackageFiles([archive], new AbortController().signal)).toEqual(original)
-      vi.runOnlyPendingTimers()
-      expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:expert-package-test')
     }
   },
 )
@@ -111,7 +96,7 @@ it.each(['zip', 'json', 'utf8'] as const)('reports a damaged %s package with a s
 
 it.each([2048, 2049])('applies the same complete-package file limit to a ZIP containing %i files', async (count) => {
   const entries: Record<string, Uint8Array> = {
-    'expert/manifest.json': new TextEncoder().encode(JSON.stringify({ worker: { suggested_name: 'expert' } })),
+    'expert/manifest.json': new TextEncoder().encode(JSON.stringify({ worker: { suggested_name: 'expert' }, description: 'Review the evidence.' })),
     'expert/config/SOUL.md': new TextEncoder().encode('Review the evidence.'),
   }
   for (let index = 2; index < count; index++) entries[`expert/assets/${index}.txt`] = new Uint8Array()
@@ -260,7 +245,9 @@ it.each(['订单 模板.xlsx', 'caf\u00e9.xlsx', 'cafe\u0301.xlsx'])('round trip
 it.each(['.package-index.json', '.PACKAGE-INDEX.JSON', '.package-index.json/one.txt', '.PACKAGE-INDEX.JSON/one.txt'])(
   'rejects attachments shadowing private package metadata before creating a version: %s', async (path) => {
     const { root, packages } = await fixture()
-    await expect(packages.save(draft.slug, { ...draft, resources: { ...draft.resources, [path]: 'AA==' } }))
+    const input = { ...draft, resources: { ...draft.resources, [path]: 'AA==' } }
+    expect(() => draftPackageFiles(input)).toThrow('custom.packageInvalid')
+    await expect(packages.save(draft.slug, input))
       .rejects.toThrow('附件路径与专家说明冲突')
     expect(await readdir(root)).toEqual([])
   },
@@ -422,41 +409,9 @@ it('rejects a linked expert directory even when all indexed bytes match the fixe
   expect(await readFile(join(moved, ref.packageSha256, 'config/SOUL.md'), 'utf8')).toBe(draft.prompt)
 })
 
-it('converts personal experts once and marks unavailable company members for reselection without changing their identity', async () => {
-  const { packages } = await fixture()
-  const { manifest: _manifest, ...old } = draft
-  let state = readAgencySettings({ enabled: ['order-expert'], customExperts: [old], customTeams: [{ ...TEST_TEAMS[0], members: [
-    { expertSlug: 'order-expert', duty: 'Orders', instructions: 'Review orders' },
-    { expertSlug: 'retired-company-expert', duty: 'Review', instructions: 'Review evidence' },
-  ] }] })
-  let revision = 3
-  const mutate = vi.fn<ExpertSettingsStore['mutate']>(async (ops, expected) => {
-    expect(expected).toBe(revision)
-    for (const op of ops) if (op.op === 'set') state = { ...state, [op.path[0]]: op.value }
-    revision++
-  })
-  const store = { read: () => state, revision: () => revision, mutate }
-  await migratePersonalExperts(store, packages)
-  expect(state.customExperts?.[0]).not.toHaveProperty('prompt')
-  const members = state.customTeams![0].members
-  expect(members[0].expertSha256).toBe(state.customExperts![0].packageSha256)
-  expect(members[1]).toMatchObject({ expertSlug: 'retired-company-expert', expertVersion: 'reselect-required' })
-  const persisted = personalSettingsDocument(state)
-  expect(persisted).toHaveProperty('customTeams.0.schemaVersion', 1)
-  expect(readAgencySettings(persisted)).toEqual(state)
-  await migratePersonalExperts(store, packages)
-  expect(mutate).toHaveBeenCalledOnce()
+it('requires a fixed expert package reference in employee settings', () => {
+  expect(() => readAgencySettings({ enabled: [], customExperts: [draft] })).toThrow()
 })
-
-it('does not replace Settings references after a concurrent conversion conflict', async () => {
-  const { packages } = await fixture()
-  const state = readAgencySettings({ enabled: [], customExperts: [draft] })
-  const before = structuredClone(state)
-  const store: ExpertSettingsStore = { read: () => state, revision: () => 1, mutate: async () => { throw new Error('Revision conflict') } }
-  await expect(migratePersonalExperts(store, packages)).rejects.toThrow('Revision conflict')
-  expect(state).toEqual(before)
-})
-
 
 it('replaces a binary attachment at the exact file-count limit and accounts for base64 padding', async () => {
   const resources = Object.fromEntries(Array.from({ length: 2045 }, (_, index) => [`assets/template-${index}.bin`, 'AA==']))

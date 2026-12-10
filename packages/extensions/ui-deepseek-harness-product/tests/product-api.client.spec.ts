@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { invokeProduct, productApi } from '../src/client/product-api.ts'
+import { invokeProduct, observeEmployeeSession, productApi, type ProductApi } from '../src/client/product-api.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,6 +30,24 @@ it.each([null, { ok: true }, { ok: false, failure: { message: 'private diagnosti
     await expect(productApi()!.invoke('library.list')).rejects.toThrow('Invalid product transport response')
   },
 )
+
+it('keeps a login requirement authoritative over an older employee read', async () => {
+  const initial = Promise.withResolvers<Awaited<ReturnType<ProductApi['getSession']>>>()
+  const subscribe = vi.fn<ProductApi['subscribe']>().mockReturnValue(() => {})
+  const update = vi.fn()
+  const dispose = observeEmployeeSession({ invoke: vi.fn(), cancel: vi.fn(), subscribe, getSession: () => initial.promise }, update)
+  const [notify] = subscribe.mock.calls[0]!
+  notify({ type: 'auth.required' })
+  initial.resolve({ authenticated: true, employeeId: 'old' })
+  await initial.promise
+  expect(update).toHaveBeenCalledExactlyOnceWith({ authenticated: false }, true, false)
+  notify({ type: 'session.changed', payload: { authenticated: true, employeeId: 'new' } })
+  notify({ type: 'session.changed', payload: { authenticated: true, employeeId: 'new', displayName: 'New' } })
+  expect(update.mock.calls.map(([, changed]) => changed)).toEqual([true, true, false])
+  dispose()
+  notify({ type: 'auth.required' })
+  expect(update).toHaveBeenCalledTimes(3)
+})
 
 it('cancels a shared product request immediately and releases the abort listener', async () => {
   const pending = Promise.withResolvers<unknown>()

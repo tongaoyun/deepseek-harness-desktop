@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -11,6 +11,7 @@ import { githubBuildVersion } from './github-package.mjs'
 import { gt, valid } from 'semver'
 import { productSigningMode, productUpdateFeeds, validateInternalSignature } from './update-release.mjs'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
+import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 
 export const RELEASE_TARGETS = PRODUCT_DESKTOP_TARGETS
 const MAX_FILE = 2 * 1024 ** 3
@@ -84,13 +85,6 @@ export async function desktopPackageAttempts(request, repository, run, signing) 
   }
   if (selected.size !== names.size) throw new Error('Missing successful desktop package jobs')
   return Object.fromEntries(RELEASE_TARGETS.map(target => [target, selected.get(`${target} ${signing}`)]))
-}
-
-/** @param {string} path File path. @returns {Promise<string>} Streaming SHA-256. */
-export async function fileHash(path) {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk)
-  return hash.digest('hex')
 }
 
 /**
@@ -190,7 +184,8 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
         || !/^[a-f0-9]{64}$/u.test(artifact.sha256 ?? '')) throw new Error(`Invalid ${target} artifact`)
       names.add(artifact.name)
       const path = join(folder, artifact.name)
-      if ((await stat(path)).size !== artifact.size || await fileHash(path) !== artifact.sha256) {
+      const actual = await digestDesktopBytes(createReadStream(path), 'sha256', 'hex', MAX_FILE)
+      if (actual.size !== artifact.size || actual.digest !== artifact.sha256) {
         throw new Error(`Artifact checksum mismatch: ${artifact.name}`)
       }
       files.push({ ...artifact, path })
@@ -300,7 +295,7 @@ export async function stageDesktopRelease(release, destinations) {
       throw new Error(`Unexpected release assets at ${destination.name}`)
     }
     if (!remote.draft && assets.length !== expected.size) throw new Error(`Published release is incomplete at ${destination.name}`)
-    await mapReleaseWork(release.files, async file => {
+    const reconcile = async file => {
       let asset = assets.find(item => item.name === file.name)
       if (!asset && destination.requireStaged) throw new Error(`Missing staged asset at ${destination.name}: ${file.name}`)
       if (asset) asset = await destination.recoverAsset(remote, asset)
@@ -318,7 +313,8 @@ export async function stageDesktopRelease(release, destinations) {
       if (asset.size !== file.size || await destination.hash(asset) !== file.sha256) {
         throw new Error(`Remote asset checksum mismatch at ${destination.name}: ${file.name}`)
       }
-    })
+    }
+    await reconcileDesktopArtifacts(release.files, file => file.name.endsWith('.yml'), files => mapReleaseWork(files, reconcile))
     assets = await destination.assets(remote.id)
     if (assets.length !== expected.size || assets.some(asset => !expected.has(asset.name))
       || new Set(assets.map(asset => asset.name)).size !== assets.length) {

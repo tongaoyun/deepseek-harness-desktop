@@ -80,7 +80,7 @@ it.each(['expert', 'team'] as const)('protects %s edits from reload and releases
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote operation'))
   const dictionary: Readonly<Record<string, string>> = en
   const view = render(kind === 'expert'
-    ? <CustomExpertEditor enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
+    ? <CustomExpertEditor fileActions={{ save: vi.fn() }} enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
       remote={{ getCatalog: unused, importExpert: unused, exportExpert: unused,
         getCustomExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused }}
       prepareSave={() => vi.fn()} onClose={vi.fn()} />
@@ -115,7 +115,7 @@ it.each(['expert', 'team'] as const)('protects an unchanged %s during save and r
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote operation'))
   const dictionary: Readonly<Record<string, string>> = en
   render(kind === 'expert'
-    ? <CustomExpertEditor expert={{ name: 'Reviewer', description: 'Review code', division: 'specialized', prompt: 'Review changes' }}
+    ? <CustomExpertEditor fileActions={{ save: vi.fn() }} expert={{ name: 'Reviewer', description: 'Review code', division: 'specialized', prompt: 'Review changes' }}
       enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
       remote={{ getCatalog: unused, importExpert: unused, exportExpert: unused,
         getCustomExpert: unused, saveCustomExpert: save, deleteCustomExpert: unused }}
@@ -255,7 +255,7 @@ it('keeps the unsaved expert when cancelling discard and closes only after expli
   const close = vi.fn()
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote mutation'))
   const dictionary: Readonly<Record<string, string>> = en
-  render(<CustomExpertEditor enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
+  render(<CustomExpertEditor fileActions={{ save: vi.fn() }} enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
     remote={{ getCatalog: unused, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused }}
     prepareSave={() => vi.fn()} onClose={close} />)
   const prompt = screen.getByRole('textbox', { name: en['custom.prompt'] })
@@ -282,7 +282,7 @@ it('opens conflict review from the native error code even when its wording chang
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected call'))
   const saved = vi.fn()
   const dictionary: Readonly<Record<string, string>> = en
-  render(<CustomExpertEditor expert={{ name: 'Reviewer', description: 'Review code', division: 'specialized', prompt: 'Check changes' }}
+  render(<CustomExpertEditor fileActions={{ save: vi.fn() }} expert={{ name: 'Reviewer', description: 'Review code', division: 'specialized', prompt: 'Check changes' }}
     enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
     remote={{ getCatalog, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused, saveCustomExpert: save, deleteCustomExpert: unused }}
     prepareSave={() => saved} onClose={vi.fn()} />)
@@ -331,7 +331,7 @@ it.each([
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote call'))
   const save = vi.fn<AgencyCatalogRemote['saveCustomExpert']>().mockResolvedValue({ ok: true, value: { experts: [], enabled: [], revision: 2 } })
   const dictionary: Readonly<Record<string, string>> = en
-  render(<CustomExpertEditor expert={slug ? { ...imported, slug, prompt: 'Original instructions' } : undefined} enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
+  render(<CustomExpertEditor fileActions={{ save: vi.fn() }} expert={slug ? { ...imported, slug, prompt: 'Original instructions' } : undefined} enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
     remote={{ getCatalog: unused, importExpert: async () => ({ ok: true, value: imported }), exportExpert: unused,
       getCustomExpert: unused, saveCustomExpert: save, deleteCustomExpert: unused }} prepareSave={() => vi.fn()} onClose={vi.fn()} />)
   const bytes = new Uint8Array(zipSync(Object.fromEntries(Object.entries(files).map(([path, content]) => [path.slice('experts/'.length), new Uint8Array(Buffer.from(content, 'base64'))]))))
@@ -352,7 +352,7 @@ it('imports the same selected ZIP again, clears old errors and uses buttons for 
     .mockResolvedValue({ ok: true, value: expert })
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote call'))
   const dictionary: Readonly<Record<string, string>> = en
-  const view = render(<CustomExpertEditor enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
+  const view = render(<CustomExpertEditor fileActions={{ save: vi.fn() }} enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
     remote={{ getCatalog: unused, importExpert, exportExpert: unused,
       getCustomExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused }}
     prepareSave={() => vi.fn()} onClose={vi.fn()} />)
@@ -362,7 +362,7 @@ it('imports the same selected ZIP again, clears old errors and uses buttons for 
   expect(pick).toHaveBeenCalledOnce()
   expect(input.hidden).toBe(true)
   expect(view.container.querySelectorAll('input[type=file]:not([hidden])')).toHaveLength(0)
-  const bytes = new Uint8Array(zipSync({ 'manifest.json': new TextEncoder().encode(JSON.stringify({ worker: { suggested_name: 'imported' } })), 'config/SOUL.md': new TextEncoder().encode(expert.prompt) }))
+  const bytes = new Uint8Array(zipSync({ 'manifest.json': new TextEncoder().encode(JSON.stringify({ worker: { suggested_name: 'imported' }, description: expert.description })), 'config/SOUL.md': new TextEncoder().encode(expert.prompt) }))
   const file = new File([], 'expert.zip')
   Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
   fireEvent.change(input, { target: { files: [file] } })
@@ -388,7 +388,7 @@ it.each(['unmount', 'employee-change'])('stops local package reads before contac
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected remote call'))
   const importExpert = vi.fn<AgencyCatalogRemote['importExpert']>()
   const dictionary: Readonly<Record<string, string>> = en
-  const view = render(<CustomExpertEditor importOnly enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
+  const view = render(<CustomExpertEditor fileActions={{ save: vi.fn() }} importOnly enabled={false} revision={1} divisions={['specialized']} locale="en" t={key => dictionary[key] ?? key}
     remote={{ getCatalog: unused, importExpert, exportExpert: unused,
       getCustomExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused }}
     signal={controller.signal} prepareSave={() => vi.fn()} onClose={vi.fn()} />)
@@ -409,7 +409,7 @@ it('keeps the complete expert draft and reports a duplicate attachment selection
   const remote = { getCatalog: unused, importExpert: unused, exportExpert: unused, getCustomExpert: unused,
     saveCustomExpert: save, deleteCustomExpert: unused }
   const saved = vi.fn(), dictionary: Readonly<Record<string, string>> = zh
-  render(<CustomExpertEditor expert={expert} enabled={false} revision={1} divisions={['specialized']} locale="zh" t={key => dictionary[key] ?? key}
+  render(<CustomExpertEditor fileActions={{ save: vi.fn() }} expert={expert} enabled={false} revision={1} divisions={['specialized']} locale="zh" t={key => dictionary[key] ?? key}
     remote={remote}
     prepareSave={() => saved} onClose={vi.fn()} />)
   const files = [new File([], '模板.xlsx'), new File([], '模板.xlsx')]

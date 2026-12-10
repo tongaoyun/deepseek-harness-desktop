@@ -65,10 +65,6 @@
   .cardAction:hover:not(:disabled) { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
 }
 .cardAction:disabled { opacity: 0.4; cursor: default; }
-.catalogCard[data-catalog='connectors'] .cardBody { padding: 14px 16px 8px; }
-.catalogCard[data-catalog='connectors'] .cardFooter { min-height: 22px; padding-left: 64px; }
-.catalogCard[data-catalog='connectors'] .itemDescription { -webkit-line-clamp: 1; }
-.catalogCard[data-catalog='connectors'] .cardIdentity { flex-wrap: wrap; }
 .catalogArtwork { display: inline-flex; flex: 0 0 38px; width: 38px; height: 38px; align-items: center; justify-content: center; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 7px; box-sizing: border-box; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform); }
 .catalogItemCopy { display: grid; min-width: 0; gap: 2px; }
 .itemTitle { overflow: hidden; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 20px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,37 +72,6 @@
 .itemMetadata { display: flex; flex-wrap: wrap; align-items: center; gap: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }
 .itemMetadata > span + span::before { content: '\00b7'; margin: 0 6px; }
 .detailModal.detailModal { width: min(760px, 100%); max-height: 100%; gap: 0; padding-bottom: 20px; }
-.connectorModal.connectorModal { width: min(600px, 100%); }
-.connectorOverview { padding-bottom: 18px; }
-.connectorOverview .detailArtwork { flex-basis: 40px; width: 40px; height: 40px; }
-.connectorOverview .detailArtwork svg { width: 22px; height: 22px; }
-.connectorOverview .detailTitleLine h1 { font-size: 18px; line-height: 26px; }
-.connectorOverview .detailSummary { margin-top: 12px; line-height: 20px; overflow-wrap: anywhere; }
-.connectorSection { padding: 16px 0; border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.connectorSection h2 { margin: 0 0 12px; font-size: 13px; line-height: 20px; font-weight: 600; }
-.connectorSection .detailActions { flex-wrap: wrap; }
-.connectorSection .detailDisclosure { margin-top: 0; border: 0; }
-.connectorSection .detailDisclosure > summary { min-height: 36px; padding: 0; font-size: 13px; }
-@media (hover: hover) {
-  .connectorSection .detailDisclosure > summary:hover { background: var(--dsw-alias-interactive-bg-hover); }
-}
-.connectorModal .detailDisclosure > summary:focus-visible { outline: 2px solid var(--dsw-alias-border-l4); outline-offset: 2px; }
-.connectorSection .disclosureBody { padding: 8px 0 0; }
-.connectorSection .toolRow { min-height: 48px; padding: 8px 0; }
-.connectorToolFilters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.connectorToolFilters .searchField { flex: 1 1 220px; }
-.connectorToolFilters select { min-height: 34px; max-width: 100%; padding: 0 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 7px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-base); font: inherit; font-size: 12px; }
-.connectorToolDetail > summary { cursor: pointer; list-style: none; }
-.connectorToolDetail > summary::-webkit-details-marker { display: none; }
-@media (hover: hover) {
-  .connectorToolDetail > summary:hover { background: var(--dsw-alias-interactive-bg-hover); }
-}
-.connectorToolDetail > summary:focus-visible { outline: 2px solid var(--dsw-alias-border-l4); outline-offset: 2px; }
-.connectorToolEnd { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; }
-.connectorToolDetail[open] > summary .connectorToolEnd > svg { transform: rotate(90deg); }
-.connectorToolDescription { padding: 0 0 12px; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
-.connectorToolDescription code { font-size: 11px; }
-.connectorToolDescription p { margin: 8px 0 0; white-space: pre-line; }
 .catalogWarning { margin: 12px 0; color: var(--dsw-alias-state-warn-primary); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .modalStatus { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
 .detailHeader { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
@@ -120,9 +85,6 @@
 .detailActions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .detailActions[hidden] { display: none; }
 .detailActions .catalogError { margin: 0; }
-.connectorAuthorizationActions { flex-wrap: wrap; }
-.connectorAuthorizationActions > button { flex-shrink: 0; border: 0.5px solid transparent; }
-.connectorAuthorizationActions > [aria-hidden='true'] { visibility: hidden; }
 .detailToolList { margin: 0; padding: 0; border-top: 0.5px solid var(--dsw-alias-border-l2); list-style: none; }
 .detailToolList li { padding: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; }
 .toolSummary { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 8px; padding: 10px 12px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform); font-size: 12px; line-height: 20px; }
@@ -131,9 +93,6 @@
 .toolRow > strong { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 19px; font-weight: 500; }
 .toolPermission { flex: 0 0 auto; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .toolPermission[data-access='WRITE'] { color: var(--dsw-alias-state-warn-primary); }
-.connectorEditorModal.connectorEditorModal { width: min(560px, 100%); height: 740px; max-height: 100%; }
-.connectorDeviceModal.connectorDeviceModal { width: min(560px, 100%); max-height: 100%; }
-.connectorDeviceModal .editorField > span { overflow-wrap: anywhere; }
 .detailModalContent { flex: 1; min-height: 0; overflow: hidden; }
 .detailModalContent > div:first-child { flex-shrink: 0; }
 .detailModalContent > div:last-child { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
@@ -150,18 +109,11 @@
 .configurationSection { display: grid; gap: 10px; }
 .configurationHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .addVariable { justify-self: start; }
-.connectorForm { gap: 22px; }
-.connectorForm .editorField { font-size: 13px; gap: 9px; }
-.connectorForm .editorField input, .connectorForm .editorField select, .connectorForm .configurationRow input { min-height: 40px; }
-.connectorForm .editorField textarea { min-height: 88px; }
 .requiredMark { margin-left: 4px; color: var(--dsw-alias-state-error-primary); }
 .optionalMark { font-weight: 400; color: var(--dsw-alias-label-tertiary); }
 .timeoutInput { display: flex; align-items: center; gap: 10px; }
 .timeoutInput input { flex: 1; min-width: 0; }
 .timeoutInput > span { flex: 0 0 auto; color: var(--dsw-alias-label-tertiary); }
-.connectorFooter, .libraryMutationFooter { width: 100%; }
-.connectorFooter .feedbackResult, .libraryMutationFooter .feedbackResult { margin-bottom: 8px; overflow-wrap: anywhere; }
-.connectorFooter > button { width: 100%; min-height: 40px; }
 .editorActionLabel { display: inline-grid; }
 .editorActionLabel > span { grid-area: 1 / 1; }
 .editorActionLabel > [aria-hidden='true'] { visibility: hidden; }
@@ -311,7 +263,7 @@
 .libraryPickerName .libraryFileName { flex: 1; min-width: 0; min-height: 28px; }
 .libraryPickerName .libraryFileName > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libraryPickerCheck, .libraryPickerCheckSpace { flex: 0 0 16px; width: 16px; }
-.libraryPickerCheck > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.libraryPickerCheck > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .libraryPickerCheck:has(input:disabled) { opacity: 1; }
 .libraryAttachmentFooter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; width: 100%; padding-top: 16px; font-size: 13px; }
 .libraryAttachmentFooter > .feedbackResult { grid-row: 2; grid-column: 1 / -1; }

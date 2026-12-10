@@ -1,6 +1,6 @@
 /** Assemble native updater metadata from verified, immutable product installers. */
-import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { readFile } from 'node:fs/promises'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
 
@@ -76,9 +76,8 @@ export async function productUpdateFeeds(manifests, files, repository, version, 
         throw new Error('Mac updater payload architecture differs from its target')
       }
       seen.add(entry.url)
-      const hash = createHash('sha512')
-      for await (const chunk of createReadStream(byName.get(payload.name).path)) hash.update(chunk)
-      if (hash.digest('base64') !== entry.sha512) throw new Error('Native update SHA-512 mismatch')
+      const { size, digest } = await digestDesktopBytes(createReadStream(byName.get(payload.name).path), 'sha512', 'base64', payload.size)
+      if (size !== entry.size || digest !== entry.sha512) throw new Error('Native update SHA-512 mismatch')
       if (entry.blockMapSize !== undefined && (!Number.isSafeInteger(entry.blockMapSize) || entry.blockMapSize <= 0 || entry.blockMapSize > payload.size)) {
         throw new Error('Invalid native update blockmap size')
       }

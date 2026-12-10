@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
-import type { LibraryText } from './LibraryBrowser.tsx'
+import type { LibraryText } from './library-data.ts'
 import { readLibraryFile, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { productErrorMessage } from './product-errors.ts'
@@ -53,7 +53,7 @@ export function LibraryPreview({
     [request, entry.libraryId, entry.id, entry.sha256],
   )
   const failureText = useCallback((failure: unknown) => productErrorMessage(failure, t, 'libraryReadFailed'), [t])
-  const download = async () => {
+  const download = useCallback(async () => {
     if (writing.current) return
     writing.current = true
     setPending(true)
@@ -71,7 +71,10 @@ export function LibraryPreview({
       writing.current = false
       setPending(false)
     }
-  }
+  }, [captureFeedback, entry, request])
+  const startDownload = useCallback(() => {
+    void download()
+  }, [download])
   return (
     <Modal
       open
@@ -92,9 +95,7 @@ export function LibraryPreview({
               variant="outline"
               aria-disabled={pending}
               aria-busy={pending}
-              onClick={() => {
-                void download()
-              }}
+              onClick={startDownload}
             >
               {t('libraryDownload')}
             </Button>

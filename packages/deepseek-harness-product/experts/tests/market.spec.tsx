@@ -33,7 +33,7 @@ function setup(shared: boolean, gate?: Promise<void>, options: { preload?: boole
     cache.teams.accept({ teams: [], enabledTeams: [], enabledExperts: ['shared'], revision: 0 })
   }
   const view = render(<Profiler id="expert-library" onRender={() => options.onCommit?.([...document.querySelectorAll('.aag-tab-count strong')].map(node => node.textContent ?? ''))}>
-    <AgencySettingsPanel cache={cache} remote={remote} useExpertCatalog={bindSnapshotSelector(cache.catalog)} useExpertTeams={bindSnapshotSelector(cache.teams)} t={locale.bind('agency')} getActive={() => 'zh'} prepareTeamSelection={() => () => true} />
+    <AgencySettingsPanel fileActions={{ save: vi.fn() }} cache={cache} remote={remote} useExpertCatalog={bindSnapshotSelector(cache.catalog)} useExpertTeams={bindSnapshotSelector(cache.teams)} t={locale.bind('agency')} getActive={() => 'zh'} prepareTeamSelection={() => () => true} />
   </Profiler>)
   return { remote, cache, ...view }
 }

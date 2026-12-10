@@ -1,6 +1,7 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys, searchExpertDirectory } from './client/catalog-search.ts'
 import { writeExpertFixture as writeFile, writeTestExpert } from '../tests/packages.ts'
 import { createTestContext } from '../tests/context.ts'
-import { createActivationProbe } from '../tests/activation-probe.ts'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp as rawMkdtemp, readFile, rm } from 'node:fs/promises'
@@ -11,13 +12,13 @@ import type { SettingsDescriptor } from '@deepseek-ai/dsh-settings'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import z from '@deepseek-ai/schemastery'
-import { Config, SUMMON_EXPERTS_CONCURRENCY, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadCatalog, mapPool, resolveExpert, readExpertPrompt, toSummonItemResult, truncate, validateSummonSpecs } from './index.ts'
+import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadCatalog, resolveExpert, readExpertPrompt, truncate, validateSummonSpecs } from './index.ts'
 import AgencyAgentsRemote from './remote.ts'
 import { AGENCY_AGENTS_DESCRIPTORS } from './remote-contract.ts'
 import { expertConflict } from './expert-contract.ts'
-import { buildExpertMentionLexicon, buildExpertReference, CARD_SETTINGS_CSS, compareExpertName, COMPOSER_CSS, EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision, expertDivisionFilterValues, expertMentionFromReference, filterExperts, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerCandidateName, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, matchExpertQuery, normalizeExpertQuery, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
+import { buildExpertMentionLexicon, buildExpertReference, CARD_SETTINGS_CSS, compareExpertName, COMPOSER_CSS, EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerCandidateName, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
 import { en, zh, type AgencyKey } from './client/locales.ts'
-import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, renderSummonResults, resolveHostLocale, zhHost } from './i18n.ts'
+import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, resolveHostLocale, zhHost } from './i18n.ts'
 import { TYPERT_REMOTE } from './client/remote.ts'
 import { readAgencySettings, expertSettingsNamespace } from './settings.ts'
 
@@ -83,10 +84,7 @@ function applyOnHost(ctx: Context, config: Parameters<typeof apply>[1]): Promise
   Object.assign(ctx.settings, { describe: () => { const rows = describe(); return rows.some(row => row.ns === 'agency-agents') ? rows : [...rows, { ns: 'agency-agents', revision: 0 }] } })
   const settings = (ctx as { settings?: { get?: (ns: string) => Record<string, unknown> | undefined } }).settings
   const read = () => settings?.get?.('agency-agents') ?? {}
-  const unwrap = (value: unknown) => value && typeof value === 'object' && 'get' in value ? (value as { get(): unknown }).get() : value
-  const personal = () => readAgencySettings({ enabled: unwrap(config.enabled) ?? read().enabled ?? [], customExperts: unwrap(config.customExperts) ?? read().customExperts ?? [],
-    customTeams: unwrap(config.customTeams) ?? read().customTeams ?? [], enabledTeams: unwrap(config.enabledTeams) ?? read().enabledTeams ?? [] })
-  return apply(ctx, { ...config, enabled: { get: () => personal().enabled }, personalLibraries: { get: () => ({ local: personal() }) }, personalContentClaimed: { get: () => true } })
+  return apply(ctx, { ...config, personalLibraries: config.personalLibraries ?? { get: () => ({ local: read() }) } })
 
 }
 
@@ -156,10 +154,7 @@ describe('官方实时设置读取', () => {
         root,
         provider: 'spawn',
         divisions: ['engineering'],
-        enabled: { get: () => stored.enabled },
-        customExperts: { get: () => [] },
-        customTeams: { get: () => [] },
-        enabledTeams: { get: () => [] },
+        personalLibraries: { get: () => ({ local: stored }) },
       } as unknown as Parameters<typeof apply>[1])
       await expect(services.get('agencyAgentsLibrary')?.catalog()).resolves.toMatchObject({ enabled: ['reviewer'], revision: 4 })
       expect(configured).toEqual([{ auto: false }])
@@ -237,35 +232,7 @@ describe('summon_expert', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('资源释放失败时向调用方抛出异常', async () => {
-    const tools: unknown[] = []
-    const ctx = createTestContext({
-      tools: { register: (tool: unknown) => tools.push(tool) },
-      subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
-        startActivation: async () => ({
-          result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
-          dispose: async () => { throw new Error('dispose failed') },
-        }),
-      },
-      systemPrompt: { section: () => undefined },
-      on: () => () => undefined,
-      settings: alphaSettings(['reviewer']),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: { provide: () => undefined },
-    })
-
-    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_expert') as {
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }
-
-    await expect(summon.execute({ expert: 'reviewer', task: 'review' }, { agent: {} })).rejects.toThrow('dispose failed')
-  })
-
-  it('原生 startActivation 按 caller 模式运行并转发取消信号', async () => {
+  it('原生 startActivation 返回原生启动回执并转发取消信号', async () => {
     const tools: unknown[] = []
     const controller = new AbortController()
     let activationSpec: Record<string, any> | undefined
@@ -277,7 +244,7 @@ describe('summon_expert', () => {
         startActivation: async (spec: Record<string, any>) => {
           activationSpec = spec
           return {
-            childId: 'child-1',
+            childId: 'child-1', name: 'agent-1',
             result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
             dispose: async () => { disposed = true },
           }
@@ -300,160 +267,16 @@ describe('summon_expert', () => {
     await expect(summon.execute(
       { expert: 'reviewer', task: 'review' },
       { agent: {}, signal: controller.signal },
-    )).resolves.toEqual({ expert: 'Reviewer', answer: 'done' })
+    )).resolves.toEqual({ expert: 'Reviewer', agent: 'agent-1' })
     expect(activationSpec).toMatchObject({
       provider: 'spawn',
       label: 'Reviewer',
       signal: controller.signal,
-      delivery: 'caller',
+      delivery: 'parent',
+      agentPreset: expect.stringMatching(/^expert-/u),
       prompt: [{ type: 'text', text: 'review' }],
     })
-    expect(disposed).toBe(true)
-  })
-
-  it.each(['ordinary', 'blocked', 'before-result', 'cleanup-failed'])('父取消立即清理子代理：%s', async (mode) => {
-    const tools: unknown[] = []
-    const controller = new AbortController()
-    const stopReason = new Error('parent stopped')
-    const cleanupError = new Error('cleanup failed')
-    if (mode === 'blocked') controller.signal.addEventListener('abort', event => event.stopImmediatePropagation(), { once: true })
-    const waiting = Promise.withResolvers<undefined>()
-    const result = Promise.withResolvers<{ output: unknown[]; stopReason: string }>()
-    const cleanup = Promise.withResolvers<undefined>()
-    const disposing = Promise.withResolvers<undefined>()
-    let disposeCalls = 0
-    const ctx = createTestContext({
-      tools: { register: (tool: unknown) => tools.push(tool) },
-      subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
-        startActivation: async () => {
-          if (mode === 'before-result') controller.abort(stopReason)
-          return {
-            childId: 'child-1',
-            get result() {
-              waiting.resolve(undefined)
-              return result.promise
-            },
-            dispose: async () => { disposeCalls += 1; disposing.resolve(undefined); await cleanup.promise },
-          }
-        },
-      },
-      systemPrompt: { section: () => undefined },
-      on: () => () => undefined,
-      settings: alphaSettings(['reviewer']),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: { provide: () => undefined },
-    })
-
-    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_expert') as {
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }
-    const execution = summon.execute(
-      { expert: 'reviewer', task: 'review' },
-      { agent: {}, signal: controller.signal },
-    ).then(value => ({ value }), error => ({ error }))
-
-    try {
-      if (mode === 'before-result') await disposing.promise
-      else { await waiting.promise; controller.abort(stopReason) }
-      expect(disposeCalls).toBe(1)
-      result.resolve({ output: [{ type: 'text', text: 'late answer' }], stopReason: 'completed' })
-      if (mode === 'cleanup-failed') cleanup.reject(cleanupError)
-      else cleanup.resolve(undefined)
-      expect(await execution).toEqual({ error: mode === 'cleanup-failed' ? cleanupError : stopReason })
-      expect(disposeCalls).toBe(1)
-    } finally {
-      result.resolve({ output: [], stopReason: 'aborted' })
-      cleanup.resolve(undefined)
-      await execution
-    }
-  })
-
-  it('空 maxDepth 不透传给 provider，且子代理不能浏览或递归召唤花名册', async () => {
-    const tools: unknown[] = []
-    const probe = createActivationProbe()
-    let startOptions: Record<string, unknown> | undefined
-    const ctx = createTestContext({
-      tools: { register: (tool: unknown) => tools.push(tool) },
-      subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
-        startActivation: async (spec: { childId: string; label: string }) => {
-          probe.create(spec)
-          startOptions = { ...spec, label: spec.label }
-          return {
-            result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
-            dispose: async () => undefined,
-          }
-        },
-      },
-      systemPrompt: { section: () => undefined },
-      on: probe.on,
-      settings: alphaSettings(['reviewer']),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: { provide: () => undefined },
-    })
-
-    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'], maxDepth: null as unknown as number })
-    const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_expert') as {
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }
-
-    await expect(summon.execute({ expert: 'reviewer', task: 'review' }, { agent: {} })).resolves.toEqual({ expert: 'Reviewer', answer: 'done' })
-    expect(startOptions).toMatchObject({ label: 'Reviewer' })
-    expect(probe.restrictions).toEqual([{ deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'] }])
-    expect(probe.listening).toBe(0)
-    expect(startOptions).not.toHaveProperty('maxDepth')
-  })
-
-  it('中文界面展示正文与实际召唤 persona 一致', async () => {
-    const tools: unknown[] = []
-    const probe = createActivationProbe()
-    let startOptions: Record<string, unknown> | undefined
-    let promptSource: { getPrompt(slug: string, division: string, locale: 'zh' | 'en'): Promise<{ prompt: string }> } | undefined
-    const ctx = createTestContext({
-      tools: { register: (tool: unknown) => tools.push(tool) },
-      subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
-        startActivation: async (spec: { childId: string; label: string }) => {
-          probe.create(spec)
-          startOptions = { ...spec, label: spec.label }
-          return {
-            result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
-            dispose: async () => undefined,
-          }
-        },
-      },
-      systemPrompt: { section: () => undefined },
-      on: probe.on,
-      settings: alphaSettings(['chief-executive-officer'], 'zh'),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['chief-executive-officer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: {
-        provide: (name: string, value: unknown) => {
-          if (name === 'agencyAgentsPersona') promptSource = value as typeof promptSource
-          return undefined
-        },
-      },
-    })
-
-    await writeFile(join(dir, 'company', 'chief-executive-officer.md'), '---\nname: 首席执行官（CEO）\ndescription: 公司战略\n---\n首席执行官提示词')
-    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['company'] })
-    const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_expert') as {
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }
-    await expect(summon.execute({ expert: '首席执行官（CEO）', task: '制定战略' }, { agent: {} })).resolves.toEqual({ expert: '首席执行官（CEO）', answer: 'done' })
-
-    const displayed = await promptSource!.getPrompt('chief-executive-officer', 'company', 'zh')
-    expect(displayed.prompt).toContain('首席执行官')
-    expect(probe.sections[0]?.text).toBe(displayed.prompt)
-    expect(probe.sections[0]?.interpolate).toBe(false)
-    expect(startOptions).not.toHaveProperty("persona")
+    expect(disposed).toBe(false)
   })
 
   it('只向父会话注入花名册协议', async () => {
@@ -607,36 +430,10 @@ describe('summon_expert', () => {
     await expect(summon.execute({ expert: 'reviewer', task: '   ' }, { agent: {} })).rejects.toThrow(formatHost('zh', 'error.taskRequired'))
     const longTask = '汉'.repeat(SUMMON_TASK_MAX_CHARS + 1)
     await expect(summon.execute({ expert: 'reviewer', task: longTask }, { agent: {} })).rejects.toThrow(formatHost('zh', 'error.taskLimit', { length: SUMMON_TASK_MAX_CHARS + 1, max: SUMMON_TASK_MAX_CHARS }))
-    await expect(summon.execute({ expert: 'reviewer', task: '汉'.repeat(SUMMON_TASK_MAX_CHARS) }, { agent: {} })).rejects.toThrow('provider start reached')
+    await expect(summon.execute({ expert: 'reviewer', task: '汉'.repeat(SUMMON_TASK_MAX_CHARS) }, { agent: {}, signal: new AbortController().signal })).rejects.toThrow('provider start reached')
   })
 
-  it('非 completed 的专家运行会返回部分输出以便排障', async () => {
-    const tools: unknown[] = []
-    const ctx = createTestContext({
-      tools: { register: (tool: unknown) => tools.push(tool) },
-      subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
-        startActivation: async () => ({
-          result: Promise.resolve({ output: [{ type: 'text', text: 'partial result' }], stopReason: 'cancelled' }),
-          dispose: async () => undefined,
-        }),
-      },
-      systemPrompt: { section: () => undefined },
-      on: () => () => undefined,
-      settings: alphaSettings(['reviewer'], 'zh'),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: { provide: () => undefined },
-    })
 
-    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_expert') as {
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }
-
-    await expect(summon.execute({ expert: 'reviewer', task: 'review' }, { agent: {} })).rejects.toThrow(formatHost('zh', 'error.expertRun', { reason: 'cancelled', detail: formatHost('zh', 'error.partialOutput', { text: 'partial result' }) }))
-  })
 })
 
 describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
@@ -911,33 +708,34 @@ describe('filterExperts', () => {
     },
   ]
 
+  const index = new TextSearchIndex(experts, expertSearchKeys)
   it('空检索返回全部专家', () => {
-    expect(normalizeExpertQuery('  ＵＩ   设计  ')).toBe('ui 设计')
-    expect(filterExperts(experts, { query: '   ' })).toHaveLength(2)
+    expect(searchExpertDirectory(index, '  ＣＯＤＥ   工程  ')).toEqual([experts[0]])
+    expect(searchExpertDirectory(index, '   ')).toHaveLength(2)
   })
 
   it('按 slug、中文名、英文名和简介匹配', () => {
-    expect(matchExpertQuery(experts[0]!, '审查')).toBe(true)
-    expect(filterExperts(experts, { query: 'Historian' }).map((item) => item.slug)).toEqual(['academic-historian'])
-    expect(filterExperts(experts, { query: 'engineering-code' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
-    expect(filterExperts(experts, { query: 'severity' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(index.search('审查')).toEqual([experts[0]])
+    expect(searchExpertDirectory(index, 'Historian').map((item) => item.slug)).toEqual(['academic-historian'])
+    expect(searchExpertDirectory(index, 'engineering-code').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, 'severity').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
   })
 
   it('多个关键词可跨名称、分区与简介字段匹配', () => {
-    expect(filterExperts(experts, { query: '工程 severity' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
-    expect(filterExperts(experts, { query: '代码 historian' })).toEqual([])
+    expect(searchExpertDirectory(index, '工程 severity').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, '代码 historian')).toEqual([])
   })
 
   it('中英分区名都能检索到对应专家', () => {
-    expect(filterExperts(experts, { query: '工程' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
-    expect(filterExperts(experts, { query: 'Engineering' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
-    expect(filterExperts(experts, { query: 'Academic' }).map((item) => item.slug)).toEqual(['academic-historian'])
+    expect(searchExpertDirectory(index, '工程').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, 'Engineering').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, 'Academic').map((item) => item.slug)).toEqual(['academic-historian'])
   })
 
   it('分类与检索同时生效，无匹配时返回空列表', () => {
-    expect(filterExperts(experts, { division: 'specialized' }).map((item) => item.slug)).toEqual(['academic-historian'])
-    expect(filterExperts(experts, { division: 'specialized', query: 'review' })).toEqual([])
-    expect(filterExperts(experts, { division: 'engineering', query: 'CODE' }).map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, '', 'specialized').map((item) => item.slug)).toEqual(['academic-historian'])
+    expect(searchExpertDirectory(index, 'review', 'specialized')).toEqual([])
+    expect(searchExpertDirectory(index, 'CODE', 'engineering').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
   })
 
   it('导入的中英文分类使用预设筛选，未知分类可按其他检索', () => {
@@ -947,9 +745,9 @@ describe('filterExperts', () => {
       { ...experts[1], slug: 'unknown-category', division: 'shared' },
       experts[1],
     ]
-    expect(filterExperts(imported, { division: 'engineering' }).map(item => item.slug)).toEqual(['zh-category', 'en-category'])
-    expect(filterExperts(imported, { division: 'specialized', query: '其他' }).map(item => item.slug)).toEqual(['unknown-category', 'academic-historian'])
-    expect(filterExperts(imported, { query: 'Other' }).map(item => item.slug)).toEqual(['unknown-category', 'academic-historian'])
+    expect(searchExpertDirectory(new TextSearchIndex(imported, expertSearchKeys), '', 'engineering').map(item => item.slug)).toEqual(['zh-category', 'en-category'])
+    expect(searchExpertDirectory(new TextSearchIndex(imported, expertSearchKeys), '其他', 'specialized').map(item => item.slug)).toEqual(['unknown-category', 'academic-historian'])
+    expect(searchExpertDirectory(new TextSearchIndex(imported, expertSearchKeys), 'Other').map(item => item.slug)).toEqual(['unknown-category', 'academic-historian'])
   })
 
   it('已启用专家排在前面，且两组内部保持原有顺序', () => {
@@ -1075,7 +873,7 @@ describe('@ 菜单分组标题本地化', () => {
         expect(version).not.toMatch(/0\.1\./u);
       }
     }
-    expect(peers?.["@deepseek-ai/dsh-client-ui-primitives/client"]).toBe(range);
+    expect(peers?.["@deepseek-ai/dsh-client-ui-primitives"]).toBe(range);
     expect(PACKAGE_MANIFEST.dsh).toBeUndefined();
   });
 
@@ -1090,7 +888,7 @@ describe('@ 菜单分组标题本地化', () => {
         expect(version).toBe('workspace:*')
       }
     }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives/client']).toBe('workspace:*')
+    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('workspace:*')
   })
 
   it('公司插件页面不注册独立更新和外部反馈入口', () => {
@@ -1391,7 +1189,7 @@ describe('list_experts 语言切换', () => {
     ctx.emit('settings/document-updated', expertSettingsNamespace('locale'), 2)
     await Promise.resolve()
     const prompt = sections.find(section => section.name === 'agency:teams')?.text({ agent: { session: { header: {} } } }) ?? ''
-    expect(prompt).toContain('不要把源码、CSS、HTML 或带引号的代码写进工具参数')
+    expect(prompt).toContain('用 wait_agent 等待成员结论')
   })
 
   it('未设置语言时模型可见的专家列表使用英文', async () => {
@@ -1453,35 +1251,6 @@ describe('validateSummonSpecs', () => {
   })
 })
 
-describe('mapPool', () => {
-  it('并发不超过上限，且保持输入顺序', async () => {
-    let inflight = 0
-    let peak = 0
-    const values = await mapPool([1, 2, 3, 4, 5], 2, async (item) => {
-      inflight += 1
-      peak = Math.max(peak, inflight)
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      inflight -= 1
-      return item * 10
-    })
-    expect(values).toEqual([10, 20, 30, 40, 50])
-    expect(peak).toBeLessThanOrEqual(2)
-    expect(SUMMON_EXPERTS_CONCURRENCY).toBe(4)
-  })
-})
-
-describe('toSummonItemResult / renderSummonResults', () => {
-  it('成功项保留答案，失败项走失败词条', () => {
-    const ok = toSummonItemResult('reviewer', { expert: 'reviewer', answer: 'done' })
-    const failed = toSummonItemResult('historian', new Error('boom'))
-    expect(ok).toEqual({ expert: 'reviewer', ok: true, answer: 'done' })
-    expect(failed).toEqual({ expert: 'historian', ok: false, answer: '', error: 'boom' })
-    const text = renderSummonResults('zh', [ok, failed])
-    expect(text).toContain('## reviewer\ndone')
-    expect(text).toContain(formatHost('zh', 'list.expertFailed', { error: 'boom' }))
-  })
-})
-
 describe('summon_experts', () => {
   let dir: string
 
@@ -1503,13 +1272,9 @@ describe('summon_experts', () => {
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
         startActivation: async (options: { label?: string }) => {
-          if (options.label === 'Historian') {
-            return {
-              result: Promise.resolve({ output: [{ type: 'text', text: 'partial' }], stopReason: 'cancelled' }),
-              dispose: async () => undefined,
-            }
-          }
+          if (options.label === 'Historian') throw new Error('native capacity')
           return {
+            name: 'agent-1',
             result: Promise.resolve({ output: [{ type: 'text', text: 'ok-review' }], stopReason: 'completed' }),
             dispose: async () => undefined,
           }
@@ -1526,7 +1291,7 @@ describe('summon_experts', () => {
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
     const summon = tools.find((tool) => (tool as { name?: string }).name === 'summon_experts') as {
-      execute: (args: unknown, exec: unknown) => Promise<{ results: Array<{ expert: string; ok: boolean; answer: string; error?: string }> }>
+      execute: (args: unknown, exec: unknown) => Promise<{ results: Array<{ expert: string; ok: boolean; agent?: string; error?: string }> }>
       output: { render: (args: unknown, value: unknown) => Array<{ type: string; text: string }> }
     }
 
@@ -1535,12 +1300,12 @@ describe('summon_experts', () => {
         { expert: 'reviewer', task: 'review' },
         { expert: 'historian', task: 'summarize' },
       ],
-    }, { agent: {} })
+    }, { agent: {}, signal: new AbortController().signal })
     expect(value.results).toEqual([
-      { expert: 'Reviewer', ok: true, answer: 'ok-review' },
-      { expert: 'historian', ok: false, answer: '', error: formatHost('zh', 'error.expertRun', { reason: 'cancelled', detail: formatHost('zh', 'error.partialOutput', { text: 'partial' }) }) },
+      { expert: 'Reviewer', ok: true, agent: 'agent-1' },
+      { expert: 'historian', ok: false, error: 'native capacity' },
     ])
-    expect(summon.output.render({}, value)[0]?.text).toContain('ok-review')
-    expect(summon.output.render({}, value)[0]?.text).toContain('失败')
+    expect(summon.output.render({}, value)[0]?.text).toContain('agent-1')
+    expect(summon.output.render({}, value)[0]?.text).toContain('native capacity')
   })
 })

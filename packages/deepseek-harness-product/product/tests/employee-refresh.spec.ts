@@ -245,12 +245,12 @@ it('does not repeat a business write when its access grant is rejected and login
     initialSession: { authenticated: true, employeeId: '10001' }, fetch: async (input) => {
       const url = new Request(input).url
       if (url.endsWith('/session/refresh')) return refreshed()
-      if (url.endsWith('/authorization-requests')) { writes++; return Response.json({ success: false,
+      if (url.endsWith('/libraries/personal-root')) { writes++; return Response.json({ success: false,
         errCode: 'EMPLOYEE_UNAUTHORIZED', errMessage: 'Access expired' }, { status: 401 }) }
       return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
     } })
   try {
-    await expect(bridge.invoke('connectors.authorization.begin', { id: 'erp' })).rejects.toMatchObject({ status: 401 })
+    await expect(bridge.invoke('library.personal.ensure')).rejects.toMatchObject({ status: 401 })
     expect(writes).toBe(1)
     expect(bridge.getSession().authenticated).toBe(true)
   } finally { await bridge.dispose() }

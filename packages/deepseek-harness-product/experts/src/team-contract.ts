@@ -7,20 +7,12 @@ import { teamSchema, sharedTeamSchema } from '@deepseek-harness/product/company-
 export { TEAM_CUSTOM_ID, teamMemberSchema, teamInputSchema, teamSchema } from '@deepseek-harness/product/company-team'
 export type { TeamInput, ExpertTeam } from '@deepseek-harness/product/company-team'
 import type { TeamInput, ExpertTeam } from '@deepseek-harness/product/company-team'
-export const teamEngineStatusSchema = z.object({
-  state: z.enum(['unsupported', 'disabled', 'enabled']),
-  mode: z.enum(['subagent', 'native']),
-  reason: z.string(),
-  recommendation: z.string(),
-})
-export type TeamEngineStatus = z.infer<typeof teamEngineStatusSchema>
 export const executableTeamSchema = z.union([teamSchema, sharedTeamSchema]).transform((value): ExpertTeam => value)
 export const teamSnapshotSchema = z.object({
   teams: z.array(executableTeamSchema),
   enabledTeams: z.array(z.string()),
   enabledExperts: z.array(z.string()),
   revision: z.number().int().min(0),
-  engine: teamEngineStatusSchema.optional(),
 })
 /** Validated team catalog and enabled membership at one revision. */
 export type TeamSnapshot = z.infer<typeof teamSnapshotSchema>
@@ -28,7 +20,9 @@ export type TeamSnapshot = z.infer<typeof teamSnapshotSchema>
  * @param team Saved team, including any references awaiting explicit reselection.
  * @returns False for missing or invalidated references; valid older versions remain accepted.
  */
-export function teamHasPinnedMembers(team: Pick<TeamInput, 'members'>): boolean {
+export function teamHasPinnedMembers(team: Pick<TeamInput, 'members'>): team is {
+  members: Array<TeamInput['members'][number] & { expertVersion: string; expertSha256: string }>
+} {
   return team.members.every(member => Boolean(member.expertVersion && member.expertSha256 && member.expertVersion !== 'reselect-required'))
 }
 export const effectiveCoordinator = (team: TeamInput, locale: 'zh' | 'en' = 'zh'): string =>

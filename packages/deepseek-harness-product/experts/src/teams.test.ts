@@ -5,7 +5,7 @@ import {
   effectiveCoordinator,
 } from './team-contract.ts'
 import { createTeamLibrary } from './team-library.ts'
-import { executeTeam, TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
+import { dispatchTeamMembers, TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
 import {
   validateAgencySettings,
   type AgencySettings,
@@ -177,13 +177,13 @@ describe('专家团配置与执行', () => {
     const bundled: ExpertSummary = { ...experts[0], slug: `team-member-${'b'.repeat(64)}`, company: true, teamMember: true }
     const team = { ...TEST_TEAMS[0], members: TEST_TEAMS[0].members.map((member, index) =>
       index === 1 ? { ...member, expertSlug: bundled.slug } : member) }
-    const readPersona = vi.fn(async () => '提示词')
-    const run = vi.fn(async () => '结果')
-    await expect(executeTeam({ team, experts: [...experts, bundled],
-      enabled: team.members.map(member => member.expertSlug), task: '评审', revision: 0, readPersona, run,
+    const selectPreset = vi.fn(async () => '提示词')
+    const dispatch = vi.fn(async () => {})
+    await expect(dispatchTeamMembers({ team, experts: [...experts, bundled],
+      enabled: team.members.map(member => member.expertSlug), task: '评审', revision: 0, selectPreset, dispatch,
     })).rejects.toThrow('团队成员不存在、冲突或已停用')
-    expect(readPersona).not.toHaveBeenCalled()
-    expect(run).not.toHaveBeenCalled()
+    expect(selectPreset).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
   })
   it('自定义持久化、名称唯一、未知标识拒绝及删除不删成员', async () => {
     const { library } = setup()
@@ -200,53 +200,52 @@ describe('专家团配置与执行', () => {
   })
   it('冻结分工与提示词，保留部分失败，不自动重试', async () => {
     const team = structuredClone(TEST_TEAMS[0])
-    const run = vi.fn(
-      async (member: { name: string; prompt: string; persona: string }) => {
+    const dispatch = vi.fn(
+      async (member: { name: string; prompt: string; agentPreset: string }) => {
         if (member.name === team.members[1].expertSlug)
           throw new Error('成员失败')
         expect(member.prompt).toContain('评审这份需求')
-        expect(member.persona).toBe('原始专家提示词')
-        return '结论和依据'
+        expect(member.agentPreset).toBe('原始专家提示词')
       },
     )
-    const pending = executeTeam({
+    const pending = dispatchTeamMembers({
       team,
       experts,
       enabled: team.members.map((m) => m.expertSlug),
       task: '评审这份需求',
       revision: 2,
-      readPersona: async () => '原始专家提示词',
-      run,
+      selectPreset: async () => '原始专家提示词',
+      dispatch,
     })
     team.deliveryRequirements = '运行中被修改'
     const result = await pending
-    expect(result.results.filter((r) => r.ok)).toHaveLength(2)
+    expect(result.members.filter(member => member.status === 'started')).toHaveLength(2)
     expect(result.team.deliveryRequirements).not.toBe('运行中被修改')
     expect(result.coordinator).toContain('处理分歧')
-    expect(run).toHaveBeenCalledTimes(3)
+    expect(dispatch).toHaveBeenCalledTimes(3)
   })
   it('停用或失效成员不得悄悄运行，取消后不得新建任务', async () => {
-    const run = vi.fn(async () => '结果')
+    const dispatch = vi.fn(async () => {})
     const args = {
       team: TEST_TEAMS[0],
       experts,
       enabled: [] as string[],
       task: '任务',
       revision: 0,
-      readPersona: async () => '提示词',
-      run,
+      selectPreset: async () => '提示词',
+      dispatch,
     }
-    await expect(executeTeam(args)).rejects.toThrow()
+    await expect(dispatchTeamMembers(args)).rejects.toThrow()
     const controller = new AbortController()
     controller.abort()
     await expect(
-      executeTeam({
+      dispatchTeamMembers({
         ...args,
         enabled: experts.map((e) => e.slug),
         signal: controller.signal,
       }),
     ).rejects.toThrow()
-    expect(run).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
   })
   it('团队任务恰好达到上限仍进入成员校验，多一个字则要求压缩后重试', async () => {
     const args = {
@@ -254,12 +253,12 @@ describe('专家团配置与执行', () => {
       experts,
       enabled: [] as string[],
       revision: 0,
-      readPersona: async () => '提示词',
-      run: async () => '结果',
+      selectPreset: async () => '提示词',
+      dispatch: async () => {},
     }
-    await expect(executeTeam({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS) })).rejects.toThrow('成员')
-    await expect(executeTeam({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow(String(TEAM_TASK_MAX_CHARS))
-    await expect(executeTeam({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow('压缩为摘要')
+    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS) })).rejects.toThrow('成员')
+    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow(String(TEAM_TASK_MAX_CHARS))
+    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow('压缩为摘要')
   })
   it('八人团队最多四人同时执行，取消后不启动排队成员', async () => {
     const team = {
@@ -274,25 +273,25 @@ describe('专家团配置与执行', () => {
     }
     const controller = new AbortController()
     const releases: (() => void)[] = []
-    const run = vi.fn(
+    const dispatch = vi.fn(
       () =>
-        new Promise<string>((resolve) => releases.push(() => resolve('结果'))),
+        new Promise<void>(resolve => releases.push(resolve)),
     )
-    const pending = executeTeam({
+    const pending = dispatchTeamMembers({
       team,
       experts,
       enabled: experts.map((e) => e.slug),
       task: '任务',
       revision: 0,
       signal: controller.signal,
-      readPersona: async () => '提示词',
-      run,
+      selectPreset: async () => '提示词',
+      dispatch,
     })
     const rejected = expect(pending).rejects.toThrow()
-    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(4))
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(4))
     controller.abort()
     releases.forEach((release) => release())
     await rejected
-    expect(run).toHaveBeenCalledTimes(4)
+    expect(dispatch).toHaveBeenCalledTimes(4)
   })
 })

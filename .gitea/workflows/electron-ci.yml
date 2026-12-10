@@ -83,7 +83,7 @@ jobs:
           # Expert Host/Client sources and owner-local tests have a separate no-emit program.
           pnpm --filter @deepseek-harness/product-experts run typecheck
           # Bound the aggregate pool on the shared runner; keep the lane's test deadlines.
-          # The aggregate product run below owns product/experts/skills behavior tests.
+          # The aggregate product run below owns desktop, experts and library behavior tests.
           pnpm exec vitest run --maxWorkers=4 \
             packages/deepseek-harness-product \
             packages/extensions/ui-deepseek-harness-product \
@@ -105,7 +105,7 @@ jobs:
             scripts/verify-public-repository-links.spec.ts \
             scripts/verify-concrete-terms.spec.ts \
             apps/cli/tests/default-plugin-dump.spec.ts \
-            packages/client/hmr/tests/node-half.client.spec.ts \
+            packages/client/hmr/tests/node-half.host.spec.ts \
             packages/client/hmr/tests/transport.client.spec.ts \
             apps/desktop/tests/command-management.spec.ts \
             apps/desktop/tests/crash-report.spec.ts \

@@ -15,7 +15,7 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import type { DeepSeekHarnessProductIpc } from '../src/deepseek-harness-product-ipc.ts'
 
-const roots = { version: '1.0.0', sha256: 'a'.repeat(64), skillsRoot: '/skills', expertsRoot: '/experts' }
+const roots = { version: '1.0.0', sha256: 'a'.repeat(64), expertsRoot: '/experts' }
 
 class FixtureSessionQuery extends SessionQueryEngine {
   override async searchSessions(): Promise<never> { throw new Error('Company content does not search Sessions') }

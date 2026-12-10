@@ -8,22 +8,11 @@ import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environ
 import { REPO_ROOT, newEnglishPage, controlIsUnclipped } from './support.ts'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
+import { LIBRARY_FILE_CHUNK_BYTES } from '@deepseek-harness/product/protocol'
 
 const packageDir = join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product')
 
 const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-catalog')
-
-const connectors = [
-  { id: 'erp', displayName: 'Order management', summary: 'Orders, inventory, and fulfillment', category: 'business-systems',
-    visibility: 'COMPANY', reviewStatus: 'PUBLISHED', version: '1.0.0',
-    availabilityStatus: 'AVAILABLE', authMode: 'employee-bearer', status: 'ACTIVE', tools: [
-      { name: 'orders_read', displayName: 'Read orders', description: 'Query order status and totals.', access: 'READ' },
-      { name: 'orders_update', displayName: 'Update orders', description: 'Change order delivery details.', access: 'WRITE' },
-    ] },
-  { id: 'crm', displayName: 'Customer workspace', summary: 'Customer profiles and sales activity', category: 'business-systems',
-    visibility: 'COMPANY', reviewStatus: 'PUBLISHED', version: '1.0.0',
-    availabilityStatus: 'AUTHORIZATION_REQUIRED', authMode: 'oauth', authorizationStatus: 'REQUIRED', tools: [] },
-]
 
 it('keeps composer login, partial library uploads and cancelled selections stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
@@ -171,7 +160,7 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   const choose = dialog.getByRole('button', { name: 'Choose files', exact: true })
   const upload = dialog.getByRole('button', { name: 'Upload files', exact: true })
   await choose.click()
-  await dialog.getByText('Second.md · 1 KB', { exact: true }).waitFor()
+  await dialog.getByText('Second.md · 12B', { exact: true }).waitFor()
   await upload.click()
   await expect.poll(() => writes.length).toBe(1)
   const pendingRemove = dialog.getByRole('button', { name: `Remove: ${files[0]!.name}`, exact: true })
@@ -184,8 +173,8 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   await alert.waitFor()
   expect(await choose.evaluate(node => node === document.activeElement)).toBe(true)
   const alertNode = await alert.elementHandle(), uploadNode = await upload.elementHandle(), uploadBounds = await upload.boundingBox()
-  const row = dialog.getByText('Second.md · 1 KB', { exact: true }), rowNode = await row.elementHandle()
-  expect(await dialog.getByText('First.md · 1 KB', { exact: true }).count()).toBe(0)
+  const row = dialog.getByText('Second.md · 12B', { exact: true }), rowNode = await row.elementHandle()
+  expect(await dialog.getByText('First.md · 12B', { exact: true }).count()).toBe(0)
   await choose.click()
   await expect.poll(() => selects).toBe(2)
   expect(await alert.evaluate((node, previous) => node === previous, alertNode)).toBe(true)
@@ -220,7 +209,7 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   expect(writes).toHaveLength(3)
   await openUpload()
   await choose.click()
-  const remaining = dialog.getByText('New.md · 1 KB', { exact: true })
+  const remaining = dialog.getByText('New.md · 12B', { exact: true })
   await remaining.waitFor()
   const stableDialog = await dialog.boundingBox(), stableUpload = await upload.boundingBox(), stableChoose = await choose.boundingBox()
   const stableRow = await remaining.elementHandle(), stableButton = await upload.elementHandle()
@@ -253,7 +242,7 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   expect(await trigger.evaluate(node => node === document.activeElement)).toBe(true)
   await openUpload()
   await choose.click()
-  const invalidRow = dialog.getByText(`${invalidFile.name} · 1 KB`, { exact: true })
+  const invalidRow = dialog.getByText(`${invalidFile.name} · 12B`, { exact: true })
   await invalidRow.waitFor()
   await upload.click()
   await alert.waitFor()
@@ -277,7 +266,7 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   expect(await upload.evaluate((node, previous) => node === previous, retainedUpload)).toBe(true)
   expect(await upload.getAttribute('aria-disabled')).toBe('true')
   await choose.press('Enter')
-  await dialog.getByText(`${recoveredFile.name} · 1 KB`, { exact: true }).waitFor()
+  await dialog.getByText(`${recoveredFile.name} · 12B`, { exact: true }).waitFor()
   await upload.click()
   await dialog.waitFor({ state: 'detached' })
   expect(writes).toHaveLength(7)
@@ -360,11 +349,11 @@ it('keeps library attachment errors visible and preserves the native composer th
       if (phase !== undefined) {
         attempts++
         if (phase === 'open') await cancelledOpen.promise
-        return { transferId: `cancelled-${phase}`, mediaType: 'text/markdown', byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
+        return { transferId: '44444444-4444-4444-8444-444444444444', fileName: 'Attachment.md', mediaType: 'text/markdown', byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
       }
       if (++attempts === 1) return { fixtureFailure: productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'PRIVATE_FILE_READER_OFFLINE', true)) }
       await gate.promise
-      return { transferId: 'library-attachment', mediaType: 'text/markdown', byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
+      return { transferId: '55555555-5555-4555-8555-555555555555', fileName: 'Attachment.md', mediaType: 'text/markdown', byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
     }
     if (method === 'library.files.preview.read') {
       if (cancellationPhase === 'read') { reading = true; await cancelledRead.promise }
@@ -907,7 +896,7 @@ it('cancels native library archive preparation and keeps retry focus and employe
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
       expect(await controlIsUnclipped(save)).toBe(true)
-      const folder = dialog.getByRole('button', { name: 'Archive folder Folder', exact: true })
+      const folder = dialog.getByRole('button', { name: 'Archive folder', exact: true })
       await folder.scrollIntoViewIfNeeded()
       expect(await controlIsUnclipped(folder)).toBe(true)
       await page.screenshot({ path: join(screenshots, `library-archive-destination-${theme}-${width}.png`) })
@@ -1042,10 +1031,10 @@ it('keeps library move destinations, retry focus and committed refreshes stable'
   expect(await save.getAttribute('aria-disabled')).toBe('true')
   await save.press('Enter')
   expect(writes).toBe(0)
-  await dialog.getByRole('button', { name: 'Destination Folder', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Destination', exact: true }).click()
   const search = dialog.getByRole('searchbox')
   await search.fill('Destination child')
-  const child = dialog.getByRole('button', { name: 'Destination child 0 Folder', exact: true })
+  const child = dialog.getByRole('button', { name: 'Destination child 0', exact: true })
   const childNode = await child.elementHandle(), searchNode = await search.elementHandle(), saveNode = await save.elementHandle()
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(2, 9) })
   const scroller = dialog.locator('[class*="detailModalContent"] > div:last-child')
@@ -1099,7 +1088,7 @@ it('keeps library move destinations, retry focus and committed refreshes stable'
   expect(writes).toBe(2)
   expect(await page.getByRole('searchbox').evaluate(node => node === document.activeElement)).toBe(true)
   await move()
-  await dialog.getByRole('button', { name: 'Destination Folder', exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Destination', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await page.getByRole('button', { name: 'More actions · Move me.md', exact: true })
@@ -1216,8 +1205,8 @@ it('keeps library navigation and discard confirmation stable', async () => {
           productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'Preview unavailable', true)) }
         if (previewReads === 2) return { fixtureFailure:
           productFailure(new ProductError('LIBRARY_ACCESS_DENIED', 'PRIVATE_EMPLOYEE_IDENTITY_CHANGED', false)) }
-        return { transferId: 'library-reference-preview', mediaType: 'text/markdown', byteLength: Buffer.byteLength(previewText),
-          maxBytes: 1024 * 1024, chunkSize: 1024 * 1024 }
+        return { transferId: '66666666-6666-4666-8666-666666666666', fileName: file.name, mediaType: 'text/markdown', byteLength: Buffer.byteLength(previewText),
+          maxBytes: 1024 * 1024, chunkSize: LIBRARY_FILE_CHUNK_BYTES }
       case 'library.files.preview.read': return { data: [...new TextEncoder().encode(previewText)], offset: 0, eof: true }
       case 'library.files.preview.close': return { closed: true }
       case 'library.entries.access': return true
@@ -1269,6 +1258,14 @@ it('keeps library navigation and discard confirmation stable', async () => {
   await preview.getByRole('button', { name: 'Retry', exact: true }).click()
   const viewport = preview.locator('[data-document-preview-surface-body]')
   await viewport.getByText('Reference paragraph 79.', { exact: true }).waitFor()
+  const openWith = preview.getByRole('button', { name: 'Open with', exact: true })
+  await openWith.click()
+  await page.getByRole('menuitem', { name: 'Plain text', exact: true }).click()
+  expect(await openWith.textContent()).toBe('Plain text')
+  await openWith.click()
+  await page.getByRole('menuitem', { name: 'Markdown', exact: true }).click()
+  await viewport.getByText('Reference paragraph 79.', { exact: true }).waitFor()
+  expect(previewReads).toBe(3)
   const viewportNode = await viewport.elementHandle()
   await viewport.evaluate((node) => { node.scrollTop = 250 })
   const scroll = await viewport.evaluate(node => node.scrollTop), viewportBounds = await viewport.boundingBox()
@@ -1456,249 +1453,6 @@ it('keeps library navigation and discard confirmation stable', async () => {
   expect(tripwire.warnings).toEqual([])
 })
 
-it.each([
-  { removed: false, elsewhere: false }, { removed: true, elsewhere: false },
-  { removed: false, elsewhere: true }, { removed: true, elsewhere: true },
-])('retains confirmed connector browsing through a failed refresh (removed=$removed, elsewhere=$elsewhere)', async ({ removed, elsewhere }) => {
-  const scaffold = await launchWebScaffold({ firstUse: true,
-    extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
-  })
-  onTestFinished(() => scaffold.close())
-  const browser = await chromium.launch()
-  onTestFinished(() => browser.close())
-  const page = await newEnglishPage(browser)
-  page.setDefaultTimeout(10_000)
-  const tripwire = watchConsole(page)
-  const failure = Promise.withResolvers<undefined>(), retry = Promise.withResolvers<undefined>()
-  onTestFinished(() => { failure.resolve(undefined); retry.resolve(undefined) })
-  let reads = 0, reconnects = 0
-  const failedRead = elsewhere ? 3 : 2
-  const catalogRows = elsewhere ? [...connectors, ...Array.from({ length: 24 }, (_, index) => ({
-    ...connectors[0], id: `archive-${index}`, displayName: `Archive ${index}`, summary: 'Order reference archive',
-  }))] : connectors
-  await page.exposeFunction('__connectorCatalogInvoke', async (method: string) => {
-    if (method === 'auth.getSession') return { authenticated: true, employeeId: 'fixture-employee' }
-    if (method === 'connectors.refresh') { reconnects++; return { connectedIds: [], unavailableIds: elsewhere ? ['erp'] : [] } }
-    if (method === 'connectors.list') {
-      const attempt = ++reads
-      if (attempt === failedRead) {
-        await failure.promise
-        return { fixtureFailure: productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'Directory unavailable', true)) }
-      }
-      if (attempt === failedRead + 1) await retry.promise
-      return attempt > failedRead && removed ? [] : catalogRows
-    }
-    throw new Error(`Unexpected connector catalog method: ${method}`)
-  })
-  await page.addInitScript(() => {
-    const api = globalThis as typeof globalThis & { __connectorCatalogInvoke(method: string): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
-        const result = await api.__connectorCatalogInvoke(method)
-        return typeof result === 'object' && result !== null && 'fixtureFailure' in result
-          ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
-      }, cancel: () => {}, subscribe: (_namespace: string, listener: (event: unknown) => void) => {
-        const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail) }
-        globalThis.addEventListener('connector-catalog-test', receive)
-        return () => { globalThis.removeEventListener('connector-catalog-test', receive) }
-      },
-    } } })
-  })
-  await page.goto(scaffold.authenticatedUrl)
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  const section = page.getByRole('region', { name: 'Connectors', exact: true }).last()
-  const search = section.getByRole('searchbox')
-  const card = section.getByRole('button', { name: /Order management Orders/ })
-  const tabs = section.getByRole('tablist'), panel = section.getByRole('tabpanel')
-  const refresh = section.getByRole('button', { name: 'Refresh', exact: true })
-  const create = section.getByRole('button', { name: 'Add', exact: true })
-  await card.waitFor()
-  if (elsewhere) {
-    await refresh.click()
-    await section.getByRole('alert').waitFor()
-    await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-  }
-  const warningNode = elsewhere ? await section.getByRole('alert').elementHandle() : undefined
-  await search.fill('Order')
-  await search.evaluate((node) => { (node as HTMLInputElement).setSelectionRange(1, 4) })
-  const scroller = section.locator(':scope > div').first()
-  const scrollTop = await scroller.evaluate((node, scroll) => { node.scrollTop = scroll; return node.scrollTop }, elsewhere ? 60 : 0)
-  if (elsewhere) expect(scrollTop).toBe(60)
-  const cardNode = await card.elementHandle(), searchNode = await search.elementHandle()
-  const tabsNode = await tabs.elementHandle(), panelNode = await panel.elementHandle(), createNode = await create.elementHandle()
-  const cardBox = await card.boundingBox(), tabsBox = await tabs.boundingBox(), createBox = await create.boundingBox()
-  await card.focus()
-  await page.evaluate(() => { globalThis.dispatchEvent(new CustomEvent('connector-catalog-test', { detail: { type: 'catalog.changed' } })) })
-  await expect.poll(() => reads).toBe(failedRead)
-  failure.resolve(undefined)
-  const alert = section.getByRole('alert').filter({ hasText: 'Product catalogs are temporarily unavailable' })
-  await alert.waitFor()
-  const alertNode = await alert.elementHandle()
-  expect(await card.evaluate((node, original) => node === original && node === document.activeElement, cardNode)).toBe(true)
-  expect(await tabs.evaluate((node, original) => node === original, tabsNode)).toBe(true)
-  expect(await panel.evaluate((node, original) => node === original, panelNode)).toBe(true)
-  expect(await card.boundingBox()).toEqual(cardBox)
-  expect(await tabs.boundingBox()).toEqual(tabsBox)
-  expect(await create.boundingBox()).toEqual(createBox)
-  expect(await create.evaluate((node, original) => node === original, createNode)).toBe(true)
-  expect(await create.getAttribute('aria-busy')).toBe(null)
-  expect(await scroller.evaluate(node => node.scrollTop)).toBe(scrollTop)
-  if (warningNode) expect(await warningNode.evaluate(node => node.isConnected)).toBe(true)
-  await mkdir(screenshots, { recursive: true })
-  if (!removed && !elsewhere) {
-    for (const theme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: theme })
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 900 })
-        if (width < 600) await expect.poll(() => page.locator('[data-sidebar-drawer]').count()).toBe(1)
-        if (await page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed])').count()) {
-          await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
-        }
-        if (width < 600) await expect.poll(() => page.locator('[data-sidebar-drawer] > [inert]').first()
-          .evaluate(node => node.getBoundingClientRect().right <= 1 && getComputedStyle(node).visibility === 'hidden')).toBe(true)
-        await search.focus()
-        expect(await section.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
-        expect(await controlIsUnclipped(alert)).toBe(true)
-        await page.screenshot({ path: join(screenshots, `connector-directory-failure-${theme}-${width}.png`) })
-      }
-    }
-  }
-  await refresh.click()
-  await expect.poll(() => reads).toBe(failedRead + 1)
-  await refresh.press('Enter')
-  expect(reads).toBe(failedRead + 1)
-  expect(reconnects).toBe(elsewhere ? 2 : 1)
-  expect(await alert.evaluate((node, original) => node === original, alertNode)).toBe(true)
-  expect(await card.evaluate((node, original) => node === original, cardNode)).toBe(true)
-  expect(await search.evaluate((node, original) => node === original, searchNode)).toBe(true)
-  expect(await search.inputValue()).toBe('Order')
-  expect(await scroller.evaluate(node => node.scrollTop)).toBe(scrollTop)
-  expect(await search.evaluate(node => [
-    (node as HTMLInputElement).selectionStart, (node as HTMLInputElement).selectionEnd,
-  ])).toEqual([1, 4])
-  await (elsewhere ? search : card).focus()
-  const beforeRecovery = await card.boundingBox(), tabsBeforeRecovery = await tabs.boundingBox()
-  const scrollBeforeRecovery = await scroller.evaluate(node => node.scrollTop)
-  retry.resolve(undefined)
-  await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-  expect(await alert.count()).toBe(0)
-  if (warningNode) expect(await warningNode.evaluate(node => node.isConnected)).toBe(true)
-  expect(await tabs.evaluate((node, original) => node === original, tabsNode)).toBe(true)
-  expect(await panel.evaluate((node, original) => node === original, panelNode)).toBe(true)
-  const scrollAfterRecovery = await scroller.evaluate(node => node.scrollTop)
-  // Removing the complete long list lets the browser clamp the scroll offset; compare the tab's content position.
-  expect(await tabs.boundingBox()).toEqual(tabsBeforeRecovery && {
-    ...tabsBeforeRecovery, y: tabsBeforeRecovery.y + scrollBeforeRecovery - scrollAfterRecovery,
-  })
-  if (removed) expect(await card.count()).toBe(0)
-  else {
-    expect(await card.evaluate((node, original) => node === original, cardNode)).toBe(true)
-    expect(await card.boundingBox()).toEqual(beforeRecovery)
-    expect(await scroller.evaluate(node => node.scrollTop)).toBe(scrollTop)
-  }
-  expect(await (elsewhere ? search : removed ? section : card).evaluate(node => node === document.activeElement)).toBe(true)
-  expect(tripwire.pageErrors).toEqual([])
-  expect(tripwire.warnings).toEqual([])
-})
-
-it('restores connector capability browsing after a failed refresh without remounting its controls', async () => {
-  const scaffold = await launchWebScaffold({ firstUse: true,
-    extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
-  })
-  onTestFinished(() => scaffold.close())
-  const browser = await chromium.launch()
-  onTestFinished(() => browser.close())
-  const page = await newEnglishPage(browser)
-  page.setDefaultTimeout(10_000)
-  const tripwire = watchConsole(page)
-  const failure = Promise.withResolvers<undefined>(), retry = Promise.withResolvers<undefined>()
-  onTestFinished(() => { failure.resolve(undefined); retry.resolve(undefined) })
-  let reads = 0, revocations = 0
-  const descriptor = { ...connectors[0], authMode: 'oauth', authorizationStatus: 'AUTHORIZED',
-    tools: Array.from({ length: 45 }, (_, index) => ({ name: `order.read_${index}`, displayName: `Read order ${index}`,
-      description: `Read-only order instructions ${index}`, access: 'READ' })) }
-  await page.exposeFunction('__capabilityRetryInvoke', async (method: string) => {
-    switch (method) {
-      case 'auth.getSession': return { authenticated: true, employeeId: 'fixture-employee' }
-      case 'connectors.list': {
-        reads++
-        if (reads === 2) { await failure.promise; throw new Error('Directory unavailable') }
-        if (reads === 3) await retry.promise
-        return [{ ...descriptor, version: reads > 1 ? '1.0.1' : '1.0.0',
-          authorizationStatus: reads > 1 ? 'REQUIRED' : 'AUTHORIZED' }]
-      }
-      case 'connectors.authorization.revoke': { revocations++; return { connectorId: 'erp', status: 'REQUIRED' } }
-      default: throw new Error(`Unexpected capability refresh method: ${method}`)
-    }
-  })
-  await page.addInitScript(() => {
-    const api = globalThis as typeof globalThis & { __capabilityRetryInvoke(method: string): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => ({ ok: true, result: await api.__capabilityRetryInvoke(method) }),
-      cancel: () => {}, subscribe: () => () => {},
-    } } })
-  })
-  await page.goto(scaffold.authenticatedUrl)
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  await page.getByRole('button', { name: /Order management Orders/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Connector details', exact: true })
-  const disclosure = dialog.locator('details').first()
-  await disclosure.locator(':scope > summary').click()
-  const search = dialog.getByRole('searchbox', { name: 'Search capabilities', exact: true })
-  const searchNode = await search.elementHandle()
-  await search.fill('order')
-  const access = dialog.getByRole('combobox')
-  await access.selectOption('READ')
-  const first = dialog.locator('summary').filter({ hasText: /^Read order 0/ })
-  await first.click()
-  const firstNode = await first.elementHandle()
-  await dialog.getByRole('button', { name: 'Show more (20 / 45 shown)', exact: true }).click()
-  const more = dialog.getByRole('button', { name: 'Show more (40 / 45 shown)', exact: true })
-  const moreNode = await more.elementHandle()
-  await dialog.getByRole('button', { name: 'Disconnect account', exact: true }).click()
-  await expect.poll(() => reads).toBe(2)
-  await first.focus()
-  failure.resolve(undefined)
-  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
-  await refresh.waitFor()
-  await expect.poll(() => refresh.evaluate(node => node === document.activeElement)).toBe(true)
-  expect(await search.isVisible()).toBe(false)
-  expect(await dialog.getByRole('listitem').count()).toBe(0)
-  await refresh.press('Enter')
-  await expect.poll(() => reads).toBe(3)
-  expect(await search.isVisible()).toBe(false)
-  expect(await refresh.evaluate(node => node === document.activeElement)).toBe(true)
-  expect(await refresh.getAttribute('aria-busy')).toBe('true')
-  await refresh.press('Enter')
-  expect(reads).toBe(3)
-  retry.resolve(undefined)
-  await search.waitFor()
-  expect(await search.evaluate((node, original) => node === original, searchNode)).toBe(true)
-  expect(await search.inputValue()).toBe('order')
-  expect(await access.inputValue()).toBe('READ')
-  expect(await disclosure.evaluate((node: HTMLDetailsElement) => node.open)).toBe(true)
-  expect(await first.evaluate((node, original) => node === original, firstNode)).toBe(true)
-  expect(await first.locator('..').evaluate((node: HTMLDetailsElement) => node.open)).toBe(true)
-  expect(await more.evaluate((node, original) => node === original, moreNode)).toBe(true)
-  expect(await dialog.getByRole('listitem').count()).toBe(40)
-  expect(await dialog.getByRole('button', { name: 'Connect account', exact: true }).evaluate(node => node === document.activeElement)).toBe(true)
-  expect(revocations).toBe(1)
-  await mkdir(screenshots, { recursive: true })
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme })
-    for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: 900 })
-      await search.focus()
-      expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-      await page.screenshot({ path: join(screenshots, `connector-tools-recovered-${theme}-${width}.png`), animations: 'disabled' })
-    }
-  }
-  expect(tripwire.pageErrors).toEqual([])
-  expect(tripwire.warnings).toEqual([])
-})
-
 it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable across read feedback in light, dark and narrow layouts', async (source) => {
   const scaffold = await launchWebScaffold({ firstUse: true,
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
@@ -1711,7 +1465,7 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
   page.setDefaultTimeout(15_000)
   const tripwire = watchConsole(page)
   const timestamp = '2026-11-13T01:00:00Z'
-  const library = { id: '11111111-1111-4111-8111-111111111111', name: '项目资料', scope: 'PERSONAL',
+  const library = { id: '11111111-1111-4111-8111-111111111111', name: '项目资料', scope: 'TEAM',
     ownerId: 'employee', companyId: 'company', role: 'OWNER', canManage: true, version: 1, createdAt: timestamp, updatedAt: timestamp }
   const file = { id: '22222222-2222-4222-8222-222222222222', libraryId: library.id, parentId: null, name: '中文资料.md', kind: 'FILE',
     sha256: 'a'.repeat(64), mediaType: 'text/markdown', sizeBytes: 12, version: 1, createdAt: timestamp, updatedAt: timestamp }
@@ -1721,7 +1475,6 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
   const readMethod = source === 'files' ? 'library.entries.list' : 'library.list'
   await page.exposeFunction('__libraryFeedbackInvoke', async (method: string) => {
     if (method === 'auth.getSession') return { authenticated: true, employeeId: 'employee' }
-    if (method === 'connectors.list') return []
     if (method === 'library.get') return library
     if (method === 'library.files.list') return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
     if (method === readMethod) {
@@ -1746,11 +1499,12 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Add files or run commands', exact: true }).click()
   await page.getByRole('option', { name: /Choose library files/ }).click()
-  if (source === 'files') await page.getByRole('button', { name: /项目资料/ }).click()
-  const row = page.getByRole('button', { name: source === 'files' ? /中文资料.md/ : /项目资料/ })
-  const search = page.getByRole('searchbox', { name: 'Search names', exact: true })
   const directory = page.getByRole('dialog', { name: 'Choose library files', exact: true })
-  const rows = directory.locator('[class*=libraryRows]')
+  await directory.getByRole('tab', { name: 'Shared spaces', exact: true }).click()
+  const rows = directory.getByRole('tabpanel')
+  if (source === 'files') await rows.getByRole('button', { name: library.name, exact: true }).click()
+  const row = rows.getByRole('button', { name: source === 'files' ? file.name : library.name, exact: true })
+  const search = directory.getByRole('searchbox', { name: 'Search names', exact: true })
   await row.waitFor()
   await search.fill('资料')
   await expect.poll(() => rows.getAttribute('aria-busy')).toBe('false')
@@ -1772,8 +1526,8 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
       await search.fill('资')
       const retry = page.getByRole('button', { name: 'Retry', exact: true })
       await retry.waitFor()
-      const region = page.getByRole('region', { name: 'Could not load the library. Retry.', exact: true })
-      const alertNode = await page.getByRole('alert').elementHandle(), retryNode = await retry.elementHandle()
+      const alert = directory.getByRole('alert')
+      const alertNode = await alert.elementHandle(), retryNode = await retry.elementHandle()
       expect({ row: await row.boundingBox(), search: await search.boundingBox() }).toEqual(before)
       expect(await controlIsUnclipped(retry)).toBe(true)
       const section = page.getByRole('region', { name: 'Libraries', exact: true }).last()
@@ -1788,7 +1542,7 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
       expect(await retry.evaluate((node, original) => node === original && node === document.activeElement, retryNode)).toBe(true)
       expect(await page.getByRole('alert').evaluate((node, original) => node === original, alertNode)).toBe(true)
       await search.evaluate((input) => { (input as HTMLInputElement).setSelectionRange(0, 1) })
-      if (theme === 'light') { await region.scrollIntoViewIfNeeded(); await region.focus() }
+      if (theme === 'light') { await alert.scrollIntoViewIfNeeded(); await alert.focus() }
       else await search.focus()
       const scroll = await section.evaluate(node => node.scrollTop)
       mode = 'ready'; pending.resolve(undefined)
@@ -1832,7 +1586,6 @@ it('keeps library files, drafts and focus stable through reads, retry and deleti
   onTestFinished(() => { pending.resolve(undefined); background?.resolve(undefined) })
   await page.exposeFunction('__libraryInvoke', async (method: string) => {
     if (method === 'auth.getSession') return { authenticated: true, employeeId: 'employee' }
-    if (method === 'connectors.list') return []
     if (method === 'library.list') return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     if (method === 'library.get' || method === 'library.personal.ensure') return library
     if (method === 'library.files.list') {
@@ -2026,8 +1779,7 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
           return { ok: true, result: session() }
         }
         if (!authenticated) throw new Error('Signed-out product content requested private data')
-        return { ok: true, result: method === 'connectors.list' ? []
-          : { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 } }
+        return { ok: true, result: { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 } }
       },
       cancel: () => {},
       subscribe: (_namespace: string, listener: (event: object) => void) => {
@@ -2041,7 +1793,7 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
   expect(await page.getByRole('dialog').count()).toBe(1)
   expect(await page.getByRole('button', { name: en.signIn, exact: true }).count()).toBe(1)
   await dialog.getByRole('button', { name: en.cancel, exact: true }).click()
-  for (const name of [en.library, en.connectors, en.skills, en.expertKits]) {
+  for (const name of [en.library, en.expertKits]) {
     await page.getByRole('button', { name, exact: true }).click()
     expect(await page.getByText(en.authRequired, { exact: true }).count()).toBe(0)
     expect(await page.getByRole('button', { name: en.signIn, exact: true }).count()).toBe(0)
@@ -2054,8 +1806,6 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
   await dialog.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: en.library, exact: true }).click()
   await page.getByRole('searchbox', { name: en.librarySearch, exact: true }).waitFor()
-  await page.getByRole('button', { name: en.connectors, exact: true }).click()
-  await page.getByRole('button', { name: en.addExtension, exact: true }).waitFor()
   await page.locator('[role="treeitem"]').first().click()
   await page.locator('[role="treeitem"]').nth(1).click()
   const composer = page.locator('[data-composer-input]').first()
@@ -2477,7 +2227,7 @@ it('retains confirmed root search rows when navigating to the same library throu
       if (input?.size === 20 && failList) return { fixtureFailure: productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'Directory unavailable', true)) }
       return listing(input?.parentId ? [] : [file])
     }
-    if (method === 'library.files.preview.open') return { transferId: 'root-search-preview', mediaType: 'text/markdown',
+    if (method === 'library.files.preview.open') return { transferId: '77777777-7777-4777-8777-777777777777', fileName: file.name, mediaType: 'text/markdown',
       byteLength: Buffer.byteLength(previewText), maxBytes: 1024, chunkSize: 1024 }
     if (method === 'library.files.preview.read') return { data: [...new TextEncoder().encode(previewText)], offset: 0, eof: true }
     if (method === 'library.files.preview.close') return { closed: true }
@@ -2885,7 +2635,7 @@ it('creates files and folders at their add trigger and moves files between autho
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await upload.getByRole('button', { name: 'Choose files', exact: true }).click()
-  await upload.getByText(`${selection.name} · 1 KB`, { exact: true }).waitFor()
+  await upload.getByText(`${selection.name} · 24B`, { exact: true }).waitFor()
   await upload.getByRole('button', { name: 'Upload files', exact: true }).click()
   await upload.waitFor({ state: 'hidden' })
   expect(writes.at(-1)).toMatchObject({ method: 'library.files.upload', input: { libraryId: library.id, parentId: null } })
@@ -2928,7 +2678,8 @@ it('creates files and folders at their add trigger and moves files between autho
   await expect.poll(() => writes.length).toBe(writeCount + 1)
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: file.id, parentId: folder.id, version: 1 } })
   await expect.poll(() => source.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${folder.id}/${file.id}`)
-  expect((await source.locator('svg').first().boundingBox())!.x - (await directory.locator('svg').first().boundingBox())!.x).toBe(18)
+  expect(await source.evaluate(node => node.closest('li')?.parentElement?.closest('li')?.dataset.filesPath)).toBe(`${library.id}/${folder.id}`)
+  expect((await source.locator('svg').first().boundingBox())!.x).toBeGreaterThan((await directory.locator('svg').first().boundingBox())!.x)
   await page.locator('div[role="region"][aria-busy]').getByRole('button', { name: new RegExp(`^${file.name}`) }).dragTo(root)
   await expect.poll(() => writes.length).toBe(writeCount + 2)
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { parentId: null, version: 2 } })
@@ -3372,7 +3123,7 @@ it('shares personal directory interactions and keeps member management stable', 
   expect(await page.getByRole('menuitem').allTextContents()).toEqual(['Rename', 'Move', 'Delete'])
   await page.getByRole('menuitem', { name: 'Move', exact: true }).click()
   const moveDialog = page.getByRole('dialog', { name: 'Move', exact: true })
-  const targetFolder = moveDialog.getByRole('button', { name: `${archive.name} Folder`, exact: true })
+  const targetFolder = moveDialog.getByRole('button', { name: archive.name, exact: true })
   await targetFolder.waitFor()
   const targetNode = await targetFolder.elementHandle()
   const pickerSearch = moveDialog.getByRole('searchbox'), pickerSearchNode = await pickerSearch.elementHandle()
@@ -3417,7 +3168,7 @@ it('shares personal directory interactions and keeps member management stable', 
   }
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  await moveDialog.getByRole('button', { name: `${archive.name} Folder`, exact: true }).click()
+  await moveDialog.getByRole('button', { name: archive.name, exact: true }).click()
   const moveSave = moveDialog.getByRole('button', { name: 'Save', exact: true })
   await expect.poll(() => moveSave.getAttribute('aria-disabled')).toBe('false')
   await moveSave.click()

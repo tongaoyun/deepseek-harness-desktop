@@ -1,3 +1,4 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 /** AI-authored personal content saved through native tool approval and revision-checked libraries. */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -73,8 +74,9 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     async execute(args, exec) {
       main(exec)
-      const catalog = await library.catalog(exec.signal), query = args.query?.normalize('NFKC').trim().toLowerCase() ?? ''
-      const matches = catalog.experts.filter(expert => !expert.conflict && !expert.teamMember && [expert.name, expert.nameEn, expert.slug].some(name => name.normalize('NFKC').toLowerCase().includes(query)))
+      const catalog = await library.catalog(exec.signal)
+      const available = catalog.experts.filter(expert => !expert.conflict && !expert.teamMember)
+      const matches = new TextSearchIndex(available, expert => ({ fuzzy: [expert.name, expert.nameEn, expert.slug] })).search(args.query ?? '')
       return JSON.stringify({
         categories: EXPERT_DIVISION_ORDER,
         total: matches.length, truncated: matches.length > 80,

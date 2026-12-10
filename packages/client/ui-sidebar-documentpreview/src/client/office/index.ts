@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { retainDocumentTabs } from '../document/tab-lifetime.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-office-kit/remote'
+import { OFFICE_PREVIEW_EXTENSIONS } from '@deepseek-ai/dsh-office-kit/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { ReadDocumentBytes } from '../rpc.ts'
@@ -14,7 +15,7 @@ import { pdfBodyRegistration } from '../pdf/index.ts'
 import { LazyPdfBody } from '../pdf/LazyPdfBody.tsx'
 import { OfficeBody, type OfficeBodyInjected } from './OfficeBody.tsx'
 import { OfficeFontAction } from './OfficeFontAction.tsx'
-import { officeFallback } from './fallback.ts'
+import { OFFICE_BODY_ID, officeFallback } from './fallback.ts'
 import { officeFace } from './face.ts'
 import { createOfficeStore } from './store.ts'
 import type { OfficeLimits } from '../../types.ts'
@@ -31,8 +32,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  * @param config - Resolved Office preview cache limits.
  */
 export function apply(ctx: Context, config: OfficeLimits): void {
-  const id = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/office'
-  const extensions = ['doc', 'docx', 'ppt', 'pptx', 'xlsx', 'xls']
+  const id = OFFICE_BODY_ID
   ctx.effect(() => ctx.locale.register('sidebarOffice', { zh, en, ja, es, fr, de, ru, pt }))
   const t = ctx.locale.bind('sidebarOffice')
   const unavailable: ReadOfficeDocument = (_file, signal) => {
@@ -42,7 +42,7 @@ export function apply(ctx: Context, config: OfficeLimits): void {
   let read: ReadDocumentBytes = unavailable
   ctx.effect(() => ctx.documentPreviews.register({
     id,
-    extensions, binaryExtensions: extensions, priority: 'builtin',
+    extensions: OFFICE_PREVIEW_EXTENSIONS, binaryExtensions: OFFICE_PREVIEW_EXTENSIONS, priority: 'builtin',
     title: () => t('title'), loading: 'renderer', wrap: false,
   }))
   const store = createOfficeStore()

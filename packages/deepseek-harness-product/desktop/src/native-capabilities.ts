@@ -1,11 +1,10 @@
 /** Seed native opt-ins once; subsequent changes belong to the native plugin manager. */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { composeEntries, initProfile, loadOptionalPatches, loadProfileDirectory, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, flattenProfileEntries, parseProfilePatchDocument, initProfile, loadOptionalPatches, loadProfileDirectory, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
-import { isSeq, parseDocument, type Document } from 'yaml'
 
 /**
  * Enable the shipped CUA and voice bundles and configure native Playwright browser tools.
@@ -28,12 +27,7 @@ export async function prepareNativeCapabilities(
     initProfile(directory, template.bundles)
     if (existsSync(marker)) return
     const path = join(directory, PROFILE_PATCH_FILENAME)
-    const document: Document = parseDocument(readFileSync(path, 'utf8'), {
-      customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
-    })
-    const error = document.errors[0]
-    if (error !== undefined) throw error
-    if (!isSeq(document.contents)) throw new Error('Desktop profile patch must be a YAML sequence')
+    const { document, sequence } = parseProfilePatchDocument(readFileSync(path, 'utf8'))
     const loaded = loadProfileDirectory('product', directory, installAnchor)
     const homePatches = loadOptionalPatches('product', join(resolveDshHome(), PROFILE_PATCH_FILENAME)) ?? []
     const manifest = readProfileManifest('product', directory)
@@ -41,8 +35,7 @@ export async function prepareNativeCapabilities(
     const additions = ['@deepseek-ai/dsh-experimental-voice-input-bundle',
       ...platform === 'darwin' ? ['@deepseek-ai/dsh-cua-bundle'] : []]
     for (const name of additions) if (!bundles.includes(name)) bundles.push(name)
-    const entries = composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches])
-    for (const entry of entries) if (entry.group && Array.isArray(entry.config)) entries.push(...entry.config as typeof entries)
+    const entries = flattenProfileEntries(composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches]))
     const browserProviders = ['playwright-mcp', 'chrome-devtools-mcp', 'stagehand-native']
       .map(provider => `@deepseek-ai/dsh-experimental-browser-use-${provider}`)
     const insert = []
@@ -53,9 +46,9 @@ export async function prepareNativeCapabilities(
       insert.push({ id: 'browser-use-playwright', name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
         config: { mode: 'launch', headless: false } })
     }
-    if (insert.length > 0) document.contents.items.unshift(document.createNode({ insert }))
+    if (insert.length > 0) sequence.items.unshift(document.createNode({ insert }))
     if (platform === 'darwin' && !loaded.patches.some(patch => patch.id === 'agent-preset-registry' && patch.config !== undefined)) {
-      document.contents.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'ptc' } }))
+      sequence.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'ptc' } }))
     }
     options.signal?.throwIfAborted()
     await writeFileAtomic(path, String(document), { mode: 0o600 })

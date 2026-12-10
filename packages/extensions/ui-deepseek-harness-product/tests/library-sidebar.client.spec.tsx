@@ -9,7 +9,7 @@ import { FileTree } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/Fi
 import { zh as treeZh } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/locales.ts'
 import { LibrarySidebar } from '../src/client/LibrarySidebar.tsx'
 import type { LibraryDragProps } from '../src/client/useLibraryDrag.ts'
-import type { LibraryLocation } from '../src/client/LibraryBrowser.tsx'
+import type { LibraryLocation } from '../src/client/library-data.ts'
 import type { Library, LibraryEntry } from '@deepseek-harness/product/library'
 import { zh } from '../src/locales.ts'
 const t = makeTranslate(zh)

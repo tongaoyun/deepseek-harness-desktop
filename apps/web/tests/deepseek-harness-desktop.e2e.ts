@@ -67,7 +67,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         ownerId: 'fixture-company', companyId: 'company', role: 'OWNER', canManage: false, version: 1,
         createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
       const catalogRows: Record<string, object[]> = {
-        '/api/v1/connectors': [], '/api/v1/libraries': [library], '/api/v1/library-files': [],
+        '/api/v1/libraries': [library], '/api/v1/library-files': [],
         [`/api/v1/libraries/${libraryId}/entries`]: [],
       }
       let bootstrapLoads = 0
@@ -220,7 +220,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
       await copyFile(join(REPO_ROOT, 'apps/product-desktop/tests/fixtures/desktop-module-diagnostics.mjs'), diagnosticPlugin)
       await writeFile(join(profile, 'cordis.patch.yml'),
         '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n'
-        + (mode === 'product' && process.platform === 'darwin' ? '- id: cua-macos\n  disabled: true\n' : '')
+        + (mode === 'product' && installed === undefined && process.platform === 'darwin' ? '- id: cua-macos\n  disabled: true\n' : '')
         + '- id: ui-plugin-manager\n  config:\n    registryProbeEnabled: false\n'
         + `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(join(root, 'Documents'))}\n`
         + `- insert:\n  - id: acceptance-module-diagnostics\n    name: ${JSON.stringify(pathToFileURL(diagnosticPlugin).href)}\n    config:\n      output: ${JSON.stringify(hostDiagnostic)}\n`)
@@ -352,7 +352,6 @@ for (const { mode, installed, surface } of desktopCarriers) {
       for (const entry of [
         /\/(?:product-experts|experts)\/lib\/remote\.js$/u,
         /\/(?:product-experts|experts)\/lib\/index\.js$/u,
-        /\/(?:product-skills|skills)\/lib\/index\.js$/u,
       ]) {
         expect(identities.modules.filter(url => entry.test(url)))
           .toHaveLength(mode === 'product' ? 1 : 0)
@@ -374,18 +373,15 @@ for (const { mode, installed, surface } of desktopCarriers) {
       } else {
         const navigationSession = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
         await composer.fill('Keep the extension navigation draft')
-        for (const [label, content] of [[/^(Expert kits|专家套件)$/, '.aag-library-shell'], [/^(Skills|技能)$/, '.dssm-section']] as const) {
-          const entry = page.getByRole('button', { name: label, exact: true })
-          await entry.click()
-          const capability = page.locator('.product-capability-page')
-          await capability.locator(content).waitFor()
-          expect(await entry.getAttribute('aria-current')).toBe('page')
-          const settings = page.getByRole('dialog', { name: /^(Settings|设置)$/, exact: true })
-          expect(await settings.count()).toBe(0)
-          await expect.poll(() => capability.innerText()).toMatch(/.+/u)
-          expect(await capability.getByRole('alert').count()).toBe(0)
-          expect(await capability.evaluate(region => region.scrollWidth > region.clientWidth)).toBe(false)
-        }
+        const navigation = page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
+        expect(await navigation.getByRole('button', { name: /^(Skills|技能|Connectors|连接器)$/, exact: true }).count()).toBe(0)
+        const entry = page.getByRole('button', { name: /^(Expert kits|专家套件)$/, exact: true })
+        await entry.click()
+        const capability = page.locator('.product-capability-page')
+        await capability.locator('.aag-library-shell').waitFor()
+        expect(await entry.getAttribute('aria-current')).toBe('page')
+        expect(await capability.getByRole('alert').count()).toBe(0)
+        expect(await capability.evaluate(region => region.scrollWidth > region.clientWidth)).toBe(false)
         await openEmployeeMenu(page)
         await page.getByRole('menuitem', { name: /^(Settings|设置)$/, exact: true }).click()
         const sharedSettings = page.getByRole('dialog', { name: /^(Settings|设置)$/, exact: true })
@@ -395,7 +391,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         }
         await sharedSettings.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
         await sharedSettings.waitFor({ state: 'hidden' })
-        await expect.poll(() => page.locator('.product-capability-page .dssm-section').innerText()).toMatch(/.+/u)
+        await expect.poll(() => capability.locator('.aag-library-shell').innerText()).toMatch(/.+/u)
         await page.locator(`[data-row-key="session:${navigationSession}"]`).click()
         expect(await composer.textContent()).toBe('Keep the extension navigation draft')
         await expect.poll(() => deviceReports.length).toBeGreaterThan(0)
@@ -478,7 +474,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         const plugins = page.locator('[data-plugin-panel]')
         await plugins.getByRole('tab', { name: /^(Connectors|连接器)$/, exact: true }).click()
         await plugins.getByRole('button', { name: /^(Add MCP server|添加 MCP 服务器)$/, exact: true }).waitFor()
-        for (const name of [/^(Connectors|连接器)$/, /^(Libraries|资料库)$/]) {
+        for (const name of [/^(Libraries|资料库)$/]) {
           await page.getByRole('button', { name, exact: true }).click()
           const directory = page.getByRole('region', { name, exact: true }).first()
           await directory.getByRole('searchbox').waitFor()

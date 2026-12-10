@@ -1,4 +1,6 @@
-import { useTeamLocale, localizedExperts } from './team-locale.ts';
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
+import { expertSearchKeys } from './catalog-search.ts';
+import { useTeamLocale, localizedExpert, localizedExperts } from './team-locale.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto';
 import { LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } from './library-ui.tsx';
@@ -35,7 +37,8 @@ function MemberPicker(props: {
     close(): void
 }) {
     const options = [{ value: '', label: props.tx("全部分类") }, ...CONTENT_CATEGORIES.map(category => ({ value: category.id, label: category[props.locale] }))]
-    const matches = filterTeamMemberCandidates(props.experts, {
+    const index = React.useMemo(() => new TextSearchIndex(props.experts, expertSearchKeys), [props.experts])
+    const matches = filterTeamMemberCandidates(index, {
         source: props.source,
         division: props.division,
         status: props.status,
@@ -109,7 +112,7 @@ function MemberPicker(props: {
         }}>
         {matches.length === 0 ? <p className="agt-help">{props.tx("没有匹配的专家")}</p> : <div style={{ height: matches.length * PICKER_ROW, position: 'relative' }}>
           {[...shown].sort((left, right) => left - right).map((index) => {
-            const expert = matches[index]!
+            const expert = localizedExpert(matches[index]!, props.locale)
             return <button ref={expert.slug === focused ? candidateFocus : undefined} type="button" className="agt-picker-row" key={expert.slug} data-expert-slug={expert.slug} style={{ position: 'absolute', top: index * PICKER_ROW, left: 0, right: 0, height: PICKER_ROW }} onClick={() => props.onPick(expert)}>
             <Avatar expert={expert} size={40}/>
             <span>
@@ -149,7 +152,8 @@ export function TeamEditor(props: {
 }) {
     const { locale, tx } = useTeamLocale();
 
-    props = { ...props, experts: localizedExperts(props.experts, locale) };
+    const catalogExperts = props.experts;
+    props = { ...props, experts: localizedExperts(catalogExperts, locale) };
     const [draft, setDraft] = React.useState<TeamInput>(() => structuredClone(props.initial ?? fresh(tx)));
     const [exampleKeys, setExampleKeys] = React.useState(() => draft.examples.map(() => randomUUID()));
     const memberButtons = React.useRef(new Map<string, HTMLButtonElement>());
@@ -502,7 +506,7 @@ export function TeamEditor(props: {
                 else
                     void submit(true, true);
             }} />)}
-      {picker !== null && (<MemberPicker experts={props.experts} locale={locale} query={query} source={pickerSource} division={pickerDivision} status={pickerStatus} enabled={props.enabledExperts} taken={draft.members} replacing={picker} tx={tx} onQuery={setQuery} onSource={setPickerSource} onDivision={setPickerDivision} onStatus={setPickerStatus} close={() => setPicker(null)} onPick={(expert) => {
+      {picker !== null && (<MemberPicker experts={catalogExperts} locale={locale} query={query} source={pickerSource} division={pickerDivision} status={pickerStatus} enabled={props.enabledExperts} taken={draft.members} replacing={picker} tx={tx} onQuery={setQuery} onSource={setPickerSource} onDivision={setPickerDivision} onStatus={setPickerStatus} close={() => setPicker(null)} onPick={(expert) => {
             selectedMember.current = expert.slug;
             const member = {
                 expertSlug: expert.slug,

@@ -62,62 +62,6 @@ async function waitForInitialComposer(page: Page): Promise<void> {
     nodes.some(node => node === document.activeElement)), { timeout: 10_000 }).toBe(true)
 }
 
-it.each(['REQUIRED', 'EXPIRED', 'AUTHORIZED'] as const)(
-  'retains connector authorization controls and browsing through a confirmed %s transition', async (status) => {
-    const gate = Promise.withResolvers<undefined>()
-    onTestFinished(() => { gate.resolve(undefined) })
-    const revoking = status === 'AUTHORIZED'
-    const entry = { id: 'authorization-layout', version: '1.0.0', name: 'Authorization layout connector', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', authMode: 'oauth', tools: Array.from({ length: 21 }, (_, index) => ({
-        name: `order.get_${index}`, displayName: `Read order ${index}`, description: `Order capability ${index}`, access: 'READ',
-      })) }
-    let writes = 0, reads = 0, completed = false
-    const page = await boot(async (method) => {
-      if (method === `connectors.authorization.${revoking ? 'revoke' : 'begin'}`) {
-        writes++
-        await gate.promise
-        if (revoking) { completed = true; return { connectorId: entry.id, status: 'REQUIRED' } }
-        return { connectorId: entry.id, status: 'PENDING', authorizationUrl: 'https://auth.example.test/', state: 'fixture-state', expiresAt: 2_000_000_000 }
-      }
-      switch (method) {
-        case 'connectors.authorization.status': completed = true; return { connectorId: entry.id, status: 'AUTHORIZED' }
-        case 'connectors.list': reads++; return [{ ...entry, authorizationStatus: completed ? revoking ? 'REQUIRED' : 'AUTHORIZED' : status }]
-        default: throw new Error(`Unexpected authorization geometry method: ${method}`)
-      }
-    })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    await page.getByRole('button', { name: entry.name, exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Connector details', exact: true })
-    await dialog.locator('summary').filter({ hasText: 'View capabilities (21)' }).click()
-    const search = dialog.getByRole('searchbox', { name: 'Search capabilities', exact: true })
-    await search.fill('order')
-    await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
-    const originalSearch = await search.elementHandle()
-    const action = dialog.getByRole('button', { name: revoking ? 'Disconnect account' : status === 'EXPIRED' ? 'Reconnect account' : 'Connect account', exact: true })
-    const originalAction = await action.elementHandle()
-    const actionBounds = await action.boundingBox()
-    await action.press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    const progress = dialog.getByRole('button', { name: revoking ? 'Working…' : 'Waiting for browser authorization…', exact: true })
-    expect(await progress.evaluate((node, previous) => node === previous && node === document.activeElement, originalAction)).toBe(true)
-    expect(await progress.boundingBox()).toEqual(actionBounds)
-    await page.keyboard.press('Enter'); await page.keyboard.press(' ')
-    expect(writes).toBe(1)
-    await capture(page, `authorization-${status}-pending`, dialog, progress)
-    const pendingBounds = await progress.boundingBox()
-    gate.resolve(undefined)
-    const confirmed = dialog.getByRole('button', { name: revoking ? 'Connect account' : 'Disconnect account', exact: true })
-    await expect.poll(() => confirmed.getAttribute('aria-busy')).toBe('false')
-    expect(await confirmed.evaluate((node, previous) => node === previous && node === document.activeElement, originalAction)).toBe(true)
-    expect(await confirmed.boundingBox()).toEqual(pendingBounds)
-    expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
-    expect(await search.evaluate(node => node instanceof HTMLInputElement && [node.value, node.selectionStart, node.selectionEnd])).toEqual(['order', 1, 3])
-    expect(reads).toBe(2)
-    expect(writes).toBe(1)
-    await capture(page, `authorization-${status}-confirmed`, dialog, confirmed)
-  },
-)
-
 it.each(['light', 'dark'] as const)('keeps company submission controls and failure layout stable through inspection and submission retries (%s)', async (theme) => {
   const gates = Array.from({ length: 4 }, () => Promise.withResolvers<undefined>())
   onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
@@ -143,7 +87,7 @@ it.each(['light', 'dark'] as const)('keeps company submission controls and failu
   await page.evaluate(() => {
     document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
       name: 'Company submission stability',
-      prepare: async () => ({ resourceKey: 'skills/stability', files: { 'skills/stability/SKILL.md': 'ZmlsZQ==' } }),
+      prepare: async () => ({ resourceKey: 'experts/stability', files: { 'experts/stability/config/SOUL.md': 'ZmlsZQ==' } }),
     } }))
   })
   const dialog = page.getByRole('dialog', { name: 'Submit for publication', exact: true })
@@ -293,14 +237,13 @@ it('retains native paste insertion and the feedback caret when text includes scr
   await capture(page, 'feedback-mixed-paste', dialog, input)
 })
 
-it.each((['light', 'dark'] as const).flatMap(theme => (['connectors', 'library'] as const).map(catalog => ({ theme, catalog }))))(
+it.each((['light', 'dark'] as const).map(theme => ({ theme, catalog: 'library' })))(
   'retains shared employee sign-in focus and layout across $catalog authorization retries ($theme)', async ({ theme, catalog }) => {
     const initial = Promise.withResolvers<undefined>(), retried = Promise.withResolvers<undefined>()
     const accepted = Promise.withResolvers<undefined>()
     onTestFinished(() => { initial.resolve(undefined); retried.resolve(undefined); accepted.resolve(undefined) })
     let writes = 0, authenticated = false
     const page = await boot(async (method) => {
-      if (method === 'connectors.list') return []
       if (method === 'library.list' || method === 'library.files.list') return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
       if (method === 'auth.ensureDingTalk') {
         const attempt = ++writes
@@ -322,7 +265,7 @@ it.each((['light', 'dark'] as const).flatMap(theme => (['connectors', 'library']
     const initialPrompt = page.getByRole('dialog', { name: 'Sign in to DeepSeek Harness', exact: true })
     await initialPrompt.getByRole('button', { name: 'Cancel', exact: true }).click()
     expect(writes).toBe(0)
-    await page.getByRole('button', { name: catalog === 'connectors' ? 'Connectors' : 'Libraries', exact: true }).click()
+    await page.getByRole('button', { name: 'Libraries', exact: true }).click()
     const opener = page.getByRole('button', { name: 'Sign in with DingTalk', exact: true })
     const originalOpener = await opener.elementHandle()
     await opener.press('Enter')
@@ -589,318 +532,6 @@ it('retries the selected library folder path and retains destination controls th
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect.poll(() => opener.evaluate(node => node === document.activeElement)).toBe(true)
   }
-})
-
-it('retains skill import drag highlighting across child controls and clears it after failed and successful drops', async () => {
-  const page = await boot(async (method) => { throw new Error(`Unexpected skill import method: ${method}`) })
-  await waitForInitialComposer(page)
-  await page.getByRole('button', { name: 'Skills', exact: true }).click()
-  await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  const opener = page.getByRole('button', { name: 'Import skill', exact: true })
-  await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Import skill', exact: true })
-  const zone = dialog.locator('.dssm-dropzone'), choose = dialog.getByRole('button', { name: 'Choose file', exact: true })
-  const originalZone = await zone.elementHandle(), originalChoose = await choose.elementHandle()
-  const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-  await mkdir(screenshots, { recursive: true })
-  for (const scene of [{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as const) {
-    await page.emulateMedia({ colorScheme: scene.theme }); await page.setViewportSize({ width: scene.width, height: 900 })
-    await choose.focus()
-    await dialog.evaluate(async (node) => {
-      await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished))
-    })
-    const bounds = await zone.boundingBox(), buttonBounds = await choose.boundingBox()
-    await zone.evaluate((node) => {
-      const caption = node.querySelector('.dssm-dropzone-title'), [folder, file] = node.querySelectorAll('button')
-      if (!caption || !folder || !file) throw new Error('Missing skill import choices')
-      const transfer = new DataTransfer(); transfer.items.add(new File(['content'], 'SKILL.md'))
-      caption.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer }))
-      caption.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: folder, dataTransfer: transfer }))
-    })
-    expect(await zone.evaluate(node => node.classList.contains('dssm-dropzone-active'))).toBe(true)
-    await zone.evaluate(async (node) => { await Promise.allSettled(node.getAnimations().map(animation => animation.finished)) })
-    const activeBackground = await zone.evaluate(node => getComputedStyle(node).backgroundColor)
-    await zone.evaluate((node) => {
-      const [folder, file] = node.querySelectorAll('button')
-      if (!folder || !file) throw new Error('Missing skill import choices')
-      folder.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: file }))
-    })
-    expect(await zone.evaluate(node => node.classList.contains('dssm-dropzone-active'))).toBe(true)
-    expect(await zone.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(activeBackground)
-    expect(await zone.boundingBox()).toEqual(bounds)
-    expect(await choose.boundingBox()).toEqual(buttonBounds)
-    expect(await zone.evaluate((node, original) => node === original, originalZone)).toBe(true)
-    expect(await choose.evaluate((node, original) => node === original && node === document.activeElement, originalChoose)).toBe(true)
-    await page.screenshot({ path: join(screenshots, `skill-import-drag-${scene.theme}-${scene.width}.png`) })
-    await zone.evaluate((node) => { node.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: document.body })) })
-    expect(await zone.evaluate(node => node.classList.contains('dssm-dropzone-active'))).toBe(false)
-    for (const name of ['invalid.txt', 'SKILL.md']) {
-      await zone.evaluate((node, name) => {
-        const transfer = new DataTransfer(); transfer.items.add(new File(['---\nname: drag-review\ndescription: Import fixture.\n---\nKeep {{literal}}.'], name))
-        node.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer }))
-        node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
-      }, name)
-      expect(await zone.evaluate(node => node.classList.contains('dssm-dropzone-active'))).toBe(false)
-      if (name === 'invalid.txt') await dialog.getByRole('alert').waitFor()
-      else {
-        await dialog.getByRole('button', { name: 'Remove selection', exact: true }).waitFor()
-        expect(await dialog.getByRole('alert').count()).toBe(0)
-      }
-      expect(await choose.evaluate((node, original) => node === original && node === document.activeElement, originalChoose)).toBe(true)
-      expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    }
-    await dialog.getByRole('button', { name: 'Remove selection', exact: true }).click()
-  }
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect.poll(() => opener.evaluate(node => node === document.activeElement)).toBe(true)
-})
-
-it('retains skill search ranges and equal statistics columns while switching source tabs', async () => {
-  const page = await boot(async (method) => { throw new Error(`Unexpected skill search method: ${method}`) })
-  await waitForInitialComposer(page)
-  await page.getByRole('button', { name: 'Skills', exact: true }).click()
-  const search = page.locator('.dssm-search input')
-  const summary = page.locator('.dssm-summary')
-  const originalSearch = await search.elementHandle(), originalSummary = await summary.elementHandle()
-  const market = page.getByRole('tab', { name: 'Marketplace', exact: true })
-  const mine = page.getByRole('tab', { name: 'Mine', exact: true })
-  const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-  await mkdir(screenshots, { recursive: true })
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme })
-    for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: 900 })
-      await page.waitForFunction(narrow => !!document.querySelector('[data-sidebar-drawer]') === narrow, width < 600)
-      if (await page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed])').count()) {
-        await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
-      }
-      await market.click()
-      await search.focus()
-      await search.fill('Company review')
-      await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 7, 'backward') })
-      await mine.click()
-      await search.focus()
-      await search.fill('Personal reference')
-      await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(2, 9, 'forward') })
-      await market.click()
-      expect(await market.evaluate(node => node === document.activeElement)).toBe(true)
-      await search.focus()
-      expect(await search.evaluate(node => node instanceof HTMLInputElement
-        ? [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection] : []))
-        .toEqual(['Company review', 1, 7, 'backward'])
-      await mine.click()
-      expect(await mine.evaluate(node => node === document.activeElement)).toBe(true)
-      await search.focus()
-      expect(await search.evaluate(node => node instanceof HTMLInputElement
-        ? [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection] : []))
-        .toEqual(['Personal reference', 2, 9, 'forward'])
-      await mine.focus()
-      await mine.press('ArrowLeft')
-      expect(await market.evaluate(node => node === document.activeElement)).toBe(true)
-      await search.focus()
-      expect(await search.evaluate(node => node instanceof HTMLInputElement
-        ? [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection] : []))
-        .toEqual(['Company review', 1, 7, 'backward'])
-      expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
-      expect(await summary.evaluate((node, previous) => node === previous, originalSummary)).toBe(true)
-      const columns = await summary.locator('.dssm-stat').evaluateAll(nodes => nodes.map((node) => {
-        const rect = node.getBoundingClientRect()
-        return { width: rect.width, y: rect.y, align: getComputedStyle(node).textAlign }
-      }))
-      expect(columns).toHaveLength(3)
-      expect(Math.max(...columns.map(column => column.width)) - Math.min(...columns.map(column => column.width))).toBeLessThan(1)
-      expect(Math.max(...columns.map(column => column.y)) - Math.min(...columns.map(column => column.y))).toBeLessThan(1)
-      expect(columns.every(column => column.align === 'center')).toBe(true)
-      expect(await summary.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-      await page.screenshot({ path: join(screenshots, `skill-source-selection-${theme}-${width}.png`) })
-    }
-  }
-})
-
-it.each(['light', 'dark'] as const)('retains skill reader focus through the native clipboard fallback (%s)', async (theme) => {
-  const text = 'Keep the exact fallback instructions.\n'.repeat(40)
-  const page = await boot(async (method) => {
-    throw new Error(`Unexpected fallback method: ${method}`)
-  }, undefined, async (home) => {
-    const directory = join(home, 'skills', 'fallback-reviewer')
-    await mkdir(directory, { recursive: true })
-    await writeFile(join(directory, 'SKILL.md'), `---\nname: fallback-reviewer\ndescription: Clipboard fallback fixture.\n---\n\n${text}`)
-  })
-  const copied: string[] = []
-  await page.exposeFunction('__copySkillFallback', (text: string) => { copied.push(text) })
-  await page.evaluate(() => {
-    const api = globalThis as typeof globalThis & { __copySkillFallback(text: string): Promise<void> }
-    let writes = 0
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => {
-      const selected = document.body.querySelector('textarea[readonly][style]')
-      if (!(selected instanceof HTMLTextAreaElement)) throw new Error('Missing native clipboard text')
-      void api.__copySkillFallback(selected.value)
-      return ++writes === 2
-    } })
-  })
-  await page.emulateMedia({ colorScheme: theme })
-  await page.getByRole('button', { name: 'Skills', exact: true }).click()
-  await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  await page.locator('.dssm-section').getByRole('textbox', { name: 'Search', exact: true }).fill('fallback-reviewer')
-  await page.locator('.dssm-skill-row').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'View details', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Skill details', exact: true })
-  const body = dialog.getByRole('textbox', { name: 'Body', exact: true })
-  const copy = dialog.getByRole('button', { name: 'Copy body', exact: true })
-  await body.waitFor()
-  const expectedBody = await body.inputValue()
-  await page.setViewportSize({ width: theme === 'dark' ? 390 : 1440, height: theme === 'dark' ? 560 : 900 })
-  const originalCopy = await copy.elementHandle(), originalBody = await body.elementHandle()
-  const copyBounds = await copy.boundingBox(), bodyBounds = await body.boundingBox()
-  await copy.press('Enter')
-  await dialog.getByRole('alert').waitFor()
-  await expect.poll(() => copied.length).toBe(1)
-  expect(await copy.evaluate((node, original) => node === original && node === document.activeElement, originalCopy)).toBe(true)
-  expect(await copy.boundingBox()).toEqual(copyBounds)
-  expect(await body.boundingBox()).toEqual(bodyBounds)
-  await copy.press('Enter')
-  await dialog.getByText('Copied', { exact: true }).waitFor()
-  await expect.poll(() => copied.length).toBe(2)
-  expect(await copy.evaluate(node => node === document.activeElement)).toBe(true)
-  await body.focus()
-  await body.evaluate((node) => { if (node instanceof HTMLTextAreaElement) { node.setSelectionRange(2, 9); node.scrollTop = 32 } })
-  await copy.dispatchEvent('click')
-  await dialog.getByRole('alert').waitFor()
-  await expect.poll(() => copied.length).toBe(3)
-  expect(await body.evaluate((node, original) => node === original && node === document.activeElement, originalBody)).toBe(true)
-  expect(await body.evaluate(node => node instanceof HTMLTextAreaElement
-    ? [node.selectionStart, node.selectionEnd, node.scrollTop] : [])).toEqual([2, 9, 32])
-  expect(new Set(copied)).toEqual(new Set([expectedBody]))
-  expect(await page.locator('body > textarea[readonly][style]').count()).toBe(0)
-  await capture(page, `skill-copy-fallback-${theme}`, dialog, body)
-})
-
-it.each(['light', 'dark'] as const)('keeps skill body copy focus, selection and geometry through retry (%s)', async (theme) => {
-  const page = await boot(async (method) => {
-    throw new Error(`Unexpected skill copy method: ${method}`)
-  }, undefined, async (home) => {
-    const directory = join(home, 'skills', 'copy-reviewer')
-    await mkdir(directory, { recursive: true })
-    await writeFile(join(directory, 'SKILL.md'), '---\nname: copy-reviewer\ndescription: Clipboard review fixture.\n---\n\n' + 'Keep the exact review instructions.\n'.repeat(40))
-  })
-  const gates = Array.from({ length: 3 }, () => Promise.withResolvers<undefined>())
-  const copied: string[] = []
-  onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
-  await page.exposeFunction('__copySkillBody', async (text: string) => {
-    const index = copied.length
-    copied.push(text)
-    const gate = gates[index]
-    if (!gate) throw new Error('Duplicate skill clipboard write')
-    await gate.promise
-    if (index === 0) throw new Error('Clipboard temporarily unavailable')
-  })
-  await page.evaluate(() => {
-    const api = globalThis as typeof globalThis & { __copySkillBody(text: string): Promise<void> }
-    Object.defineProperty(navigator, 'clipboard', { configurable: true,
-      value: { writeText: (text: string) => api.__copySkillBody(text) } })
-  })
-  await page.emulateMedia({ colorScheme: theme })
-  await page.getByRole('button', { name: 'Skills', exact: true }).click()
-  await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  await page.locator('.dssm-section').getByRole('textbox', { name: 'Search', exact: true }).fill('copy-reviewer')
-  const row = page.locator('.dssm-skill-row').filter({ has: page.getByText('copy-reviewer', { exact: true }) })
-  await row.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'View details', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Skill details', exact: true })
-  const body = dialog.getByRole('textbox', { name: 'Body', exact: true })
-  const copy = dialog.getByRole('button', { name: 'Copy body', exact: true })
-  await body.waitFor()
-  await page.setViewportSize({ width: theme === 'dark' ? 390 : 1440, height: 900 })
-  const originalCopy = await copy.elementHandle()
-  const originalBody = await body.elementHandle()
-  const copyBounds = await copy.boundingBox()
-  const bodyBounds = await body.boundingBox()
-  await copy.press('Enter')
-  await expect.poll(() => copied.length).toBe(1)
-  expect(await copy.evaluate(node => node === document.activeElement)).toBe(true)
-  await page.keyboard.press('Enter')
-  await page.keyboard.press(' ')
-  expect(copied).toHaveLength(1)
-  gates[0]!.resolve(undefined)
-  const notice = dialog.getByRole('alert')
-  await notice.waitFor()
-  const originalNotice = await notice.elementHandle()
-  expect(await copy.boundingBox()).toEqual(copyBounds)
-  expect(await body.boundingBox()).toEqual(bodyBounds)
-  await copy.press('Enter')
-  await expect.poll(() => copied.length).toBe(2)
-  expect(await copy.evaluate((node, previous) => node === previous && node === document.activeElement, originalCopy)).toBe(true)
-  expect(await notice.evaluate((node, previous) => node === previous, originalNotice)).toBe(true)
-  gates[1]!.resolve(undefined)
-  await dialog.getByText('Copied', { exact: true }).waitFor()
-  expect(await copy.boundingBox()).toEqual(copyBounds)
-  expect(await body.boundingBox()).toEqual(bodyBounds)
-  await copy.press('Enter')
-  await expect.poll(() => copied.length).toBe(3)
-  await body.focus()
-  await body.evaluate((node) => { if (node instanceof HTMLTextAreaElement) { node.setSelectionRange(2, 9); node.scrollTop = 32 } })
-  gates[2]!.resolve(undefined)
-  await expect.poll(() => copy.getAttribute('aria-busy')).toBe('false')
-  expect(await body.evaluate((node, previous) => node === previous && node === document.activeElement, originalBody)).toBe(true)
-  expect(await body.evaluate(node => node instanceof HTMLTextAreaElement
-    ? [node.selectionStart, node.selectionEnd, node.scrollTop] : [])).toEqual([2, 9, 32])
-  expect(new Set(copied).size).toBe(1)
-  const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-  await mkdir(screenshots, { recursive: true })
-  await page.screenshot({ path: join(screenshots, `skill-copy-${theme}.png`), animations: 'disabled' })
-})
-
-it.each([
-  ...(['removed', 'regrouped', 'retained'] as const).map(change => ({ change, close: 'escape' as const })),
-  ...(['button', 'mask'] as const).map(close => ({ change: 'removed' as const, close })),
-])('returns connector detail focus after a $change catalog change (close=$close)', async ({ change, close }) => {
-  const response = Promise.withResolvers<undefined>()
-  onTestFinished(() => { response.resolve(undefined) })
-  const entry = { id: 'return-connector', version: '1.0.0', name: 'Return connector', visibility: 'PERSONAL',
-    canEdit: true, reviewStatus: 'DRAFT', category: 'business-systems', authMode: 'none', tools: [] }
-  let refreshing = false
-  let reads = 0
-  const page = await boot(async (method) => {
-    switch (method) {
-      case 'connectors.list':
-        if (!refreshing) return [entry]
-        if (++reads !== 1) throw new Error('Duplicate return catalog read')
-        await response.promise
-        return change === 'removed' ? [] : [{ ...entry, name: 'Return connector refreshed',
-          category: change === 'regrouped' ? 'data-analysis' : entry.category }]
-      default: throw new Error(`Unexpected return focus method: ${method}`)
-    }
-  })
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  const catalog = page.getByRole('region', { name: 'Connectors', exact: true })
-  await catalog.getByRole('tab', { name: 'Mine', exact: true }).click()
-  const search = catalog.getByRole('searchbox', { name: 'Search', exact: true })
-  await search.fill('Return')
-  await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-  const originalSearch = await search.elementHandle()
-  const trigger = catalog.getByRole('button', { name: entry.name, exact: true })
-  const originalTrigger = await trigger.elementHandle()
-  await trigger.click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: 'Close', exact: true }).focus()
-  refreshing = true
-  await page.evaluate(() => { globalThis.dispatchEvent(new CustomEvent('control-product-event', { detail: { type: 'catalog.changed' } })) })
-  await expect.poll(() => reads).toBe(1)
-  response.resolve(undefined)
-  if (change === 'removed') await catalog.getByRole('button', { name: entry.name, exact: true }).waitFor({ state: 'hidden' })
-  else await catalog.getByRole('button', { name: 'Return connector refreshed', exact: true }).waitFor()
-  if (close === 'escape') await page.keyboard.press('Escape')
-  else if (close === 'mask') await page.locator('[role="presentation"] > [aria-hidden="true"]').last().click({ position: { x: 4, y: 4 } })
-  else await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await dialog.waitFor({ state: 'hidden' })
-  const target = change === 'retained' ? catalog.getByRole('button', { name: 'Return connector refreshed', exact: true }) : search
-  await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-  expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
-  expect(await search.inputValue()).toBe('Return')
-  expect(await search.evaluate(node => node instanceof HTMLInputElement ? [node.selectionStart, node.selectionEnd] : [])).toEqual([1, 4])
-  if (change === 'retained') expect(await target.evaluate((node, previous) => node === previous, originalTrigger)).toBe(true)
-  if (change === 'removed' && close === 'escape') await capture(page, 'connector-return-detail', catalog, target)
 })
 
 async function capture(page: Page, name: string, region: Locator, focused: Locator) {
@@ -1229,7 +860,6 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
 it.each((['light', 'dark'] as const).flatMap(theme => (['button', 'escape'] as const).map(dismissal => ({ theme, dismissal }))))(
   'retains the connector draft viewport and selection after keeping a long edit ($theme, $dismissal)', async ({ theme, dismissal }) => {
     const page = await boot(async (method) => {
-      if (method === 'connectors.list') return []
       throw new Error(`Unexpected draft viewport method: ${method}`)
     })
     await page.emulateMedia({ colorScheme: theme })
@@ -1264,135 +894,6 @@ it.each((['light', 'dark'] as const).flatMap(theme => (['button', 'escape'] as c
   },
 )
 
-it.each([
-  ...(['tool', 'more', 'search', 'close'] as const).map(focus => ({ outcome: 'reduced' as const, focus })),
-  ...(['tool', 'search', 'close'] as const).map(focus => ({ outcome: 'empty' as const, focus })),
-  { outcome: 'failed' as const, focus: 'tool' as const },
-])('keeps connector tool browsing focus after a $outcome refresh (focus=$focus)', async ({ outcome, focus }) => {
-  const response = Promise.withResolvers<undefined>()
-  onTestFinished(() => { response.resolve(undefined) })
-  const tools = Array.from({ length: 21 }, (_, index) => ({ name: `order.get_${index}`, displayName: `Read order ${index}`,
-    description: `Read order capability ${index}`, access: 'READ' }))
-  const entry = { id: 'tools-focus', version: '1.0.0', name: 'Tools focus connector', visibility: 'COMPANY',
-    reviewStatus: 'PUBLISHED', authMode: 'oauth', authorizationStatus: 'AUTHORIZED', tools }
-  let reads = 0
-  let writes = 0
-  const page = await boot(async (method) => {
-    switch (method) {
-      case 'connectors.list':
-        if (++reads === 1) return [entry]
-        if (reads === 3 && outcome === 'empty') return [entry]
-        if (reads !== 2) throw new Error('Duplicate tool refresh')
-        await response.promise
-        return outcome === 'failed'
-          ? { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture tool refresh failure', retryable: true, resources: [] } }
-          : [{ ...entry, authorizationStatus: 'REQUIRED', tools: outcome === 'empty' ? [] : tools.slice(0, 2) }]
-      case 'connectors.authorization.revoke': writes++; return { connectorId: entry.id, status: 'REQUIRED' }
-      case 'connectors.authorization.begin': writes++; return { connectorId: entry.id, status: 'PENDING', authorizationUrl: 'https://example.test/oauth' }
-      case 'connectors.authorization.status': return { connectorId: entry.id, status: 'AUTHORIZED' }
-      default: throw new Error(`Unexpected tools focus method: ${method}`)
-    }
-  })
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  await page.getByRole('button', { name: entry.name, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Connector details', exact: true })
-  const disclosure = dialog.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'View capabilities (21)' }) }).first()
-  await dialog.locator('summary').filter({ hasText: 'View capabilities (21)' }).click()
-  const input = dialog.getByRole('searchbox', { name: 'Search capabilities', exact: true })
-  await input.fill('order')
-  await input.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
-  const originalInput = await input.elementHandle(), originalDisclosure = await disclosure.elementHandle()
-  await dialog.getByRole('combobox', { name: 'Capability type', exact: true }).selectOption('READ')
-  const first = dialog.locator('summary').filter({ has: page.getByText('Read order 0', { exact: true }) })
-  await first.click()
-  const originalFirst = await first.elementHandle()
-  if (outcome === 'empty') await dialog.getByRole('button', { name: 'Show more (20 / 21 shown)', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Disconnect account', exact: true }).click()
-  await expect.poll(() => reads).toBe(2)
-  const source = focus === 'tool' ? dialog.locator('summary').filter({ has: page.getByText('Read order 19', { exact: true }) })
-    : focus === 'more' ? dialog.getByRole('button', { name: 'Show more (20 / 21 shown)', exact: true })
-      : focus === 'search' ? input : dialog.getByRole('button', { name: 'Close', exact: true })
-  await source.focus()
-  response.resolve(undefined)
-  if (outcome === 'failed') await dialog.getByRole('alert').waitFor()
-  else await dialog.getByRole('button', { name: 'Connect account', exact: true }).waitFor()
-  const target = outcome === 'failed' ? dialog.getByRole('button', { name: 'Refresh', exact: true })
-    : focus === 'close' ? source
-      : outcome === 'empty' ? dialog.getByRole('heading', { name: 'Business capabilities', exact: true }) : input
-  await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-  if (outcome === 'reduced') {
-    expect(await input.inputValue()).toBe('order')
-    expect(await dialog.getByRole('combobox', { name: 'Capability type', exact: true }).inputValue()).toBe('READ')
-    expect(await first.evaluate((node, original) => node === original
-      && node.parentElement instanceof HTMLDetailsElement && node.parentElement.open, originalFirst)).toBe(true)
-  }
-  expect(reads).toBe(2)
-  expect(writes).toBe(1)
-  if (focus === 'tool') await capture(page, `connector-tools-${outcome}`, dialog, target)
-  if (outcome === 'empty') {
-    expect(await originalInput?.evaluate(node => node.isConnected && node.closest('[hidden]') !== null)).toBe(true)
-    expect(await originalDisclosure?.evaluate(node => node.isConnected && node instanceof HTMLDetailsElement && node.open)).toBe(true)
-    await dialog.getByRole('button', { name: 'Connect account', exact: true }).press('Enter')
-    const authorized = dialog.getByRole('button', { name: 'Disconnect account', exact: true })
-    await expect.poll(() => reads).toBe(3)
-    await expect.poll(() => authorized.getAttribute('aria-disabled')).toBe('false')
-    await expect.poll(() => authorized.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    expect(await input.evaluate((node, previous) => node === previous, originalInput)).toBe(true)
-    expect(await disclosure.evaluate((node, previous) => node === previous
-      && node instanceof HTMLDetailsElement && node.open, originalDisclosure)).toBe(true)
-    expect(await input.inputValue()).toBe('order')
-    expect(await input.evaluate(node => node instanceof HTMLInputElement && [node.selectionStart, node.selectionEnd])).toEqual([1, 3])
-    expect(await dialog.getByRole('combobox', { name: 'Capability type', exact: true }).inputValue()).toBe('READ')
-    expect(await dialog.getByRole('listitem').count()).toBe(21)
-    expect(writes).toBe(2)
-    if (focus === 'tool') await capture(page, 'connector-tools-restored', dialog, authorized)
-  }
-})
-
-it.each([false, true])(
-  'recovers connector authorization refresh focus (elsewhere=%s)', async (elsewhere) => {
-    const response = Promise.withResolvers<undefined>()
-    onTestFinished(() => { response.resolve(undefined) })
-    const entry = { id: 'refresh-focus', version: '1.0.0', name: 'Refresh focus connector', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', authMode: 'oauth',
-      authorizationStatus: 'AUTHORIZED', tools: [{ name: 'order.get', displayName: 'Read order', access: 'READ' }] }
-    let reads = 0
-    let writes = 0
-    const page = await boot(async (method) => {
-      switch (method) {
-        case 'connectors.list':
-          if (++reads === 2) return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture refresh failure', retryable: true, resources: [] } }
-          if (reads === 3) await response.promise
-          if (reads > 3) throw new Error('Duplicate detail refresh')
-          return [{ ...entry, authorizationStatus: writes ? 'REQUIRED' : 'AUTHORIZED' }]
-        case 'connectors.authorization.revoke': writes++; return { connectorId: entry.id, status: 'REQUIRED' }
-        default: throw new Error(`Unexpected connector refresh method: ${method}`)
-      }
-    })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    await page.getByRole('button', { name: entry.name, exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Connector details', exact: true })
-    await dialog.getByRole('button', { name: 'Disconnect account', exact: true }).press('Enter')
-    await dialog.getByRole('alert').waitFor()
-    const retry = dialog.getByRole('button', { name: 'Refresh', exact: true })
-    const original = await retry.elementHandle()
-    await retry.press('Enter')
-    await expect.poll(() => reads).toBe(3)
-    expect(await retry.evaluate((node, prior) => node === prior && node === globalThis.document.activeElement, original)).toBe(true)
-    await page.keyboard.press('Enter')
-    expect(reads).toBe(3)
-    const close = dialog.getByRole('button', { name: 'Close', exact: true })
-    if (elsewhere) await close.focus()
-    response.resolve(undefined)
-    await dialog.getByRole('heading', { name: 'Business capabilities', exact: true }).waitFor()
-    const target = elsewhere ? close : dialog.getByRole('button', { name: 'Connect account', exact: true })
-    await expect.poll(() => target.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    expect(await retry.count()).toBe(0)
-    expect(writes).toBe(1)
-    if (!elsewhere) await capture(page, 'connector-refresh-oauth', dialog, target)
-  },
-)
-
 it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, true].map(elsewhere => ({ stage, elsewhere }))))(
   'hands off submission focus after $stage completes (elsewhere=$elsewhere)', async ({ stage, elsewhere }) => {
     const response = Promise.withResolvers<undefined>()
@@ -1420,9 +921,9 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
     await page.evaluate((failPreparation) => {
       let preparations = 0
       document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-        name: 'Focus skill', prepare: async () => {
+        name: 'Focus expert', prepare: async () => {
           if (failPreparation && ++preparations === 1) throw new Error('Fixture preparation failure')
-          return { resourceKey: 'skills/focus', files: { 'skills/focus/SKILL.md': 'ZmlsZQ==' } }
+          return { resourceKey: 'experts/focus', files: { 'experts/focus/config/SOUL.md': 'ZmlsZQ==' } }
         },
       } }))
     }, stage === 'prepare')
@@ -1448,144 +949,6 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
     expect(submissions).toBe(stage === 'submit' ? 1 : 0)
     expect(inspections).toBe(stage === 'inspect' ? 2 : 1)
     if (!elsewhere && stage === 'submit') await capture(page, 'submission-complete', dialog, focused)
-  },
-)
-
-it.each([
-  ...(['card', 'details'] as const).flatMap(surface => (['removed', 'cleanup'] as const).flatMap(outcome =>
-    [false, true].map(elsewhere => ({ surface, outcome, elsewhere, dismissal: 'close' as const })))),
-  { surface: 'details' as const, outcome: 'cleanup' as const, elsewhere: false, dismissal: 'mask' as const },
-  { surface: 'card' as const, outcome: 'cleanup' as const, elsewhere: false, dismissal: 'header' as const },
-])(
-  'recovers connector deletion from $surface ($outcome, elsewhere=$elsewhere, dismissal=$dismissal)', async ({ surface, outcome, elsewhere, dismissal }) => {
-    const response = Promise.withResolvers<undefined>()
-    onTestFinished(() => { response.resolve(undefined) })
-    const entry = { id: 'delete-focus', version: '1.0.0', name: 'Receipt connector', visibility: 'PERSONAL',
-      canEdit: true, canSubmit: true, canDelete: true, reviewStatus: 'DRAFT', authMode: 'none', tools: [] }
-    let removed = false
-    let writes = 0
-    let reads = 0
-    const page = await boot(async (method) => {
-      switch (method) {
-        case 'connectors.list': reads++; return removed ? [] : [entry]
-        case 'extensions.connector.delete':
-          if (++writes !== 1) throw new Error('Duplicate connector deletion')
-          await response.promise
-          removed = true
-          return outcome === 'removed' ? { id: entry.id, removed: true } : { fixtureFailure: {
-            code: 'CONNECTOR_DELETE_CLEANUP_FAILED', message: 'Synthetic cleanup failure', retryable: false,
-            resources: [{ kind: 'connector', id: entry.id }],
-          } }
-        default: throw new Error(`Unexpected connector deletion method: ${method}`)
-      }
-    })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    const catalog = page.getByRole('region', { name: 'Connectors', exact: true })
-    await catalog.getByRole('tab', { name: 'Mine', exact: true }).click()
-    const search = catalog.getByRole('searchbox', { name: 'Search', exact: true })
-    await search.fill('Receipt')
-    await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-    const original = await search.elementHandle()
-    if (surface === 'details') await catalog.getByRole('button', { name: entry.name, exact: true }).click()
-    const area = surface === 'details' ? page.getByRole('dialog') : catalog
-    await area.getByRole('button', { name: 'More actions', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: `Delete “${entry.name}”?`, exact: true })
-    const action = dialog.locator('button[aria-busy]')
-    await action.press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    await expect.poll(() => action.getAttribute('aria-busy')).toBe('true')
-    expect(await action.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    const other = catalog.getByRole('tab', { name: 'Mine', exact: true })
-    if (elsewhere) await other.focus()
-    response.resolve(undefined)
-    if (outcome === 'cleanup') {
-      await dialog.getByRole('alert').waitFor()
-      const close = dialog.getByRole('button', { name: 'Close', exact: true }).last()
-      await expect.poll(() => (elsewhere ? other : close).evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-      if (elsewhere) await page.keyboard.press('Escape')
-      else if (dismissal === 'mask') await page.locator('[role="presentation"] > [aria-hidden="true"]').last().click({ position: { x: 4, y: 4 } })
-      else if (dismissal === 'header') await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
-      else await close.press('Enter')
-    }
-    await dialog.waitFor({ state: 'hidden' })
-    const focused = elsewhere ? other : search
-    await expect.poll(() => focused.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    expect(await page.getByRole('dialog').count()).toBe(0)
-    expect(await catalog.getByRole('button', { name: entry.name, exact: true }).count()).toBe(0)
-    expect(await search.evaluate((node, previous) => node === previous, original)).toBe(true)
-    expect(await search.inputValue()).toBe('Receipt')
-    expect(await search.evaluate(node => node instanceof HTMLInputElement && [node.selectionStart, node.selectionEnd])).toEqual([1, 4])
-    expect(writes).toBe(1)
-    expect(reads).toBe(2)
-    if (outcome === 'removed' && surface === 'card' && !elsewhere || dismissal === 'mask') {
-      await capture(page, `connector-delete-${outcome}-${dismissal}`, catalog, focused)
-    }
-  },
-)
-
-it.each((['identity', 'retry', 'removed', 'failed'] as const)
-  .flatMap(transition => [false, true].map(elsewhere => ({ transition, elsewhere }))))(
-  'recovers connector catalog focus after $transition with elsewhere=$elsewhere', async ({ transition, elsewhere }) => {
-    const response = Promise.withResolvers<undefined>()
-    const identity = Promise.withResolvers<undefined>()
-    onTestFinished(() => { response.resolve(undefined); identity.resolve(undefined) })
-    const failure = { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture read failure', retryable: true, resources: [] } }
-    let reads = 0
-    let identityRetries = 0
-    let allowIdentity = false
-    const label = 'Connectors'
-    const entry = { id: 'focus-entry', name: 'Focus entry', version: '1.0.0', visibility: 'COMPANY',
-      reviewStatus: 'PUBLISHED', authMode: 'none', tools: [] }
-    const page = await boot(async (method) => {
-      if (method === 'connectors.refresh') return { connectedIds: [], unavailableIds: [] }
-      if (method !== 'connectors.list') throw new Error(`Unexpected catalog focus method: ${method}`)
-      if (++reads === 1 && transition !== 'identity') return transition === 'retry' ? failure : [entry]
-      if (reads !== (transition === 'identity' ? 1 : 2)) throw new Error('Unexpected duplicate catalog read')
-      await response.promise
-      return transition === 'failed' ? failure : []
-    }, async () => {
-      if (transition === 'identity') {
-        if (!allowIdentity) return failure
-        identityRetries++
-        await identity.promise
-      }
-      return { authenticated: true, employeeId: 'employee-fixture', displayName: 'Control reviewer' }
-    })
-    const navigation = page.getByRole('button', { name: label, exact: true })
-    await navigation.click()
-    const region = page.getByRole('region', { name: label, exact: true })
-    const retrying = transition === 'identity' || transition === 'retry'
-    const control = region.getByRole('button', { name: retrying ? 'Retry' : 'Refresh', exact: true })
-    const card = region.getByRole('button', { name: entry.name, exact: true })
-    if (retrying) await region.getByRole('alert').waitFor()
-    else await card.waitFor()
-    const original = await control.elementHandle()
-    const box = await control.boundingBox()
-    allowIdentity = true
-    await control.press('Enter')
-    await expect.poll(() => transition === 'identity' ? identityRetries : reads).toBe(transition === 'identity' ? 1 : 2)
-    expect(await control.getAttribute('aria-disabled')).toBe('true')
-    expect(await control.evaluate(node => node instanceof HTMLButtonElement && node.disabled)).toBe(false)
-    expect(await control.boundingBox()).toEqual(box)
-    expect(await control.evaluate((node, previous) => node === previous, original)).toBe(true)
-    await page.keyboard.press('Enter')
-    expect(transition === 'identity' ? identityRetries : reads).toBe(transition === 'identity' ? 1 : 2)
-    if (!retrying) await card.focus()
-    const other = transition === 'identity' ? navigation : region.getByRole('searchbox')
-    if (elsewhere) await other.focus()
-    identity.resolve(undefined)
-    if (transition === 'identity') {
-      await expect.poll(() => reads).toBe(1)
-      await expect.poll(() => (elsewhere ? other : region).evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    }
-    response.resolve(undefined)
-    if (transition === 'failed') await region.getByRole('alert').waitFor()
-    else await region.getByText('No connectors in the marketplace yet. Personal connectors appear here after publication is approved.', { exact: true }).waitFor()
-    const focused = elsewhere ? other : region
-    await expect.poll(() => focused.evaluate(node => node === globalThis.document.activeElement)).toBe(true)
-    expect(await card.count()).toBe(0)
-    if (!elsewhere && transition !== 'failed') await capture(page, `connector-catalog-focus-${transition}`, region, focused)
   },
 )
 
@@ -1617,7 +980,7 @@ it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication
           const result = await api.__controlInvoke('fixture.content.prepare')
           if (typeof result === 'object' && result !== null && 'fixtureFailure' in result) throw new Error('Fixture content read failure')
         }
-        return { resourceKey: 'skills/focus-publication', files: { 'skills/focus-publication/SKILL.md': 'ZmlsZQ==' } }
+        return { resourceKey: 'experts/focus-publication', files: { 'experts/focus-publication/config/SOUL.md': 'ZmlsZQ==' } }
       },
     } }))
   }, stage)
@@ -1660,74 +1023,6 @@ it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication
   expect(await composer.textContent()).toBe('Retain the conversation draft.')
 })
 
-it.each((['delete', 'submit'] as const).flatMap(action => (['latin', 'chinese'] as const).map(language => ({ action, language }))))(
-  'keeps a long connector $action confirmation readable through retry ($language)', async ({ action, language }) => {
-    const name = (language === 'latin' ? 'OperationalReferenceConnector' : '订单处理与企业运营资料连接器').repeat(6).slice(0, 80)
-    const entry = { id: 'long-confirmation', version: '1.0.0', name, visibility: 'PERSONAL', reviewStatus: 'DRAFT',
-      canEdit: true, canDelete: true, canSubmit: true }
-    const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
-    onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
-    let writes = 0, completed = false
-    const method = action === 'delete' ? 'extensions.connector.delete' : 'extensions.submit'
-    const page = await boot(async (requested) => {
-      if (requested === 'connectors.list') return completed ? action === 'delete' ? [] : [{ ...entry, canSubmit: false, reviewStatus: 'SUBMITTED' }] : [entry]
-      if (requested === method) {
-        const gate = gates[writes++]
-        if (!gate) throw new Error('Unexpected duplicate confirmation write')
-        await gate.promise
-        if (writes === 1) return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture confirmation failure', retryable: true, resources: [] } }
-        completed = true
-        return action === 'delete' ? { id: entry.id, removed: true } : { id: entry.id, version: entry.version, submitted: true }
-      }
-      throw new Error(`Unexpected long confirmation method: ${requested}`)
-    })
-    await page.emulateMedia({ colorScheme: language === 'latin' ? 'light' : 'dark' })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    const catalog = page.getByRole('region', { name: 'Connectors', exact: true })
-    await catalog.getByRole('tab', { name: 'Mine', exact: true }).click()
-    const search = catalog.getByRole('searchbox', { name: 'Search', exact: true })
-    await search.fill(language === 'latin' ? 'Operational' : '订单')
-    const input = await search.elementHandle()
-    const trigger = catalog.getByRole('button', { name: 'More actions', exact: true })
-    await trigger.click()
-    await page.getByRole('menuitem', { name: action === 'delete' ? 'Delete' : 'Submit for publication', exact: true }).click()
-    const dialog = page.getByRole('dialog').last()
-    await page.setViewportSize({ width: 390, height: 560 })
-    const title = dialog.getByRole('heading')
-    const close = dialog.getByRole('button', { name: 'Close', exact: true })
-    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
-    const submit = dialog.locator('button[aria-busy]').last()
-    const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-    await mkdir(screenshots, { recursive: true })
-    await page.screenshot({ path: join(screenshots, `connector-${action}-${language}-confirmation.png`), animations: 'disabled' })
-    for (const control of [title, close, cancel, submit]) expect(await controlIsUnclipped(control)).toBe(true)
-    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    const button = await submit.elementHandle()
-    await submit.press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    gates[0]!.resolve(undefined)
-    const notice = await dialog.getByRole('alert').elementHandle()
-    for (const control of [title, close, cancel, submit]) expect(await controlIsUnclipped(control)).toBe(true)
-    const titleBounds = await title.boundingBox(), submitBounds = await submit.boundingBox()
-    await submit.press('Enter')
-    await expect.poll(() => writes).toBe(2)
-    expect(await title.boundingBox()).toEqual(titleBounds)
-    expect(await submit.boundingBox()).toEqual(submitBounds)
-    expect(await submit.evaluate((node, original) => node === original && node === document.activeElement, button)).toBe(true)
-    expect(await dialog.getByRole('alert').evaluate((node, original) => node === original, notice)).toBe(true)
-    await page.keyboard.press('Enter')
-    await page.keyboard.press(' ')
-    await page.keyboard.press('Escape')
-    expect(writes).toBe(2)
-    expect(await dialog.isVisible()).toBe(true)
-    await capture(page, `connector-${action}-${language}-confirmation-retry`, dialog, submit)
-    gates[1]!.resolve(undefined)
-    await dialog.waitFor({ state: 'hidden' })
-    await expect.poll(() => (action === 'delete' ? search : trigger).evaluate(node => node === document.activeElement)).toBe(true)
-    expect(await search.evaluate((node, original) => node === original, input)).toBe(true)
-  },
-)
-
 it.each(['light', 'dark'] as const)('keeps long publication review readable with reachable actions (%s)', async (theme) => {
   const reviewNote = '请补充参考资料并核对模板中的字段说明，确保每一步均可独立验证。'.repeat(60)
   const name = 'PublicationReview'.repeat(5)
@@ -1742,7 +1037,7 @@ it.each(['light', 'dark'] as const)('keeps long publication review readable with
   await composer.focus()
   await page.evaluate((name) => {
     document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-      name, prepare: async () => ({ resourceKey: 'skills/review', files: { 'skills/review/SKILL.md': 'ZmlsZQ==' } }),
+      name, prepare: async () => ({ resourceKey: 'experts/review', files: { 'experts/review/config/SOUL.md': 'ZmlsZQ==' } }),
     } }))
   }, name)
   const dialog = page.getByRole('dialog', { name: 'Submit for publication', exact: true })
@@ -1806,117 +1101,71 @@ it('returns to the feedback draft and caret after removing a screenshot', async 
   }
 })
 
-it.each(['feedback', 'authorize', 'revoke', 'resource-delete', 'resource-submit'] as const)(
-  'retains %s submission focus through a failed request and retry', async (surface) => {
-    const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
-    onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
-    const authorization = surface === 'authorize' || surface === 'revoke'
-    const resource = surface === 'resource-delete' || surface === 'resource-submit'
-    const method = { feedback: 'support.feedback.submit',
-      authorize: 'connectors.authorization.begin', revoke: 'connectors.authorization.revoke',
-      'resource-delete': 'extensions.connector.delete', 'resource-submit': 'extensions.submit' }[surface]
-    let writes = 0
-    const page = await boot(async (requested) => {
-      if (requested === method) {
-        const gate = gates[writes++]
-        if (surface === 'feedback' && writes === 3) return { id: 'focus-receipt' }
-        if (!gate) throw new Error('Duplicate submission')
-        await gate.promise
-        return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture write failure', retryable: true, resources: [] } }
-      }
-      switch (requested) {
-        case 'connectors.list': return resource ? [{ id: 'focus-resource', version: '1.0.0', name: 'Focus resource', visibility: 'PERSONAL',
-          canEdit: true, canSubmit: true, canDelete: true, reviewStatus: 'DRAFT' }] : authorization ? [{ id: 'focus-connector', version: '1.0.0',
-          name: 'Focus connector', visibility: 'COMPANY', reviewStatus: 'PUBLISHED', canConfigure: true,
-          authorizationStatus: surface === 'revoke' ? 'AUTHORIZED' : 'REQUIRED', authMode: 'oauth', tools: [] }] : []
-        default: throw new Error(`Unexpected submission method: ${requested}`)
-      }
-    })
-    onTestFinished(async ({ task }) => {
-      if (task.result?.state !== 'fail') return
-      const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-      await mkdir(screenshots, { recursive: true })
-      await page.screenshot({ path: join(screenshots, `submission-${surface}-failure.png`) })
-      await writeFile(join(screenshots, `submission-${surface}-failure.txt`), await page.locator('body').innerText())
-    })
-    if (surface === 'feedback') {
-      await waitForInitialComposer(page)
-      await page.getByRole('button', { name: 'Control reviewer', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Feedback', exact: true }).click()
-      await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Retain my feedback.')
-    } else {
-      await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-      if (resource) {
-        await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-        await page.getByRole('button', { name: 'More actions', exact: true }).click()
-        await page.getByRole('menuitem', { name: surface === 'resource-delete' ? 'Delete' : 'Submit for publication', exact: true }).click()
-      } else {
-        await page.getByText('Focus connector', { exact: true }).click()
-      }
+it('retains feedback submission focus through a failed request and retry', async () => {
+  const surface = 'feedback'
+  const gates = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
+  const method = 'support.feedback.submit'
+  let writes = 0
+  const page = await boot(async (requested) => {
+    if (requested === method) {
+      const gate = gates[writes++]
+      if (writes === 3) return { id: 'focus-receipt' }
+      if (!gate) throw new Error('Duplicate submission')
+      await gate.promise
+      return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture write failure', retryable: true, resources: [] } }
     }
-    const region = page.getByRole('dialog').last()
-    const actionName = { feedback: 'Submit feedback', authorize: 'Connect account', revoke: 'Disconnect account',
-      'resource-delete': 'Delete', 'resource-submit': 'Submit for publication' }[surface]
-    await region.getByRole('button', { name: actionName, exact: true }).waitFor()
-    const action = region.locator('button[aria-busy]').last()
-    if (authorization) {
-      await page.emulateMedia({ colorScheme: 'dark' })
-      await page.setViewportSize({ width: 390, height: 560 })
-    }
-    const actionBounds = await action.boundingBox()
-    const cancel = ['resource-delete', 'resource-submit'].includes(surface)
-      ? await region.getByRole('button', { name: 'Cancel', exact: true }).elementHandle() : null
-    const cancelBounds = await cancel?.boundingBox()
+    throw new Error(`Unexpected feedback method: ${requested}`)
+  })
+  onTestFinished(async ({ task }) => {
+    if (task.result?.state !== 'fail') return
+    const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
+    await mkdir(screenshots, { recursive: true })
+    await page.screenshot({ path: join(screenshots, `submission-${surface}-failure.png`) })
+    await writeFile(join(screenshots, `submission-${surface}-failure.txt`), await page.locator('body').innerText())
+  })
+  await waitForInitialComposer(page)
+  await page.getByRole('button', { name: 'Control reviewer', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Feedback', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Retain my feedback.')
+  const region = page.getByRole('dialog').last()
+  await region.getByRole('button', { name: 'Submit feedback', exact: true }).waitFor()
+  const action = region.locator('button[aria-busy]').last()
+  const actionBounds = await action.boundingBox()
+  await action.press('Enter')
+  await expect.poll(() => writes).toBe(1)
+  expect(await action.boundingBox()).toEqual(actionBounds)
+  expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press(' ')
+  expect(writes).toBe(1)
+  gates[0]!.resolve(undefined)
+  const notice = await region.getByRole('alert').elementHandle()
+  await expect.poll(() => action.getAttribute('aria-busy')).toBe('false')
+  expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 390, height: 560 })
+  const retryBounds = await action.boundingBox()
+  await action.press('Enter')
+  await expect.poll(() => writes).toBe(2)
+  expect(await action.boundingBox()).toEqual(retryBounds)
+  expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
+  expect(await region.getByRole('alert').evaluate((node, original) => node === original, notice)).toBe(true)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press(' ')
+  expect(writes).toBe(2)
+  await capture(page, `submission-${surface}`, region, action)
+  gates[1]!.resolve(undefined)
+  await expect.poll(() => action.getAttribute('aria-busy')).toBe('false')
+  expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
+  if (surface === 'feedback') {
+    expect(await region.getByRole('textbox', { name: 'Message', exact: true }).inputValue()).toBe('Retain my feedback.')
     await action.press('Enter')
-    await expect.poll(() => writes).toBe(1)
-    expect(await action.boundingBox()).toEqual(actionBounds)
-    if (cancel) expect(await cancel.boundingBox()).toEqual(cancelBounds)
-    expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
-    await page.keyboard.press('Enter')
-    await page.keyboard.press(' ')
-    expect(writes).toBe(1)
-    gates[0]!.resolve(undefined)
-    const notice = await region.getByRole('alert').elementHandle()
-    await expect.poll(() => action.getAttribute('aria-busy')).toBe('false')
-    expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
-    if (authorization) {
-      expect(await action.boundingBox()).toEqual(actionBounds)
-    }
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await page.setViewportSize({ width: 390, height: 560 })
-    const retryBounds = await action.boundingBox()
-    const retryCancelBounds = await cancel?.boundingBox()
-    await action.press('Enter')
-    await expect.poll(() => writes).toBe(2)
-    expect(await action.boundingBox()).toEqual(retryBounds)
-    if (cancel) expect(await cancel.boundingBox()).toEqual(retryCancelBounds)
-    expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
-    expect(await region.getByRole('alert').evaluate((node, original) => node === original, notice)).toBe(true)
-    await page.keyboard.press('Enter')
-    await page.keyboard.press(' ')
-    expect(writes).toBe(2)
-    await capture(page, `submission-${surface}`, region, action)
-    if (authorization) {
-      expect(await controlIsUnclipped(action)).toBe(true)
-      expect(await controlIsUnclipped(region.getByRole('alert'))).toBe(true)
-      expect(await action.evaluate((node) => {
-        const range = node.ownerDocument.createRange()
-        range.selectNodeContents(node.querySelector('[aria-hidden="false"]') ?? node)
-        const label = range.getBoundingClientRect(), button = node.getBoundingClientRect()
-        return label.width <= button.width && label.height <= button.height
-      })).toBe(true)
-    }
-    gates[1]!.resolve(undefined)
-    await expect.poll(() => action.getAttribute('aria-busy')).toBe('false')
-    expect(await action.evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
-    if (surface === 'feedback') {
-      expect(await region.getByRole('textbox', { name: 'Message', exact: true }).inputValue()).toBe('Retain my feedback.')
-      await action.press('Enter')
-      await region.getByText('focus-receipt', { exact: true }).waitFor()
-      expect(await region.getByRole('textbox', { name: 'Message', exact: true })
-        .evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
-    }
-  },
+    await region.getByText('focus-receipt', { exact: true }).waitFor()
+    expect(await region.getByRole('textbox', { name: 'Message', exact: true })
+      .evaluate(node => node === globalThis.globalThis.document.activeElement)).toBe(true)
+  }
+},
 )
 
 it.each([
@@ -1924,7 +1173,7 @@ it.each([
   { surface: 'select', focused: 'error' }, { surface: 'select', focused: 'other' },
 ] as const)('keeps library feedback retry stable and recovers removed error focus ($surface, $focused)', async ({ surface, focused }) => {
   const now = '2026-11-13T01:00:00Z'
-  const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Feedback library', description: 'Retained controls',
+  const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Feedback library',
     scope: 'PERSONAL', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
     version: 1, createdAt: now, updatedAt: now }
   const data = Array.from(new TextEncoder().encode(Array.from({ length: 60 }, (_, index) => `Retained reader line ${index}\n\n`).join('')))
@@ -1946,22 +1195,25 @@ it.each([
     }
     switch (method) {
       case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+      case 'library.files.list': return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
+      case 'library.personal.ensure':
       case 'library.get': return library
       case 'library.entries.list': return { data: [file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
-      case 'library.files.preview.open': return { transferId: 'retained-reader', byteLength: data.length, maxBytes: 100000,
+      case 'library.files.preview.open': return { transferId: '88888888-8888-4888-8888-888888888888', fileName: file.name, byteLength: data.length, maxBytes: 100000,
         chunkSize: data.length, mediaType: 'text/markdown' }
       case 'library.files.preview.read': return { data, offset: 0, eof: true }
+      case 'library.entries.access':
       case 'library.files.preview.close':
       case 'library.files.upload.discard': return true
       default: throw new Error(`Unexpected library feedback method: ${method}`)
     }
   })
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
-  await page.getByRole('button', { name: 'Feedback library Retained controls', exact: true }).click()
-  if (surface === 'download') await page.getByRole('button', { name: /^Retained reader.md/ }).click()
+  await page.getByRole('button', { name: 'My files', exact: true }).click()
+  if (surface === 'download') await page.getByRole('button', { name: `${file.name} ${library.name}`, exact: true }).click()
   else await page.getByRole('button', { name: 'Upload files', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: surface === 'download' ? file.name : 'Upload files', exact: true })
-  const action = dialog.getByRole('button', { name: surface === 'download' ? 'Download original' : 'Choose local files', exact: true })
+  const action = dialog.getByRole('button', { name: surface === 'download' ? 'Download original' : 'Choose files', exact: true })
   const close = dialog.getByRole('button', { name: 'Close', exact: true }).last()
   if (surface === 'download') await dialog.getByText('Retained reader line 0', { exact: true }).waitFor()
   await action.press('Enter')
@@ -2188,13 +1440,12 @@ it.each(['success', 'failure'] as const)('preserves newer library folder feedbac
   await browser.getByRole('button', { name: 'Parent folder', exact: true }).waitFor()
 })
 
-it.each(['Expert kits', 'Skills', 'Connectors', 'Libraries'] as const)(
+it.each(['Expert kits', 'Libraries'] as const)(
   'clears expired employee content behind one shared authorization prompt for %s', async (panel) => {
     let authenticated = true, writes = 0
     const authorization = Promise.withResolvers<undefined>()
     onTestFinished(() => { authorization.resolve(undefined) })
     const page = await boot(async (method) => {
-      if (method === 'connectors.list') return []
       if (method === 'library.list' || method === 'library.files.list') return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
       if (method === 'auth.ensureDingTalk') {
         writes++

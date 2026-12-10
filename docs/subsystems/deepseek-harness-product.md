@@ -1,15 +1,13 @@
 # DeepSeek Harness 产品层
 
-产品层通过公开扩展点接入企业身份、公司内容、连接器和资料库；对话、执行、审批及持久化由 Harness 提供。员工入口见[项目总览](../../apps/product-desktop/docs/README.md)。
+产品层通过公开扩展点接入企业身份、公司专家内容和资料库；对话、执行、审批及持久化由 Harness 提供。员工入口见[项目总览](../../apps/product-desktop/docs/README.md)。
 
 ## 原生能力复用
 
 | 扩展 | 复用的原生能力 | 产品负责 |
 | --- | --- | --- |
-| 技能管理 | Skill Provider、文件解析、Remote/Typert、工作目录 | 公司目录、个人内容管理、启停及发布审核 |
 | 专家套件 | Subagent、系统提示词、Settings、工具策略 | AgentSpec 包、参考资源、目录及固定版本 |
 | 专家团 | Agent Team、子代理、消息与任务板 | 团队定义、成员固定版本、分工及选择入口 |
-| 连接器 | MCP 客户端、工具注册与执行、审批、自定义 MCP 管理 | 公司目录、员工授权、连接器版本及访问范围 |
 | 资料库 | 附件 admission、上传、重试、会话记录、文件工具、预览与 Office | 企业权限、文件视图、访问与来源记录、文件目录与显式归档 |
 
 Agent Team 默认开启，团队协作使用原生服务与工具。内容分发、员工授权和任务版本绑定由产品维护；产品不实现独立的技能执行器、子代理或团队调度器。模型名称与角标使用原生模型列表。
@@ -20,13 +18,13 @@ Agent Team 默认开启，团队协作使用原生服务与工具。内容分发
 | --- | --- |
 | [产品协议](../../packages/deepseek-harness-product/product/README.md) | 钉钉会话、目录与服务端请求校验 |
 | [桌面](../../packages/deepseek-harness-product/desktop/README.md) | 凭据隔离、原生文件、设备上报和 Host 启动准备 |
-| [运行时](../../packages/deepseek-harness-product/runtime/README.md) | MCP 工具发现、审批策略、资料文件归档和内容版本绑定 |
+| [运行时](../../packages/deepseek-harness-product/runtime/README.md) | 资料文件预览、归档和内容版本绑定 |
 | [产品 UI](../../packages/extensions/ui-deepseek-harness-product/README.md) | 扩展页面、文件工作区、附件选择与反馈 |
-| [专家](../../packages/deepseek-harness-product/experts/README.md)与[技能](../../packages/deepseek-harness-product/skills/README.md) | 原生 Agent、Agent Team、Settings 与 Skill Provider 的产品入口 |
+| [专家](../../packages/deepseek-harness-product/experts/README.md) | 原生 Agent、Agent Team、Settings 的产品入口 |
 
 ## 身份与权限
 
-员工令牌留在主进程，连接器 OAuth 凭据留在服务端。连接器工具按版本和定义绑定，执行时重新检查访问资格；READ 通过策略，WRITE 请求官方审批，未声明工具拒绝。
+员工令牌由桌面主进程持有。MCP 通过官方「插件 → 连接器」配置，技能由官方文件系统提供方加载。
 
 资料库使用 `PERSONAL / TEAM`。个人仅本人访问；团队默认仅所有者可见，可显式授权员工、部门或全公司为可编辑或仅查看，多项授权取最高权限。所有者管理成员和资料库，转移所有权后保留编辑权限。服务端通过 org-directory 将已认证的 unionId 或 userid 精确映射到在职员工及公司、直属部门，不按姓名、openId 或会话中的旧部门声明授权。目录快照默认有效 26 小时，超期或组织服务故障拒绝访问。部署配置由服务端 `docs/deployment.md` 维护。
 
@@ -38,7 +36,7 @@ MinIO 保存不可变文件和显式归档的 AI 产物，PostgreSQL 保存资�
 
 用户选择文件后，主进程实时授权并校验摘要、大小及版本，再通过 Harness 原生附件 admission 加入当前草稿。上传、重试、卡片、会话记录、文件与 Office 工具均复用原生能力。产物仅在用户点击“保存到资料库”并确认目标后归档。
 
-公司专家、技能和团队内容仍按 Session 固定版本与哈希，子会话继承。资料库文件作为普通原生附件保存到 Session，不增加知识任务、派生 Preset 或检索工具。
+公司专家和团队内容仍按 Session 固定版本与哈希，子会话继承。资料库文件作为普通原生附件保存到 Session，不增加知识任务、派生 Preset 或检索工具。
 
 ### 资料库数据与接口
 

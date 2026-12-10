@@ -1,5 +1,9 @@
-/** Bounded local reads for skill and AgentSpec resource transfers. */
+/** Bounded reads and atomic installation of immutable content files. */
 import { constants, promises as fs } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import * as treeFs from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './company-content.ts'
 
 /** Resource read failures whose codes are localized by the receiving content module. */
 export class ContentFileReadError extends Error {
@@ -56,4 +60,142 @@ export async function readContentFile(path: string, maxBytes: number, signal?: A
       throw new ContentFileReadError('changed')
     return Buffer.concat(chunks, length)
   } finally { await handle.close() }
+}
+
+/** Match a filesystem error against a system code.
+ * @param error Filesystem failure.
+ * @param code Expected system error code.
+ * @returns Whether the code matches.
+ */
+export function hasFileCode(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+/** Check an owned directory before accessing cached content.
+ * @param path Owned content directory.
+ * @param create Create the directory if missing.
+ */
+export async function contentDirectory(path: string, create = false): Promise<void> {
+  if (create) {
+    try { await treeFs.mkdir(path, { mode: 0o700 }) }
+    catch (error) { if (!hasFileCode(error, 'EEXIST')) throw error }
+  }
+  const info = await treeFs.lstat(path)
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('内容缓存路径不安全')
+}
+
+/** Check for a version directory entry.
+ * @param path Version directory.
+ * @returns Whether the entry exists, including invalid entries.
+ */
+export async function contentExists(path: string): Promise<boolean> {
+  try { await treeFs.lstat(path); return true }
+  catch (error) { if (hasFileCode(error, 'ENOENT')) return false; throw error }
+}
+
+/** Describe files and metadata relative to a content version directory. */
+interface ContentTree {
+  readonly metadata: string
+  readonly directories?: readonly string[]
+}
+
+/**
+ * Publish one complete immutable directory and verify any existing winner.
+ * @param target Destination under an owned directory.
+ * @param input Validated relative file paths and encoded data, plus a separate metadata document.
+ * @param verify Validates the existing version before reuse.
+ * @param signal Optional cancellation of staging operations.
+ */
+export async function installContentTree(target: string, input: ContentTree & {
+  readonly files: Readonly<Record<string, string>>
+  readonly document: string
+}, verify: () => Promise<unknown>, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted()
+  if (await contentExists(target)) { await verify(); return }
+  const staging = join(dirname(target), `.staging-${randomUUID()}`)
+  await treeFs.mkdir(staging, { mode: 0o700 })
+  try {
+    for (const directory of input.directories ?? []) await treeFs.mkdir(join(staging, directory), { mode: 0o700 })
+    for (const [relative, encoded] of Object.entries(input.files)) {
+      signal?.throwIfAborted()
+      const path = join(staging, relative)
+      await treeFs.mkdir(dirname(path), { recursive: true, mode: 0o700 })
+      await treeFs.writeFile(path, Buffer.from(encoded, 'base64'), { flag: 'wx', mode: 0o600, signal })
+    }
+    await treeFs.writeFile(join(staging, input.metadata), input.document, { flag: 'wx', mode: 0o600, signal })
+    signal?.throwIfAborted()
+    try {
+      await treeFs.rename(staging, target)
+      return
+    }
+    catch (error) {
+      if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].some(code => hasFileCode(error, code)) || !await contentExists(target)) throw error
+      await verify()
+    }
+  } catch (error) {
+    try { await treeFs.rm(staging, { recursive: true, force: true }) }
+    catch (cleanup) { throw new AggregateError([error, cleanup], '内容写入失败，且暂存目录未清理', { cause: error }) }
+    throw error
+  }
+  await treeFs.rm(staging, { recursive: true, force: true })
+}
+
+/**
+ * Inspect a bounded immutable tree and return its inventory for digest validation.
+ * @param root Owned version directory.
+ * @param tree Metadata filename and allowed empty directories.
+ * @param signal Optional cancellation.
+ * @returns Exactly the inventoried regular files and the metadata document.
+ */
+export async function readContentTree(root: string, tree: ContentTree, signal?: AbortSignal): Promise<{
+  files: Record<string, string>
+  metadata: unknown
+}> {
+  const paths = ['']
+  const directories = new Set<string>()
+  const files: Record<string, string> = Object.create(null)
+  let bytes = 0, count = 0
+  let metadata: unknown
+  const maxEntries = COMPANY_CONTENT_MAX_FILES * Math.ceil(COMPANY_CONTENT_MAX_PATH_LENGTH / 2) + 3
+  const visit = async (relative: string): Promise<void> => {
+    signal?.throwIfAborted()
+    if (relative.length > COMPANY_CONTENT_MAX_PATH_LENGTH) throw new Error('内容缓存路径过长')
+    const path = join(root, relative)
+    const info = await treeFs.lstat(path)
+    if (info.isSymbolicLink()) throw new Error('内容缓存路径不安全')
+    if (info.isDirectory() && relative !== tree.metadata) {
+      directories.add(relative)
+      for (const child of await treeFs.readdir(path)) {
+        if (paths.length >= maxEntries) throw new Error('内容缓存条目过多')
+        paths.push(relative ? `${relative}/${child}` : child)
+      }
+      return
+    }
+    if (!info.isFile() || !relative) throw new Error('内容缓存文件损坏')
+    if (relative === tree.metadata) {
+      metadata = JSON.parse((await readContentFile(path, 512 * 1024, signal)).toString('utf8'))
+      return
+    }
+    bytes += info.size
+    if (++count > COMPANY_CONTENT_MAX_FILES || bytes > COMPANY_CONTENT_MAX_BYTES) throw new Error('内容缓存文件超限')
+    const data = await readContentFile(path, info.size, signal)
+    if (data.length !== info.size) throw new Error('内容缓存文件损坏')
+    files[relative] = data.toString('base64')
+  }
+  for (let index = 0; index < paths.length;) {
+    const batch = paths.slice(index, index + 8)
+    index += batch.length
+    const results = await Promise.allSettled(batch.map(visit))
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  }
+  signal?.throwIfAborted()
+  const expected = new Set(['', ...(tree.directories ?? [])])
+  for (const path of Object.keys(files)) {
+    const parts = path.split('/')
+    for (let index = 1; index < parts.length; index++) expected.add(parts.slice(0, index).join('/'))
+  }
+  if (directories.size !== expected.size || [...directories].some(path => !expected.has(path))) {
+    throw new Error('内容缓存已损坏，包含未知或缺失目录')
+  }
+  return { files, metadata }
 }

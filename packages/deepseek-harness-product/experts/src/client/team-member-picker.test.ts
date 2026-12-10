@@ -1,3 +1,5 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys } from './catalog-search.ts'
 import { describe, expect, it } from 'vitest'
 import { filterTeamMemberCandidates } from './team-member-picker.ts'
 
@@ -19,7 +21,7 @@ describe('专家团成员选择', () => {
     ]
     for (const status of ['', 'enabled', 'disabled'] as const) {
       const enabled = status === 'disabled' ? [] : experts.map(item => item.slug)
-      expect(filterTeamMemberCandidates(experts, {
+      expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
         source, division: '', status, enabled, taken: [], replacing: -1, query: '',
       }).map(item => item.slug)).toEqual(['standalone'])
     }
@@ -30,13 +32,13 @@ describe('专家团成员选择', () => {
     const enabled = ['enabled-one', 'enabled-two']
     const taken = [{ expertSlug: 'nobody' }]
 
-    expect(filterTeamMemberCandidates(experts, {
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'all', division: '', status: 'enabled', enabled, taken, replacing: -1, query: '',
     }).map(item => item.slug)).toEqual(['enabled-one', 'enabled-two'])
-    expect(filterTeamMemberCandidates(experts, {
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'all', division: '', status: '', enabled, taken, replacing: -1, query: '',
     }).map(item => item.slug)).toEqual(['enabled-one', 'disabled-one', 'enabled-two'])
-    expect(filterTeamMemberCandidates(experts, {
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'all', division: '', status: 'disabled', enabled, taken, replacing: -1, query: '',
     }).map(item => item.slug)).toEqual(['disabled-one'])
   })
@@ -47,7 +49,7 @@ describe('专家团成员选择', () => {
       { ...expert('taken'), conflict: true },
       expert('replacing'),
     ]
-    const result = filterTeamMemberCandidates(experts, {
+    const result = filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'all', division: '', status: '', enabled: ['kept', 'taken', 'replacing'],
       taken: [{ expertSlug: 'taken' }, { expertSlug: 'replacing' }],
       replacing: 1,
@@ -62,11 +64,11 @@ describe('专家团成员选择', () => {
       expert('disabled-base'),
       { ...expert('enabled-custom', true, 'marketing'), name: '增长顾问', nameEn: 'growth', description: '投放' },
     ]
-    expect(filterTeamMemberCandidates(experts, {
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'custom', division: 'marketing', status: 'enabled', enabled: ['enabled-base', 'enabled-custom'],
       taken: [], replacing: -1, query: '增长',
     }).map(item => item.slug)).toEqual(['enabled-custom'])
-    expect(filterTeamMemberCandidates(experts, {
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'all', division: '', status: 'enabled', enabled: ['enabled-base'],
       taken: [], replacing: -1, query: 'disabled-base',
     })).toEqual([])
@@ -88,7 +90,7 @@ describe('专家团成员选择', () => {
       enabled: experts.filter(item => item.slug !== 'disabled').map(item => item.slug),
       taken: [{ expertSlug: 'taken' }], replacing: -1, query: '',
     }
-    expect(filterTeamMemberCandidates(experts, options).map(item => item.slug)).toEqual(['zh-category', 'en-category'])
-    expect(filterTeamMemberCandidates(experts, { ...options, division: 'specialized' }).map(item => item.slug)).toEqual(['unknown-category', 'another-unknown'])
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), options).map(item => item.slug)).toEqual(['zh-category', 'en-category'])
+    expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), { ...options, division: 'specialized' }).map(item => item.slug)).toEqual(['unknown-category', 'another-unknown'])
   })
 })

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../locales.ts'
-import { invokeProduct, productApi } from './product-api.ts'
+import { invokeProduct, observeEmployeeSession, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -38,10 +38,10 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
     }
     setStatus(next)
   }, [])
-  const close = () => {
+  const close = useCallback(() => {
     if (writing.current) return
     operation.current?.abort(); setIntent(undefined); setCandidate(undefined); setError(null)
-  }
+  }, [])
   const prepare = useCallback((next: Intent, retry = false) => {
     if (writing.current || retry && operation.current && !operation.current.signal.aborted) return
     const api = productApi()
@@ -75,30 +75,15 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
       const next = detail as Intent
       prepare(next)
     }
-    const api = productApi()
-    let live = true
-    let identity: string | undefined
-    const updateIdentity = (session: Awaited<ReturnType<NonNullable<typeof api>['getSession']>>, changed = false) => {
-      const next = JSON.stringify([session.authenticated, session.employeeId])
-      if (identity === undefined ? changed : next !== identity) {
+    const unsubscribe = observeEmployeeSession(productApi(), (_session, changed) => {
+      if (changed) {
         operation.current?.abort(); writing.current = false; setWorking(false); setIntent(undefined); setCandidate(undefined)
       }
-      identity = next
-    }
-    const unsubscribe = api?.subscribe((event) => {
-      const value = event.payload
-      if (event.type !== 'session.changed' || typeof value !== 'object' || value === null
-        || !('authenticated' in value) || typeof value.authenticated !== 'boolean') return
-      updateIdentity({ authenticated: value.authenticated,
-        ...'employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {} }, true)
-    })
-    void api?.getSession().then((session) => { if (live && identity === undefined) updateIdentity(session) }).catch(() => {
-      // Identity events remain authoritative if the initial session read fails.
     })
     document.addEventListener('dsh:company-content-submit', receive)
-    return () => { live = false; document.removeEventListener('dsh:company-content-submit', receive); unsubscribe?.(); operation.current?.abort() }
+    return () => { document.removeEventListener('dsh:company-content-submit', receive); unsubscribe(); operation.current?.abort() }
   }, [prepare])
-  const submit = async () => {
+  const submit = useCallback(async () => {
     if (!candidate || status !== null || writing.current) return
     const api = productApi(); if (!api) return
     writing.current = true; setWorking(true)
@@ -108,16 +93,21 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
       controller.signal.throwIfAborted(); acceptStatus(statusOf(result)); setError(null)
     } catch (failure) { if (!controller.signal.aborted) setError({ failure, fallback: 'companySubmitFailed' }) }
     finally { if (operation.current === controller) { writing.current = false; if (!controller.signal.aborted) setWorking(false) } }
-  }
-  if (!intent) return null
+  }, [acceptStatus, candidate, status])
   const retryPreparation = error !== null && candidate === undefined
+  const confirmSubmission = useCallback(() => {
+    if (!intent) return
+    if (retryPreparation) prepare(intent, true)
+    else void submit()
+  }, [intent, prepare, retryPreparation, submit])
+  if (!intent) return null
   const unavailable = !retryPreparation && (!candidate || status !== null)
   return <Modal open onClose={close} title={t('companySubmitTitle')} closeLabel={t('close')}
     className={css.feedbackModal as string} contentClassName={css.detailModalContent as string} footer={<>
       <Button ref={closeRef} onClick={close} aria-disabled={writing.current} className={writing.current ? 'product-control-pending' : undefined}>{t('close')}</Button>
       <Button ref={actionRef} variant="primary" disabled={unavailable} aria-disabled={working || unavailable} aria-busy={working}
         className={working && !unavailable ? 'product-control-pending' : undefined}
-        onClick={() => { if (retryPreparation) prepare(intent, true); else void submit() }}>
+        onClick={confirmSubmission}>
         <ProductActionLabel pending={working && !retryPreparation} label={t(retryPreparation ? 'retry' : 'companySubmitTitle')}
           pendingLabel={t('companySubmitWorking')} reserveLabels={[t('retry'), t('companySubmitTitle')]} />
       </Button>

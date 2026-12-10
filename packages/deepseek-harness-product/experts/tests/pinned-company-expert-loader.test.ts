@@ -1,4 +1,5 @@
 /** Personal teams retain their exact company expert package across catalog updates. */
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -41,11 +42,12 @@ it('reads a personal team’s pinned company instructions and resources after th
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools, experts: Experts })
   const config = join(root, 'cordis.yml')
   await writeFile(config, JSON.stringify(['prompt', 'tools', 'experts'].map(name => ({ name: `cordis:${name}`,
-    ...name === 'experts' ? { config: { divisions: [], personalContentClaimed: true,
+    ...name === 'experts' ? { config: { divisions: [],
       personalLibraries: { [createHash('sha256').update('employee').digest('hex')]: { enabled: ['orders'] } } } } : {} }))))
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()

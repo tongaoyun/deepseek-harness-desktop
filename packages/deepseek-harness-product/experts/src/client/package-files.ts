@@ -1,9 +1,11 @@
 /** Bounded AgentSpec ZIP and directory transfer for the expert editor. */
+import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { unzipSync, zipSync } from 'fflate/browser'
-import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
-import { createArchivePathValidator } from '@deepseek-harness/product/content-paths'
+import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
+import { base64ToBytes, bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
+import { COMPANY_CONTENT_MAX_BYTES as MAX_BYTES, COMPANY_CONTENT_MAX_FILES as MAX_FILES, createArchivePathValidator, isPortableContentPath } from '@deepseek-harness/product/content-paths'
 import { customExpertInputSchema, type CustomExpertInput } from '../expert-contract.ts'
-import { expertPackageManifest } from '../package-manifest.ts'
+import { assembleExpertPackage } from '../package-manifest.ts'
 
 /** Localized package validation failure displayed by the editor. */
 export class PackageTransferError extends Error {
@@ -13,36 +15,27 @@ export class PackageTransferError extends Error {
    */
   constructor(readonly key: 'custom.packageInvalid' | 'custom.packageTooLarge' | 'custom.instructionsInvalid', options?: ErrorOptions) { super(key, options) }
 }
-const MAX_BYTES = 32 * 1024 * 1024
-const MAX_FILES = 2048
 function packagePaths(entries: Record<string, Uint8Array>): Record<string, string> {
   const paths = Object.keys(entries)
   const entry = paths.filter(path => path === 'manifest.json' || path.endsWith('/manifest.json'))
     .sort((left, right) => left.length - right.length)[0]
   if (entry === undefined) throw new PackageTransferError('custom.packageInvalid')
   const prefix = entry.slice(0, -'manifest.json'.length)
-  let manifest: unknown
-  try { manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(entries[entry])) }
+  let slug: string
+  try { slug = agentSpecManifest(new TextDecoder('utf-8', { fatal: true }).decode(entries[entry])).worker.suggested_name }
   catch (error) { throw new PackageTransferError('custom.packageInvalid', { cause: error }) }
-  if (typeof manifest !== 'object' || manifest === null || !('worker' in manifest) || typeof manifest.worker !== 'object' || manifest.worker === null
-    || !('suggested_name' in manifest.worker) || typeof manifest.worker.suggested_name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(manifest.worker.suggested_name)) throw new PackageTransferError('custom.packageInvalid')
   const files: Record<string, string> = {}
   for (const path of paths) {
     if (!path.startsWith(prefix)) throw new PackageTransferError('custom.packageInvalid')
-    files[`experts/${manifest.worker.suggested_name}/${path.slice(prefix.length)}`] = bytesToBase64(entries[path])
+    files[`experts/${slug}/${path.slice(prefix.length)}`] = bytesToBase64(entries[path])
   }
-  portableFilePaths([...Object.keys(files), `experts/${manifest.worker.suggested_name}/.package-index.json`])
+  portableFilePaths([...Object.keys(files), `experts/${slug}/.package-index.json`])
   return files
-}
-function safePath(path: string): void {
-  if (path.length > 240 || /[\\\u0000-\u001f:"<>|?*]/u.test(path)
-    || path.split('/').some(part => !part || part === '.' || part === '..' || /[. ]$/u.test(part)
-      || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu.test(part))) throw new PackageTransferError('custom.packageInvalid')
 }
 function packagePathValidator() {
   const validate = createArchivePathValidator(() => { throw new PackageTransferError('custom.packageInvalid') })
   return (entry: { path: string; directory: boolean }): void => {
-    safePath(entry.path)
+    if (!isPortableContentPath(entry.path)) throw new PackageTransferError('custom.packageInvalid')
     validate(entry)
   }
 }
@@ -108,16 +101,8 @@ export async function importPackageFiles(selection: readonly File[], signal: Abo
 export function draftPackageFiles(draft: CustomExpertInput): Record<string, string> {
   if (!customExpertInputSchema.shape.prompt.safeParse(draft.prompt).success
     || !customExpertInputSchema.shape.agents.safeParse(draft.agents).success) throw new PackageTransferError('custom.instructionsInvalid')
-  const text = expertPackageManifest(draft.slug ?? `custom-${crypto.randomUUID()}`, draft.description, draft.manifest)
-  if (!customExpertInputSchema.shape.manifest.safeParse(text).success) throw new PackageTransferError('custom.packageInvalid')
-  const manifest: Record<string, unknown> = JSON.parse(text)
-  const worker = manifest.worker
-  if (typeof worker !== 'object' || worker === null || !('suggested_name' in worker) || typeof worker.suggested_name !== 'string') throw new PackageTransferError('custom.packageInvalid')
-  const root = 'experts/' + worker.suggested_name + '/'
-  const encode = (text: string) => bytesToBase64(new TextEncoder().encode(text))
-  const files = Object.fromEntries(Object.entries(draft.resources ?? {}).map(([path, value]) => [root + path, value]))
-  return { ...files, [root + 'manifest.json']: encode(text), [root + 'config/SOUL.md']: encode(draft.prompt),
-    ...draft.agents !== undefined ? { [root + 'config/AGENTS.md']: encode(draft.agents) } : {} }
+  try { return assembleExpertPackage(draft, draft.slug) }
+  catch (error) { throw new PackageTransferError('custom.packageInvalid', { cause: error }) }
 }
 /** Merge portable attachments atomically, counting replacement bytes and the complete package.
  * Duplicate selections, file/directory conflicts and nonportable final paths fail before reading any attachment.
@@ -159,15 +144,14 @@ export function base64ByteLength(value: string): number {
 /** Download a complete AgentSpec ZIP using its existing package identifier, checking final size before decoding or compression.
  * @param files - Complete base64-encoded package files.
  */
-export function downloadPackage(files: Record<string, string>): void {
+export async function downloadPackage(files: Record<string, string>, actions: Pick<FileActions, 'save'>): Promise<void> {
   if (Object.keys(files).length > MAX_FILES
     || Object.values(files).reduce((sum, encoded) => sum + base64ByteLength(encoded), 0) > MAX_BYTES) {
     throw new PackageTransferError('custom.packageTooLarge')
   }
-  const entries = Object.fromEntries(Object.entries(files).map(([path, value]) => [path.replace(/^experts\//u, ''), Uint8Array.from(atob(value), char => char.charCodeAt(0))]))
+  const entries = Object.fromEntries(Object.entries(files).map(([path, value]) => [path.replace(/^experts\//u, ''), base64ToBytes(value)]))
   const archive = zipSync(entries)
-  const url = URL.createObjectURL(new Blob([new Uint8Array(archive)]))
-  const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = Object.keys(entries)[0].split('/')[0] + '.zip'; anchor.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  const name = Object.keys(entries)[0].split('/')[0] + '.zip'
+  const blob = new Blob([new Uint8Array(archive)], { type: 'application/zip' })
+  await actions.save({ name, url: name, mediaType: blob.type, read: async () => blob }, 'download')
 }

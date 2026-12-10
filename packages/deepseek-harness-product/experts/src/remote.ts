@@ -4,7 +4,7 @@ import { publishedTeamSchema } from '@deepseek-harness/product/company-team'
 import { AGENCY_TEAM_SERVICE, type AgencyTeamLibrary } from './team-library.ts'
 import { teamText } from './team-i18n.ts'
 import type { TeamInput } from '@deepseek-harness/product/company-team'
-import type { TeamSnapshot, TeamEngineStatus } from './team-contract.ts'
+import type { TeamSnapshot } from './team-contract.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -89,7 +89,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     signal.throwIfAborted()
     const snapshot = await this.teams().snapshot(undefined, signal)
     signal.throwIfAborted()
-    return this.describeTeams(snapshot)
+    return snapshot
   }
 
   /**
@@ -140,7 +140,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     signal?.throwIfAborted()
     const snapshot = await this.teams().save(team, enabled, expectedRevision, signal)
     signal?.throwIfAborted()
-    return this.describeTeams(snapshot)
+    return snapshot
   }
 
   /**
@@ -156,7 +156,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     signal?.throwIfAborted()
     const snapshot = await this.teams().setEnabled(id, enabled, expectedRevision, signal)
     signal?.throwIfAborted()
-    return this.describeTeams(snapshot)
+    return snapshot
   }
 
   /**
@@ -171,12 +171,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     signal?.throwIfAborted()
     const snapshot = await this.teams().remove(id, expectedRevision, signal)
     signal?.throwIfAborted()
-    return this.describeTeams(snapshot)
-  }
-
-  private describeTeams(snapshot: TeamSnapshot): TeamSnapshot {
-    const engine = this.ctx.get('agencyAgentsTeamEngine') as (() => TeamEngineStatus) | undefined
-    return { ...snapshot, ...(engine ? { engine: engine() } : {}) }
+    return snapshot
   }
 
   private library(): AgencyExpertLibrary {

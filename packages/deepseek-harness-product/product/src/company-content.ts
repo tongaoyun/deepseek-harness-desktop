@@ -2,24 +2,18 @@ export { agentSpecManifest, agentSpecManifestSchema, agentSpecPrompt, type Agent
 import { agentSpecManifest } from './agent-spec.ts'
 /** Company releases contain data for native plugins, never plugin executables or credentials. */
 import { publishedTeamDocument } from './company-team.ts'
-import { createArchivePathValidator } from './content-paths.ts'
+import { contentPackageVersion, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, createArchivePathValidator, isPortableContentPath } from './content-paths.ts'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
-import { isCollection, parseDocument, visit } from 'yaml'
 
-/** One company-wide immutable release of native expert and skill documents. */
+/** One company-wide immutable release of expert and team documents. */
 export interface CompanyContentRelease {
   readonly version: string
   readonly sha256: string
   readonly files: Readonly<Record<string, string>>
 }
 
-/** Maximum decoded bytes in a release, enforced before writing native plugin files. */
-export const COMPANY_CONTENT_MAX_BYTES = 32 * 1024 * 1024
-/** Maximum ordinary files in a company release, excluding main-owned cache metadata. */
-export const COMPANY_CONTENT_MAX_FILES = 2048
-/** Maximum characters in a portable relative content path. */
-export const COMPANY_CONTENT_MAX_PATH_LENGTH = 240
+export { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './content-paths.ts'
 
 /** Validate portable filenames and the canonical digest before any filesystem write.
  * @param value - Authenticated server response, or null before the first publication.
@@ -35,8 +29,7 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
     throw new Error('公司内容格式无效')
   }
   const expertRe =
-    /^(?:experts\/[a-z0-9]+(?:-[a-z0-9]+)*|expert-versions\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9]{64})\/[^\\\u0000-\u001f:"<>|?*]+$/u
-  const skillPath = /^skills\/[a-z0-9]+(?:-[a-z0-9]+)*\/[^\\\u0000-\u001f:"<>|?*]+$/u
+    /^(?:experts\/[a-z0-9]+(?:-[a-z0-9]+)*|expert-versions\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9]{64})\/.+$/su
   const files: Record<string, string> = {}
   const validatePath = createArchivePathValidator((kind) => {
     throw new Error(kind === 'duplicate' ? '公司内容包含非法路径或文件' : '公司内容存在文件或目录名称冲突')
@@ -45,39 +38,12 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
   if (Object.keys(value.files).length > COMPANY_CONTENT_MAX_FILES) throw new Error('公司内容文件过多')
   for (const [path, encoded] of Object.entries(value.files)) {
     if (typeof encoded !== 'string' || encoded.length > Math.ceil(COMPANY_CONTENT_MAX_BYTES / 3) * 4
-      || path.length > COMPANY_CONTENT_MAX_PATH_LENGTH
-      || !(path === 'catalog.json' || expertRe.test(path) || skillPath.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))
-      || path.split('/').some(part => ['', '.', '..'].includes(part) || /[. ]$/u.test(part)
-        || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu.test(part))) throw new Error('公司内容包含非法路径或文件')
+      || !isPortableContentPath(path)
+      || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new Error('公司内容包含非法路径或文件')
     validatePath({ path, directory: false })
     const data = Buffer.from(encoded, 'base64')
     bytes += data.byteLength
     if (bytes > COMPANY_CONTENT_MAX_BYTES || data.toString('base64') !== encoded) throw new Error('公司内容大小或编码无效')
-    if (/^skills\/[^/]+\/SKILL\.md$/u.test(path)) {
-      if (data.byteLength > 128 * 1024) throw new Error('公司技能说明过长')
-      const markdown = new TextDecoder('utf-8', { fatal: true }).decode(data).replaceAll('\r\n', '\n')
-      const document = /^---\n([\s\S]*?)\n---\n([\s\S]+)$/u.exec(markdown)
-      const [, frontmatter, body] = document ?? []
-      if (!frontmatter || !body?.trim() || markdown.includes('\0')) throw new Error('公司技能说明无效')
-      const parsed = parseDocument(frontmatter, { schema: 'core' })
-      if (parsed.errors.length || parsed.warnings.length) {
-        throw new Error('公司技能 YAML 格式无效')
-      }
-      visit(parsed, (_, node, ancestors) => {
-        if (isCollection(node) && ancestors.filter(isCollection).length >= 64) {
-          throw new Error('公司技能 YAML 嵌套最多 64 层')
-        }
-      })
-      const metadata: unknown = parsed.toJS({ maxAliasCount: 0 })
-      if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)
-        || !('name' in metadata) || typeof metadata.name !== 'string' || !metadata.name.trim() || /[\r\n]/u.test(metadata.name)
-        || metadata.name !== path.split('/')[1]
-        || !('description' in metadata) || typeof metadata.description !== 'string'
-        || !metadata.description.trim() || metadata.description.length > 2000 || /[\r\n]/u.test(metadata.description)) {
-        throw new Error('公司技能必须包含与目录一致的名称及最多 2000 字符的非空单行简介')
-      }
-      validateSkillInvocation(metadata)
-    }
     if (path.startsWith('teams/') && path.length > 91) throw new Error('专家团标识最多 80 个字符')
     if (path.startsWith('teams/')) {
       const team = publishedTeamDocument(new TextDecoder('utf-8', { fatal: true }).decode(data))
@@ -85,11 +51,6 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
       if (team.id !== key) throw new Error('专家团标识与文件名不一致')
     }
     files[path] = encoded
-  }
-  for (const path of Object.keys(files)) {
-    if (path.startsWith('skills/') && files[`${path.split('/').slice(0, 2).join('/')}/SKILL.md`] === undefined) {
-      throw new Error('公司技能缺少 SKILL.md')
-    }
   }
   const expertRoots = new Set(Object.keys(files).filter(path => path.startsWith('experts/') || path.startsWith('expert-versions/'))
     .map(path => path.split('/').slice(0, path.startsWith('experts/') ? 2 : 3).join('/')))
@@ -109,20 +70,6 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
   }
   if (contentDigest(files) !== value.sha256) throw new Error('公司内容校验失败')
   return Object.freeze({ version: value.version, sha256: value.sha256, files: Object.freeze(files) })
-}
-
-/** Match the native file provider's invocation fields at the publication boundary. */
-function validateSkillInvocation(metadata: object): void {
-  for (const key of ['disableModelInvocation', 'modelInvocable', 'userInvocable']) {
-    if (Object.hasOwn(metadata, key)) throw new Error(`公司技能调用配置不支持 ${key}，请使用原生字段`)
-  }
-  for (const key of ['disable-model-invocation', 'user-invocable']) {
-    if (!Object.hasOwn(metadata, key)) continue
-    const value: unknown = Reflect.get(metadata, key)
-    if (typeof value === 'boolean' || value === 0 || value === 1
-      || typeof value === 'string' && /^(?:true|false|yes|no|on|off|0|1)$/iu.test(value)) continue
-    throw new Error(`公司技能调用配置 ${key} 必须是布尔值`)
-  }
 }
 
 /** Canonical file digest shared with the company's publication service.
@@ -149,7 +96,7 @@ export function companyResourceRevision(sha256: string, catalog: Readonly<Record
 
 /** Published resource coordinates and catalog presentation, with no Nacos credentials. */
 export const companyResourceVersionSchema = z.object({
-  resourceKey: z.string().regex(/^(?:skills|experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+  resourceKey: z.string().regex(/^(?:experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   version: z.string().regex(/^0\.0\.0-[a-f0-9]{56}$/u), sha256: z.string().regex(/^[a-f0-9]{64}$/u),
   name: z.string().min(1).max(1000), description: z.string().min(1).max(2000),
   fileCount: z.number().int().min(1).max(COMPANY_CONTENT_MAX_FILES), publishedAt: z.string(),
@@ -158,7 +105,7 @@ export const companyResourceVersionSchema = z.object({
     .refine(value => Object.values(value).every(text =>
       text === undefined || text.trim().length > 0 && !/[\u0000-\u001f\u007f]/u.test(text))),
   dependencies: z.record(z.string().regex(/^experts\/[a-z0-9]+(?:-[a-z0-9]+)*$/u), z.string().regex(/^[a-f0-9]{64}$/u)),
-}).strict().refine(value => value.version === `0.0.0-${value.sha256.slice(0, 56)}` && Object.keys(value.dependencies).length <= 8)
+}).strict().refine(value => value.version === contentPackageVersion(value.sha256) && Object.keys(value.dependencies).length <= 8)
 /** Exact server-owned resource version. */
 export type CompanyResourceVersion = z.infer<typeof companyResourceVersionSchema>
 /** Version index returned by the company catalog endpoint. */
@@ -169,8 +116,12 @@ export interface CompanyContentIndex {
   readonly resources: readonly CompanyResourceVersion[]
   readonly dependencies: readonly CompanyResourceVersion[]
 }
+// The service may publish resource namespaces this application does not consume.
+const catalogResourceSchema = companyResourceVersionSchema.safeExtend({
+  resourceKey: z.string().regex(/^[a-z][a-z0-9-]*\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+})
 const indexSchema = z.object({ protocolVersion: z.literal(2), version: z.string().max(80).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/u), resources: z.array(companyResourceVersionSchema).max(2048),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/u), resources: z.array(catalogResourceSchema).max(COMPANY_CONTENT_MAX_FILES),
   dependencies: z.array(companyResourceVersionSchema).max(16384), publishedAt: z.string(),
 }).strict()
 /** Validate an index and every pinned team dependency before downloading files.
@@ -191,11 +142,12 @@ export function companyContentIndex(value: unknown): CompanyContentIndex | null 
     ...index.resources.flatMap(item => Object.entries(item.catalog).map(([key, value]) => `catalog\0${item.resourceKey}\0${key}\0${value}\n`)),
   ].sort().join('')
   if (createHash('sha256').update(records).digest('hex') !== index.sha256) throw new Error('公司内容版本索引校验失败')
+  const resources = index.resources.filter(item => item.resourceKey.startsWith('experts/') || item.resourceKey.startsWith('teams/'))
   const required = new Set<string>()
-  for (const item of index.resources) for (const [key, hash] of Object.entries(item.dependencies)) {
+  for (const item of resources) for (const [key, hash] of Object.entries(item.dependencies)) {
     required.add(key + '/' + hash)
     if (!index.dependencies.some(ref => ref.resourceKey === key && ref.sha256 === hash)) throw new Error('专家团固定版本缺失')
   }
   if (index.dependencies.some(ref => !required.has(ref.resourceKey + '/' + ref.sha256))) throw new Error('公司内容存在未引用的依赖')
-  return Object.freeze(index)
+  return Object.freeze({ ...index, resources })
 }

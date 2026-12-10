@@ -27,6 +27,8 @@ export const zhHost = {
   'error.expertMissing': '没有匹配 "{query}" 的专家。请调用 list_experts 查看花名册。',
   'error.expertDisabled': '专家 "{name}" 已停用',
   'error.summonRequiresAgent': 'summon_expert 需要由智能体调用',
+  'error.expertPresetUnavailable': '专家委派需要支持 Agent Preset 的子代理服务',
+  'expert.dispatched': '已启动专家 {expert}（{agent}），请等待成员消息。',
   'error.summonManyRequiresAgent': 'summon_experts 需要由智能体调用',
   'error.expertsEmpty': 'experts 必须是非空数组',
   'error.expertsTooMany': '一次最多召唤 {max} 名专家，当前为 {count}',
@@ -37,8 +39,6 @@ export const zhHost = {
   'error.taskLimit': '专家任务过长（{length} 个字符，上限 {max}）。请压缩为摘要（目标、约束和文件路径）后重试，不要粘贴源码。',
   'error.providerMissing': '子代理 provider "{provider}" 未注册',
   'error.providerNoMaxDepth': '子代理 provider "{provider}" 不支持 maxDepth',
-  'error.expertRun': '专家运行以 "{reason}" 结束{detail}',
-  'error.partialOutput': '\n部分输出：\n{text}',
   'error.maxDepth': 'agency-agents 配置 maxDepth 必须是正安全整数',
   'error.settingsMissing': 'agency-agents 设置区尚未注册',
   'error.settingsLiveUnsupported': '当前宿主没有可实时更新的 agency-agents 配置字段，插件无法保存启用名单。',
@@ -47,7 +47,6 @@ export const zhHost = {
   'list.emptyDivision': '没有匹配分区 "{division}" 的专家。',
   'list.heading': '{total} 位专家，覆盖 {count} 个分区：',
   'list.group': '## {division}（{count}）',
-  'list.expertFailed': '失败：{error}',
 } satisfies Record<string, string>
 
 /** 宿主文案 key 联合。 */
@@ -68,6 +67,8 @@ export const enHost = {
   'error.expertMissing': 'No expert matched "{query}". Call list_experts to see the roster.',
   'error.expertDisabled': 'expert "{name}" is disabled',
   'error.summonRequiresAgent': 'summon_expert requires a calling agent',
+  'error.expertPresetUnavailable': 'Expert delegation requires a subagent provider that supports Agent Presets',
+  'expert.dispatched': 'Started expert {expert} ({agent}). Wait for the member result.',
   'error.summonManyRequiresAgent': 'summon_experts requires a calling agent',
   'error.expertsEmpty': 'experts must be a non-empty array',
   'error.expertsTooMany': 'summon at most {max} experts at once, got {count}',
@@ -78,8 +79,6 @@ export const enHost = {
   'error.taskLimit': 'The expert task is too long ({length} characters, limit {max}). Summarize as goal, constraints, and file paths, then retry. Do not paste source code.',
   'error.providerMissing': 'subagent provider "{provider}" is not registered',
   'error.providerNoMaxDepth': 'subagent provider "{provider}" does not support maxDepth',
-  'error.expertRun': 'expert run ended with "{reason}"{detail}',
-  'error.partialOutput': '\nPartial output:\n{text}',
   'error.maxDepth': 'agency-agents config maxDepth must be a positive safe integer',
   'error.settingsMissing': 'agency-agents settings section is not registered',
   'error.settingsLiveUnsupported': 'This host has no live-updating agency-agents config fields, so the plugin cannot save the enabled list.',
@@ -88,7 +87,6 @@ export const enHost = {
   'list.emptyDivision': 'No experts matched division "{division}".',
   'list.heading': '{total} experts across {count} divisions:',
   'list.group': '## {division} ({count})',
-  'list.expertFailed': 'Failed: {error}',
 } satisfies Record<HostKey, string>
 
 /** 只有明确的中文语言标记使用中文，其余遵循 Harness 的英文默认值。 */
@@ -237,16 +235,6 @@ export function renderExpertList(
   return lines.join('\n')
 }
 
-/** 渲染批量召唤结果：成功项输出答案，失败项输出本地化失败句。 */
-export function renderSummonResults(
-  locale: LocaleId,
-  results: ReadonlyArray<{ readonly expert: string; readonly ok: boolean; readonly answer: string; readonly error?: string }>,
-): string {
-  return results.map((item) => {
-    const body = item.ok ? item.answer : formatHost(locale, 'list.expertFailed', { error: item.error ?? '' })
-    return '## ' + item.expert + '\n' + body
-  }).join('\n\n')
-}
 
 /** English fallback for the Japanese locale. */
 export const jaHost: Record<HostKey, string> = { ...enHost }

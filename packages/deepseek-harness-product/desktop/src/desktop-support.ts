@@ -1,7 +1,7 @@
 /** Device reporting and employee-initiated feedback owned by Electron main. */
 import { createHash } from 'node:crypto'
 import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
-import type { ProductSession } from '@deepseek-harness/product/protocol'
+import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_MESSAGE_LENGTH, isFeedbackImage, type ProductSession } from '@deepseek-harness/product/protocol'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 
@@ -80,18 +80,16 @@ export class DesktopSupport {
     }
     if (method !== 'support.feedback.submit') throw new ProductError('FEATURE_UNAVAILABLE', 'Unsupported support operation')
     const { message, category, operationId, images = [] } = input
-    if (typeof message !== 'string' || !message.trim() || message.trim().length > 2000
-      || typeof category !== 'string' || !['BUG', 'SUGGESTION', 'QUESTION', 'OTHER'].includes(category)
+    if (typeof message !== 'string' || !message.trim() || message.trim().length > FEEDBACK_MAX_MESSAGE_LENGTH
+      || typeof category !== 'string' || !FEEDBACK_CATEGORIES.some(value => value === category)
       || typeof operationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId)
-      || !Array.isArray(images) || images.length > 4) throw new ProductError('FEEDBACK_INVALID', 'Feedback fields are invalid')
+      || !Array.isArray(images) || images.length > FEEDBACK_MAX_IMAGES) throw new ProductError('FEEDBACK_INVALID', 'Feedback fields are invalid')
     const form = new FormData()
     for (const image of images as readonly unknown[]) {
       if (typeof image !== 'object' || image === null || !('data' in image) || !(image.data instanceof Uint8Array)
-        || image.data.byteLength < 1 || image.data.byteLength > 5 * 1024 * 1024
-        || !('name' in image) || typeof image.name !== 'string' || image.name.length < 1 || image.name.length > 255
-        || /[\x00-\x1f\x7f/\\]/.test(image.name)
+        || !('name' in image) || typeof image.name !== 'string'
         || !('mediaType' in image) || typeof image.mediaType !== 'string'
-        || !['image/png', 'image/jpeg', 'image/webp'].includes(image.mediaType)) {
+        || !isFeedbackImage(image.name, image.mediaType, image.data.byteLength)) {
         throw new ProductError('FEEDBACK_IMAGES_INVALID', 'Select up to four PNG, JPEG or WebP images of at most 5 MB each')
       }
       form.append('images', new Blob([Uint8Array.from(image.data)], { type: image.mediaType }), image.name)

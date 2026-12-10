@@ -1,0 +1,35 @@
+{
+  "resources": [
+    {
+      "resourceKey": "experts/reviewer",
+      "sha256": "160a47bd7c772edabb847160b1aef24a778b37771576b0c8becd9d78ac96d01e",
+      "version": "0.0.0-160a47bd7c772edabb847160b1aef24a778b37771576b0c8becd9d78",
+      "name": "Reviewer",
+      "description": "Review delegation boundaries",
+      "fileCount": 2,
+      "publishedAt": "2026-11-04T00:00:00Z",
+      "catalog": {
+        "name": "Reviewer",
+        "division": "engineering",
+        "avatar": "0"
+      },
+      "dependencies": {}
+    },
+    {
+      "resourceKey": "experts/tester",
+      "sha256": "bc7456e20bef1575b876855db0af2bf6ddadd3752afcb26ff9cf6fae84d054d4",
+      "version": "0.0.0-bc7456e20bef1575b876855db0af2bf6ddadd3752afcb26ff9cf6fae",
+      "name": "Tester",
+      "description": "Review delegation boundaries",
+      "fileCount": 2,
+      "publishedAt": "2026-11-04T00:00:00Z",
+      "catalog": {
+        "name": "Tester",
+        "division": "engineering",
+        "avatar": "0"
+      },
+      "dependencies": {}
+    }
+  ],
+  "dependencies": []
+}

@@ -27,18 +27,6 @@
       "types": "./lib/types/errors.d.ts",
       "default": "./lib/errors.js"
     },
-    "./catalog-manager": {
-      "types": "./lib/types/catalog-manager.d.ts",
-      "default": "./lib/catalog-manager.js"
-    },
-    "./catalog": {
-      "types": "./lib/types/catalog.d.ts",
-      "default": "./lib/catalog.js"
-    },
-    "./connector-draft": {
-      "types": "./lib/types/connector-draft.d.ts",
-      "default": "./lib/connector-draft.js"
-    },
     "./company-content": {
       "types": "./lib/types/company-content.d.ts",
       "default": "./lib/company-content.js"
@@ -50,6 +38,10 @@
     "./content-categories": {
       "types": "./lib/types/content-categories.d.ts",
       "default": "./lib/content-categories.js"
+    },
+    "./agent-spec": {
+      "types": "./lib/types/agent-spec.d.ts",
+      "default": "./lib/agent-spec.js"
     },
     "./content-paths": {
       "types": "./lib/types/content-paths.d.ts",
@@ -82,7 +74,6 @@
     "vitest": "^4.1.8"
   },
   "dependencies": {
-    "yaml": "^2.9.0",
     "zod": "^4.6.6"
   }
 }

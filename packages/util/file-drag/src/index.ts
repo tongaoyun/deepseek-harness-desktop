@@ -44,11 +44,13 @@ export interface DesktopFileDrag {
  * Resolve one platform-safe export filename. Explicit suffix wins; compatible suffixes survive.
  * A known conflicting suffix is replaced from MIME; unknown MIME never rejects a supplied name.
  * @param request - caller name, declared content type, and optional explicit suffix.
+ * @param maxBytes - UTF-8 filename budget, including the suffix (64 to 255 bytes).
  * @returns cleaned filename, with MIME-derived suffix only when needed.
  */
-export function resolveDragFileName(request: DragFileName): string {
+export function resolveDragFileName(request: DragFileName, maxBytes = 255): string {
+  if (!Number.isInteger(maxBytes) || maxBytes < 64 || maxBytes > 255) throw new RangeError('Invalid export filename byte limit')
   const { name = 'file', mediaType, outputExtension } = request
-  let clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_').replace(/^[. ]+|[. ]+$/gu, '') || 'file'
+  let clean = name.replace(/[<>:"/\\|?*\x00-\x1f\x7f]/gu, '_').replace(/^[. ]+|[. ]+$/gu, '') || 'file'
   const dot = clean.lastIndexOf('.')
   const suffix = dot < 0 ? '' : clean.slice(dot + 1)
   const declared = mediaType.replace(/;.*$/su, '').trim().toLowerCase()
@@ -57,7 +59,6 @@ export function resolveDragFileName(request: DragFileName): string {
   const compatible = mime.getAllExtensions(declared)?.has(suffix.toLowerCase()) === true
   const extension = explicit || (suffix === '' || (preferred !== null && !compatible) ? preferred : suffix)
   if (extension) clean = `${dot < 0 ? clean : clean.slice(0, dot)}.${extension}`
-  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(clean)) clean = `_${clean}`
   const finalDot = clean.lastIndexOf('.')
   const tail = finalDot < 0 ? '' : clean.slice(finalDot)
   const encoder = new TextEncoder()
@@ -72,5 +73,11 @@ export function resolveDragFileName(request: DragFileName): string {
     return result
   }
   const extensionTail = truncate(tail, 32)
-  return `${truncate(finalDot < 0 ? clean : clean.slice(0, finalDot), 255 - encoder.encode(extensionTail).length)}${extensionTail}`
+  const stem = finalDot < 0 ? clean : clean.slice(0, finalDot)
+  const budget = maxBytes - encoder.encode(extensionTail).length
+  const nameWithSuffix = (prefix: string) =>
+    `${prefix}${truncate(stem, budget - prefix.length)}${extensionTail}`.replace(/[. ]+$/u, '')
+  const filename = nameWithSuffix('')
+  const device = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu
+  return device.test(filename) ? nameWithSuffix('_') : filename
 }

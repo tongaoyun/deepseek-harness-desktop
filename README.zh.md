@@ -4,9 +4,9 @@
 
 ## DeepSeek Harness 下游桌面端
 
-本仓库扩展 DeepSeek Harness `dsh-v0.2.2-rc.3`，上游基线固定在 [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT)。`apps/desktop` 运行官方 profile；`apps/product-desktop` 通过同一 Electron 壳组合企业扩展。
+本仓库基于 [`UPSTREAM_TAG`](UPSTREAM_TAG) 指定的 DeepSeek Harness 版本，对应提交见 [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT)。`apps/desktop` 运行官方 profile，`apps/product-desktop` 在同一 Electron 壳中加载企业扩展。
 
-[产品子系统](docs/subsystems/deepseek-harness-product.md)增加技能管理、专家套件、连接器和资料库，以及企业认证与权限。这些扩展通过公开 API 复用 Harness 原生能力，产品重构保留原生行为。[登记补丁](scripts/upstream-patches/manifest.json)记录每项官方差异及验证方式。
+[产品子系统](docs/subsystems/deepseek-harness-product.md)提供企业登录、专家套件、专家团和按员工权限访问的资料库。技能和连接器使用 Harness 官方提供方与入口。[登记补丁](scripts/upstream-patches/manifest.json)记录对上游代码的修改及验证方式。
 
 Gitea 执行桌面 CI，并将指定提交手动同步到 GitHub 构建仓库。[产品桌面交付](apps/product-desktop/README.md)负责 Windows x64 和 macOS ARM64 的打包、校验及 GitHub、Gitea 发布；签名配置和软件更新条件见该文档。
 

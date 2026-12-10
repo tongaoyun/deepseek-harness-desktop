@@ -1,13 +1,15 @@
 /** Native modal forms keep draft nodes mounted through discard confirmation. */
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { LibraryEntrySchema, LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { LibraryBrowser, type LibraryLocation, type LibraryText } from './LibraryBrowser.tsx'
+import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
+import { type LibraryLocation, type LibraryText } from './library-data.ts'
 import { useEditorCloseGuard } from './useEditorCloseGuard.ts'
 import { useResultFocus } from './useResultFocus.ts'
-import { useLibraryRequests } from './library-data.ts'
+import { readLibrary, readLibraryEntry, useLibraryRequests } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 /** Save once; a later directory refresh is owned by the parent and cannot repeat the write.
@@ -15,13 +17,14 @@ import css from '../DeepSeekHarnessProduct.module.css'
  * @returns Native modal with retained inputs and scoped pending state.
  */
 export function LibraryMutation({
+  renderFactorySlot,
   kind,
   location: initialLocation,
   entry: initialEntry,
   t,
   onClose,
   onCommitted,
-}: {
+}: PropsRenderFactories & {
   readonly kind: 'createLibrary' | 'folder' | 'rename' | 'move' | 'delete' | 'deleteLibrary' | 'editLibrary'
   readonly location?: LibraryLocation
   readonly entry?: LibraryEntry
@@ -49,8 +52,7 @@ export function LibraryMutation({
     const controller = new AbortController()
     rootRead.current = true
     setRootPending(true)
-    void request('library.personal.ensure', {}, controller.signal).then((value) => {
-      const library = LibrarySchema.parse(value)
+    void readLibrary(request, undefined, controller.signal).then((library) => {
       controller.signal.throwIfAborted()
       captureRootResult()
       setPersonalRoot({ library, parentId: null })
@@ -102,7 +104,7 @@ export function LibraryMutation({
             ? 'libraryMove'
             : 'deleteResource',
   )
-  const save = async () => {
+  const save = useCallback(async () => {
     const signal = lifetime.current.signal
     if (guard.confirming || writing.current || conflict || !canSave) return
     const invoke = (method: string, payload: unknown) => request(method, payload, signal)
@@ -167,18 +169,18 @@ export function LibraryMutation({
       writing.current = false
       if (!signal.aborted) setOperation(undefined)
     }
-  }
-  const reread = async () => {
+  }, [canSave, conflict, destination, entry, guard, kind, location, name, onCommitted, request])
+  const reread = useCallback(async () => {
     const signal = lifetime.current.signal
     const libraryId = entry?.libraryId ?? location?.library.id
     if (!libraryId || !conflict || writing.current || guard.confirming) return
     writing.current = true; setOperation('reread'); guard.clearBlocked()
     try {
-      const library = LibrarySchema.parse(await request('library.get', { libraryId }, signal))
+      const library = await readLibrary(request, libraryId, signal)
       signal.throwIfAborted()
       if (!library.canManage || (!entry && library.role !== 'OWNER'))
         throw new ProductError('LIBRARY_MANAGEMENT_FORBIDDEN', 'Library management unavailable', false)
-      const latest = entry ? LibraryEntrySchema.parse(await request('library.entries.get', { libraryId, entryId: entry.id }, signal)) : undefined
+      const latest = entry ? await readLibraryEntry(request, libraryId, entry.id, signal) : undefined
       signal.throwIfAborted()
       captureRootResult(); setCheckedEntry(latest); setCheckedLibrary(library); setConflict(false); setError(undefined)
     } catch (failure) {
@@ -187,10 +189,19 @@ export function LibraryMutation({
       writing.current = false
       if (!signal.aborted) setOperation(undefined)
     }
-  }
+  }, [captureRootResult, conflict, entry, guard, location, request])
   const changeLocation = useCallback((value: LibraryLocation | undefined) => {
     setDestination(value)
   }, [])
+  const retryRoot = useCallback(() => {
+    if (rootRead.current) return
+    rootRead.current = true
+    setRootRevision(value => value + 1)
+  }, [])
+  const reloadEntry = useCallback(() => { void reread() }, [reread])
+  const submitMutation = useCallback(() => {
+    void save()
+  }, [save])
   return (
     <Modal
       open
@@ -211,13 +222,9 @@ export function LibraryMutation({
             {guard.blocked && pending && <div role="region" aria-label={t('libraryWait')} tabIndex={0} className={css.libraryWaitStatus}>
               <p role="status">{t('libraryWait')}</p>
             </div>}
-            {rootError !== undefined && <Button variant="outline" size="sm" aria-disabled={rootPending} aria-busy={rootPending} onClick={() => {
-              if (rootRead.current) return
-              rootRead.current = true
-              setRootRevision(value => value + 1)
-            }}>{t('retry')}</Button>}
+            {rootError !== undefined && <Button variant="outline" size="sm" aria-disabled={rootPending} aria-busy={rootPending} onClick={retryRoot}>{t('retry')}</Button>}
             {conflict && <Button variant="outline" size="sm" aria-disabled={pending} aria-busy={operation === 'reread'}
-              onClick={() => { void reread() }}>{t('libraryReread')}</Button>}
+              onClick={reloadEntry}>{t('libraryReread')}</Button>}
           </div>
           <div className={css.detailActions}>
             <Button variant="outline" aria-disabled={pending} onClick={guard.requestClose}>
@@ -228,9 +235,7 @@ export function LibraryMutation({
               variant="primary"
               aria-disabled={pending || conflict || !canSave}
               aria-busy={operation === 'save'}
-              onClick={() => {
-                void save()
-              }}
+              onClick={submitMutation}
             >
               {t(deleted ? 'deleteResource' : 'saveResource')}
             </Button>
@@ -247,13 +252,12 @@ export function LibraryMutation({
             )}
           </p>
         ) : kind === 'move' ? (
-          <LibraryBrowser
+          <LibraryDirectoryPicker
             t={t}
-            foldersOnly
             navigationLocked={pending}
             {...(location ? { rootLibrary: location.library } : {})}
             onLocation={changeLocation}
-            renderFactorySlot={(_name, _props, options) => options?.fallback ?? null}
+            renderFactorySlot={renderFactorySlot}
           />
         ) : (
           <>

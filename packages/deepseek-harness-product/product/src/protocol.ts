@@ -6,11 +6,28 @@ export const PRODUCT_PROTOCOL = 'deepseek-harness.native.v1' as const
 /** Maximum employee browser-authorization duration, shared by main and its callers. */
 export const DINGTALK_AUTHORIZATION_TIMEOUT_MS = 5 * 60_000
 
+/** Employee feedback limits shared by the form and its authenticated IPC handler. */
+export const FEEDBACK_MAX_IMAGES = 4
+/** Maximum feedback message length in UTF-16 code units. */
+export const FEEDBACK_MAX_MESSAGE_LENGTH = 2000
+/** Feedback categories accepted by the product API. */
+export const FEEDBACK_CATEGORIES = ['BUG', 'SUGGESTION', 'QUESTION', 'OTHER'] as const
+
+/** Check image metadata before feedback submission.
+ * @param name Submitted filename.
+ * @param mediaType Declared MIME type.
+ * @param bytes Image size in bytes.
+ * @returns Whether the metadata fits the accepted formats and size limit.
+ */
+export function isFeedbackImage(name: string, mediaType: string, bytes: number): boolean {
+  return bytes >= 1 && bytes <= 5 * 1024 * 1024 && ['image/png', 'image/jpeg', 'image/webp'].includes(mediaType)
+    && name.length >= 1 && name.length <= 255 && !/[\x00-\x1f\x7f/\\]/u.test(name)
+}
+
 /** Immutable company documents, owned by main and shared with native Host plugins. */
 export interface CompanyContentRoots {
   readonly version: string
   readonly sha256: string
-  readonly skillsRoot: string
   readonly expertsRoot: string
 }
 
@@ -33,6 +50,17 @@ export interface CompanyContentSource {
 
 /** Opaque identity for a main-owned, employee-bound temporary file. */
 export type LibraryTransferId = string & { readonly __libraryTransferId: unique symbol }
+
+/** Maximum payload size for one JSON or structured-clone file chunk. */
+export const LIBRARY_FILE_CHUNK_BYTES = 256 * 1024
+
+/** Recognize a transfer handle issued by the main process.
+ * @param value Candidate handle.
+ * @returns Whether the value has the expected identifier format.
+ */
+export function isLibraryTransferId(value: unknown): value is LibraryTransferId {
+  return typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value)
+}
 
 /** Public descriptor excludes local paths and remote credentials. */
 export interface LibraryFileTransfer {
@@ -80,11 +108,11 @@ export type LibraryFileMethod =
 
 /** Allowlisted product desktop operations. */
 export type ProductMethod = typeof PRODUCT_METHODS[number]
-const PRODUCT_METHODS = ['support.device.report', 'support.feedback.submit', 'extensions.submit', 'content.submissions.inspect', 'content.submissions.submit', 'extensions.connector.delete', 'auth.getSession', 'auth.signOut', 'auth.ensureDingTalk', 'auth.beginDingTalk', 'auth.pollDingTalk', 'auth.refresh', 'catalog.refresh', 'connectors.refresh', 'connectors.list', 'connectors.authorization.status', 'connectors.authorization.begin', 'connectors.authorization.revoke', 'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create', 'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer', 'library.memberOptions.employees', 'library.memberOptions.departments', 'library.get', 'library.update', 'library.delete', 'library.entries.list', 'library.entries.get', 'library.entries.update', 'library.entries.delete', 'library.folders.create', 'library.files.policy', 'library.files.archive.select', 'library.files.upload.select', 'library.files.upload', 'library.files.upload.discard', 'library.files.preview.open', 'library.files.preview.read', 'library.files.preview.close', 'library.files.download', 'library.files.openExternal'] as const
+const PRODUCT_METHODS = ['support.device.report', 'support.feedback.submit', 'content.submissions.inspect', 'content.submissions.submit', 'auth.getSession', 'auth.signOut', 'auth.ensureDingTalk', 'auth.beginDingTalk', 'auth.pollDingTalk', 'auth.refresh', 'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create', 'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer', 'library.memberOptions.employees', 'library.memberOptions.departments', 'library.get', 'library.update', 'library.delete', 'library.entries.list', 'library.entries.get', 'library.entries.update', 'library.entries.delete', 'library.folders.create', 'library.files.policy', 'library.files.archive.select', 'library.files.upload.select', 'library.files.upload', 'library.files.upload.discard', 'library.files.preview.open', 'library.files.preview.read', 'library.files.preview.close', 'library.files.download', 'library.files.openExternal'] as const
 
 /** Operations available only to the trusted Host. */
 export type ProductRuntimeMethod = typeof PRODUCT_RUNTIME_METHODS[number]
-const PRODUCT_RUNTIME_METHODS = ['auth.getSession', 'connectors.list', 'library.entries.get', 'library.files.preview.open', 'library.files.preview.close', 'runtime.library.preview.readChunk', 'runtime.library.preview.policy', 'runtime.library.preview.write.open', 'runtime.library.preview.write.append', 'runtime.library.preview.write.commit', 'runtime.library.preview.write.close', 'runtime.companyContent.read', 'runtime.companyContent.refresh', 'runtime.companyContent.pin', 'runtime.companyContent.expertVersion'] as const
+const PRODUCT_RUNTIME_METHODS = ['auth.getSession', 'library.entries.get', 'library.files.preview.open', 'library.files.preview.close', 'runtime.library.preview.readChunk', 'runtime.library.preview.policy', 'runtime.library.preview.write.open', 'runtime.library.preview.write.append', 'runtime.library.preview.write.commit', 'runtime.library.preview.write.close', 'runtime.companyContent.read', 'runtime.companyContent.refresh', 'runtime.companyContent.pin', 'runtime.companyContent.expertVersion'] as const
 
 /** Return whether a method is available to the Harness Host product adapter.
  * @param value - Candidate operation name received over private IPC.
@@ -126,7 +154,7 @@ export interface ProductInvokeResponse {
 
 /** Product event delivered to subscribed Renderer listeners. */
 export interface ProductEvent {
-  readonly type: 'session.changed' | 'catalog.changed' | 'auth.required'
+  readonly type: 'session.changed' | 'auth.required'
   readonly payload?: unknown
 }
 

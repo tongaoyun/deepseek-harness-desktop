@@ -34,7 +34,8 @@ async function fixture() {
   cache.catalog.accept(original)
   let language: 'zh' | 'en' = 'en'
   const dictionaries: Readonly<Record<'zh' | 'en', Readonly<Record<string, string>>>> = { zh, en }
-  const props: React.ComponentProps<typeof AgencySettingsPanel> = { remote, cache, useExpertCatalog: bindSnapshotSelector(cache.catalog),
+  const props: React.ComponentProps<typeof AgencySettingsPanel> = { fileActions: { save: vi.fn() }, remote, cache,
+    useExpertCatalog: bindSnapshotSelector(cache.catalog),
     useExpertTeams: bindSnapshotSelector(cache.teams),
     getActive: () => language, prepareTeamSelection: () => () => false,
     t: (key, values) => (dictionaries[language][key] ?? key).replace(/\{(\w+)\}/gu,

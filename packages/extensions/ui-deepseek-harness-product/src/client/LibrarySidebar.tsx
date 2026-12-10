@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconClockOutlineRegular, IconFolderCloseRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories, FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TreeEntry, TreeDirectoryState } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
-import { LibraryEntryPageSchema, LibraryPageSchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
-import type { LibraryLocation, LibraryText } from './LibraryBrowser.tsx'
+import { type Library, type LibraryEntry } from '@deepseek-harness/product/library'
+import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { LibraryFileActions, type LibraryItem } from './LibraryFileList.tsx'
-import { useLibraryRequests } from './library-data.ts'
+import { listLibraries, listLibraryEntries, useLibraryRequests } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryCreateMenu } from './LibraryCreateMenu.tsx'
 import type { LibraryDragProps } from './useLibraryDrag.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -16,9 +17,9 @@ import css from '../DeepSeekHarnessProduct.module.css'
 type View = 'recent' | 'mine'
 type Control = { readonly label: string; readonly busy: boolean; readonly run: () => void }
 interface NavigationEntry extends TreeEntry {
-  readonly actions?: { readonly t: LibraryText; readonly file: LibraryItem; readonly run: (kind: 'rename' | 'move' | 'delete') => void }
+  readonly actions?: { readonly t: LibraryText; readonly file: LibraryItem; readonly run: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void }
   readonly control?: Control
-  readonly create?: { readonly t: LibraryText; readonly label: string; readonly run: (kind: 'upload' | 'folder') => void }
+  readonly create?: { readonly t: LibraryText; readonly label: string; readonly target: LibraryLocation; readonly run: (kind: 'upload' | 'folder', target: LibraryLocation) => void }
 }
 type Level = {
   readonly data?: readonly LibraryEntry[]
@@ -38,7 +39,7 @@ function TreeAccessory({ entry }: FactoryLocalComponentPropsOf<'sidebar.files.tr
     onClick={control.run}>{control.label}</Button>}
   {actions && <div className={css.libraryTreeActions}><LibraryFileActions file={actions.file} t={actions.t}
     pending={false} onEdit={actions.run} /></div>}
-  {create && <LibraryCreateMenu t={create.t} label={create.label} onCreate={create.run} />}</>
+  {create && <LibraryCreateMenu t={create.t} label={create.label} target={create.target} onCreate={create.run} />}</>
 }
 const TREE_OPTIONS = { slots: { accessory: TreeAccessory }, fallback: null }
 
@@ -88,9 +89,7 @@ function LibraryTree({
       const data: LibraryEntry[] = []
       let last
       for (let index = page; index <= through; index++) {
-        const result = LibraryEntryPageSchema.parse(await request('library.entries.list', {
-          libraryId: library.id, parentId, view: 'folder', query: '', page: index, size: 50,
-        }, controller.signal))
+        const result = await listLibraryEntries(request, { libraryId: library.id, parentId, query: '', page: index, size: 50 }, controller.signal)
         controller.signal.throwIfAborted()
         if (result.data.some(entry => entry.libraryId !== library.id || entry.parentId !== parentId)) {
           throw new Error('Invalid library tree listing')
@@ -177,9 +176,9 @@ function LibraryTree({
       entries.push({ path: key, name: entry.name, meta: { kind: entry.kind === 'FOLDER' ? 'directory' : 'file' }, ...(control ? { control } : {}),
         ...(entry.kind === 'FOLDER' && library.canManage && onEdit ? { actions: { t,
           file: { entry, libraryName: library.name, canManage: true, lastAccessedAt: null },
-          run: (kind: 'rename' | 'move' | 'delete') => { onEdit({ entry, libraryName: library.name, canManage: true, lastAccessedAt: null }, kind) } } } : {}),
+          run: onEdit } } : {}),
         ...(entry.kind === 'FOLDER' && library.canManage ? { create: { t, label: `${t('libraryNew')}: ${entry.name}`,
-          run: (kind: 'upload' | 'folder') => { onCreate(kind, { library, parentId: entry.id, parentName: entry.name }) } } } : {}) })
+          target: { library, parentId: entry.id, parentName: entry.name }, run: onCreate } } : {}) })
       if (entry.kind === 'FOLDER' && expanded.includes(key)) collect(key, nextTrail)
     }
   }
@@ -223,18 +222,21 @@ function TeamActions({ library, t, onMembers, onEdit }: {
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  return <Menu portal align="end" open={open} onClose={() => { setOpen(false) }} items={[
-    { id: 'members', label: t('libraryMembers') },
-    ...(library.role === 'OWNER' ? [{ id: 'edit', label: t('libraryEdit') }, { id: 'delete', label: t('deleteResource'), danger: true }] : []),
-  ]} onSelect={(id) => {
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectTeamAction = useCallback((id: string) => {
     if (trigger.current) focusWithoutRing(trigger.current)
     setOpen(false)
     if (id === 'members') onMembers?.(library)
     if (library.role === 'OWNER' && id === 'edit') onEdit?.(library, 'editLibrary')
     if (library.role === 'OWNER' && id === 'delete') onEdit?.(library, 'deleteLibrary')
-  }} anchor={<Button ref={trigger} variant="ghost" size="sm" className={css.libraryNavAction}
+  }, [library, onEdit, onMembers])
+  const toggleMenu = useCallback(() => { setOpen(!open) }, [open])
+  return <Menu portal align="end" open={open} onClose={closeMenu} items={[
+    { id: 'members', label: t('libraryMembers') },
+    ...(library.role === 'OWNER' ? [{ id: 'edit', label: t('libraryEdit') }, { id: 'delete', label: t('deleteResource'), danger: true }] : []),
+  ]} onSelect={selectTeamAction} anchor={<Button ref={trigger} variant="ghost" size="sm" className={css.libraryNavAction}
     aria-label={`${t('libraryTeamActions')}: ${library.name}`}
-    aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}><IconEllipsisOutlineRegular size={16} /></Button>} />
+    aria-haspopup="menu" aria-expanded={open} onClick={toggleMenu}><IconEllipsisOutlineRegular size={16} /></Button>} />
 }
 
 const NO_TRAIL: readonly LibraryEntry[] = []
@@ -284,10 +286,10 @@ export function LibrarySidebar({
   const [newOpen, setNewOpen] = useState(false)
   const newTrigger = useRef<HTMLButtonElement>(null)
   const capture = useResultFocus(navigation, newTrigger)
-  const createAt = (kind: 'upload' | 'folder', target: LibraryLocation | 'personal') => {
+  const createAt = useCallback((kind: 'upload' | 'folder', target: LibraryLocation | 'personal') => {
     if (kind === 'folder') onCreateFolder(target)
     else onUpload(target)
-  }
+  }, [onCreateFolder, onUpload])
   useEffect(() => {
     const baseline = new Map(librarySnapshot.current?.map(library => [library.id, library]))
     const metadataBaseline = new Map(confirmedMetadata.current)
@@ -298,7 +300,7 @@ export function LibrarySidebar({
       const data: Library[] = []
       let totalPages = 0
       for (let index = 1; index <= page; index++) {
-        const result = LibraryPageSchema.parse(await request('library.list', { page: index, size: 20, query: '' }, controller.signal))
+        const result = await listLibraries(request, index, '', controller.signal)
         controller.signal.throwIfAborted()
         data.push(...result.data)
         totalPages = result.totalPages
@@ -345,15 +347,16 @@ export function LibrarySidebar({
       return next?.some((library, index) => library !== current?.[index]) ? next : current
     })
   }, [confirmed, confirmedLibrary, capture])
+  const openLibrary = useCallback((library: Library) => { onNavigate({ library, parentId: null }, []) }, [onNavigate])
   const draw = (library: Library) => {
     const selected = view === 'mine' && location?.library.id === library.id
     return <div key={library.id} data-library-branch className={css.libraryNavBranch}>
       <div className={css.libraryTeamRow}>
-        <Button variant="ghost" data-library-root aria-current={selected && location.parentId === null ? 'page' : undefined}
-          {...dragProps?.({ library, parentId: null })} onClick={() => { onNavigate({ library, parentId: null }, []) }}>
-          <IconFolderCloseRegular size={16} /><span>{library.name}</span></Button>
+        <LibraryItemButton variant="ghost" data-library-root aria-current={selected && location.parentId === null ? 'page' : undefined}
+          {...dragProps?.({ library, parentId: null })} item={library} onActivate={openLibrary}>
+          <IconFolderCloseRegular size={16} /><span>{library.name}</span></LibraryItemButton>
         {library.canManage && <LibraryCreateMenu t={t} label={`${t('libraryNew')}: ${library.name}`}
-          onCreate={(kind) => { createAt(kind, { library, parentId: null }) }} />}
+          target={{ library, parentId: null }} onCreate={createAt} />}
         <TeamActions library={library} t={t} {...(onMembers ? { onMembers } : {})} {...(onEditTeam ? { onEdit: onEditTeam } : {})} /></div>
       <LibraryTree library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
         {...(selected ? { selected: location } : {})} trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate} onOpen={onOpen}
@@ -367,28 +370,35 @@ export function LibrarySidebar({
   if (confirmed?.scope === 'PERSONAL' && available && !available.some(library => library.id === confirmed.id)) available.push(confirmed)
   const personal = available?.filter(library => library.scope === 'PERSONAL') ?? []
   const shared = available?.filter(library => library.scope !== 'PERSONAL') ?? []
+  const closeNewMenu = useCallback(() => { setNewOpen(false) }, [])
+  const selectNewAction = useCallback((id: string) => {
+    if (newTrigger.current) focusWithoutRing(newTrigger.current)
+    setNewOpen(false)
+    if (id === 'folder') onCreateFolder()
+    if (id === 'upload') onUpload()
+    if (id === 'generate') onGenerate?.()
+  }, [onCreateFolder, onGenerate, onUpload])
+  const toggleNewMenu = useCallback(() => { setNewOpen(value => !value) }, [])
+  const showRecent = useCallback(() => { onView('recent') }, [onView])
+  const showPersonal = useCallback(() => { onView('mine') }, [onView])
+  const retryRead = useCallback(() => { if (!active.current) setRetry(value => value + 1) }, [])
+  const loadMore = useCallback(() => { if (!active.current) setPage(value => value + 1) }, [])
   return <nav ref={navigation} className={css.libraryNavigation} aria-label={t('libraryNavigation')}>
     <h1 className={css.libraryPageTitle}>{t('library')}</h1>
     <div className={css.libraryNavShortcuts}>
-      <Menu portal open={newOpen} onClose={() => { setNewOpen(false) }} items={[
+      <Menu portal open={newOpen} onClose={closeNewMenu} items={[
         { id: 'folder', label: t('libraryNewFolder') }, { id: 'upload', label: t('libraryUpload') },
         ...(onGenerate ? [{ id: 'generate', label: t('libraryGenerate') }] : []),
-      ]} onSelect={(id) => {
-        if (newTrigger.current) focusWithoutRing(newTrigger.current)
-        setNewOpen(false)
-        if (id === 'folder') onCreateFolder()
-        if (id === 'upload') onUpload()
-        if (id === 'generate') onGenerate?.()
-      }} anchor={<Button ref={newTrigger} variant="ghost" aria-haspopup="menu" aria-expanded={newOpen}
-        onClick={() => { setNewOpen(value => !value) }}><IconPlusOutlineRegular size={16} />{t('libraryNew')}</Button>} />
-      <Button variant="ghost" aria-current={view === 'recent' ? 'page' : undefined} onClick={() => { onView('recent') }}><IconClockOutlineRegular size={16} />{t('libraryRecent')}</Button>
+      ]} onSelect={selectNewAction} anchor={<Button ref={newTrigger} variant="ghost" aria-haspopup="menu" aria-expanded={newOpen}
+        onClick={toggleNewMenu}><IconPlusOutlineRegular size={16} />{t('libraryNew')}</Button>} />
+      <Button variant="ghost" aria-current={view === 'recent' ? 'page' : undefined} onClick={showRecent}><IconClockOutlineRegular size={16} />{t('libraryRecent')}</Button>
     </div>
     <div className={css.libraryNavGroup}>
       <Button variant="ghost" data-library-root aria-current={view === 'mine' && (!location || location.library.scope === 'PERSONAL') && !location?.parentId ? 'page' : undefined}
         {...(personal[0] ? dragProps?.({ library: personal[0], parentId: null }) : {})}
-        onClick={() => { onView('mine') }}>{t('libraryPersonal')}</Button>
+        onClick={showPersonal}>{t('libraryPersonal')}</Button>
       <LibraryCreateMenu t={t} label={`${t('libraryNew')}: ${t('libraryPersonal')}`}
-        onCreate={(kind) => { createAt(kind, personal[0] ? { library: personal[0], parentId: null } : 'personal') }} />
+        target={personal[0] ? { library: personal[0], parentId: null } : 'personal'} onCreate={createAt} />
     </div>
     {personal.map(library => <LibraryTree key={library.id} library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
       {...(view === 'mine' && location?.library.id === library.id ? { selected: location } : {})}
@@ -401,7 +411,7 @@ export function LibrarySidebar({
     {libraries !== undefined && !shared.length && <p className={css.libraryNavNote}>{t('librarySharedEmpty')}</p>}
     {libraries === undefined && pending && <p className={css.libraryNavNote}>{t('loading')}</p>}
     {error !== undefined && <div className={css.libraryNavFailure}><p role="alert">{productErrorMessage(error, t, 'libraryLoadFailed')}</p>
-      <Button variant="ghost" size="sm" aria-disabled={pending} aria-busy={pending} onClick={() => { if (!active.current) setRetry(value => value + 1) }}>{t('retry')}</Button></div>}
-    {error === undefined && page < pages && <Button variant="ghost" size="sm" aria-disabled={pending} onClick={() => { if (!active.current) setPage(value => value + 1) }}>{t('libraryMore')}</Button>}
+      <Button variant="ghost" size="sm" aria-disabled={pending} aria-busy={pending} onClick={retryRead}>{t('retry')}</Button></div>}
+    {error === undefined && page < pages && <Button variant="ghost" size="sm" aria-disabled={pending} onClick={loadMore}>{t('libraryMore')}</Button>}
   </nav>
 }

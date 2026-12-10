@@ -16,67 +16,18 @@ export interface CatalogState {
 const empty = (): CatalogState => ({ experts: [], enabled: new Set(), revision: -1 })
 
 /** Own a catalog for one mounted plugin; subscribers use the native snapshot engine. */
-export class ExpertCatalog {
-  private readonly lifecycle = new SnapshotLifecycle(empty())
-  private pending?: Promise<CatalogState>
+export class ExpertCatalog extends SnapshotLifecycle<CatalogState, CatalogSnapshot> {
   private companyPending?: Promise<CatalogState>
 
-  constructor(private readonly remote: AgencyCatalogRemote) {}
+  constructor(private readonly remote: AgencyCatalogRemote) { super(empty()) }
 
-  /** Capture cancellation for operations on the current Host.
-   * @returns Signal aborted by reset or disposal; reset supplies a new signal for later operations.
-   */
-  get signal(): AbortSignal { return this.lifecycle.signal }
-
-  /** Read the current immutable snapshot.
-   * @returns Latest accepted data, or the initial empty state after reset.
-   */
-  getSnapshot = (): CatalogState => this.lifecycle.store.getSnapshot()
-  /** Subscribe until the returned disposer or plugin teardown runs.
-   * @param listener Snapshot observer; failures are contained by the native store.
-   * @returns Subscription disposer.
-   */
-  subscribe = (listener: () => void): (() => void) => {
-    return this.lifecycle.subscribe(listener)
-  }
-
-  /** Discard the previous Host's revision and fence its outstanding replies. */
-  reset(): void {
-    this.lifecycle.reset(empty())
-    this.pending = undefined
+  protected override invalidateReads(): void {
+    super.invalidateReads()
     this.companyPending = undefined
   }
 
-  /** Release subscribers and prevent further work from this unmounted plugin. */
-  dispose(): void { this.pending = undefined; this.companyPending = undefined; this.lifecycle.dispose(empty()) }
-
-  /** Accept a complete catalog; lower settings revisions are ignored.
-   * @param value Full directory data from a query or direct commit.
-   * @returns Latest accepted catalog.
-   */
-  accept(value: CatalogSnapshot): CatalogState {
-    if (this.lifecycle.signal.aborted || value.revision < this.getSnapshot().revision) return this.getSnapshot()
-    this.pending = undefined
-    return this.publish(value)
-  }
-
-  /** Consume a full mutation receipt while preserving concurrent company content.
-   * Changed content at a lower settings revision requires a complete reread.
-   * A failed reread leaves the write committed; consumers report a directory error.
-   * @param value Complete catalog returned by the committed operation.
-   * @param started Directory captured immediately before dispatching the write.
-   * @returns Current complete catalog without replacing newer accepted content.
-   */
-  async acceptMutation(value: CatalogSnapshot, started: CatalogState): Promise<CatalogState> {
-    this.lifecycle.signal.throwIfAborted()
-    const current = this.getSnapshot()
-    if (current === started) return this.accept(value)
-    this.lifecycle.advance()
-    this.pending = undefined
-    if (current.revision >= value.revision) return current
-    this.companyPending = undefined
-    return this.refresh()
-  }
+  reset(): void { this.resetTo(empty()) }
+  dispose(): void { this.disposeTo(empty()) }
 
   /** Adopt the revision shared with expert-team settings after a team mutation.
    * @param revision Committed shared settings revision.
@@ -105,43 +56,25 @@ export class ExpertCatalog {
    * @returns Current catalog; reset and teardown reject outstanding reads with AbortError.
    */
   refresh(refreshCompany = false): Promise<CatalogState> {
-    this.lifecycle.signal.throwIfAborted()
+    this.signal.throwIfAborted()
     if (this.companyPending) return this.companyPending
-    if (!refreshCompany) return this.pending ?? this.read(false, this.lifecycle.signal)
-    const signal = this.lifecycle.signal
+    if (!refreshCompany) return this.read(signal => this.remote.getCatalog(false, signal))
+    const signal = this.signal
     const previous = this.pending
     const start = (): CatalogState | Promise<CatalogState> => {
       signal.throwIfAborted()
-      return this.companyPending === pending ? this.read(true, signal) : this.getSnapshot()
+      return this.companyPending === pending ? this.read(lifetime => this.remote.getCatalog(true, lifetime)) : this.getSnapshot()
     }
-    const request = previous ? previous.then(start, start) : this.read(true, signal)
+    const request = previous ? previous.then(start, start) : this.read(lifetime => this.remote.getCatalog(true, lifetime))
     const pending = request.finally(() => { if (this.companyPending === pending) this.companyPending = undefined })
     this.companyPending = pending
     return pending
   }
 
-  private read(company: boolean, signal: AbortSignal): Promise<CatalogState> {
-    const generation = this.lifecycle.generation
-    const stale = () => { signal.throwIfAborted(); return generation !== this.lifecycle.generation }
-    const pending = this.remote.getCatalog(company, signal).then((result) => {
-      if (stale()) return this.getSnapshot()
-      if (!result.ok) throw result.error
-      return this.publish(result.value)
-    }, (error: unknown) => {
-      if (stale()) return this.getSnapshot()
-      throw error
-    }).finally(() => { if (this.pending === pending) this.pending = undefined })
-    this.pending = pending
-    return pending
-  }
-
-  private publish(value: CatalogSnapshot): CatalogState {
-    const current = this.getSnapshot()
-    this.lifecycle.advance()
+  protected project(value: CatalogSnapshot, current: CatalogState): CatalogState {
     const experts = value.experts.map(expert => ({ ...expert, divisionEn: EN_DIVISION[expert.division] ?? expert.division }))
     if (value.revision === current.revision && deepEqualJson(experts, current.experts)
       && value.enabled.length === current.enabled.size && value.enabled.every(slug => current.enabled.has(slug))) return current
-    this.lifecycle.store.set({ experts, enabled: new Set(value.enabled), revision: value.revision })
-    return this.getSnapshot()
+    return { experts, enabled: new Set(value.enabled), revision: value.revision }
   }
 }

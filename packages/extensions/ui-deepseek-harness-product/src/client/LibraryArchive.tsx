@@ -7,8 +7,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
 import { NS, type DeepSeekHarnessProductKey } from '../locales.ts'
-import { LibraryBrowser, type LibraryLocation } from './LibraryBrowser.tsx'
-import { productApi } from './product-api.ts'
+import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
+import { type LibraryLocation } from './library-data.ts'
+import { observeEmployeeSession, productApi } from './product-api.ts'
 import { useLibraryRequests } from './library-data.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
@@ -59,36 +60,13 @@ export function LibraryArchive({
     destination.current = undefined
     key.current = randomUUID()
   }, [request])
-  const close = () => {
+  const close = useCallback(() => {
     if (!writing.current) reset(true)
-  }
+  }, [reset])
   useEffect(() => {
-    const api = productApi()
-    let live = true
-    let identity: string | undefined
-    const updateIdentity = (session: Awaited<ReturnType<NonNullable<typeof api>['getSession']>>, changed = false) => {
-      const next = JSON.stringify([session.authenticated, session.employeeId])
-      // The main process revokes selections when the employee changes.
-      if (identity === undefined ? changed : next !== identity) reset(false)
-      identity = next
-    }
-    const dispose = api?.subscribe((event) => {
-      const value = event.payload
-      if (event.type !== 'session.changed' || typeof value !== 'object' || value === null ||
-        !('authenticated' in value) || typeof value.authenticated !== 'boolean') return
-      updateIdentity({ authenticated: value.authenticated,
-        ...('employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {}),
-      }, true)
-    })
-    void api?.getSession().then((session) => {
-      if (live && identity === undefined) updateIdentity(session)
-    }).catch(() => {
-      if (live && identity === undefined) reset(true)
-    })
-    return () => {
-      live = false
-      dispose?.()
-    }
+    return observeEmployeeSession(productApi(), (_session, changed) => {
+      if (changed) reset(false)
+    }, () => reset(true))
   }, [reset])
   useEffect(
     () => () => {
@@ -100,7 +78,7 @@ export function LibraryArchive({
     },
     [request],
   )
-  const prepare = async () => {
+  const prepare = useCallback(async () => {
     if (operation.current || !available || nativePending) return
     const controller = new AbortController()
     operation.current = controller
@@ -133,8 +111,8 @@ export function LibraryArchive({
         if (!controller.signal.aborted) setProgress(undefined)
       }
     }
-  }
-  const save = async () => {
+  }, [actionUrl, available, capture, captureFeedback, nativePending, request])
+  const save = useCallback(async () => {
     if (operation.current || !selection || !location?.library.canManage) return
     const fingerprint = JSON.stringify([location.library.id, location.parentId])
     if (destination.current && destination.current !== fingerprint) {
@@ -175,19 +153,23 @@ export function LibraryArchive({
         if (!controller.signal.aborted) setProgress(undefined)
       }
     }
-  }
+  }, [close, location, request, selection])
   const onLocation = useCallback((value: LibraryLocation | undefined) => {
     setLocation(value)
   }, [])
+  const prepareArchive = useCallback(() => {
+    void prepare()
+  }, [prepare])
+  const saveArchive = useCallback(() => {
+    void save()
+  }, [save])
   return (
     <>
       <Button
         variant="ghost"
         size="sm"
         aria-disabled={!available || nativePending || pending}
-        onClick={() => {
-          void prepare()
-        }}
+        onClick={prepareArchive}
       >
         {t('libraryArchive')}
       </Button>
@@ -214,9 +196,7 @@ export function LibraryArchive({
                   variant="primary"
                   aria-disabled={pending || !selection || !location?.library.canManage}
                   aria-busy={progress === 'save'}
-                  onClick={() => {
-                    void save()
-                  }}
+                  onClick={saveArchive}
                 >
                   {t('saveResource')}
                 </Button>
@@ -226,7 +206,7 @@ export function LibraryArchive({
         >
           {selection && <p className={css.resourceConfirmation}>{selection.name}</p>}
           {selection && (
-            <LibraryBrowser t={t} foldersOnly navigationLocked={pending} renderFactorySlot={renderFactorySlot} onLocation={onLocation} />
+            <LibraryDirectoryPicker t={t} navigationLocked={pending} renderFactorySlot={renderFactorySlot} onLocation={onLocation} />
           )}
           {!selection && (
             <div aria-busy={progress === 'prepare'}>
@@ -238,9 +218,7 @@ export function LibraryArchive({
                 disabled={error === undefined}
                 aria-disabled={pending || error === undefined}
                 aria-busy={progress === 'prepare'}
-                onClick={() => {
-                  void prepare()
-                }}
+                onClick={prepareArchive}
               >
                 {t('retry')}
               </Button>

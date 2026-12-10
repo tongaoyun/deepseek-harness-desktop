@@ -5,7 +5,17 @@ import type { OfficeSourceKey, OfficeKitGeneration, OfficeKitKey } from './ident
 export type { OfficeSourceKey, OfficeKitGeneration, OfficeKitKey } from './identity.ts'
 
 /** Binary Office and Office Open XML formats accepted by PDF previews, image rendering, and format conversion. */
-export type OfficeExtension = 'doc' | 'docx' | 'xls' | 'xlsx' | 'ppt' | 'pptx'
+export const OFFICE_PREVIEW_EXTENSIONS = ['doc', 'docx', 'ppt', 'pptx', 'xlsx', 'xls'] as const
+/** File extension supported by Office preview. */
+export type OfficeExtension = typeof OFFICE_PREVIEW_EXTENSIONS[number]
+
+/** Recognize file extensions supported by Office Kit.
+ * @param extension Lowercase suffix without a leading dot.
+ * @returns Whether Office Kit supports PDF preview.
+ */
+export function isOfficePreviewExtension(extension: string): extension is OfficeExtension {
+  return OFFICE_PREVIEW_EXTENSIONS.some(supported => supported === extension)
+}
 
 /** Foreground previews and explicit QA precede speculative background conversion. */
 export type OfficeKitPriority = 'foreground' | 'background'

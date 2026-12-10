@@ -1,3 +1,4 @@
+import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/company-content'
 import { ExpertPackageStore } from './expert-packages.ts'
@@ -19,7 +20,6 @@ export const agencySettingsSchema = schema.object({
   customTeams: schema.array(schema.any()).default([]),
   enabledTeams: schema.array(schema.string()).default([]),
   personalLibraries: schema.any().default({}),
-  personalContentClaimed: schema.boolean().default(false),
 })
 
 export function validateAgencySettings(value: AgencySettings, locale: 'zh' | 'en' = 'zh'): void {
@@ -167,7 +167,7 @@ export function createExpertLibrary(
       await prepare()
       const expert = read().customExperts.find(item => item.slug === slug)
       if (!expert || !packages) throw customError('missing', locale())
-      return packages.prompt(hash ? { ...expert, packageSha256: hash, packageVersion: `0.0.0-${hash.slice(0, 56)}` } : expert)
+      return packages.prompt(hash ? { ...expert, packageSha256: hash, packageVersion: contentPackageVersion(hash) } : expert)
     },
     async saveCustom(input, enabled, expectedRevision, signal) {
       await prepare()

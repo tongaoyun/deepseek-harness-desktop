@@ -5,7 +5,9 @@ import React from 'react';
 import { IconUsers, IconUser, IconFileText, IconChevronDown, IconPlus, IconArrowRight, IconBulb, IconCopy, IconSend, IconSearch, IconEye, IconCheck, IconTrash, IconRefresh, IconGripVertical, } from '@tabler/icons-react/dist/esm/tabler-icons-react.mjs';
 export { IconUsers, IconUser, IconFileText, IconChevronDown, IconPlus, IconArrowRight, IconBulb, IconCopy, IconSend, IconSearch, IconEye, IconCheck, IconTrash, IconRefresh, IconGripVertical, };
 import type { ExpertSummary } from '../expert-contract.ts';
-import { teamHasPinnedMembers, type ExpertTeam, type TeamInput } from '../team-contract.ts';
+import { teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
+import type { ExpertClientState } from './client-state.ts';
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { EXPERT_AVATAR_URLS } from './avatars.ts';
 import { expertAvatarIndexForDivision } from './index.ts';
 export function Avatar({ expert, size = 40, }: {
@@ -101,3 +103,20 @@ export const teamIssue = (team: ExpertTeam, experts: readonly ExpertSummary[], e
         return "有成员未启用";
     return undefined;
 };
+
+/** Verify that the confirmation still describes this team and its enabled members. */
+export function teamReviewIsCurrent(team: ExpertTeam, reviewed: TeamSnapshot, current: TeamSnapshot): boolean {
+    return reviewed.revision === current.revision
+        && deepEqualJson(team, current.teams.find(value => value.id === team.id) ?? null)
+        && reviewed.enabledTeams.includes(team.id) === current.enabledTeams.includes(team.id)
+        && team.members.every(member => reviewed.enabledExperts.includes(member.expertSlug) === current.enabledExperts.includes(member.expertSlug));
+}
+
+/** Resolve the enabled team against the live catalogs immediately before editing the draft. */
+export function teamForDraft(cache: ExpertClientState, id: string): ExpertTeam | undefined {
+    const current = cache.teams.getSnapshot();
+    const selected = current?.teams.find(team => team.id === id);
+    if (current && selected && current.enabledTeams.includes(id)
+        && !teamIssue(selected, cache.catalog.getSnapshot().experts, current.enabledExperts)) return selected;
+    return undefined;
+}

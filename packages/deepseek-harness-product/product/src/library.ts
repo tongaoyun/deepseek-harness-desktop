@@ -1,5 +1,6 @@
 /** File-library wire values contain no storage paths, URLs or credentials. */
 import { z } from 'zod'
+export { libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from './library-transfer.ts'
 const id = z.uuid()
 const timestamp = z.iso.datetime({ offset: true })
 /** Limits for one library-file selection admitted into the native composer. */

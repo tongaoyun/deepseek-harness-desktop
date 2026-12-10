@@ -9,8 +9,7 @@
     "../runtime",
     "../product",
     "../../extensions/ui-deepseek-harness-product",
-    "../experts",
-    "../skills"
+    "../experts"
   ],
   "icons": {
     "macos": "resources/icon-macos.png",

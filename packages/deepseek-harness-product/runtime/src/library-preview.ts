@@ -1,10 +1,12 @@
 /** Authorized library originals rendered by the official Host Office provider. */
+import { extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { OfficeKitError, type OfficeExtension, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
+import { OfficeKitError, isOfficePreviewExtension, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, type LibraryFileTransfer } from '@deepseek-harness/product/protocol'
-import { LibraryEntrySchema } from '@deepseek-harness/product/library'
+import { decodeLibraryChunk } from '@deepseek-harness/product'
+import { LibraryEntrySchema, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
 /** Authorize before admission and again before returning any cached or new PDF.
@@ -44,8 +46,8 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
     throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file transport policy', false)
   }
   const fileRequestTimeoutMs = policy.fileRequestTimeoutMs
-  const extension = source.name.split('.').at(-1)?.toLowerCase()
-  if (!officeExtension(extension)) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'This file cannot use Office preview', false)
+  const extension = extname(source.name).slice(1).toLowerCase()
+  if (!isOfficePreviewExtension(extension)) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'This file cannot use Office preview', false)
   const checkSource = async (lifetime: AbortSignal): Promise<void> => {
     const currentEmployee = await product.invoke('auth.getSession', undefined, lifetime)
     if (typeof currentEmployee !== 'object' || currentEmployee === null || !('employeeId' in currentEmployee)
@@ -64,17 +66,19 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
       version: source.sha256, bytes: source.sizeBytes,
       read: async (lifetime, maxBytes) => {
         await checkSource(lifetime)
-        const bytes = await readOriginal(ctx, product, identity, lifetime, maxBytes, fileRequestTimeoutMs)
+        const bytes = await readOriginal(product, identity, lifetime, maxBytes, fileRequestTimeoutMs)
         await checkSource(lifetime)
         return { bytes, version: source.sha256 }
       },
     } }, signal)
     await checkSource(signal)
     signal.throwIfAborted()
-    const output = fileTransfer(await product.invoke('runtime.library.preview.write.open', identity, signal))
+    const descriptor = await product.invoke('runtime.library.preview.write.open', identity, signal)
+    const transferId = libraryTransferHandle(descriptor)
     let committed = false
     let failure: unknown
     try {
+      const output = parseLibraryTransfer(descriptor)
       for (let offset = 0; offset < result.pdf.byteLength; offset += output.chunkSize) {
         signal.throwIfAborted()
         const chunk = result.pdf.subarray(offset, offset + output.chunkSize)
@@ -85,9 +89,9 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
         }
       }
       await checkSource(signal)
-      const transfer = fileTransfer(await product.invoke('runtime.library.preview.write.commit',
+      const transfer = parseLibraryTransfer(await product.invoke('runtime.library.preview.write.commit',
         { transferId: output.transferId, missingFonts: result.missingFonts }, signal))
-      if (transfer.byteLength !== result.pdf.byteLength || transfer.mediaType !== 'application/pdf') {
+      if (transfer.transferId !== transferId || transfer.byteLength !== result.pdf.byteLength || transfer.mediaType !== 'application/pdf') {
         throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid converted file descriptor', false)
       }
       committed = true
@@ -96,9 +100,10 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
       failure = cause
       throw cause
     } finally {
-      if (!committed) await closePreviewTransfer(ctx, product, 'runtime.library.preview.write.close', output.transferId, signal, failure)
+      if (!committed) await closePreviewWrite(product, transferId, failure)
     }
   } catch (cause) {
+    if (signal.aborted && cause instanceof ProductError && cause.code === 'LIBRARY_PREVIEW_CLEANUP_FAILED') ctx.logger.error(cause.message)
     signal.throwIfAborted()
     if (!(cause instanceof OfficeKitError)) throw cause
     const code = cause.code === 'input-too-large' || cause.code === 'output-too-large' ? 'LIBRARY_PREVIEW_TOO_LARGE'
@@ -111,67 +116,26 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
   }
 }
 
-function officeExtension(value: string | undefined): value is OfficeExtension {
-  return value === 'doc' || value === 'docx' || value === 'xls' || value === 'xlsx' || value === 'ppt' || value === 'pptx'
-}
-async function readOriginal(ctx: Context, product: Pick<DeepSeekHarnessProductIpc, 'invoke'>, identity: { libraryId: string; entryId: string },
+async function readOriginal(product: Pick<DeepSeekHarnessProductIpc, 'invoke'>, identity: { libraryId: string; entryId: string },
   signal: AbortSignal, maxBytes: number, timeoutMs: number): Promise<Uint8Array> {
-  const transfer = fileTransfer(await product.invoke('library.files.preview.open', identity, signal, timeoutMs))
-  let failure: unknown
-  try {
-    if (transfer.byteLength > maxBytes) throw new ProductError('LIBRARY_PREVIEW_TOO_LARGE', 'Original file exceeds the reserved preview capacity', false)
-    const bytes = new Uint8Array(transfer.byteLength)
-    let offset = 0
-    while (offset < bytes.byteLength) {
-      const value = await product.invoke('runtime.library.preview.readChunk', { transferId: transfer.transferId, offset }, signal)
-      if (typeof value !== 'object' || value === null || !('dataBase64' in value) || typeof value.dataBase64 !== 'string'
-        || value.dataBase64.length > Math.ceil(transfer.chunkSize / 3) * 4
-        || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value.dataBase64)
-        || !('offset' in value) || value.offset !== offset || !('eof' in value) || typeof value.eof !== 'boolean') {
-        throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid original file chunk', false)
-      }
-      const chunk = Buffer.from(value.dataBase64, 'base64')
-      if (chunk.byteLength === 0 || chunk.byteLength > transfer.chunkSize || offset + chunk.byteLength > bytes.byteLength
-        || value.eof !== (offset + chunk.byteLength === bytes.byteLength)) {
-        throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid original file progress', false)
-      }
-      bytes.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    signal.throwIfAborted()
-    return bytes
-  } catch (cause) {
-    failure = cause
-    throw cause
-  } finally {
-    await closePreviewTransfer(ctx, product, 'library.files.preview.close', transfer.transferId, signal, failure)
-  }
+  const descriptor = await product.invoke('library.files.preview.open', identity, signal, timeoutMs)
+  const { data } = await readLibraryTransfer(descriptor, {
+    read: (transferId, offset, lifetime) => product.invoke('runtime.library.preview.readChunk', { transferId, offset }, lifetime),
+    decode: ({ dataBase64 }, chunkSize) => decodeLibraryChunk(dataBase64, chunkSize),
+    close: transferId => product.invoke('library.files.preview.close', { transferId }),
+  }, signal, maxBytes)
+  return data
 }
 
-async function closePreviewTransfer(ctx: Context, product: Pick<DeepSeekHarnessProductIpc, 'invoke'>,
-  method: 'library.files.preview.close' | 'runtime.library.preview.write.close', transferId: string,
-  signal: AbortSignal, operationFailure: unknown): Promise<void> {
-  try { await product.invoke(method, { transferId }) }
+async function closePreviewWrite(product: Pick<DeepSeekHarnessProductIpc, 'invoke'>,
+  transferId: string, operationFailure: unknown): Promise<void> {
+  try { await product.invoke('runtime.library.preview.write.close', { transferId }) }
   catch (cleanupFailure) {
     const error = new ProductError('LIBRARY_PREVIEW_CLEANUP_FAILED',
       'Temporary preview file cleanup could not be confirmed. Restart the desktop app before retrying.', false, [], {
         cause: operationFailure === undefined ? cleanupFailure
           : new AggregateError([operationFailure, cleanupFailure], 'Preview operation and private-file cleanup failed'),
       })
-    if (signal.aborted) ctx.logger.error(error.message)
     throw error
   }
-}
-
-function fileTransfer(value: unknown): LibraryFileTransfer {
-  if (typeof value !== 'object' || value === null || !('transferId' in value) || typeof value.transferId !== 'string'
-    || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value.transferId)
-    || !('fileName' in value) || typeof value.fileName !== 'string' || !('mediaType' in value) || typeof value.mediaType !== 'string'
-    || !('byteLength' in value) || typeof value.byteLength !== 'number' || !Number.isSafeInteger(value.byteLength) || value.byteLength < 0
-    || !('maxBytes' in value) || typeof value.maxBytes !== 'number' || !Number.isSafeInteger(value.maxBytes)
-    || value.maxBytes < 1 || value.maxBytes < value.byteLength
-    || !('chunkSize' in value) || typeof value.chunkSize !== 'number' || !Number.isSafeInteger(value.chunkSize) || value.chunkSize < 1 || value.chunkSize > 256 * 1024) {
-    throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file transfer descriptor', false)
-  }
-  return value as LibraryFileTransfer
 }

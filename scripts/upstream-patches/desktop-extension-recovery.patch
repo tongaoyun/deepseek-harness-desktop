@@ -104,10 +104,22 @@ index 5e6fea219f86a02b2e44031bb485ff73187f24ca..2e31cd67c61e1f8bc5542547e9a9189c
    const injections = ctx.webServer.collectIndexInjections(admission.peer)
    if (!canPublish()) return
 diff --git a/apps/desktop/package.json b/apps/desktop/package.json
-index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..b1168c4ef133c83aa4a7077cc0ac5b069add344d 100644
+index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..00e5797b1124bf801ce1796ad2bf7c41fc9d1184 100644
 --- a/apps/desktop/package.json
 +++ b/apps/desktop/package.json
-@@ -57,6 +57,9 @@
+@@ -9,6 +9,11 @@
+   },
+   "type": "module",
+   "main": "lib/main.js",
++  "exports": {
++    ".": "./lib/main.js",
++    "./extension": { "types": "./extension.d.ts" },
++    "./package.json": "./package.json"
++  },
+   "scripts": {
+     "test:installer": "node scripts/test-windows-installer.mjs",
+     "build": "tsc-compat -b && pnpm run bundle",
+@@ -57,6 +62,9 @@
      "@deepseek-ai/cordis": "workspace:~"
    },
    "devDependencies": {
@@ -117,7 +129,7 @@ index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..b1168c4ef133c83aa4a7077cc0ac5b06
      "@deepseek-ai/dsh-shared-texture": "workspace:*",
      "@deepseek-ai/dsh-brand": "workspace:*",
      "@deepseek-ai/dsh-app-boot": "workspace:*",
-@@ -65,14 +68,20 @@
+@@ -65,18 +73,25 @@
      "@deepseek-ai/dsh-host-webserver": "workspace:*",
      "@deepseek-ai/dsh-client-ui-settings-general": "workspace:*",
      "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
@@ -138,7 +150,12 @@ index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..b1168c4ef133c83aa4a7077cc0ac5b06
      "app-builder-lib": "26.17.0",
      "cos-nodejs-sdk-v5": "3.0.0",
      "electron": "^44.11.5",
-@@ -84,19 +93,11 @@
+     "electron-builder": "^26.17.0",
++    "execa": "^10.0.1",
+     "extract-zip": "^2.0.1",
+     "js-yaml": "^4.3.2",
+     "koffi": "3.1.1",
+@@ -84,19 +99,11 @@
      "pnpm": "11.28.5",
      "sharp": "0.35.5",
      "typescript": "^6.0.3",

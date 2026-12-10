@@ -528,7 +528,7 @@ export async function packageTarget(
   }
   const buildAndPack = async (): Promise<void> => {
     await executePreparation(['run', 'build:artifacts', '--profile', invocation.unsigned ? 'local' : 'official',
-      ...invocation.unsigned ? [] : ['--stage-dsh-docs']], buildEnv, REPOSITORY_ROOT)
+      '--stage-dsh-docs'], buildEnv, REPOSITORY_ROOT)
     if (target.platform === 'darwin' || target.platform === 'win32') {
       await executePreparation(['run', 'build:native', '--arch', target.arch], buildEnv)
     }

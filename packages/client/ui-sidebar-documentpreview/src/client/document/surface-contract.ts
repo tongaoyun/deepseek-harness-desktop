@@ -53,6 +53,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Implementations use the same registry ids as the ordinary Sidebar preview. */
     'document.preview.body': { kind: 'keyed'; scope: 'root'; owner: DocumentPreviewSurfaceOwner }
+    /** Office fallback rendering using the same content as the document body. */
+    'document.preview.office.pdf': { kind: 'single'; scope: 'root'; owner: DocumentPreviewSurfaceOwner }
+    /** Register the single workbook renderer for authorized spreadsheet content. Without a registration the slot renders no body. */
+    'document.preview.office.spreadsheet': { kind: 'single'; scope: 'root'; owner: DocumentPreviewSurfaceOwner }
     /** Missing-font details from an authorized Office conversion. */
     'document.preview.fonts': { kind: 'list'; scope: 'root'; owner: { readonly fonts: readonly string[] } }
   }

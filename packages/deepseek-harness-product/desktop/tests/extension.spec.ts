@@ -7,7 +7,6 @@ import { ProductError } from '@deepseek-harness/product/errors'
 import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
 import { createExtension } from '../src/index.ts'
 import { isProductMethod } from '@deepseek-harness/product/protocol'
-import { ConnectorProxy } from '../src/connector-proxy.ts'
 import { setImmediate } from 'node:timers/promises'
 
 const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek-harness/product/dingtalk-auth').ensureDingTalkSession>(),
@@ -16,7 +15,7 @@ const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek
   dialog: vi.fn(async (..._args: unknown[]) => ({ response: 0 })), quit: vi.fn(),
   companyContent: vi.fn(async () => null),
   bootstrap: vi.fn(async () => ({ modelApiKey: 'model-key', endpoints: { litellm: 'https://example.test/v1' }, models: ['deepseek-v4-flash', 'gpt-example'] })),
-  connectorsClose: vi.fn(async () => {}), dispose: vi.fn(),
+  dispose: vi.fn(),
   libraryPrepare: vi.fn(async () => {}), libraryClose: vi.fn(async () => {}), writeFile: vi.fn(), removeFile: vi.fn(),
   readFile: vi.fn(), renameFile: vi.fn(),
   encryptionAvailable: vi.fn(() => false),
@@ -24,12 +23,12 @@ const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek
   companyPrepare: vi.fn(async () => {}), companyClose: vi.fn(async () => {}),
   expertVersion: vi.fn(async (_slug: string, _sha256: string, _signal?: AbortSignal) => '/company/resources/orders'),
   bridgeOptions: vi.fn<(options: ProductBridgeOptions) => void>(),
-  invoke: vi.fn(async (..._args: unknown[]) => ({})), refreshCatalog: vi.fn(async () => {}) }))
+  invoke: vi.fn(async (..._args: unknown[]) => ({})) }))
 vi.mock('../src/company-content-sync.ts', async original => ({
   waitForCompanyContent: (await original<typeof import('../src/company-content-sync.ts')>()).waitForCompanyContent,
   CompanyContentSync: class {
     prepare = async () => { await fixture.companyPrepare(); void fixture.companyContent().catch(() => undefined); return this.read() }
-    read = () => ({ skillsRoot: '/company/skills', expertsRoot: '/company/experts', version: '0', sha256: '0'.repeat(64) })
+    read = () => ({ expertsRoot: '/company/experts', version: '0', sha256: '0'.repeat(64) })
     refresh = async () => { await fixture.companyContent() }
     pin = async () => this.read()
     expertVersion = fixture.expertVersion
@@ -49,7 +48,6 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../src/deepseek-harness-product-config.ts', () => ({ resolveDeepSeekHarnessProductConfig: () => ({ serverUrl: 'https://example.test',
   companyContentRefreshIntervalMs: 60000,
-  connectorProxy: { responseTimeoutMs: 30000, streamIdleTimeoutMs: 120000 },
   support: { heartbeatIntervalMs: 300000, reportIntervalMs: 86400000 },
   libraryFiles: { previewMaxBytes: 1024, spreadsheetMaxBytes: 1024, officeInputMaxBytes: 1024,
     officeOutputMaxBytes: 1024, downloadMaxBytes: 1024, uploadMaxBytes: 1024, transferLifetimeMs: 60_000,
@@ -65,21 +63,19 @@ vi.mock('@deepseek-harness/product/bridge', () => ({ DeepSeekHarnessProductBridg
   constructor(options: ProductBridgeOptions) { fixture.bridgeOptions(options) }
   dispose = fixture.dispose; invoke = fixture.invoke; invokeRuntime = fixture.invokeRuntime
   getSession = () => fixture.session
-  subscribe = () => () => {}; refreshCatalog = fixture.refreshCatalog
+  subscribe = () => () => {}
   loadRuntimeBootstrap = fixture.bootstrap
   loadCompanyContent = fixture.companyContent
 } }))
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
-  vi.spyOn(ConnectorProxy.prototype, 'close').mockImplementation(fixture.connectorsClose)
   fixture.session = { authenticated: true, employeeId: 'fixture' }
   fixture.invokeRuntime.mockReset().mockResolvedValue([])
   fixture.companyContent.mockReset().mockResolvedValue(null)
   fixture.authenticate.mockResolvedValue({ authenticated: true })
-  fixture.invoke.mockReset().mockResolvedValue({}); fixture.refreshCatalog.mockReset().mockResolvedValue()
+  fixture.invoke.mockReset().mockResolvedValue({})
   fixture.dispose.mockReset(); fixture.libraryClose.mockReset().mockResolvedValue()
-  fixture.connectorsClose.mockReset().mockResolvedValue()
   fixture.libraryPrepare.mockReset().mockResolvedValue()
   fixture.companyPrepare.mockReset().mockResolvedValue(); fixture.companyClose.mockReset().mockResolvedValue()
   fixture.expertVersion.mockReset().mockResolvedValue('/company/resources/orders')
@@ -94,7 +90,7 @@ it.each(['files', 'company'] as const)('joins startup during %s preparation and 
   const delayed = phase === 'files' ? fixture.libraryPrepare : fixture.companyPrepare
   delayed.mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
   const cleaned = Promise.withResolvers<undefined>()
-  fixture.connectorsClose.mockImplementationOnce(async () => { cleaned.resolve(undefined) })
+  fixture.libraryClose.mockImplementationOnce(async () => { cleaned.resolve(undefined) })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   const pending = extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
   const outcome = pending.then(value => value, (error: unknown) => error)
@@ -148,21 +144,19 @@ it('shares cleanup completion and failure across repeated close calls', async ()
   expect(await first).toMatchObject({ errors: [failure] })
   expect(await second).toBe(await first)
   expect(fixture.dispose).toHaveBeenCalledOnce()
-  expect(fixture.connectorsClose).toHaveBeenCalledOnce()
 })
 
 it('releases remaining resources and joins in-flight requests before reporting cleanup failures', async () => {
   const bridgeFailure = new Error('Bridge cleanup failed')
   const filesFailure = new Error('Files cleanup failed')
   fixture.dispose.mockRejectedValueOnce(bridgeFailure)
-  fixture.libraryClose.mockRejectedValueOnce(filesFailure)
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
   const stopped = Promise.withResolvers<undefined>()
   fixture.invoke.mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise; return {} })
-  fixture.connectorsClose.mockImplementationOnce(async () => { stopped.resolve(undefined) })
+  fixture.libraryClose.mockImplementationOnce(async () => { stopped.resolve(undefined); throw filesFailure })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
-  const operation = extension.invoke('catalog.list')
+  const operation = extension.invoke('library.list')
   await entered.promise
   let settled = false
   const closing = extension.close().then(() => { settled = true; return undefined }, (error: unknown) => { settled = true; return error })
@@ -177,7 +171,6 @@ it('releases remaining resources and joins in-flight requests before reporting c
   }
   expect(await closing).toBeInstanceOf(AggregateError)
   expect(await closing).toMatchObject({ errors: [bridgeFailure, filesFailure] })
-  expect(fixture.connectorsClose).toHaveBeenCalledOnce()
 })
 
 it('cancels a shared sign-in only after its last caller cancels and allows a new attempt', async () => {
@@ -228,9 +221,8 @@ it('retries expired DingTalk sign-in and supplies only model configuration and p
     expect(saved).toContain('gpt-example')
     expect(saved).not.toContain('model-key')
     expect(JSON.parse(environment!.DSH_DESKTOP_PROFILE_PATCHES!)).toContain('/unused-fixture/product-inference.patch.json')
-    expect(Object.keys(environment!)).toEqual(['DSH_COMPANY_SKILLS_ROOT', 'DSH_COMPANY_EXPERTS_ROOT', 'DEEPSEEK_HARNESS_SESSION_TOKEN', 'DSH_PRODUCT_MODEL_API_KEY', 'DSH_DESKTOP_PROFILE_PATCHES'])
+    expect(Object.keys(environment!)).toEqual(['DSH_COMPANY_EXPERTS_ROOT', 'DEEPSEEK_HARNESS_SESSION_TOKEN', 'DSH_PRODUCT_MODEL_API_KEY', 'DSH_DESKTOP_PROFILE_PATCHES'])
   } finally { await extension.close() }
-  expect(fixture.connectorsClose).toHaveBeenCalledOnce()
   expect(fixture.dispose).toHaveBeenCalledOnce()
   const signal = fixture.authenticate.mock.calls[0]?.[2]?.signal as AbortSignal
   expect(signal.aborted).toBe(true)
@@ -261,7 +253,7 @@ it('enters the workspace while the background company check fails and exposes re
   fixture.companyContent.mockRejectedValueOnce(new Error('Company server unavailable'))
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
-    await expect(extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })).resolves.toMatchObject({ DSH_COMPANY_SKILLS_ROOT: '/company/skills' })
+    await expect(extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })).resolves.toMatchObject({ DSH_COMPANY_EXPERTS_ROOT: '/company/experts' })
     expect(fixture.dialog).not.toHaveBeenCalled()
     await expect(extension.invokeRuntime('runtime.companyContent.refresh')).resolves.toMatchObject({ version: '0' })
     expect(isProductMethod('runtime.companyContent.pin')).toBe(false)
@@ -335,23 +327,6 @@ it('settles startup on close and ignores a late retry choice', async () => {
   } finally { choice.resolve({ response: 1 }); await pending }
 })
 
-
-it('routes explicit connector refresh to Host with strict payload and lifecycle cancellation', async () => {
-  const requestHost = vi.fn(async (..._args: unknown[]) => ({ connectedIds: ['crm'], unavailableIds: [] }))
-  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost })
-  try {
-    const controller = new AbortController()
-    await expect(extension.invoke('connectors.refresh', {}, controller.signal))
-      .resolves.toEqual({ connectedIds: ['crm'], unavailableIds: [] })
-    expect(requestHost).toHaveBeenCalledWith('product', 'connectors.refresh', {}, expect.any(AbortSignal))
-    const forwarded = requestHost.mock.calls[0]![3] as AbortSignal
-    controller.abort()
-    expect(forwarded.aborted).toBe(true)
-    await expect(extension.invoke('connectors.refresh', { headers: { Authorization: 'forged' } })).rejects.toThrow()
-    expect(requestHost).toHaveBeenCalledTimes(1)
-  } finally { await extension.close() }
-})
-
 it('keeps a Host bound to its startup employee while allowing the same employee to sign in again', async () => {
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession!
@@ -359,13 +334,12 @@ it('keeps a Host bound to its startup employee while allowing the same employee 
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     fixture.session = { authenticated: false }
     await persist(fixture.session, undefined)
-    await expect(extension.invokeRuntime('connectors.list')).rejects.toMatchObject({ code: 'EMPLOYEE_UNAUTHORIZED' })
+    await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'EMPLOYEE_UNAUTHORIZED' })
     fixture.session = { authenticated: true, employeeId: 'fixture' }
     await persist(fixture.session, 'new-token')
-    await expect(extension.invokeRuntime('connectors.list')).resolves.toEqual([])
+    await expect(extension.invokeRuntime('runtime.library.preview.policy')).resolves.toEqual([])
     fixture.session = { authenticated: true, employeeId: 'second' }
     await persist(fixture.session, 'other-token')
-    await expect(extension.invokeRuntime('connectors.list')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     await expect(extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' }))
       .rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
@@ -386,7 +360,7 @@ it('rejects a late Host result after its employee changes', async () => {
       await release.promise
       return []
     })
-    pending = extension.invokeRuntime('connectors.list').catch((error: unknown) => error)
+    pending = extension.invokeRuntime('runtime.library.preview.policy').catch((error: unknown) => error)
     const signal = await entered.promise
     fixture.session = { authenticated: true, employeeId: 'second' }
     await fixture.bridgeOptions.mock.calls[0]![0].persistSession!(fixture.session, 'other-token')
@@ -406,7 +380,7 @@ it('restores company catalogs, exact experts and Session bindings after the star
     fixture.session = { authenticated: true, employeeId: 'fixture' }
     await persist(fixture.session, 'new-token')
     const roots = await extension.invokeRuntime('runtime.companyContent.read')
-    expect(roots).toMatchObject({ skillsRoot: '/company/skills', expertsRoot: '/company/experts' })
+    expect(roots).toMatchObject({ expertsRoot: '/company/experts' })
     await expect(extension.invokeRuntime('runtime.companyContent.refresh')).resolves.toEqual(roots)
     await expect(extension.invokeRuntime('runtime.companyContent.pin', { sessionId: 'existing-task', started: true }))
       .resolves.toEqual(roots)
@@ -446,7 +420,7 @@ it('shares restored company initialization while allowing one reader to cancel i
     expect(fixture.companyPrepare).toHaveBeenCalledTimes(2)
     expect(fixture.companyClose).toHaveBeenCalledOnce()
     release.resolve(undefined)
-    await expect(active).resolves.toMatchObject({ skillsRoot: '/company/skills' })
+    await expect(active).resolves.toMatchObject({ expertsRoot: '/company/experts' })
     await expect(extension.invokeRuntime('runtime.companyContent.read')).resolves.toMatchObject({ expertsRoot: '/company/experts' })
     expect(fixture.companyPrepare).toHaveBeenCalledTimes(2)
   } finally { release.resolve(undefined); await Promise.allSettled(pending); await extension.close() }
@@ -471,7 +445,7 @@ it('waits for an earlier company cleanup before restoring the same employee cata
     await setImmediate()
     expect(fixture.companyPrepare).toHaveBeenCalledOnce()
     release.resolve(undefined)
-    await expect(restored).resolves.toMatchObject({ skillsRoot: '/company/skills' })
+    await expect(restored).resolves.toMatchObject({ expertsRoot: '/company/experts' })
     expect(fixture.companyPrepare).toHaveBeenCalledTimes(2)
   } finally { release.resolve(undefined); await Promise.allSettled(pending); await extension.close() }
 })
@@ -546,7 +520,7 @@ it.each(['bootstrap', 'company'] as const)('does not publish another employee\'s
     release.resolve(undefined)
     expect(await pending).toBeInstanceOf(Error)
     expect(fixture.writeFile).not.toHaveBeenCalled()
-    await expect(extension.invokeRuntime('connectors.list')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
+    await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     expect(fixture.invokeRuntime).not.toHaveBeenCalled()
   } finally { release.resolve(undefined); await pending; await extension.close() }
 })
@@ -555,7 +529,6 @@ it('invalidates employee resources in session order before awaiting an old compa
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   const closingCompany = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  const resets = vi.spyOn(ConnectorProxy.prototype, 'resetIdentity')
   const pending: Promise<unknown>[] = []
   try {
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
@@ -570,7 +543,6 @@ it('invalidates employee resources in session order before awaiting an old compa
     await second
     release.resolve(undefined)
     await first
-    expect(resets.mock.calls.map(call => call[0])).toEqual(['second', 'third'])
     expect(fixture.libraryReset).toHaveBeenCalledTimes(2)
     await persist({ authenticated: true, employeeId: 'third' }, 'refreshed-token')
     expect(fixture.libraryReset).toHaveBeenCalledTimes(2)
@@ -578,7 +550,6 @@ it('invalidates employee resources in session order before awaiting an old compa
     release.resolve(undefined)
     await Promise.allSettled(pending)
     await extension.close()
-    resets.mockRestore()
   }
 })
 
@@ -592,12 +563,12 @@ it('joins an earlier employee cleanup before reporting extension shutdown comple
   try {
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     fixture.companyClose.mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
-    fixture.connectorsClose.mockImplementationOnce(async () => { stopped.resolve(undefined) })
     const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession
     if (!persist) throw new Error('Missing employee resource cleanup')
     pending = Promise.resolve(persist({ authenticated: true, employeeId: 'second' }, 'fixture-token'))
     await entered.promise
     let closed = false
+    fixture.libraryClose.mockImplementationOnce(async () => { stopped.resolve(undefined) })
     closing = extension.close().then(() => { closed = true })
     await stopped.promise
     // All other cleanup has settled; the next event-loop turn exposes an unjoined identity cleanup.
@@ -619,14 +590,13 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
   const failure = new Error('Local session storage is unavailable')
-  const resets = vi.spyOn(ConnectorProxy.prototype, 'resetIdentity')
   let pending: Promise<unknown> | undefined
   try {
     const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession
     if (!persist) throw new Error('Missing employee resource cleanup')
     await persist({ authenticated: true, employeeId: 'fixture' }, 'initial-token')
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
-    resets.mockClear(); fixture.libraryReset.mockClear()
+    fixture.libraryReset.mockClear()
     fixture.companyClose.mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
     fixture.encryptionAvailable.mockReturnValue(true)
     const storage = operation === 'save' ? fixture.writeFile : fixture.removeFile
@@ -639,7 +609,6 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
         (error: unknown) => { settled = true; return error })
     }).not.toThrow()
     await entered.promise
-    expect(resets).toHaveBeenCalledWith(session.employeeId)
     expect(fixture.libraryReset).toHaveBeenCalledOnce()
     await setImmediate()
     expect(settled).toBe(false)
@@ -649,7 +618,6 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
     release.resolve(undefined)
     await pending
     await extension.close()
-    resets.mockRestore()
   }
 })
 

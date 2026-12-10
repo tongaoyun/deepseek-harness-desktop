@@ -1,20 +1,126 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { z } from 'zod'
-import { LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, LibrarySelectionSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { DocumentPreviewFile } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
-function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid file response')
-  return value as Record<string, unknown>
+/** Resolve a product locale key in the active language. */
+export type LibraryText = (key: DeepSeekHarnessProductKey) => string
+/** Selected folder or root in an authorized library. */
+export interface LibraryLocation {
+  readonly library: Library
+  readonly parentId: string | null
+  /** Display name of the confirmed destination folder; absent for a library root. */
+  readonly parentName?: string
 }
-function string(value: unknown): string {
-  if (typeof value !== 'string') throw new Error('Invalid file response')
-  return value
+
+/** Track the current page read across navigation and retries.
+ * @returns Controls to begin, cancel and finish the active read.
+ */
+export function useLibraryRead(): {
+  readonly pending: boolean
+  begin(): AbortController
+  cancel(): void
+  finish(controller: AbortController): void
+} {
+  const active = useRef<AbortController>(undefined)
+  return useMemo(() => ({
+    get pending() { return active.current !== undefined },
+    begin() {
+      active.current?.abort()
+      const controller = new AbortController()
+      active.current = controller
+      return controller
+    },
+    cancel() { active.current?.abort() },
+    finish(controller: AbortController) {
+      if (active.current === controller) active.current = undefined
+    },
+  }), [])
 }
-function number(value: unknown): number {
-  if (typeof value !== 'number') throw new Error('Invalid file response')
-  return value
+
+type LibraryRequest = ReturnType<typeof useLibraryRequests>
+
+/** Resolve an authorized library or the employee's personal root.
+ * @param request Product metadata transport.
+ * @param id Library identity, or undefined for the personal library.
+ * @param signal Navigation lifetime.
+ * @returns The authorized library.
+ */
+export async function readLibrary(request: LibraryRequest, id: string | undefined, signal: AbortSignal): Promise<Library> {
+  const value = id === undefined ? await request('library.personal.ensure', {}, signal) : await request('library.get', { libraryId: id }, signal)
+  signal.throwIfAborted()
+  const library = LibrarySchema.parse(value)
+  if (id !== undefined && library.id !== id) throw new Error('Invalid library identity')
+  return library
 }
+
+/** Read an entry and verify its identity.
+ * @param request Product metadata transport.
+ * @param libraryId Containing library.
+ * @param entryId Requested entry.
+ * @param signal Navigation lifetime.
+ * @returns The authorized entry.
+ */
+export async function readLibraryEntry(
+  request: LibraryRequest, libraryId: string, entryId: string, signal: AbortSignal,
+): Promise<LibraryEntry> {
+  const value = await request('library.entries.get', { libraryId, entryId }, signal)
+  signal.throwIfAborted()
+  const entry = LibraryEntrySchema.parse(value)
+  if (entry.libraryId !== libraryId || entry.id !== entryId) throw new Error('Invalid library entry identity')
+  return entry
+}
+
+/** Read one server-filtered page of accessible libraries.
+ * @param request Product metadata transport.
+ * @param page Requested page number.
+ * @param query Search text.
+ * @param signal Navigation lifetime.
+ * @returns A validated page of accessible libraries.
+ */
+export async function listLibraries(
+  request: LibraryRequest, page: number, query: string, signal: AbortSignal,
+): Promise<z.infer<typeof LibraryPageSchema>> {
+  const result = await request('library.list', { page, size: 20, query }, signal)
+  signal.throwIfAborted()
+  return LibraryPageSchema.parse(result)
+}
+
+/** Read one page of entries for a directory or destination picker.
+ * @param request Product metadata transport.
+ * @param input Directory and filter parameters.
+ * @param signal Navigation lifetime.
+ * @returns The validated page of entries.
+ */
+export async function listLibraryEntries(request: LibraryRequest, input: {
+  libraryId: string
+  parentId: string | null
+  query: string
+  page: number
+  size?: number
+  view?: 'folder' | 'folders'
+}, signal: AbortSignal): Promise<z.infer<typeof LibraryEntryPageSchema>> {
+  const result = await request('library.entries.list', { size: 20, view: 'folder', ...input }, signal)
+  signal.throwIfAborted()
+  return LibraryEntryPageSchema.parse(result)
+}
+
+/** Read one server-filtered page of recently accessed files.
+ * @param request Product metadata transport.
+ * @param page Requested page number.
+ * @param query Search text.
+ * @param signal Navigation lifetime.
+ * @returns A validated page of recently accessed files.
+ */
+export async function listRecentFiles(
+  request: LibraryRequest, page: number, query: string, signal: AbortSignal,
+): Promise<z.infer<typeof LibraryFilePageSchema>> {
+  const result = await request('library.files.list', { view: 'recent', query, sort: 'accessed', direction: 'desc', page, size: 20 }, signal)
+  signal.throwIfAborted()
+  return LibraryFilePageSchema.parse(result)
+}
+
 /** Resolve a folder's path within its authorized library, rejecting cycles and mismatched replies.
  * @param request Cancellable metadata transport.
  * @param entry Folder whose ancestors are needed.
@@ -30,11 +136,8 @@ export async function readLibraryTrail(
   while (parentId !== null) {
     if (visited.has(parentId)) throw new Error('Invalid library folder ancestry')
     visited.add(parentId)
-    const parent = LibraryEntrySchema.parse(await request('library.entries.get', {
-      libraryId: entry.libraryId, entryId: parentId,
-    }, signal))
-    signal.throwIfAborted()
-    if (parent.id !== parentId || parent.libraryId !== entry.libraryId || parent.kind !== 'FOLDER') {
+    const parent = await readLibraryEntry(request, entry.libraryId, parentId, signal)
+    if (parent.kind !== 'FOLDER') {
       throw new Error('Invalid library folder ancestry')
     }
     ancestors.unshift(parent)
@@ -60,62 +163,12 @@ export async function readLibraryFile(
   },
   signal: AbortSignal,
 ): Promise<DocumentPreviewFile> {
-  const transfer = record(await request('library.files.preview.open', payload, signal))
-  const transferId = string(transfer.transferId)
-  const close = async () => {
-    await request('library.files.preview.close', { transferId })
-  }
-  let file: DocumentPreviewFile
-  try {
-    const byteLength = number(transfer.byteLength)
-    const maxBytes = number(transfer.maxBytes)
-    const chunkSize = number(transfer.chunkSize)
-    const mediaType = string(transfer.mediaType)
-    if (
-      !Number.isSafeInteger(maxBytes) ||
-      maxBytes < 1 ||
-      !Number.isSafeInteger(byteLength) ||
-      byteLength > maxBytes ||
-      !Number.isSafeInteger(chunkSize) ||
-      chunkSize < 1
-    )
-      throw new Error('Invalid library preview limit')
-    const missingFonts = transfer.missingFonts
-    if (
-      missingFonts !== undefined &&
-      (!Array.isArray(missingFonts) || missingFonts.some(font => typeof font !== 'string'))
-    ) {
-      throw new Error('Invalid library preview fonts')
-    }
-    const data = new Uint8Array(byteLength)
-    let offset = 0
-    while (offset < byteLength) {
-      signal.throwIfAborted()
-      const chunk = record(await request('library.files.preview.read', { transferId, offset }, signal))
-      signal.throwIfAborted()
-      if (
-        !(chunk.data instanceof Uint8Array) ||
-        chunk.offset !== offset ||
-        typeof chunk.eof !== 'boolean' ||
-        chunk.data.byteLength === 0 ||
-        chunk.data.byteLength > chunkSize ||
-        offset + chunk.data.byteLength > byteLength ||
-        chunk.eof !== (offset + chunk.data.byteLength === byteLength)
-      )
-        throw new Error('Invalid library preview chunk')
-      data.set(chunk.data, offset)
-      offset += chunk.data.byteLength
-    }
-    signal.throwIfAborted()
-    file = { data, mediaType, ...(Array.isArray(missingFonts) ? { missingFonts: missingFonts as string[] } : {}) }
-  } catch (failure) {
-    void close().catch((error: unknown) => {
-      console.warn('Library preview cleanup failed', error)
-    })
-    throw failure
-  }
-  await close()
-  signal.throwIfAborted()
+  const descriptor = await request('library.files.preview.open', payload, signal)
+  const file = await readLibraryTransfer(descriptor, {
+    read: (transferId, offset, lifetime) => request('library.files.preview.read', { transferId, offset }, lifetime),
+    decode: chunk => chunk.data instanceof Uint8Array ? chunk.data : undefined,
+    close: transferId => request('library.files.preview.close', { transferId }),
+  }, signal)
   await request('library.entries.access', { libraryId: payload.libraryId, entryId: payload.entryId }, signal)
   signal.throwIfAborted()
   return file
@@ -164,7 +217,7 @@ export async function invokeLibraryRequest(
         ?.then(
           async (value) => {
             if (method === 'library.files.preview.open') {
-              await api.invoke('library.files.preview.close', { transferId: string(record(value).transferId) })
+              await api.invoke('library.files.preview.close', { transferId: libraryTransferHandle(value) })
             } else {
               const selections = z.array(LibrarySelectionSchema).parse(value)
               const results = await Promise.allSettled(selections.map(({ selectionId }) =>

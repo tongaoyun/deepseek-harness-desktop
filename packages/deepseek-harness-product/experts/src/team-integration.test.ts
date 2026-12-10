@@ -1,5 +1,4 @@
 import { createTestContext } from '../tests/context.ts'
-import { createActivationProbe } from '../tests/activation-probe.ts'
 import { TEST_TEAMS } from './fixtures/teams.ts'
 import { emptyCompanySource } from '../tests/packages.ts'
 import { describe, it, expect } from 'vitest'
@@ -18,38 +17,24 @@ class TestSettings extends MemorySettings {
 
 function volatileConfig(settings: TestSettings) {
   settings.register('agency-agents', (value) => value)
-  const read = () => (settings.get('agency-agents') ?? {}) as {
-    enabled?: string[]
-    customExperts?: unknown[]
-    customTeams?: unknown[]
-    personalLibraries?: Record<string, unknown>
-    personalContentClaimed?: boolean
-    enabledTeams?: string[]
-  }
-  return {
-    personalLibraries: { get: () => read().personalLibraries ?? {} },
-    personalContentClaimed: { get: () => read().personalContentClaimed ?? false },
-    enabled: { get: () => read().enabled ?? [] },
-    customExperts: { get: () => read().customExperts ?? [] },
-    customTeams: { get: () => read().customTeams ?? [] },
-    enabledTeams: { get: () => read().enabledTeams ?? [] },
-  }
+  const read = () => settings.get('agency-agents') as { personalLibraries?: Record<string, unknown> } | undefined
+  return { personalLibraries: { get: () => read()?.personalLibraries ?? {} } }
 }
 describe('专家团宿主与远端集成', () => {
   it('个人团队创建、启用、主理人规则、三人委派、子会话隔离与停用', async () => {
     const settings = new TestSettings(new Context())
-    settings.restore({ 'agency-agents': { enabled: [] }, locale: { preference: 'zh' } })
+    settings.restore({ 'agency-agents': { personalLibraries: {} }, locale: { preference: 'zh' } })
     settings.register('locale', value => value)
     const services = new Map<string, unknown>()
     const tools = new Map<
       string,
       { execute(args: unknown, exec?: unknown): Promise<unknown> }
     >()
-    const starts: Record<string, unknown>[] = []
-    const probe = createActivationProbe()
+    const { service: native, subagents: nativeSubagents } = createNativeTeam()
     const ctx = createTestContext({
       settings,
       effect: () => () => {},
+      on: () => () => {},
       inject: (_deps: unknown, callback: (ctx: unknown) => void) =>
         callback(ctx),
       reflect: {
@@ -65,25 +50,10 @@ describe('专家团宿主与远端集成', () => {
         }) => tools.set(tool.name, tool),
       },
       systemPrompt: { section: () => {} },
-      on: probe.on,
-      subagents: {
-        getProvider: () => ({
-          capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
-        }),
-        startActivation: async (spec: { childId: string; label: string }) => {
-          probe.create(spec)
-          starts.push({ ...spec, label: spec.label })
-          return {
-            result: Promise.resolve({
-              output: [{ type: 'text', text: '租赁建议' }],
-              stopReason: 'completed',
-            }),
-            dispose: async () => {},
-          }
-        },
-      },
+      subagents: nativeSubagents,
     })
     services.set('companyContent', await emptyCompanySource())
+    services.set('agentPresets', { composedPreset: () => undefined, register: async () => async () => {} })
     await apply(ctx, { root: '', provider: 'spawn', divisions: ['product', 'design', 'engineering'], ...volatileConfig(settings) } as never)
     const remote = new AgencyAgentsRemote(ctx)
     expect((await remote.getTeams(new AbortController().signal)).teams).toEqual([])
@@ -110,7 +80,10 @@ describe('专家团宿主与远端集成', () => {
       args: unknown,
       exec?: unknown,
     ) => {
-      const result = (await tools.get(name)!.execute(args, exec ?? { agent: await createTeamAgent() })) as {
+      const result = (await tools.get(name)!.execute(args, exec ?? {
+        agent: await createTeamAgent(createTestContext({ get: (key: string) => key === 'tools' ? { get: () => ({}) } : undefined })),
+        signal: new AbortController().signal,
+      })) as {
         report: string
       }
       return JSON.parse(result.report)
@@ -121,30 +94,19 @@ describe('专家团宿主与远端集成', () => {
       coordinator: expect.stringContaining('处理分歧'),
       collaboration: { preparation: expect.any(Array), reviewChecklist: expect.any(Array) },
     })
-    const report = await invoke('summon_expert_team', {
-      team: team.id,
-      task: '评审当前需求的价值与实现边界',
-    })
-    expect(report.results).toHaveLength(3)
-    expect(report.coverage).toMatchObject({ status: 'complete', completed: 3, total: 3 })
-    expect(report.results.every((result: { ok: boolean }) => result.ok)).toBe(
-      true,
-    )
-    expect(starts).toHaveLength(3)
-    expect(starts.map(start => start.label)).toEqual(team.members.map(member => catalog.experts.find(expert => expert.slug === member.expertSlug)!.name))
-    expect(probe.sections).toHaveLength(3)
-    expect(probe.restrictions).toHaveLength(3)
-    expect(probe.listening).toBe(0)
-    for (const [index, start] of starts.entries()) {
-      expect(probe.sections[index]?.text).toEqual(expect.any(String))
-      expect(start.prompt).toEqual([{ type: 'text', text: expect.stringContaining('交接给主理人') }])
-      expect(probe.restrictions[index]).toMatchObject({
-        deny: expect.arrayContaining([
-          'summon_expert_team',
-          'summon_expert',
-          'summon_experts',
-        ]),
-      })
+    const brief = { team: team.id, task: '评审当前需求的价值与实现边界' }
+    await expect(invoke('summon_expert_team', brief)).rejects.toThrow('Agent Team 服务不可用')
+    services.set('agentTeams', native)
+    native.isEnabled.mockReturnValueOnce(false)
+    await expect(invoke('summon_expert_team', brief)).rejects.toThrow('开启 Agent Team')
+    expect(nativeSubagents.startActivation).not.toHaveBeenCalled()
+    const report = await invoke('summon_expert_team', brief)
+    expect(report.dispatch.started).toBe(3)
+    expect(native.createTask).toHaveBeenCalledTimes(3)
+    expect(nativeSubagents.startActivation.mock.calls.map(([request]) => request.label))
+      .toEqual(team.members.map(member => catalog.experts.find(expert => expert.slug === member.expertSlug)!.name))
+    for (const [request] of nativeSubagents.startActivation.mock.calls) {
+      expect(request.prompt).toEqual([{ type: 'text', text: expect.stringContaining('交接给主理人') }])
     }
     await expect(
       invoke(
@@ -160,33 +122,17 @@ describe('专家团宿主与远端集成', () => {
     await expect(
       invoke('summon_expert_team', { team: team.id, task: '再次运行' }),
     ).rejects.toThrow('未启用')
-    expect(starts).toHaveLength(3)
+    expect(nativeSubagents.startActivation).toHaveBeenCalledTimes(3)
     const { id: _id, ...draft } = team
     const before = await remote.getTeams(new AbortController().signal)
     const custom = await remote.saveTeam({ ...draft, name: '自定义验收团', coordinatorMode: 'custom', coordinatorPrompt: '优先输出反证和待确认事项。' }, true, before.revision)
     const saved = custom.teams.find(group => group.name === '自定义验收团')!
     const customReport = await invoke('summon_expert_team', { team: saved.id, task: '评审配置变更' })
     expect(customReport.coordinator).toBe('优先输出反证和待确认事项。')
-    expect(customReport.results).toHaveLength(3)
+    expect(customReport.dispatch.started).toBe(3)
     const deleted = await remote.deleteTeam(saved.id, custom.revision)
     expect(deleted.enabledExperts).toEqual(custom.enabledExperts)
     await expect(invoke('get_expert_team', { team: saved.id })).rejects.toThrow('未启用')
-    const latest = await remote.getTeams(new AbortController().signal)
-    await remote.setTeamEnabled(team.id, true, latest.revision)
-    const { service: native, subagents: nativeSubagents } = createNativeTeam()
-    Object.assign(ctx.subagents, nativeSubagents)
-    services.set('agentTeams', native)
-    expect((await remote.getTeams(new AbortController().signal)).engine).toMatchObject({ state: 'enabled', mode: 'native' })
-    const notReady = await invoke('get_expert_team', { team: team.id })
-    expect(notReady.engine).toMatchObject({ state: 'disabled', mode: 'subagent', recommendation: expect.stringContaining('重启') })
-    const priorStarts = starts.length
-    const nativeReport = await invoke('summon_expert_team', { team: team.id, task: '评审整体方案' }, {
-      agent: await createTeamAgent(createTestContext({ get: (key: string) => key === 'tools' ? { get: () => ({}) } : undefined })), signal: new AbortController().signal,
-    })
-    expect(nativeReport.engine).toMatchObject({ state: 'enabled', mode: 'native' })
-    expect(nativeReport.dispatch.started).toBe(3)
-    expect(nativeReport).not.toHaveProperty('coverage')
-    expect(starts).toHaveLength(priorStarts)
-    expect(nativeSubagents.startActivation).toHaveBeenCalledTimes(3)
+
   })
 })

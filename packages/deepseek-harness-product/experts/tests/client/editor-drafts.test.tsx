@@ -142,7 +142,7 @@ it.each(['same', 'changed'] as const)('protects the expert only when restoring a
   const close = vi.fn()
   const committed = structuredClone(settings.disk)
   const dictionary: Readonly<Record<string, string>> = zh
-  render(<CustomExpertEditor expert={expert} enabled={false} revision={saved.revision} divisions={['engineering']}
+  render(<CustomExpertEditor fileActions={{ save: vi.fn() }} expert={expert} enabled={false} revision={saved.revision} divisions={['engineering']}
     locale="zh" t={key => dictionary[key] ?? key} remote={remote} prepareSave={() => vi.fn()} onClose={close} />)
   expect(unloadPrevented()).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: `${zh['custom.removeAttachment']}: ${first}` }))

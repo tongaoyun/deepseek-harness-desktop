@@ -20,6 +20,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
+      "@deepseek-ai/dsh-agent-preset-registry": ["../../preset/agent-preset-registry/src/index.ts"],
       "@deepseek-harness/product-experts/types": [
         "./src/types.ts"
       ]

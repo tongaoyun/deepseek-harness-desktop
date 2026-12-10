@@ -223,6 +223,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'The declared composition beside its published metadata.',
       },
       {
+        signature: 'derive(baseId: string, definition: PresetDefinition): PresetDefinition',
+        description: 'Derive a detached composition without parsing its display document.',
+        parameters: [{ name: 'baseId', description: 'Registered composition to extend.' }, { name: 'definition', description: 'Metadata and additional plugin rows; additional rows resolve in the base context.' }],
+        returns: 'Detached definition retaining the base Loader resolution context and, when hidden, selectable origin.',
+      },
+      {
         signature: 'async mount(ctx: Context, id?: string): Promise<AgentPreset>',
         description: 'Bind an unpublished Agent to the current preset revision.',
         parameters: [{ name: 'ctx', description: 'Agent context from its setup callback.' }, { name: 'id', description: 'Requested preset, or the default.' }],
@@ -741,6 +747,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'start', description: 'first surface seq, inclusive.' }, { name: 'end', description: 'last surface seq, inclusive.' }, { name: 'agent', description: 'context whose session is mutated and whose routing options guide summarization.' }, { name: 'signal', description: 'optional cancellation; model-backed implementations must forward it.' }],
         returns: 'the appended event seqs, summary, replaced range, and token accounting.',
         throws: ['when compaction is active or the range is missing, reversed, or unbalanced.'],
+      },
+    ],
+  },
+  {
+    key: 'companyContent',
+    summary: 'Credential-free company content source exposed only inside the product Host.',
+    description: 'Credential-free company content source exposed only inside the product Host.',
+    methods: [
+      {
+        signature: 'read(signal?: AbortSignal): Promise<CompanyContentRoots>',
+        description: 'Read installed content without a network check.',
+        parameters: [{ name: 'signal', description: 'Optional reader cancellation; omission uses the plugin lifetime.' }],
+        returns: 'Validated local catalog roots.',
+      },
+      {
+        signature: 'async refresh(signal?: AbortSignal): Promise<void>',
+        description: 'Refresh through main while keeping the last successful catalog available.',
+        parameters: [{ name: 'signal', description: 'Optional caller cancellation; shared synchronization remains owned by main.' }],
+      },
+      {
+        signature: 'expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string>',
+        description: 'Resolve a personal team\'s pinned company expert through the main-owned version cache.',
+        parameters: [{ name: 'slug', description: 'Expert package identifier.' }, { name: 'sha256', description: 'Full immutable package digest saved with the team.' }, { name: 'signal', description: 'Caller cancellation, combined with the plugin lifetime.' }],
+        returns: 'Verified package root; missing versions and damaged caches fail without using the latest expert.',
+      },
+      {
+        signature: 'async forSession(sessionId: string, signal: AbortSignal = this.lifecycle.signal): Promise<CompanyContentRoots>',
+        description: 'Resolve one real Session; resumed tasks and child Agents keep their original content.',
+        parameters: [{ name: 'sessionId', description: 'Native Session identity supplied by its Agent.' }, { name: 'signal', description: 'Cancel this reader; the last reader also cancels main-process verification.' }],
+        returns: 'Roots revalidated by main; only concurrent requests share a check.',
       },
     ],
   },
@@ -6330,6 +6366,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.error - persistence, setup, or publication failure.' }],
   },
   {
+    name: 'agent-preset/resolve-selection',
+    mode: 'waterfall',
+    signature: '\'agent-preset/resolve-selection\'(agent: Agent, requested: string, next: () => Promise<string>): Promise<string>',
+    summary: 'Resolve a requested composition before selection commits.',
+    description: 'Resolve a requested composition before selection commits.',
+    parameters: [{ name: 'agent', description: 'Target Agent whose blank-turn guard remains owned by the registry.' }, { name: 'requested', description: 'Requested Preset identity.' }, { name: 'next', description: 'Delegate to subsequent resolvers.' }],
+  },
+  {
+    name: 'agent-preset/restore-definition',
+    mode: 'serial',
+    signature: '\'agent-preset/restore-definition\'(id: string): Promise<void>',
+    summary: 'Restore a stored definition before a Session mounts its recorded preset.',
+    description: 'Restore a stored definition before a Session mounts its recorded preset.',
+    parameters: [{ name: 'id', description: 'The requested preset id.' }],
+  },
+  {
     name: 'agent-preset/selected',
     mode: 'emit',
     signature: '\'agent-preset/selected\'(sessionId: SessionId, agentPreset: string): void',
@@ -7351,7 +7403,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentPreset',
-    declaration: 'export interface AgentPreset {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly broken?: string;\n}',
+    declaration: 'export interface AgentPreset {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly selectable?: boolean;\n    readonly defaultable?: boolean;\n    readonly selectionBase?: string;\n    readonly broken?: string;\n}',
   },
   {
     name: 'AgentPresetComposition',
@@ -7375,7 +7427,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentPresetRow',
-    declaration: 'export interface AgentPresetRow {\n    readonly id: string;\n    readonly isDefault: boolean;\n    readonly name?: string;\n    readonly description?: string;\n    readonly broken?: string;\n}',
+    declaration: 'export interface AgentPresetRow {\n    readonly id: string;\n    readonly isDefault: boolean;\n    readonly name?: string;\n    readonly description?: string;\n    readonly selectable: boolean;\n    readonly defaultable: boolean;\n    readonly selectionBase?: string;\n    readonly broken?: string;\n}',
   },
   {
     name: 'AgentResolver',
@@ -10294,10 +10346,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NormalRetryPolicyConfig {\n    mode: \'normal\';\n    maxRetries?: number;\n    retryableCodes?: string[];\n    backoff?: BackoffConfig;\n}',
   },
   {
-    name: 'NpmFileSource',
-    declaration: 'export type NpmFileSource = \'jsdelivr\' | \'unpkg\' | \'npmmirror\';',
-  },
-  {
     name: 'ObjectJsonSchema',
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
   },
@@ -10319,7 +10367,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'OfficeExtension',
-    declaration: 'export type OfficeExtension = \'doc\' | \'docx\' | \'xls\' | \'xlsx\' | \'ppt\' | \'pptx\';',
+    declaration: 'export type OfficeExtension = typeof OFFICE_PREVIEW_EXTENSIONS[number];',
   },
   {
     name: 'OfficeFileResult',
@@ -10695,7 +10743,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PresetDefinition',
-    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
+    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly resolutionBase?: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly selectable?: boolean;\n    readonly defaultable?: boolean;\n    readonly selectionBase?: string;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
     name: 'PresetOption',

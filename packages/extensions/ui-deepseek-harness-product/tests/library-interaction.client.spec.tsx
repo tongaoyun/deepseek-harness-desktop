@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TreeFixture } from '../../../client/ui-sidebar-files/tests/tree-fixture.client.tsx'
+import type { FileTreeInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.tsx'
+import { zh as treeZh } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/locales.ts'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { StrictMode } from 'react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
-import { LibraryBrowser } from '../src/client/LibraryBrowser.tsx'
+import { LibraryDirectoryPicker } from '../src/client/LibraryDirectoryPicker.tsx'
 import { LibraryFilePicker } from '../src/client/LibraryFilePicker.tsx'
 import { LibraryPreview } from '../src/client/LibraryPreview.tsx'
 import { LibraryMutation } from '../src/client/LibraryMutation.tsx'
@@ -17,16 +21,20 @@ const library = { id: '11111111-1111-4111-8111-111111111111', name: '项目资�
   ownerId: 'employee', companyId: 'company', role: 'OWNER' as const, canManage: true, version: 1, createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
 const file = { id: '22222222-2222-4222-8222-222222222222', libraryId: library.id, parentId: null, name: '中文资料.md', kind: 'FILE' as const,
   sha256: 'a'.repeat(64), mediaType: 'text/markdown', sizeBytes: 12, version: 1, createdAt: library.createdAt, updatedAt: library.updatedAt }
+const folderEntry = { ...file, kind: 'FOLDER' as const, sha256: null, mediaType: null, sizeBytes: 0 }
 const t = makeTranslate(zh, commonZh)
-const renderFactorySlot = (() => null)
+const renderFactorySlot: PropsRenderFactories['renderFactorySlot'] = (name, props) => {
+  if (name !== 'sidebar.files.tree') return null
+  return <TreeFixture {...props as FileTreeInput} t={makeTranslate(treeZh)} />
+}
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function fixture() {
   const read = vi.fn(async (method: string, _payload?: unknown): Promise<unknown> => {
     if (method === 'auth.getSession') return { authenticated: true, employeeId: 'employee' }
-    if (method === 'library.get') return library
+    if (method === 'library.get' || method === 'library.personal.ensure') return library
     if (method === 'library.files.list') return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
     if (method === 'library.list') return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
-    if (method === 'library.entries.list') return { data: [file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+    if (method === 'library.entries.list') return { data: [(_payload as { view?: string }).view === 'folders' ? folderEntry : file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     return true
   })
   vi.stubGlobal('dshDesktop', { extensions: { invoke: async (_namespace: string, method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }), cancel: vi.fn(), subscribe: () => () => {} } })
@@ -51,7 +59,8 @@ it.each(['rename', 'editLibrary', 'delete', 'deleteLibrary'] as const)('recovers
     if (operation === 'library.entries.get') return recovery.promise
     throw new Error(`Unexpected conflict method: ${operation}`)
   })
-  render(<LibraryMutation kind={kind} {...(entryMutation ? { entry: file } : { location: { library, parentId: null } })}
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind={kind}
+    {...(entryMutation ? { entry: file } : { location: { library, parentId: null } })}
     t={t} onClose={vi.fn()} onCommitted={committed} />)
   const draft = kind === 'rename' || kind === 'editLibrary' ? screen.getByRole<HTMLInputElement>('textbox') : undefined
   if (draft) { fireEvent.change(draft, { target: { value: '我保留的草稿' } }); draft.setSelectionRange(1, 4) }
@@ -94,6 +103,25 @@ it.each(['rename', 'editLibrary', 'delete', 'deleteLibrary'] as const)('recovers
     ...(kind === 'rename' ? { parentId, name: '我保留的草稿' } : kind === 'editLibrary' ? { name: '我保留的草稿' } : {}) })
   expect(writes).toBe(2)
 })
+it.each(['library', 'entry', 'entry-library'])('keeps a conflicted edit locked after a mismatched %s reply', async (mismatch) => {
+  const read = fixture(), committed = vi.fn()
+  const other = '33333333-3333-4333-8333-333333333333'
+  read.mockImplementation(async (method) => {
+    if (method === 'library.entries.update') throw new ProductError('LIBRARY_CONFLICT', 'Changed elsewhere', true)
+    if (method === 'library.get') return mismatch === 'library' ? { ...library, id: other } : library
+    if (method === 'library.entries.get') return mismatch === 'entry' ? { ...file, id: other } : { ...file, libraryId: other }
+    throw new Error(method)
+  })
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="rename" entry={file} t={t} onClose={vi.fn()} onCommitted={committed} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Retained draft' } })
+  const save = screen.getByRole('button', { name: zh.saveResource })
+  fireEvent.click(save)
+  fireEvent.click(await screen.findByRole('button', { name: zh.libraryReread }))
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(zh.libraryLoadFailed))
+  fireEvent.click(save)
+  expect(read.mock.calls.filter(([method]) => method === 'library.entries.update')).toHaveLength(1)
+  expect(committed).not.toHaveBeenCalled()
+})
 it('blocks conflicting writes when management permission is revoked during revalidation', async () => {
   const read = fixture(), committed = vi.fn()
   read.mockImplementation(async (method) => {
@@ -101,7 +129,7 @@ it('blocks conflicting writes when management permission is revoked during reval
     if (method === 'library.get') return { ...library, role: 'VIEWER', canManage: false }
     throw new Error(`Unexpected revoked operation: ${method}`)
   })
-  render(<LibraryMutation kind="rename" entry={file} t={t} onClose={vi.fn()} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="rename" entry={file} t={t} onClose={vi.fn()} onCommitted={committed} />)
   const draft = screen.getByRole<HTMLInputElement>('textbox')
   fireEvent.change(draft, { target: { value: '权限撤销时保留草稿' } })
   const save = screen.getByRole('button', { name: zh.saveResource })
@@ -120,7 +148,7 @@ it('keeps directory picker loading static and retains retry focus through recove
   const original = read.getMockImplementation()!
   let listing = loading.promise
   read.mockImplementation((method, payload) => method === 'library.entries.list' ? listing : original(method, payload))
-  render(<LibraryBrowser t={t} rootLibrary={library} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker t={t} rootLibrary={library} renderFactorySlot={renderFactorySlot} />)
   const search = screen.getByRole('searchbox')
   expect(screen.getByRole('status', { name: zh.loading }).querySelector('svg')).toBeNull()
   expect(screen.queryByText(zh.libraryEmpty)).toBeNull()
@@ -133,68 +161,39 @@ it('keeps directory picker loading static and retains retry focus through recove
   expect(screen.getByRole('alert')).toBe(alert)
   expect(screen.queryByRole('status', { name: zh.loading })).toBeNull()
   expect(document.activeElement).toBe(retry)
-  await act(async () => { recovery.resolve({ data: [file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
+  await act(async () => { recovery.resolve({ data: [folderEntry], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
   await screen.findByRole('button', { name: /中文资料.md/ })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('searchbox')).toBe(search)
   expect(document.activeElement).toBe(search)
 })
-it.each([
-  ['libraries', 'error'], ['libraries', 'search'], ['files', 'error'], ['files', 'search'],
-] as const)('retains %s rows, selection and valid %s focus through failure and retry', async (source, focus) => {
-  const read = fixture()
-  render(<LibraryBrowser t={t} {...(source === 'files' ? { rootLibrary: library } : {})} renderFactorySlot={renderFactorySlot} />)
-  const title = source === 'files' ? /中文资料.md/ : /项目资料/
-  const entry = await screen.findByRole('button', { name: title })
-  const search = screen.getByRole<HTMLInputElement>('searchbox')
-  const refresh = screen.getByRole('button', { name: zh.refresh })
-  fireEvent.change(search, { target: { value: '资料' } })
-  await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-  const readMethod = source === 'files' ? 'library.entries.list' : 'library.list'
-  const original = read.getMockImplementation()!
-  let result = Promise.withResolvers<unknown>()
-  read.mockImplementation((method, payload) => method === readMethod ? result.promise : original(method, payload))
-  refresh.focus(); fireEvent.click(refresh)
-  expect(screen.getByRole('button', { name: title })).toBe(entry)
-  expect(screen.getByRole('searchbox')).toBe(search)
-  expect(document.activeElement).toBe(refresh)
-  await act(async () => { result.reject(new Error('offline')) })
-  const alert = await screen.findByRole('alert'), retry = screen.getByRole('button', { name: zh.retry })
-  const region = screen.getByRole('region', { name: zh.libraryLoadFailed })
-  expect({ role: region.getAttribute('role'), tabIndex: region.tabIndex, message: alert.textContent }).toMatchInlineSnapshot(`
-    {
-      "message": "资料库暂时无法加载，请重试。",
-      "role": "region",
-      "tabIndex": 0,
-    }
-  `)
-  result = Promise.withResolvers<unknown>()
-  const beforeRetry = read.mock.calls.filter(([method]) => method === readMethod).length
-  retry.focus(); fireEvent.click(retry); fireEvent.click(retry)
-  expect(read.mock.calls.filter(([method]) => method === readMethod)).toHaveLength(beforeRetry + 1)
-  expect(screen.getByRole('alert')).toBe(alert)
-  expect(document.activeElement).toBe(retry)
-  await act(async () => { result.reject(new Error('still offline')) })
-  expect(screen.getByRole('region', { name: zh.libraryLoadFailed })).toBe(region)
-  expect(screen.getByRole('button', { name: zh.retry })).toBe(retry)
-  expect(document.activeElement).toBe(retry)
-  result = Promise.withResolvers<unknown>()
-  fireEvent.click(retry)
-  search.setSelectionRange(0, 1)
-  if (focus === 'error') region.focus()
-  else search.focus()
-  await act(async () => { result.resolve({ data: [source === 'files' ? file : library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
-  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
-  expect(screen.getByRole('button', { name: title })).toBe(entry)
-  expect(screen.getByRole('searchbox')).toBe(search)
-  expect(document.activeElement).toBe(search)
-  expect(search.value).toBe('资料')
-  expect([search.selectionStart, search.selectionEnd]).toEqual([0, 1])
+it('reads the remaining page when a destination folder page disappears', async () => {
+  const read = fixture(), original = read.getMockImplementation()!
+  const requests: number[] = []
+  const correction = Promise.withResolvers<unknown>()
+  read.mockImplementation(async (method, payload) => {
+    if (method !== 'library.entries.list') return original(method, payload)
+    const { page, view } = payload as { page: number; view: string }
+    expect(view).toBe('folders')
+    requests.push(page)
+    if (requests.length === 3) return correction.promise
+    return { data: page === 1 ? [folderEntry] : [], pageIndex: page, pageSize: 20,
+      totalCount: page === 1 ? 21 : 1, totalPages: page === 1 ? 2 : 1 }
+  })
+  render(<LibraryDirectoryPicker t={t} rootLibrary={library} renderFactorySlot={renderFactorySlot} />)
+  const previous = await screen.findByRole('button', { name: folderEntry.name })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryNext }))
+  await waitFor(() => expect(requests).toEqual([1, 2, 1]))
+  expect(screen.getByRole('button', { name: folderEntry.name })).toBe(previous)
+  await act(async () => { correction.resolve({ data: [{ ...folderEntry, name: 'Remaining folder' }],
+    pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
+  await screen.findByRole('button', { name: 'Remaining folder' })
+  expect(screen.queryByRole('button', { name: zh.libraryNext })).toBeNull()
 })
 it('retains the same draft node, text selection and contents after declining discard', async () => {
   fixture()
   const close = vi.fn(), committed = vi.fn()
-  render(<LibraryMutation kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={close} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={close} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   fireEvent.change(input, { target: { value: '保留的资料名称' } }); input.focus(); input.setSelectionRange(2,5)
   fireEvent.keyDown(input, { key: 'Escape' })
@@ -209,7 +208,8 @@ it('retains the same draft node, text selection and contents after declining dis
 it.each(['folder'] as const)('reuses the %s creation receipt when only surrounding name whitespace changes', async (kind) => {
   const read = fixture(), retried = Promise.withResolvers<unknown>()
   const committed = vi.fn()
-  render(<LibraryMutation kind={kind} location={{ library, parentId: null }} t={t} onClose={vi.fn()} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind={kind} location={{ library, parentId: null }}
+    t={t} onClose={vi.fn()} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   const save = screen.getByRole('button', { name: zh.saveResource })
   fireEvent.change(input, { target: { value: '  新建资料  ' } })
@@ -239,7 +239,7 @@ it.each(['folder'] as const)('reuses the %s creation receipt when only surroundi
 it('clears the close-blocked notice after a failed save while retaining the draft and selection', async () => {
   const read = fixture(), saving = Promise.withResolvers<unknown>()
   const closed = vi.fn(), committed = vi.fn()
-  render(<LibraryMutation kind="rename" entry={file} t={t} onClose={closed} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="rename" entry={file} t={t} onClose={closed} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   const save = screen.getByRole('button', { name: zh.saveResource })
   fireEvent.change(input, { target: { value: '保留的资料.md' } })
@@ -268,7 +268,7 @@ it('clears the close-blocked notice after a failed save while retaining the draf
 it('cancels an unchanged move picker directly, including entries below the root', async () => {
   fixture()
   const close = vi.fn()
-  render(<LibraryMutation kind="move" location={{ library, parentId: '33333333-3333-4333-8333-333333333333' }}
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="move" location={{ library, parentId: '33333333-3333-4333-8333-333333333333' }}
     entry={{ ...file, parentId: '33333333-3333-4333-8333-333333333333' }} t={t} onClose={close} onCommitted={vi.fn()} />)
   await waitFor(() => { expect(screen.getByRole('region', { name: zh.library }).querySelector('[aria-busy="true"]')).toBeNull() })
   fireEvent.keyDown(screen.getByRole('button', { name: zh.cancel }), { key: 'Escape' })
@@ -282,7 +282,7 @@ it('refuses moves to the unchanged parent or to the folder itself without sendin
   read.mockImplementation((method, payload) => method === 'library.entries.list'
     ? Promise.resolve({ data: [folder], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 })
     : original(method, payload))
-  render(<LibraryMutation kind="move" location={{ library, parentId: null }} entry={folder} t={t} onClose={vi.fn()} onCommitted={vi.fn()} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="move" location={{ library, parentId: null }} entry={folder} t={t} onClose={vi.fn()} onCommitted={vi.fn()} />)
   const row = await screen.findByRole('button', { name: /中文资料.md/ })
   const save = screen.getByRole('button', { name: zh.saveResource })
   expect(save.getAttribute('aria-disabled')).toBe('true')
@@ -310,7 +310,7 @@ it('keeps the move target, search and error nodes stable while a failed move is 
     return original(method, payload)
   })
   const close = vi.fn(), committed = vi.fn()
-  render(<LibraryMutation kind="move" location={{ library, parentId: null }} entry={file} t={t} onClose={close} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="move" location={{ library, parentId: null }} entry={file} t={t} onClose={close} onCommitted={committed} />)
   fireEvent.click(await screen.findByRole('button', { name: /目标目录/ }))
   const row = await screen.findByRole('button', { name: /子目录/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox'), save = screen.getByRole('button', { name: zh.saveResource })
@@ -340,7 +340,7 @@ it('keeps the move target, search and error nodes stable while a failed move is 
 it.each(['rename', 'delete'] as const)('retains %s controls and failure feedback while retrying a locked write', async (kind) => {
   const read = fixture(), retried = Promise.withResolvers<unknown>()
   const closed = vi.fn(), committed = vi.fn()
-  render(<LibraryMutation kind={kind} entry={file} t={t} onClose={closed} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind={kind} entry={file} t={t} onClose={closed} onCommitted={committed} />)
   const button = screen.getByRole('button', { name: kind === 'delete' ? zh.deleteResource : zh.saveResource })
   const input = kind === 'rename' ? screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName }) : undefined
   if (input) fireEvent.change(input, { target: { value: '保留的名称.md' } })
@@ -365,51 +365,11 @@ it.each(['rename', 'delete'] as const)('retains %s controls and failure feedback
   await act(async () => { retried.resolve(true) })
   expect(committed).toHaveBeenCalledOnce()
 })
-it.each([
-  { kind: 'preview', result: 'removed' }, { kind: 'rename', result: 'removed' }, { kind: 'move', result: 'removed' },
-  { kind: 'delete', result: 'removed' }, { kind: 'editLibrary', result: 'removed' }, { kind: 'deleteLibrary', result: 'removed' },
-  { kind: 'rename', result: 'retained' }, { kind: 'rename', result: 'focusedElsewhere' }, { kind: 'delete', result: 'saved' },
-] as const)(
-  'preserves focus when closing $kind after background refresh; opener=$result', async ({ kind, result }) => {
-    const read = fixture(), refreshed = Promise.withResolvers<unknown>()
-    const directory = kind === 'editLibrary' || kind === 'deleteLibrary'
-    const original = read.getMockImplementation()!
-    let refreshing = false
-    read.mockImplementation(async (method, payload) => {
-      if (refreshing && method === (directory ? 'library.list' : 'library.entries.list')) return refreshed.promise
-      return original(method, payload)
-    })
-    render(<LibraryBrowser {...(directory ? {} : { rootLibrary: library })} t={t} renderFactorySlot={renderFactorySlot} />)
-    const row = await screen.findByRole('button', { name: directory ? /项目资料/ : /中文资料.md/ })
-    const refresh = screen.getByRole('button', { name: zh.refresh })
-    await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-    refreshing = true
-    fireEvent.click(refresh)
-    const trigger = kind === 'preview' ? row : within(row.closest('article')!).getByRole('button', { name:
-      kind === 'rename' ? zh.libraryRename : kind === 'move' ? zh.libraryMove : kind === 'editLibrary' ? zh.libraryEdit : zh.deleteResource })
-    trigger.focus(); fireEvent.click(trigger)
-    const dialog = screen.getByRole('dialog'), close = within(dialog).getByLabelText(zh.close, { selector: 'button' })
-    close.focus()
-    const data = result === 'retained' ? [directory ? library : file] : []
-    await act(async () => { refreshed.resolve({ data, pageIndex: 1, pageSize: 20, totalCount: data.length, totalPages: data.length }) })
-    expect(trigger.isConnected).toBe(result === 'retained')
-    expect(document.activeElement).toBe(close)
-    const elsewhere = result === 'focusedElsewhere' ? screen.getByRole('button', { name: zh.library }) : undefined
-    elsewhere?.focus()
-    if (result === 'saved') {
-      const save = within(dialog).getByRole('button', { name: zh.deleteResource })
-      save.focus(); fireEvent.click(save)
-      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-      expect(read.mock.calls.filter(([method]) => method === 'library.entries.delete')).toHaveLength(1)
-    } else fireEvent.keyDown(close, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.activeElement).toBe(result === 'retained' ? trigger
-      : result === 'focusedElsewhere' ? elsewhere : screen.getByRole('searchbox'))
-  },
-)
 it('preserves the library search when returning from files to the directory', async () => {
   fixture()
-  render(<LibraryBrowser t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker t={t} renderFactorySlot={renderFactorySlot} />)
+  await screen.findByRole('button', { name: library.name })
+  fireEvent.click(screen.getByRole('button', { name: zh.library }))
   const entry = await screen.findByRole('button', { name: /项目资料/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: '项目' } })
@@ -428,11 +388,11 @@ it('keeps current root and folder rows mounted when their breadcrumb is clicked 
     if (method === 'library.get') return library
     if (method === 'library.entries.list') {
       const parentId = (payload as { parentId: string | null }).parentId
-      return { data: parentId ? [{ ...file, parentId }] : [folder], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+      return { data: parentId ? [{ ...folderEntry, parentId }] : [folder], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     }
     throw new Error(`Unexpected method: ${method}`)
   })
-  render(<LibraryBrowser rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
   const folderButton = await screen.findByRole('button', { name: /参考资料/ })
   const search = screen.getByRole('searchbox')
   const currentRoot = screen.getByRole('button', { name: library.name })
@@ -463,12 +423,12 @@ it('rebuilds the actual ancestry when opening a folder from global search result
     }
     if (method === 'library.entries.list') {
       const { parentId, query } = payload as { parentId: string | null; query: string }
-      const data = query ? [nested] : parentId === nested.id ? [{ ...file, parentId: nested.id }] : [parent]
+      const data = query ? [nested] : parentId === nested.id ? [{ ...folderEntry, parentId: nested.id }] : [parent]
       return { data, pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     }
     throw new Error(`Unexpected method: ${method}`)
   })
-  render(<LibraryBrowser rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
   await screen.findByRole('button', { name: /真实父目录/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: nested.name } })
@@ -496,7 +456,7 @@ it('rebuilds the actual ancestry when opening a folder from global search result
   expect(document.activeElement).toBe(search)
   fireEvent.click(breadcrumb)
   await waitFor(() => { expect(read.mock.calls.at(-1)).toEqual(['library.entries.list', {
-    libraryId: library.id, parentId: parent.id, page: 1, size: 20, query: '', view: 'folder',
+    libraryId: library.id, parentId: parent.id, page: 1, size: 20, query: '', view: 'folders',
   }]) })
 })
 it('ignores a late folder ancestry retry after the search changes', async () => {
@@ -513,12 +473,12 @@ it('ignores a late folder ancestry retry after the search changes', async () => 
     }
     if (method === 'library.entries.list') {
       const { query } = payload as { query: string }
-      const data = query === nested.name ? [nested] : [file]
+      const data = query === nested.name ? [nested] : [folderEntry]
       return { data, pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     }
     throw new Error(`Unexpected method: ${method}`)
   })
-  render(<LibraryBrowser rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
   await screen.findByRole('button', { name: /中文资料.md/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: nested.name } })
@@ -535,42 +495,9 @@ it('ignores a late folder ancestry retry after the search changes', async () => 
   expect(read.mock.calls.filter(([method]) => method === 'library.entries.list').every(([, payload]) =>
     (payload as { parentId: string | null }).parentId === null)).toBe(true)
 })
-it.each(['libraries', 'entries'] as const)('retains %s rows until a corrected tail page is ready', async (kind) => {
-  const read = fixture(), correction = Promise.withResolvers<unknown>()
-  let removed = false
-  read.mockImplementation(async (method, payload) => {
-    if (method === 'library.get') return library
-    if (method === (kind === 'libraries' ? 'library.list' : 'library.entries.list')) {
-      const { page } = payload as { page: number }
-      if (removed && page === 1) return correction.promise
-      const data = removed ? [] : kind === 'libraries' ? [library] : [file]
-      return { data, pageIndex: page, pageSize: 20, totalCount: removed ? 20 : 21, totalPages: removed ? 1 : 2 }
-    }
-    throw new Error(`Unexpected method: ${method}`)
-  })
-  render(<LibraryBrowser {...(kind === 'entries' ? { rootLibrary: library } : {})} t={t} renderFactorySlot={renderFactorySlot} />)
-  const title = kind === 'libraries' ? /项目资料/ : /中文资料.md/
-  const row = await screen.findByRole('button', { name: title })
-  const refresh = screen.getByRole('button', { name: zh.refresh })
-  await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-  fireEvent.click(screen.getByRole('button', { name: zh.libraryNext }))
-  await waitFor(() => { expect(screen.getByText('2 / 2')).toBeDefined(); expect(refresh.getAttribute('aria-busy')).toBe('false') })
-  removed = true
-  refresh.focus(); fireEvent.click(refresh)
-  await waitFor(() => { expect(read.mock.calls.at(-1)?.[1]).toMatchObject({ page: 1 }) })
-  expect(screen.getByRole('button', { name: title })).toBe(row)
-  expect(screen.queryByText(kind === 'libraries' ? zh.libraryDirectoryEmpty : zh.libraryEmpty)).toBeNull()
-  expect(document.activeElement).toBe(refresh)
-  expect(refresh.getAttribute('aria-busy')).toBe('true')
-  const data = kind === 'libraries' ? [{ ...library, name: '保留的资料库' }] : [{ ...file, name: '保留的文件.md' }]
-  await act(async () => { correction.resolve({ data, pageIndex: 1, pageSize: 20, totalCount: 20, totalPages: 1 }) })
-  await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-  expect(screen.getByText('1 / 1')).toBeDefined()
-  expect(document.activeElement).toBe(refresh)
-})
 it('hides write actions during discard confirmation and restores their original nodes on return', () => {
   const read = fixture(), committed = vi.fn()
-  render(<LibraryMutation kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={vi.fn()} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={vi.fn()} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   const save = screen.getByRole('button', { name: zh.saveResource })
   fireEvent.change(input, { target: { value: '待确认的名称' } }); input.focus(); input.setSelectionRange(1, 4)
@@ -673,7 +600,7 @@ it.each(['error', 'other'] as const)('recovers only removed download-error focus
 it('does not reuse a previous blocked-close notice during the next library save', async () => {
   const read = fixture(), first = Promise.withResolvers<unknown>(), retried = Promise.withResolvers<unknown>()
   const committed = vi.fn(), closed = vi.fn()
-  render(<LibraryMutation kind="rename" entry={file} t={t} onClose={closed} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="rename" entry={file} t={t} onClose={closed} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   fireEvent.change(input, { target: { value: '保留资料.md' } })
   const save = screen.getByRole('button', { name: zh.saveResource })
@@ -700,67 +627,6 @@ it('does not reuse a previous blocked-close notice during the next library save'
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it.each((['success', 'failure'] as const).flatMap(outcome => [false, true].map(corrected => ({ outcome, corrected }))))(
-  'retains a newer folder-navigation error after an older background refresh ($outcome, corrected=$corrected)', async ({ outcome, corrected }) => {
-    const read = fixture(), background = Promise.withResolvers<unknown>()
-    const parent = { ...file, id: '33333333-3333-4333-8333-333333333333', name: '真实父目录', kind: 'FOLDER' as const,
-      sha256: null, mediaType: null, sizeBytes: 0 }
-    const nested = { ...parent, id: '44444444-4444-4444-8444-444444444444', parentId: parent.id, name: '搜索命中目录' }
-    let reads = 0, ancestry = 0, shrunk = false
-    const page = { data: [nested], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
-    read.mockImplementation(async (method, payload) => {
-      if (method === 'library.get') return library
-      if (method === 'library.entries.get') {
-        if (++ancestry === 1) throw new ProductError('LIBRARY_ACCESS_DENIED', 'Folder access denied', false)
-        return parent
-      }
-      if (method === 'library.entries.list') {
-        if (++reads === (corrected ? 4 : 3)) return background.promise
-        const { query, parentId, page: pageIndex } = payload as { query: string; parentId: string | null; page: number }
-        if (corrected && shrunk && reads === 5 && outcome === 'failure') {
-          throw new ProductError('LIBRARY_FILE_INVALID', 'Correction failed', false)
-        }
-        return { ...page, pageIndex, totalPages: corrected && !shrunk ? 2 : 1,
-          data: query ? [nested] : parentId === nested.id ? [{ ...file, parentId: nested.id }] : [parent] }
-      }
-      throw new Error(`Unexpected folder feedback method: ${method}`)
-    })
-    render(<LibraryBrowser rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
-    await screen.findByRole('button', { name: /真实父目录/ })
-    const search = screen.getByRole<HTMLInputElement>('searchbox')
-    fireEvent.change(search, { target: { value: nested.name } })
-    const row = await screen.findByRole('button', { name: /搜索命中目录/ }), refresh = screen.getByRole('button', { name: zh.refresh })
-    await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-    if (corrected) {
-      fireEvent.click(screen.getByRole('button', { name: zh.libraryNext }))
-      await waitFor(() => { expect(refresh.getAttribute('aria-busy')).toBe('false') })
-    }
-    fireEvent.click(refresh)
-    row.focus(); fireEvent.click(row); fireEvent.click(row)
-    const notice = await screen.findByRole('alert'), retry = screen.getByRole('button', { name: zh.retry })
-    expect(notice.textContent).toContain(zh.libraryAccessDenied)
-    expect(ancestry).toBe(1)
-    search.focus(); search.setSelectionRange(1, 4)
-    await act(async () => {
-      shrunk = corrected
-      if (corrected) background.resolve({ ...page, data: [], pageIndex: 2 })
-      else if (outcome === 'success') background.resolve(page)
-      else background.reject(new ProductError('LIBRARY_FILE_INVALID', 'Older refresh failure', false))
-    })
-    expect(screen.getByRole('alert')).toBe(notice)
-    expect(notice.textContent).toContain(zh.libraryAccessDenied)
-    expect(screen.getByRole('button', { name: zh.retry })).toBe(retry)
-    expect(screen.getByRole('button', { name: /搜索命中目录/ })).toBe(row)
-    expect(document.activeElement).toBe(search)
-    expect([search.value, search.selectionStart, search.selectionEnd]).toEqual([nested.name, 1, 4])
-    retry.focus(); fireEvent.click(retry)
-    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
-    expect(document.activeElement).toBe(search)
-    await screen.findByRole('button', { name: /中文资料.md/ })
-    expect(ancestry).toBe(2)
-    expect(screen.getByRole('button', { name: parent.name })).toBeTruthy()
-  })
-
 it('saves a metadata draft after effect reactivation and keeps its node and selection through retry', async () => {
   const read = fixture(), committed = vi.fn(), close = vi.fn()
   let attempts = 0
@@ -768,7 +634,7 @@ it('saves a metadata draft after effect reactivation and keeps its node and sele
     if (method === 'library.update' && ++attempts === 1) throw new Error('offline')
     return true
   })
-  render(<StrictMode><LibraryMutation kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={close} onCommitted={committed} /></StrictMode>)
+  render(<StrictMode><LibraryMutation renderFactorySlot={renderFactorySlot} kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={close} onCommitted={committed} /></StrictMode>)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   fireEvent.change(input, { target: { value: '更新的资料名称' } })
   input.setSelectionRange(2, 5)
@@ -790,39 +656,11 @@ it('saves a metadata draft after effect reactivation and keeps its node and sele
   expect(close).not.toHaveBeenCalled()
 })
 
-it('reports confirmed read-only permissions while retained directory rows fail and retry', async () => {
-  const read = fixture(), onLocation = vi.fn()
-  render(<LibraryBrowser rootLibrary={library} t={t} onLocation={onLocation} renderFactorySlot={renderFactorySlot} />)
-  const row = await screen.findByRole('button', { name: /中文资料.md/ })
-  const search = screen.getByRole<HTMLInputElement>('searchbox')
-  const original = read.getMockImplementation()!
-  let result = Promise.withResolvers<unknown>()
-  read.mockImplementation((method, payload) => method === 'library.get' ? Promise.resolve({ ...library, role: 'VIEWER', canManage: false })
-    : method === 'library.entries.list' ? result.promise : original(method, payload))
-  const upload = screen.getByRole('button', { name: zh.libraryUpload })
-  upload.focus(); fireEvent.click(screen.getByRole('button', { name: zh.refresh }))
-  await waitFor(() => { expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull() })
-  expect(onLocation).toHaveBeenLastCalledWith({ library: { ...library, role: 'VIEWER', canManage: false }, parentId: null })
-  expect(screen.getByRole('button', { name: /中文资料.md/ })).toBe(row)
-  expect(document.activeElement).toBe(search)
-  await act(async () => { result.reject(new Error('directory offline')) })
-  const alert = await screen.findByRole('alert'), retry = screen.getByRole('button', { name: zh.retry })
-  result = Promise.withResolvers<unknown>()
-  retry.focus(); fireEvent.click(retry); fireEvent.click(retry)
-  expect(screen.getByRole('alert')).toBe(alert)
-  expect(document.activeElement).toBe(retry)
-  await act(async () => { result.resolve({ data: [file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
-  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
-  expect(screen.getByRole('button', { name: /中文资料.md/ })).toBe(row)
-  expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
-  expect(document.activeElement).toBe(search)
-})
-
 it.each([true, false])('offers nested folder creation in a destination picker only with management permission (%s)', async (canManage) => {
   const read = fixture()
   const original = read.getMockImplementation()!
   read.mockImplementation(async (method, payload) => method === 'library.get' ? { ...library, canManage } : original(method, payload))
-  render(<LibraryBrowser foldersOnly rootLibrary={{ ...library, canManage }} t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker rootLibrary={{ ...library, canManage }} t={t} renderFactorySlot={renderFactorySlot} />)
   await waitFor(() => { expect(read).toHaveBeenCalledWith('library.entries.list', expect.anything()) })
   expect(screen.queryByRole('button', { name: zh.refresh })).toBeNull()
   expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
@@ -917,7 +755,7 @@ it('cancels an unfinished folder opener when attachment admission locks the dire
 
 it('blocks folder creation in a locked destination picker', async () => {
   const read = fixture()
-  render(<LibraryBrowser foldersOnly navigationLocked rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
+  render(<LibraryDirectoryPicker navigationLocked rootLibrary={library} t={t} renderFactorySlot={renderFactorySlot} />)
   const trigger = screen.getByRole('button', { name: zh.libraryNewFolder })
   expect(trigger.getAttribute('aria-disabled')).toBe('true')
   fireEvent.click(trigger)
@@ -928,7 +766,7 @@ it('blocks folder creation in a locked destination picker', async () => {
 
 it.each(['close', 'cancel', 'escape'] as const)('dismisses a shared space draft directly with %s', (action) => {
   const read = fixture(), close = vi.fn(), committed = vi.fn()
-  render(<LibraryMutation kind="createLibrary" t={t} onClose={close} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="createLibrary" t={t} onClose={close} onCommitted={committed} />)
   const dialog = screen.getByRole('dialog', { name: zh.libraryNewTeam })
   expect(within(dialog).getAllByRole('textbox')).toHaveLength(1)
   const input = within(dialog).getByRole('textbox', { name: zh.libraryName })
@@ -945,7 +783,7 @@ it('retains shared space writes and retry identity while blocking close until th
   const read = fixture(), close = vi.fn(), committed = vi.fn()
   let result = Promise.withResolvers<unknown>()
   read.mockImplementation(() => result.promise)
-  render(<LibraryMutation kind="createLibrary" t={t} onClose={close} onCommitted={committed} />)
+  render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="createLibrary" t={t} onClose={close} onCommitted={committed} />)
   const dialog = screen.getByRole('dialog', { name: zh.libraryNewTeam })
   expect(within(dialog).getAllByRole('textbox')).toHaveLength(1)
   const input = within(dialog).getByRole('textbox', { name: zh.libraryName })
@@ -971,13 +809,13 @@ it('retains shared space writes and retry identity while blocking close until th
   expect(close).not.toHaveBeenCalled()
 })
 
-it.each([true, false])('keeps confirmed root metadata and rows when clearing a query through its breadcrumb (%s)', async (foldersOnly) => {
+it('keeps confirmed root metadata and folder rows when clearing a query through its breadcrumb', async () => {
   const read = fixture(), onLocation = vi.fn()
   const latest = { ...library, name: '当前共享资料', role: 'VIEWER', canManage: false }
-  const entry = foldersOnly ? { ...file, kind: 'FOLDER', sha256: null, mediaType: null, sizeBytes: 0 } : file
+  const entry = folderEntry
   const entries = { data: [entry], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
   read.mockImplementation(async method => method === 'library.get' ? latest : entries)
-  render(<LibraryBrowser rootLibrary={library} foldersOnly={foldersOnly} onLocation={onLocation}
+  render(<LibraryDirectoryPicker rootLibrary={library} onLocation={onLocation}
     t={t} renderFactorySlot={renderFactorySlot} />)
   const row = await screen.findByRole('button', { name: /中文资料.md/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')

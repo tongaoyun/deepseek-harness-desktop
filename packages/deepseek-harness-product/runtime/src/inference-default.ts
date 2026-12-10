@@ -1,6 +1,6 @@
 /** Add company model routes and repair defaults rejected by the native LLM registry. */
 import { isDeepStrictEqual } from 'node:util'
-import { addAbortListener } from 'node:events'
+import { waitForProductOperation } from '@deepseek-harness/product'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
@@ -31,16 +31,14 @@ export function apply(ctx: Context, config: Options): void {
   const lifecycle = new AbortController()
   const signal = lifecycle.signal
   const wait = async <T>(operation: () => Promise<T>): Promise<T> => {
-    signal.throwIfAborted()
-    const result = operation()
-    const cancelled = Promise.withResolvers<never>()
-    using _listener = addAbortListener(signal, () => { cancelled.reject(signal.reason) })
+    let result: Promise<T> | undefined
     try {
-      const value = await Promise.race([result, cancelled.promise])
-      signal.throwIfAborted()
-      return value
+      return await waitForProductOperation(() => {
+        result = operation()
+        return result
+      }, signal)
     } catch (error) {
-      if (signal.aborted && error === signal.reason) void result.catch((failure: unknown) => {
+      if (signal.aborted && error === signal.reason) void result?.catch((failure: unknown) => {
         if (failure !== signal.reason) ctx.logger.error('Company model operation failed after unloading', failure)
       })
       throw error

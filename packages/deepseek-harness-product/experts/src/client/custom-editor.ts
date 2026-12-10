@@ -1,3 +1,5 @@
+import { fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { PackageTransferError, importPackageFiles, draftPackageFiles, downloadPackage, addPackageResources, base64ByteLength } from './package-files.ts'
 import { LibraryConfirm, LibraryEditorFooter, useLibraryActionFocus, useLibraryUnloadGuard } from './library-ui.tsx'
 import { Button, Input, Modal } from './plugin-ui.ts'
@@ -21,6 +23,7 @@ function editorError(cause: unknown): EditorError {
   return { message: cause instanceof Error ? cause.message : String(cause) }
 }
 export interface CustomEditorProps {
+  readonly fileActions: Pick<FileActions, 'save'>
   readonly expert?: CustomExpertInput
   readonly importOnly?: boolean
   readonly enabled: boolean
@@ -57,7 +60,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
   const [enabled, setEnabled] = React.useState(props.enabled);
   const [needsReview, setNeedsReview] = React.useState(false);
   const [review, setReview] = React.useState<EditorReview | null>(null);
-  const [activity, setActivity] = React.useState<'zip' | 'directory' | 'attachments' | 'save' | 'primary' | 'review' | null>(null)
+  const [activity, setActivity] = React.useState<'export' | 'zip' | 'directory' | 'attachments' | 'save' | 'primary' | 'review' | null>(null)
   const busy = activity !== null
   const pendingClass = busy ? 'product-control-pending' : undefined
   const dirty = !deepEqualJson(draft, initial)
@@ -144,6 +147,17 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
     }).catch((cause: unknown) => { if (!signal?.aborted) setError(editorError(cause)) })
       .finally(() => { saving.current = false; if (!lifecycle.current.signal.aborted) setActivity(null) })
   }
+  const exportZip = async (): Promise<void> => {
+    const signal = readSignal()
+    if (saving.current || signal.aborted) return
+    saving.current = true
+    setActivity('export')
+    try {
+      await downloadPackage(draftPackageFiles(draft), props.fileActions)
+      if (!signal.aborted) setError(null)
+    } catch (cause) { if (!signal.aborted) setError(editorError(cause)) }
+    finally { saving.current = false; if (!lifecycle.current.signal.aborted) setActivity(null) }
+  }
   const attachments = async (selection: readonly File[]): Promise<void> => {
     const signal = readSignal()
     if (saving.current || signal.aborted) return
@@ -207,14 +221,14 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
       close, save: () => submit(false), primary: () => submit(draft.slug ? enabled : true),
     }),
   },
-  h('form', { ref: form, className: 'aag-custom-body', onSubmit: (event: React.FormEvent) => event.preventDefault(), inert: discard ? '' : undefined },
+  h('form', { ref: form, className: 'aag-custom-body', onSubmit: (event: React.FormEvent) => event.preventDefault(), inert: discard },
     h('p', { className: 'aag-editor-intro' }, props.t(waitingForImport ? 'custom.importHint' : 'custom.intro')),
     h('div', { className: 'aag-package-toolbar', role: 'group', 'aria-label': props.t('custom.packageActions') },
       h('input', { ref: zipInput, type: 'file', accept: '.zip', hidden: true, disabled: busy, 'aria-label': props.t('custom.importZip'), onChange: selectFiles(importFiles) }),
       h('input', { ref: directoryInput, type: 'file', multiple: true, webkitdirectory: '', hidden: true, disabled: busy, 'aria-label': props.t('custom.importDirectory'), onChange: selectFiles(importFiles) }),
       h(Button, { 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'zip', onClick: () => { if (!saving.current) zipInput.current?.click() } }, props.t('custom.importZip')),
       h(Button, { 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'directory', onClick: () => { if (!saving.current) directoryInput.current?.click() } }, props.t('custom.importDirectory')),
-      h(Button, { className: `aag-package-export${busy && draft.prompt.trim() ? ' product-control-pending' : ''}`, disabled: busy || !draft.prompt.trim(), onClick: () => { try { downloadPackage(draftPackageFiles(draft)); setError(null) } catch (cause) { setError(editorError(cause)) } } }, props.t('custom.exportZip'))),
+      h(Button, { className: `aag-package-export${busy && draft.prompt.trim() ? ' product-control-pending' : ''}`, disabled: busy || !draft.prompt.trim(), onClick: () => { void exportZip() } }, props.t('custom.exportZip'))),
     waitingForImport ? null : h(React.Fragment, null,
     h('div', { className: 'aag-custom-identity' },
       h('img', { src: EXPERT_AVATAR_URLS[draft.avatar], width: 44, height: 44, alt: '' }),
@@ -263,7 +277,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         ? h('p', { className: 'aag-custom-resource-empty' }, props.t('custom.resourcesHint'))
         : h('ul', { className: 'aag-custom-resource-list' }, resources.map(([path, value], index) => h('li', { key: path },
           h('span', { className: 'aag-custom-resource-path', title: path }, path),
-          h('span', { className: 'aag-custom-resource-size' }, new Intl.NumberFormat(props.locale, { style: 'unit', unit: base64ByteLength(value) < 1024 ? 'byte' : 'kilobyte', maximumFractionDigits: 1 }).format(base64ByteLength(value) / (base64ByteLength(value) < 1024 ? 1 : 1024))),
+          h('span', { className: 'aag-custom-resource-size' }, fileSizeText(base64ByteLength(value))),
           h(Button, {
             ref: (node: HTMLButtonElement | null) => { if (node) resourceButtons.current.set(path, node); else resourceButtons.current.delete(path) },
             disabled: busy, className: pendingClass, 'aria-label': `${props.t('custom.removeAttachment')}: ${path}`,

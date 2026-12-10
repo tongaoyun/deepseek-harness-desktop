@@ -10,7 +10,7 @@ export function useLibraryRemovalFocus<T extends HTMLElement = HTMLButtonElement
   getTarget: () => HTMLElement | null | undefined,
 ): React.RefCallback<T> {
   const control = React.useRef<T | null>(null)
-  const removed = React.useRef<T>()
+  const removed = React.useRef<T | undefined>(undefined)
   const ref = React.useCallback((node: T | null) => {
     const previous = control.current
     if (!node && previous && previous.ownerDocument.activeElement === previous) removed.current = previous
@@ -60,12 +60,12 @@ export function LibraryReadFeedback(props: {
 export function useLibraryActionFocus(
   pending: boolean, scope: string, area: React.RefObject<HTMLElement | null>, getTarget: () => HTMLElement | null | undefined,
 ): (origin?: HTMLElement | null) => void {
-  const captured = React.useRef<{ element: HTMLElement; scope: string }>()
+  const captured = React.useRef<{ element: HTMLElement; scope: string } | undefined>(undefined)
   React.useLayoutEffect(() => {
     const previous = captured.current
     if (pending || !previous) return
     const { element } = previous
-    if (previous.scope === scope && element.ownerDocument.activeElement === element) return
+    if (previous.scope === scope && element !== element.ownerDocument.body && element.ownerDocument.activeElement === element) return
     captured.current = undefined
     if (previous.scope !== scope || element.ownerDocument.activeElement !== element.ownerDocument.body) return
     const target = element !== element.ownerDocument.body && element.isConnected && !element.matches(':disabled') && !element.closest('[hidden]') ? element : getTarget()
@@ -122,7 +122,7 @@ export function LibraryEditorFooter(props: {
   return (
     <footer
       className="aag-custom-footer"
-      {...(props.inert ? { inert: '' } : {})}
+      inert={props.inert}
     >
       <div className="aag-editor-feedback">
         <p className="aag-note" aria-hidden={!!props.error}>{props.help}</p>

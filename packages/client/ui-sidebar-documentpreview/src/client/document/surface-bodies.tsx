@@ -12,13 +12,13 @@ import { FIT_WIDTH, type ZoomPreference } from '../zoom/types.ts'
 import { excelFormat } from '../excel/format.ts'
 import type { ExcelLimits } from '../excel/model.ts'
 import type { PdfView } from '../pdf/store.ts'
-import type { DocumentPreviewSurfaceBodyProps } from './surface-contract.ts'
+import type { DocumentPreviewSurfaceBodyProps, DocumentPreviewSurfaceOwner } from './surface-contract.ts'
 
 const PdfDocumentView = lazy(async () => ({ default: (await import('../pdf/pdf.tsx')).PdfDocumentView }))
 const ExcelBody = lazy(async () => ({ default: (await import('../excel/excel.tsx')).ExcelBody }))
 
 /** @param props - authorized complete PDF bytes and locale. @returns the ordinary native PDF viewer. */
-export function SurfacePdf(props: DocumentPreviewSurfaceBodyProps & PropsLocale<'sidebarPdf'>): ReactNode {
+export function SurfacePdf(props: DocumentPreviewSurfaceOwner & PropsLocale<'sidebarPdf'>): ReactNode {
   const [view, setView] = useState<PdfView>({ page: 1 })
   const onPage = useCallback((page: number): void => { setView(current => ({ ...current, page })) }, [])
   const onZoom = useCallback((zoom: ZoomPreference): void => { setView(current => ({ ...current, zoom })) }, [])
@@ -31,7 +31,7 @@ export function SurfacePdf(props: DocumentPreviewSurfaceBodyProps & PropsLocale<
 }
 
 /** @param props - authorized spreadsheet bytes and configured parser limits. @returns the ordinary read-only workbook. */
-export function SurfaceExcel(props: DocumentPreviewSurfaceBodyProps & PropsLocale<'sidebarExcel'> & { readonly limits: ExcelLimits }): ReactNode {
+export function SurfaceExcel(props: DocumentPreviewSurfaceOwner & PropsLocale<'sidebarExcel'> & { readonly limits: ExcelLimits }): ReactNode {
   const loading = <LoadingIndicator label={props.t('loading')} />
   return <Suspense fallback={loading}>
     <ExcelBody content={props.content} format={excelFormat(props.fileName)} limits={props.limits}

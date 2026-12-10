@@ -1,26 +1,9 @@
 /** Trusted application assembly hooks; business protocols live in extension packages. */
-import type { BrowserWindow } from 'electron'
+import type { DesktopExtension, DesktopExtensionContext } from '../extension.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-
-export interface DesktopExtensionContext {
-  readonly getWindow: () => BrowserWindow | undefined
-  readonly isQuitting: () => boolean
-  readonly requestHost: (namespace: string, method: string, payload?: unknown, signal?: AbortSignal, timeoutMs?: number) => Promise<unknown>
-}
-
-export interface DesktopExtension {
-  readonly namespace: string
-  readonly ownsStartupDocument: boolean
-  prepareHost(profile: { readonly directory: string; readonly installAnchor: string }): Promise<NodeJS.ProcessEnv | undefined>
-  invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
-  invokeRuntime(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
-  subscribe(listener: (event: unknown) => void): () => void
-  focus(): Promise<void>
-  close(): Promise<void>
-}
 
 /** No configured assembly leaves the official desktop profile independent. */
 export async function loadDesktopExtension(

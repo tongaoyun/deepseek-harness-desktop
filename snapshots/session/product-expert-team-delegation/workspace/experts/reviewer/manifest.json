@@ -1,0 +1,6 @@
+{
+  "worker": {
+    "suggested_name": "reviewer"
+  },
+  "description": "Review delegation boundaries"
+}

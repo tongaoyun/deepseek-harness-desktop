@@ -32,10 +32,11 @@ function editor(save: AgencyCatalogRemote['saveCustomExpert'] = unused,
   content: React.ComponentProps<typeof CustomExpertEditor>['expert'] = expert, signal?: AbortSignal) {
   const remote = { getCatalog: vi.fn<AgencyCatalogRemote['getCatalog']>(unused), importExpert: vi.fn(unused), exportExpert: unused,
     getCustomExpert: vi.fn<AgencyCatalogRemote['getCustomExpert']>(unused), saveCustomExpert: save, deleteCustomExpert: unused }
-  const props = { expert: content, enabled: false, revision: 1, divisions: ['specialized'], remote, ...signal ? { signal } : {},
+  const fileActions = { save: vi.fn().mockResolvedValue({ status: 'requested' }) }
+  const props = { fileActions, expert: content, enabled: false, revision: 1, divisions: ['specialized'], remote, ...signal ? { signal } : {},
     t: locale.bind('agency'), prepareSave: () => vi.fn(), onClose: vi.fn() }
   const view = render(<CustomExpertEditor {...props} locale="zh" />)
-  return { ...view, remote, changeLanguage(language: 'zh' | 'en' = 'en') {
+  return { ...view, fileActions, remote, changeLanguage(language: 'zh' | 'en' = 'en') {
     locale.setLocale(language)
     view.rerender(<CustomExpertEditor {...props} locale={language} />)
   } }
@@ -448,7 +449,7 @@ it.each(['prompt', 'agents'] as const)('rejects an oversized UTF-8 %s before sav
 
 it.each(['prompt', 'agents'] as const)('does not export a ZIP containing an oversized UTF-8 %s', async (field) => {
   editor()
-  const download = vi.spyOn(packageFiles, 'downloadPackage').mockImplementation(() => {})
+  const download = vi.spyOn(packageFiles, 'downloadPackage').mockResolvedValue(undefined)
   const text = '中'.repeat(44_000)
   fireEvent.change(screen.getByLabelText(zh[field === 'prompt' ? 'custom.prompt' : 'custom.agents']), { target: { value: text } })
   fireEvent.click(screen.getByRole('button', { name: zh['custom.exportZip'] }))
@@ -458,6 +459,7 @@ it.each(['prompt', 'agents'] as const)('does not export a ZIP containing an over
   fireEvent.change(screen.getByLabelText(zh[field === 'prompt' ? 'custom.prompt' : 'custom.agents']), { target: { value: 'Shortened instructions.' } })
   fireEvent.click(screen.getByRole('button', { name: zh['custom.exportZip'] }))
   expect(download).toHaveBeenCalledOnce()
+  await act(async () => {})
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -497,48 +499,41 @@ it.each([
   expect(screen.getByRole('alert').textContent).toMatchSnapshot()
 })
 
-it('clears a failed ZIP export after a successful retry without changing the expert draft', () => {
-  const download = vi.spyOn(packageFiles, 'downloadPackage').mockImplementationOnce(() => { throw new Error('Download unavailable') })
-    .mockImplementation(() => {})
+it('clears a failed ZIP export after a successful retry without changing the expert draft', async () => {
+  const download = vi.spyOn(packageFiles, 'downloadPackage').mockRejectedValueOnce(new Error('Download unavailable')).mockResolvedValue(undefined)
   editor()
   fireEvent.click(screen.getByRole('button', { name: zh['custom.exportZip'] }))
-  expect(screen.getByRole('alert').textContent).toBe('Download unavailable')
+  expect((await screen.findByRole('alert')).textContent).toBe('Download unavailable')
   fireEvent.click(screen.getByRole('button', { name: zh['custom.exportZip'] }))
+  await act(async () => {})
   expect(download).toHaveBeenCalledTimes(2)
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('textbox', { name: zh['custom.prompt'] })).toHaveProperty('value', expert.prompt)
   expect(screen.getByRole('button', { name: zh['custom.save'] })).toHaveProperty('disabled', false)
 })
 
-it('blocks an expert ZIP after editing pushes the complete package over the byte limit and permits repair', () => {
+it('blocks an expert ZIP after editing pushes the complete package over the byte limit and permits repair', async () => {
   const base = { ...expert, slug: 'bounded-expert' }
   const overhead = Object.values(packageFiles.draftPackageFiles(base))
     .reduce((sum, encoded) => sum + packageFiles.base64ByteLength(encoded), 0)
   const input = { ...base, resources: { 'assets/中文模板.bin': Buffer.alloc(32 * 1024 * 1024 - overhead).toString('base64') } }
-  const create = vi.fn(() => 'blob:bounded-expert-test')
-  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: create, revokeObjectURL: vi.fn() }))
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   const view = editor(unused, input)
   const prompt = expert.prompt + 'x'
   fireEvent.change(screen.getByRole('textbox', { name: zh['custom.prompt'] }), { target: { value: prompt } })
   fireEvent.click(screen.getByRole('button', { name: zh['custom.exportZip'] }))
-  expect(screen.getByRole('alert').textContent).toBe(zh['custom.packageTooLarge'])
-  expect(create).not.toHaveBeenCalled()
-  expect(click).not.toHaveBeenCalled()
+  expect((await screen.findByRole('alert')).textContent).toBe(zh['custom.packageTooLarge'])
+  expect(view.fileActions.save).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox', { name: zh['custom.prompt'] })).toHaveProperty('value', prompt)
   expect(screen.getByRole('alert').textContent).toMatchSnapshot('Chinese complete-package size limit')
   view.changeLanguage()
   expect(screen.getByRole('alert').textContent).toMatchSnapshot('English complete-package size limit')
   fireEvent.click(screen.getByRole('button', { name: `${en['custom.removeAttachment']}: assets/中文模板.bin` }))
-  vi.useFakeTimers()
-  try {
-    fireEvent.click(screen.getByRole('button', { name: en['custom.exportZip'] }))
-    expect(create).toHaveBeenCalledOnce()
-    expect(click).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('textbox', { name: en['custom.prompt'] })).toHaveProperty('value', prompt)
-    expect(screen.getByRole('button', { name: en['custom.saveChanges'] })).toHaveProperty('disabled', false)
-  } finally { vi.runOnlyPendingTimers(); vi.useRealTimers() }
+  fireEvent.click(screen.getByRole('button', { name: en['custom.exportZip'] }))
+  await act(async () => {})
+  expect(view.fileActions.save).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('textbox', { name: en['custom.prompt'] })).toHaveProperty('value', prompt)
+  expect(screen.getByRole('button', { name: en['custom.saveChanges'] })).toHaveProperty('disabled', false)
 })
 
 function teamEditor(save: React.ComponentProps<typeof TeamEditor>['save'] = unused,

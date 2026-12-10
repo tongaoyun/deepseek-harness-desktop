@@ -10,7 +10,6 @@
  * @module @deepseek-ai/dsh-skill
  */
 
-export type {} from './types.ts'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-llm'
 import { errorMessage } from '@deepseek-ai/dsh-error'
@@ -257,8 +256,6 @@ export interface SkillProviderObservation {
 export interface SkillProvider {
   /** Unique provider name in the `ctx.skills` registry. */
   readonly name: string
-  /** Reject the lookup if this provider fails or reports incomplete discovery; omission keeps other providers available. */
-  readonly required?: boolean
   /**
    * List available skill candidates for the current lookup context. Provider
    * plugins register synchronously during `apply()`; remote initialization,
@@ -278,22 +275,6 @@ export interface SkillProvider {
   readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>
 }
 
-/** A required source could not establish a complete skill catalog; no fallback or partial result is returned. */
-export class SkillProviderUnavailableError extends Error {
-  /** Stable identity for callers that report unavailable skill discovery. */
-  readonly code = 'SKILL_PROVIDER_UNAVAILABLE'
-
-  /**
-   * @param provider - required provider whose discovery could not complete.
-   * @param reason - failed provider call, incomplete observation, or repeated catalog invalidation.
-   * @param options - original provider failure as cause; omitted when no exception caused the failure.
-   */
-  constructor(readonly provider: string, readonly reason: 'failed' | 'incomplete' | 'unstable', options?: ErrorOptions) {
-    super(`Required skill provider "${provider}" is unavailable (${reason}); no skills were selected. Retry after the source recovers.`, options)
-    this.name = 'SkillProviderUnavailableError'
-  }
-}
-
 /** Registration-scoped lifecycle and invalidation capability borrowed by one provider. */
 export interface SkillProviderControl {
   /** Aborts if registration fails or when the exact provider registration is disposed. */
@@ -311,6 +292,17 @@ export interface Config {
 declare module '@deepseek-ai/cordis' {
   interface Context {
     skills: SkillRegistry
+  }
+
+  interface Events {
+    /**
+     * A skill provider, runtime contribution, or provider-backed catalog may
+     * have changed. This is an unfiltered invalidation notification; consumers
+     * refetch the catalog for their own lookup options. Listener failures are
+     * contained and cannot veto the registry mutation.
+     * @mode emit
+     */
+    'skills/change'(): void
   }
 }
 
@@ -556,11 +548,6 @@ export class SkillRegistry extends Service {
           attempt += 1
           continue
         }
-        for (const layer of [this.layers.global, ...this.layers.chainLayers(options.scope)]) {
-          for (const { provider } of layer.providers.values()) {
-            if (provider.required === true) throw new SkillProviderUnavailableError(provider.name, 'unstable')
-          }
-        }
         return { entries: result.entries, cacheable: false }
       }
       if (result.cacheable && !remote) {
@@ -629,13 +616,11 @@ export class SkillRegistry extends Service {
         output = await waitWithAbort(provider.list(options), options.signal)
       } catch (error) {
         if (options.signal?.aborted === true) throw toError(options.signal.reason)
-        if (provider.required === true) throw new SkillProviderUnavailableError(provider.name, 'failed', { cause: error })
         cacheable = false
         this.ctx.logger.warn(`skill provider "${provider.name}" skipped: ${errorMessage(error)}`)
       }
       if (output === undefined) continue
       const observation = normalizeProviderObservation(output, provider.name)
-      if (!observation.complete && provider.required === true) throw new SkillProviderUnavailableError(provider.name, 'incomplete')
       if (!observation.complete) cacheable = false
       for (const candidate of observation.candidates) {
         validateCandidate(candidate, provider.name)

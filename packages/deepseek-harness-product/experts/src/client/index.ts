@@ -1,3 +1,5 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys, searchExpertDirectory, teamSearchIndex } from './catalog-search.ts'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { createExpertClientState, type ExpertClientState } from './client-state.ts'
@@ -7,6 +9,7 @@ import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibrary
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input } from './plugin-ui.ts'
 import { SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard } from './library-ui.tsx'
 import { IconPlus } from './team-shared.tsx'
 import type { AgencyTeamsRemote } from './remote.ts'
@@ -41,7 +44,7 @@ import { EXPERT_AVATAR_URLS } from './avatars.ts'
 import { zh, en, ja, es, fr, de, ru, pt, type AgencyKey } from './locales.ts'
 import { TYPERT_REMOTE } from './remote.ts'
 import { DEFAULT_EXPERT_EMOJI, isExpertConflict, type CustomExpertInput, type CatalogSnapshot } from '../expert-contract.ts'
-import { CustomExpertEditor, CustomDeleteDialog, CUSTOM_EDITOR_CSS } from './custom-editor.ts'
+import { type CustomEditorProps, CustomExpertEditor, CustomDeleteDialog, CUSTOM_EDITOR_CSS } from './custom-editor.ts'
 import { createPortal } from 'react-dom'
 import type { AgencyCatalogRemote } from './remote.ts'
 
@@ -56,61 +59,6 @@ const PLUGIN_ID = '@deepseek-harness/product-experts'
 /** 本插件客户端词条字典命名空间。 */
 const NS = 'agency'
 
-
-
-interface LineIconProps {
-  readonly className?: string
-  readonly size?: number
-  readonly strokeWidth?: number
-  readonly 'aria-hidden'?: boolean
-}
-
-function lineIcon(props: LineIconProps, ...children: React.ReactNode[]): React.ReactElement {
-  const { size = 24, strokeWidth = 2, ...rest } = props
-  return React.createElement('svg', {
-    ...rest,
-    viewBox: '0 0 24 24',
-    width: size,
-    height: size,
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    focusable: false,
-  }, ...children)
-}
-
-function Copy(props: LineIconProps): React.ReactElement {
-  return lineIcon(props,
-    React.createElement('rect', { x: 9, y: 9, width: 13, height: 13, rx: 2 }),
-    React.createElement('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }))
-}
-
-function EditIcon(props: LineIconProps): React.ReactElement {
-  return lineIcon(props,
-    React.createElement('path', { d: 'M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' }),
-    React.createElement('path', { d: 'm15 5 4 4' }))
-}
-
-function TrashIcon(props: LineIconProps): React.ReactElement {
-  return lineIcon(props,
-    React.createElement('path', { d: 'M3 6h18' }),
-    React.createElement('path', { d: 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6' }),
-    React.createElement('path', { d: 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2' }))
-}
-
-function Eye(props: LineIconProps): React.ReactElement {
-  return lineIcon(props,
-    React.createElement('path', { d: 'M2.06 12a10.7 10.7 0 0 1 19.88 0 10.7 10.7 0 0 1-19.88 0' }),
-    React.createElement('circle', { cx: 12, cy: 12, r: 3 }))
-}
-
-function Search(props: LineIconProps): React.ReactElement {
-  return lineIcon(props,
-    React.createElement('circle', { cx: 11, cy: 11, r: 8 }),
-    React.createElement('path', { d: 'm21 21-4.3-4.3' }))
-}
 
 type ClientContext = CordisClientContext
 
@@ -176,54 +124,6 @@ function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, active: '
     divisionZh: resolveContentCategory(d).zh,
     experts: (groups.get(d) ?? []).slice().sort((a, b) => compareExpertName(a, b, active)),
   }))
-}
-
-/** 设置页检索用的专家字段，避免把完整视图类型泄漏到筛选逻辑。 */
-export interface ExpertSearchable {
-  readonly slug: string
-  readonly name: string
-  readonly nameEn: string
-  readonly division: string
-  readonly divisionZh: string
-  readonly divisionEn: string
-  readonly description: string
-  readonly descriptionEn: string
-}
-
-/** 规范化检索词：兼容全角字符，合并空白并转小写，便于中英文统一匹配。 */
-export function normalizeExpertQuery(query: string): string {
-  return query.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()
-}
-
-/** 按标识、名称、分区或简介做多关键词包含匹配；空检索视为全部命中。 */
-export function matchExpertQuery(expert: ExpertSearchable, query: string): boolean {
-  const q = normalizeExpertQuery(query)
-  if (q === '') return true
-  const category = resolveContentCategory(expert.division)
-  const fields = [
-    ...(!expert.slug.startsWith('custom-') ? [expert.slug] : []),
-    expert.name,
-    expert.nameEn,
-    expert.division,
-    expert.divisionZh,
-    expert.divisionEn,
-    category.zh,
-    category.en,
-    expert.description,
-    expert.descriptionEn,
-  ].map(normalizeExpertQuery)
-  return q.split(' ').every((term) => fields.some((field) => /^[a-z0-9]+$/u.test(term)
-    ? (field.match(/[a-z0-9]+/gu) ?? []).some(word => term.length <= 2 ? word === term : word.startsWith(term))
-    : field.includes(term)))
-}
-
-/** 先按分区收窄，再按检索词过滤。division 为空表示全部分类。 */
-export function filterExperts<T extends ExpertSearchable>(
-  list: ReadonlyArray<T>,
-  options: { readonly query?: string; readonly division?: string },
-): T[] {
-  const division = options.division ?? ''
-  return list.filter((expert) => (division === '' || resolveContentCategory(expert.division).id === resolveContentCategory(division).id) && matchExpertQuery(expert, options.query ?? ''))
 }
 
 /** 目录分类筛选值：空值表示全部，企业分类按业务流程排列。 */
@@ -387,7 +287,6 @@ const MENU_NAME_OVERRIDE = EXPERT_MENU_ITEM_SELECTORS
 const EXPERT_MENU_NAME_STYLE = 'flex:1 1 auto;max-width:none;min-width:0'
 /** 对话选择浮层与原生 Modal 共用层级，后打开的详情和确认位于上层。 */
 export const COMPOSER_CSS = '.aag-menu.aag-discovery{position:fixed;position-anchor:var(--dsh-expert-anchor);top:max(12px,var(--dsh-frame-overlay-top,12px));left:max(12px,anchor(left));right:12px;bottom:max(12px,calc(anchor(top) + 4px));align-self:safe end;justify-self:start;height:fit-content;position-try-fallbacks:--dsh-expert-wide;}@position-try --dsh-expert-wide{left:12px;right:12px;justify-self:safe end;}.aag-btn-wrap{anchor-name:var(--dsh-expert-anchor);position:relative;order:1;display:inline-flex;flex:0 0 auto}.aag-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 8px;white-space:nowrap;border:none;border-radius:999px;corner-shape:round;background:transparent;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;font-weight:500;cursor:pointer}.aag-btn:hover,.aag-btn[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.aag-btn:focus-visible{outline:2px solid var(--dsw-alias-label-secondary);outline-offset:2px}.aag-btn>svg{flex:none}.aag-menu{position:fixed;box-sizing:border-box;padding:4px;display:flex;flex-direction:column;gap:0;width:300px;max-width:360px;max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:var(--dsw-radius-panel,16px);background:var(--dsw-alias-bg-layer-2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);z-index:1000}.aag-menu-title{padding:8px 10px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.aag-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:8px 10px;border:none;border-radius:var(--dsw-radius-md,10px);background:transparent;cursor:pointer;text-align:left;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);box-sizing:border-box}.aag-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}.aag-menu-empty{padding:8px 10px;color:var(--dsw-alias-label-secondary);font-size:13px}'
-// 设置页版式对齐 dsh-skills-manager：工具栏 + 汇总条 + 分组卡片 + 行内启停按钮。
 export const SETTINGS_CSS = `
 .aag-section{box-sizing:border-box;display:flex;min-width:0;width:100%;flex-direction:column;gap:16px;padding:0 0 32px;color:var(--dsw-alias-label-primary)}
 .aag-toolbar{display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
@@ -535,19 +434,6 @@ export async function writeEnabled(remote: AgencyAgentsRemoteApi, cache: ExpertC
   return cache.catalog.acceptEnabled(result.value)
 }
 
-function expertIcon(): React.ReactElement {
-  return React.createElement('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    React.createElement('path', { d: 'M8 2.5l1.15 2.35 2.35 1.15-2.35 1.15L8 9.5l-1.15-2.35L4.5 6l2.35-1.15z' }),
-    React.createElement('path', { d: 'M12.75 10.25l.55 1.2 1.2.55-1.2.55-.55 1.2-.55-1.2-1.2-.55 1.2-.55z' }))
-}
-
-function teamTabIcon(): React.ReactElement {
-  return React.createElement('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    React.createElement('circle', { cx: 6, cy: 5, r: 2.5 }),
-    React.createElement('path', { d: 'M2 13.5v-.75A3.25 3.25 0 0 1 5.25 9.5h1.5A3.25 3.25 0 0 1 10 12.75v.75' }),
-    React.createElement('circle', { cx: 11.5, cy: 5.5, r: 2 }),
-    React.createElement('path', { d: 'M11 9.5a2.75 2.75 0 0 1 3 2.75v1.25' }))
-}
 
 /** 工具栏菜单不能接管焦点，否则 Lexical 无法按检测坐标插入原子引用。 */
 export function keepComposerFocus(event: { preventDefault(): void }): void {
@@ -691,7 +577,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
   const [reading, setReading] = React.useState(false)
   const working = React.useRef(false)
   // 失败的读取保留到显式重试，不能以旧目录继续启用或插入。
-  const catalogRead = React.useRef<{ promise: Promise<CatalogState>; epoch: number; pending: boolean }>()
+  const catalogRead = React.useRef<{ promise: Promise<CatalogState>; epoch: number; pending: boolean } | undefined>(undefined)
   const epoch = React.useRef(0)
   const menuId = React.useId()
   const rootRef = React.useRef<HTMLDivElement | null>(null)
@@ -810,13 +696,9 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
     }
   }
 
-  const matches = sortExpertsByEnabled(filterExperts(catalog.experts.filter(expert => !expert.teamMember), { query })
-    .filter(expert => normalizeExpertQuery(query) !== '' || catalog.enabled.has(expert.slug)), catalog.enabled)
-  const searching = normalizeExpertQuery(query) !== ''
-  if (searching) matches.sort((a, b) => {
-    const nameMatch = (expert: ExpertView): number => matchExpertQuery({ ...expert, slug: '', division: '', divisionZh: '', divisionEn: '', description: '', descriptionEn: '' }, query) ? 1 : 0
-    return nameMatch(b) - nameMatch(a)
-  })
+  const searching = query.trim() !== ''
+  const index = React.useMemo(() => new TextSearchIndex(catalog.experts.filter(expert => !expert.teamMember), expertSearchKeys), [catalog.experts])
+  const matches = index.search(query).filter(expert => searching || catalog.enabled.has(expert.slug))
   const results = searching ? matches.slice(0, 8) : groupByDivision(matches, props.getActive()).flatMap(group => group.experts)
   const menu = open
     ? React.createElement('div', {
@@ -845,7 +727,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
     : null
 
   return React.createElement('div', { className: 'aag-btn-wrap', ref: rootRef, style: anchorStyle },
-    React.createElement('button', { type: 'button', className: 'aag-btn', title: props.t('button.title'), 'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-controls': open ? menuId : undefined, onMouseDown: keepComposerFocus, onClick }, expertIcon(), props.t('settings.nav')),
+    React.createElement('button', { type: 'button', className: 'aag-btn', title: props.t('button.title'), 'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-controls': open ? menuId : undefined, onMouseDown: keepComposerFocus, onClick }, React.createElement(IconAgentPresetOutlineMedium, { size: 14 }), props.t('settings.nav')),
     menu === null ? null : createPortal(menu, document.body))
 }
 
@@ -945,6 +827,7 @@ function ExpertCardWindow(props: {
 }
 
 function ExpertCardsSettings(props: PropsLocale<'agency'> & {
+  fileActions: CustomEditorProps['fileActions']
   sharedHeader?: boolean
   active?: boolean
   startCreation?: (kind: 'expert' | 'team') => void
@@ -1174,18 +1057,19 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       })
     },
   })
+  const settingsIndex = React.useMemo(() => {
+    const experts = state?.experts ?? []
+    const ordered = initialOrder === null ? sortExpertsByEnabled(experts, state?.enabled ?? new Set<string>()) : sortExpertsByOrder(experts, initialOrder)
+    return new TextSearchIndex(ordered.filter(expert => !expert.teamMember && (source === 'company' ? expert.company === true : expert.custom)), expertSearchKeys)
+  }, [state, initialOrder, source])
   {
     const experts = state?.experts ?? []
     const enabled = state?.enabled ?? new Set<string>()
-    const ordered = initialOrder === null
-      ? sortExpertsByEnabled(experts, enabled)
-      : sortExpertsByOrder(experts, initialOrder)
-    const filtered = filterExperts(ordered.filter(expert => !expert.teamMember && (source === 'company' ? expert.company === true : expert.custom)), { query, division })
-      .filter(expert => status === '' || enabled.has(expert.slug) === (status === 'enabled'))
+    const filtered = searchExpertDirectory(settingsIndex, query, division).filter(expert => status === '' || enabled.has(expert.slug) === (status === 'enabled'))
     const enabledCount = enabled.size
     const total = experts.length
     if (experts.some(expert => expert.conflict)) nodes.push(React.createElement('div', { key: 'conflicts', className: 'aag-error', role: 'alert' }, props.t('custom.nameConflictHint')))
-    const hasFilter = normalizeExpertQuery(query) !== '' || division !== '' || status !== ''
+    const hasFilter = query.trim() !== '' || division !== '' || status !== ''
     const resetFilters = (): void => {
       setQuery(''); setDivision(''); setStatus('')
       const search = searchField.current?.querySelector('input')
@@ -1229,7 +1113,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         React.createElement('div', { ref: searchField, className: 'aag-search-wrap' },
           React.createElement(Input, {
             id: 'aag-filter-search', className: 'aag-search',
-            value: query, icon: React.createElement(Search, { size: 16, strokeWidth: 1.7, 'aria-hidden': true }),
+            value: query, icon: React.createElement(IconSearchOutlineMedium, { size: 16 }),
             autoComplete: 'off', spellCheck: false, placeholder: props.t('settings.search.placeholder'),
             'aria-label': props.t('settings.search'),
             onChange: (event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.currentTarget.value),
@@ -1267,7 +1151,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
           enabledLabel: props.t('settings.enabled'), disabledLabel: props.t('settings.disabled'),
           toggle: () => toggle(expert.slug),
           moreItems: [
-            { id: 'edit', label: props.t(expert.custom ? 'custom.edit' : 'custom.copy'), shortLabel: props.t(expert.custom ? 'card.edit' : 'card.copy'), icon: React.createElement(expert.custom ? EditIcon : Copy, { size: 16, strokeWidth: 1.7, 'aria-hidden': true }), disabled: state === null, onSelect: () => openEditor(expert) },
+            { id: 'edit', label: props.t(expert.custom ? 'custom.edit' : 'custom.copy'), shortLabel: props.t(expert.custom ? 'card.edit' : 'card.copy'), icon: React.createElement(expert.custom ? IconEditOutlineMedium : IconCopyOutlineMedium, { size: 16 }), disabled: state === null, onSelect: () => openEditor(expert) },
             ...(expert.custom && 'dshDesktop' in globalThis ? [{ id: 'submit-company', label: props.t('custom.submitCompany'), shortLabel: props.t('card.submit'), disabled: state === null, onSelect: () => {
               document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
                 kind: 'expert', name: expert.name, prepare: async (signal: AbortSignal) => {
@@ -1279,13 +1163,13 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
                 },
               } }))
             } }] : []),
-            ...(expert.custom ? [{ id: 'delete', label: props.t('custom.delete'), shortLabel: props.t('card.delete'), icon: React.createElement(TrashIcon, { size: 16, strokeWidth: 1.7, 'aria-hidden': true }), danger: true, disabled: state === null, pending: savingAction?.kind === 'delete' && savingAction.slug === expert.slug, onSelect: () => {
+            ...(expert.custom ? [{ id: 'delete', label: props.t('custom.delete'), shortLabel: props.t('card.delete'), icon: React.createElement(IconTrashOutlineMedium, { size: 16 }), danger: true, disabled: state === null, pending: savingAction?.kind === 'delete' && savingAction.slug === expert.slug, onSelect: () => {
               if (state === null) return
               setDeleting({ expert, revision: state.revision }); setDeleteError(null)
             } }] : []),
           ],
           actions: React.createElement('button', { type: 'button', className: 'aag-card-action', title: props.t('settings.viewPromptTitle'), 'aria-label': props.t('settings.viewPromptTitle'), 'aria-haspopup': 'dialog', onClick: () => viewPrompt(expert) },
-            React.createElement(Eye, { size: 18, strokeWidth: 1.7, 'aria-hidden': true }), React.createElement('span', { className: 'aag-card-action-text' }, props.t('settings.viewPrompt'))),
+            React.createElement(IconEyeOutlineMedium, { size: 18 }), React.createElement('span', { className: 'aag-card-action-text' }, props.t('settings.viewPrompt'))),
         })
       } }))
     }
@@ -1304,7 +1188,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         .finally(() => { saving.current = false; setSavingAction(null) })
     } }),
     editor === null ? null : React.createElement(CustomExpertEditor, {
-      ...editor, remote: props.remote, t: props.t, locale: props.getActive(),
+      ...editor, fileActions: props.fileActions, remote: props.remote, t: props.t, locale: props.getActive(),
       signal: props.cache.catalog.signal,
       divisions: EXPERT_DIVISION_ORDER,
       onClose: () => { preserveActionFocus(); setEditor(null) }, prepareSave: () => {
@@ -1356,8 +1240,8 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
     className: 'aag-library-tabs', label: tx('专家库类型'), value: view,
     onChange: (value) => { if (value === 'experts' || value === 'teams') setView(value) },
     items: [
-      { value: 'experts' as const, id: 'aag-library-tab-experts', panelId: 'aag-library-panel-experts', label: tabLabel(expertIcon(), tx('专家'), experts?.length, experts?.filter(expert => catalog.enabled.has(expert.slug)).length) },
-      { value: 'teams' as const, id: 'aag-library-tab-teams', panelId: 'aag-library-panel-teams', label: tabLabel(teamTabIcon(), tx('专家团'), teams?.length, teams?.filter(team => snapshot?.enabledTeams.includes(team.id)).length) },
+      { value: 'experts' as const, id: 'aag-library-tab-experts', panelId: 'aag-library-panel-experts', label: tabLabel(React.createElement(IconAgentPresetOutlineMedium, { size: 14 }), tx('专家'), experts?.length, experts?.filter(expert => catalog.enabled.has(expert.slug)).length) },
+      { value: 'teams' as const, id: 'aag-library-tab-teams', panelId: 'aag-library-panel-teams', label: tabLabel(React.createElement(IconUsersOutlineMedium, { size: 14 }), tx('专家团'), teams?.length, teams?.filter(team => snapshot?.enabledTeams.includes(team.id)).length) },
     ],
   })
   // 两个名册都保持挂载，切换时不丢失筛选，也不重新等待第一次加载。
@@ -1382,7 +1266,7 @@ function AgencySettingsPage(props: React.ComponentProps<typeof AgencySettingsPan
   return React.createElement('div', { className: 'product-capability-page' },
     React.createElement('div', { className: 'product-capability-content' }, React.createElement(AgencySettingsPanel, props)))
 }
-export const inject = ['slots', 'inputTriggers', 'locale', 'remote', 'sessions', 'conversation', 'layout', 'uiWorkspace']
+export const inject = ['slots', 'inputTriggers', 'locale', 'remote', 'sessions', 'conversation', 'layout', 'uiWorkspace', 'fileActions']
 
 export async function apply(ctx: ClientContext, config: { readonly PageAccess?: React.ComponentType<React.PropsWithChildren> } = {}): Promise<() => Promise<void>> {
   // Read the mounted native Client Session service once and use its public contract.
@@ -1489,7 +1373,7 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
 
   ctx.slots.inject('main', () => ctx.slots.register(
     { name: 'main', key: 'deepseek-harness-experts', locale: NS,
-      inject: () => ({ remote, cache, getActive, startCreation, prepareTeamSelection: bindExpertInsertion().prepareTeamSelection,
+      inject: () => ({ fileActions: ctx.fileActions, remote, cache, getActive, startCreation, prepareTeamSelection: bindExpertInsertion().prepareTeamSelection,
         hooks: { expertCatalog: cache.catalog, expertTeams: cache.teams } }),
     },
     props => React.createElement(config.PageAccess ?? React.Fragment, null, React.createElement(AgencySettingsPage, props)),
@@ -1527,7 +1411,7 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
           const cached = cache.teams.getSnapshot()
           const snapshot = cached ?? await cache.teams.refresh()
           if (cached) void cache.teams.refresh().catch((error: unknown) => console.warn('[agency-agents] 专家团刷新失败：', error))
-          return snapshot.teams.filter(team => snapshot.enabledTeams.includes(team.id) && `${team.name} ${team.description}`.toLowerCase().includes(String(request.query ?? '').toLowerCase())).map(team => ({ name: `${team.name} · ${teamText(active, '专家团')}`, hint: team.id, section: teamText(active, '专家团') }))
+          return teamSearchIndex(snapshot.teams).search(String(request.query ?? '')).filter(team => snapshot.enabledTeams.includes(team.id)).map(team => ({ name: `${team.name} · ${teamText(active, '专家团')}`, hint: team.id, section: teamText(active, '专家团') }))
         },
         onPick: pick => {
           const snapshot = cache.teams.getSnapshot()
@@ -1558,9 +1442,8 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
             const current = await cache.catalog.refresh().catch(() => undefined)
             if (current === undefined) return []
             const enabled = current.enabled
-            const q = String(req.query ?? '').toLowerCase()
-            return current.experts
-              .filter((e) => e.division === div && enabled.has(e.slug) && (q === '' || matchExpertQuery(e, q)))
+            return new TextSearchIndex(current.experts.filter(e => e.division === div && enabled.has(e.slug)), expertSearchKeys)
+              .search(String(req.query ?? ''))
               .map((e) => ({
                 name: inputTriggerCandidateName(e, getActive()),
                 hint: e.slug,

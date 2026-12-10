@@ -22,7 +22,8 @@ async function fixture() {
   const reference = runtime.sessions.retain('library-session' as never)
   await reference.ready
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
-  const fiber = runtime.ctx.plugin(ConversationController, { input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: createSnapshotStore(2) })
+  const fiber = runtime.ctx.plugin(ConversationController, { input: hub, blocks: new ComposerBlockRegistry(),
+    maxConcurrentFileUploads: createSnapshotStore(2) })
   await fiber.await()
   const conversation = runtime.ctx.get('conversation') as ConversationController
   const binding = runtime.sessions.binding('library-session')
@@ -34,7 +35,7 @@ async function fixture() {
 it('uses native draft admission and upload without replacing text, and releases rejected drafts', async () => {
   const { runtime, upload, conversation, binding, shell } = await fixture()
   const invoke = vi.fn(async (_namespace: string, method: string) => ({ ok: true, result:
-    method === 'library.files.preview.open' ? { transferId: 'transfer', fileName: file.name, mediaType: file.mediaType, byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
+    method === 'library.files.preview.open' ? { transferId: '33333333-3333-4333-8333-333333333333', fileName: file.name, mediaType: file.mediaType, byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
       : method === 'library.files.preview.read' ? { data: new Uint8Array([65, 66, 67]), offset: 0, eof: true } : { closed: true } }))
   vi.stubGlobal('dshDesktop', { extensions: { invoke, cancel: () => {}, subscribe: () => () => {} } })
   await createHarnessActions(runtime.ctx).attachLibraryFiles(binding.session.sessionId, [file], new AbortController().signal)
@@ -70,7 +71,7 @@ it.each(['count', 'bytes'] as const)('rejects excessive library attachment %s be
 it.each(['open', 'read'] as const)('releases the transfer after attachment %s is cancelled without changing the draft', async (phase) => {
   const { runtime, upload, binding, shell } = await fixture()
   const late = Promise.withResolvers<unknown>()
-  const descriptor = { transferId: 'cancelled-transfer', fileName: file.name, mediaType: file.mediaType,
+  const descriptor = { transferId: '44444444-4444-4444-8444-444444444444', fileName: file.name, mediaType: file.mediaType,
     byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
   const chunk = { data: new Uint8Array([65, 66, 67]), offset: 0, eof: true }
   const invoke = vi.fn(async (_namespace: string, method: string) => ({ ok: true, result:

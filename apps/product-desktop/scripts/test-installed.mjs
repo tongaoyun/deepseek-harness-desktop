@@ -1,6 +1,6 @@
 /** Exercise a private installation of the release artifact, then uninstall it. */
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readdir, rm, access } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -86,6 +86,12 @@ async function main() {
       if (apps.length !== 1) throw new Error('Expected exactly one application in the DMG')
       const application = join(destination, apps[0].name)
       execFileSync('ditto', [join(mount, apps[0].name), application], { stdio: 'inherit', timeout: 120_000 })
+      const helperDirectory = join(application, 'Contents/Resources/app.asar.unpacked/dsh/node_modules',
+        '@deepseek-ai/dsh-cua-macos/native/bin', `darwin-${process.arch}`)
+      const { bundle } = JSON.parse(await readFile(join(helperDirectory, 'current.json'), 'utf8'))
+      if (typeof bundle !== 'string' || !/^[a-f0-9]{64}$/u.test(bundle)) throw new Error('Invalid installed Computer Use receipt')
+      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(helperDirectory, bundle, 'DSH Computer Use.app')],
+        { stdio: 'inherit', timeout: 120_000 })
       executable = join(application, 'Contents/MacOS/DeepSeek Harness')
     } else {
       try { windowsSetup(installer, destination) }

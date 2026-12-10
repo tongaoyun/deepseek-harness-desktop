@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   IconAgentPresetOutlineRegular,
-  IconApiOutlineRegular,
-  IconDeliverDocRegular,
   IconDatabaseOutlineRegular,
   IconSparkleRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -13,7 +11,6 @@ import css from '../DeepSeekHarnessProduct.module.css'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 
 export const CAPABILITY_PANELS = [
-  { id: 'deepseek-harness-connectors' as MainPanelId, labelKey: 'connectors', icon: IconApiOutlineRegular },
   { id: 'deepseek-harness-library' as MainPanelId, labelKey: 'library', icon: IconDatabaseOutlineRegular },
 ] as const
 
@@ -21,7 +18,6 @@ export type CapabilityPanel = typeof CAPABILITY_PANELS[number]
 
 export const EXTENSION_PANELS = [
   { id: 'deepseek-harness-experts' as MainPanelId, labelKey: 'expertKits', icon: IconAgentPresetOutlineRegular },
-  { id: 'deepseek-harness-skills' as MainPanelId, labelKey: 'skills', icon: IconDeliverDocRegular },
 ] as const
 
 /** Label the extension panels without adding an interactive navigation layer. */

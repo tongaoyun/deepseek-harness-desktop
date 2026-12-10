@@ -17,13 +17,6 @@ describe('DeepSeekHarness product configuration', () => {
         .toThrow('Invalid company content refresh interval')
     }
   })
-  it('reads MCP deadlines from the main-owned packaged resource', () => {
-    const connectorProxy = { responseTimeoutMs: 2000, streamIdleTimeoutMs: 5000 }
-    expect(resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ connectorProxy }) }).connectorProxy)
-      .toEqual(connectorProxy)
-    expect(() => resolveDeepSeekHarnessProductConfig({ ...options,
-      readFile: read({ connectorProxy: { ...connectorProxy, streamIdleTimeoutMs: -1 } }) })).toThrow()
-  })
   it('requires bounded main-owned support intervals in the product resource', () => {
     expect(resolveDeepSeekHarnessProductConfig({ ...options, readFile: read() }).support).toEqual(support)
     for (const invalid of [undefined, { ...support, heartbeatIntervalMs: 59999 },
@@ -57,11 +50,10 @@ describe('DeepSeekHarness product configuration', () => {
     expect(reads[0]).toMatch(/\/resources\/product\.json$/)
   })
 
-  it('keeps independent file and connector policy defaults when their sections are omitted', () => {
+  it('keeps file policy defaults when the section is omitted', () => {
     const defaults = resolveDeepSeekHarnessProductConfig({ ...options, readFile: read() })
     const changed = resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ libraryFiles: { maxTransfers: 2 } }) })
     expect(changed.libraryFiles).toEqual({ ...defaults.libraryFiles, maxTransfers: 2 })
-    expect(changed.connectorProxy).toEqual(defaults.connectorProxy)
     expect(() => resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ libraryFiles: null }) })).toThrow()
   })
 

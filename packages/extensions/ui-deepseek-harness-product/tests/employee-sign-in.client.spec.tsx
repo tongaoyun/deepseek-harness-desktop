@@ -10,7 +10,6 @@ import { DINGTALK_AUTHORIZATION_TIMEOUT_MS } from '@deepseek-harness/product/pro
 import { LibraryPanel } from '../src/client/LibraryPanel.tsx'
 import { TaskLibraryInput } from '../src/client/TaskLibraryInput.tsx'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ConnectorsPanel } from '../src/client/DeepSeekHarnessCatalogSection.tsx'
 import { DeepSeekHarnessSettingsMenu } from '../src/client/DeepSeekHarnessSettingsMenu.tsx'
 import { createEmployeeSignInActions } from '../src/client/employee-sign-in.ts'
 import { EmployeeContent } from '../src/client/EmployeeContent.tsx'
@@ -77,16 +76,14 @@ function fixture() {
   const ctx = new Context()
   contexts.push(ctx)
   const employeeSignIn = createEmployeeSignInActions(ctx)
-  const tree = (catalog?: 'connectors' | 'library', translate = t, wide = true) => <>
+  const tree = (catalog?: 'library', translate = t, wide = true) => <>
     <DeepSeekHarnessSettingsMenu {...actions} {...employeeSignIn} t={translate} wide={wide}
       settingsOpen={false} openSettings={vi.fn()} openOnboarding={vi.fn()} />
-    {catalog && <EmployeeContent t={translate}>{catalog === 'library'
-      ? <LibraryPanel {...actions} t={translate} />
-      : <ConnectorsPanel {...actions} t={translate} />}</EmployeeContent>}
+    {catalog && <EmployeeContent t={translate}><LibraryPanel {...actions} t={translate} /></EmployeeContent>}
   </>
   return { tree, requests, cancel, getSession, resources, authorize, changeSession, employeeSignIn,
     requireSignIn: () => { for (const listener of listeners) listener({ type: 'auth.required' }) },
-    refreshCatalog: () => { for (const listener of listeners) listener({ type: 'catalog.changed' }) } }
+  }
 }
 
 it('automatically shows one shared login prompt before starting browser authorization', async () => {
@@ -99,7 +96,7 @@ it('automatically shows one shared login prompt before starting browser authoriz
   expect(screen.getByRole('dialog')).toBe(dialog)
   expect(f.authorize).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: zh.cancel }))
-  view.rerender(f.tree('connectors'))
+  view.rerender(f.tree())
   act(() => { f.requireSignIn(); f.changeSession({ authenticated: false }) })
   await act(async () => {})
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -112,12 +109,12 @@ it('automatically shows one shared login prompt before starting browser authoriz
   expect(f.authorize).toHaveBeenCalledOnce()
 })
 
-it.each(['library', 'connectors', 'skills', 'experts'] as const)('keeps signed-out %s content behind one shared dialog', async (catalog) => {
+it.each(['library', 'experts'] as const)('keeps signed-out %s content behind one shared dialog', async (catalog) => {
   const f = fixture(), mounted = vi.fn()
   function Page() { mounted(); return <button>Private product content</button> }
   const tree = () => <>{f.tree()}<EmployeeContent t={t}>
     {catalog === 'library' ? <LibraryPanel {...actions} {...f.employeeSignIn} t={t} />
-      : catalog === 'connectors' ? <ConnectorsPanel {...actions} {...f.employeeSignIn} t={t} /> : <Page />}
+      : <Page />}
   </EmployeeContent></>
   const view = render(tree())
   const dialog = await screen.findByRole('dialog', { name: zh.authTitle })
@@ -133,8 +130,7 @@ it.each(['library', 'connectors', 'skills', 'experts'] as const)('keeps signed-o
   act(() => { f.changeSession({ authenticated: true, employeeId: 'alice', displayName: '员工甲' }) })
   await act(async () => {})
   const node = catalog === 'library' ? await screen.findByRole('searchbox', { name: zh.librarySearch })
-    : catalog === 'connectors' ? await screen.findByRole('searchbox', { name: zh.search })
-      : screen.getByRole('button', { name: 'Private product content' })
+    : screen.getByRole('button', { name: 'Private product content' })
   node.focus()
   act(() => { f.changeSession({ authenticated: true, employeeId: 'alice', displayName: '员工甲' }) })
   view.rerender(tree())
@@ -164,16 +160,14 @@ it('retains access verification errors through retry and ignores an identity rea
   expect(screen.getByRole('button', { name: 'Private product content' })).toBeDefined()
 })
 
-it.each(['library', 'connectors'] as const)('reuses verified identity and returns retry focus to %s search', async (catalog) => {
+it('reuses verified identity and returns retry focus to library search', async () => {
   const f = fixture()
   f.getSession.mockRejectedValueOnce(new Error('Identity offline'))
-  render(<EmployeeContent t={t}>{catalog === 'library'
-    ? <LibraryPanel {...actions} {...f.employeeSignIn} t={t} />
-    : <ConnectorsPanel {...actions} {...f.employeeSignIn} t={t} />}</EmployeeContent>)
+  render(<EmployeeContent t={t}><LibraryPanel {...actions} {...f.employeeSignIn} t={t} /></EmployeeContent>)
   const retry = await screen.findByRole('button', { name: zh.retry })
   f.getSession.mockResolvedValue({ authenticated: true, employeeId: 'alice' })
   retry.focus(); fireEvent.click(retry)
-  const search = await screen.findByRole('searchbox', { name: catalog === 'library' ? zh.librarySearch : zh.search })
+  const search = await screen.findByRole('searchbox', { name: zh.librarySearch })
   expect(document.activeElement).toBe(search)
   expect(f.getSession).toHaveBeenCalledTimes(2)
 })
@@ -202,14 +196,14 @@ it('keeps an unavailable identity distinct from a signed-out employee', async ()
   expect(f.authorize).not.toHaveBeenCalled()
 })
 
-it.each(['connectors', 'library'] as const)('routes signed-out %s through the persistent sidebar login', async (catalog) => {
+it.each(['library'] as const)('routes signed-out %s through the persistent sidebar login', async (catalog) => {
   const f = fixture()
   await renderAfterInitialPrompt(f.tree(catalog))
   await screen.findByRole('button', { name: zh.employeeSignedOut })
   expect(screen.queryByRole('heading', { level: 1, name: zh[catalog] })).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByText(zh.authTitle)).toBeNull()
-  expect(screen.queryByRole('searchbox', { name: zh.search })).toBeNull()
+  expect(screen.queryByRole('searchbox', { name: zh.librarySearch })).toBeNull()
   expect(screen.queryByRole('button', { name: zh.libraryNewFolder })).toBeNull()
   expect(f.resources).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: zh.employeeSignedOut }))
@@ -449,11 +443,11 @@ it('closes feedback on sign-out and does not expose the previous employee draft 
   expect(await screen.findByRole('textbox', { name: zh.feedbackMessage })).toHaveProperty('value', '')
 })
 
-it.each(['connectors'] as const)('waits for identity verification before showing %s enterprise actions', async (catalog) => {
+it('waits for identity verification before showing library actions', async () => {
   const f = fixture()
   const initial = Promise.withResolvers<{ authenticated: boolean }>()
   f.getSession.mockImplementation(() => initial.promise)
-  render(f.tree(catalog))
+  render(f.tree('library'))
   expect(screen.getByRole('button', { name: zh.loading })).toHaveProperty('disabled', true)
   expect(screen.queryByRole('button', { name: zh.signIn })).toBeNull()
   expect(screen.queryByRole('searchbox', { name: zh.search })).toBeNull()
@@ -479,7 +473,7 @@ it('keeps authorization alive across resource navigation and the successful empl
   const f = fixture()
   const pending = Promise.withResolvers<unknown>()
   f.authorize.mockImplementation(() => pending.promise)
-  const view = await renderAfterInitialPrompt(f.tree('connectors'))
+  const view = await renderAfterInitialPrompt(f.tree())
   fireEvent.click(await screen.findByRole('button', { name: zh.employeeSignedOut }))
   fireEvent.click(screen.getByRole('menuitem', { name: zh.signIn }))
   await screen.findByText(zh.authBrowserHint)
@@ -597,21 +591,6 @@ it('cancels waiting authorization and releases its event subscription with the l
   expect(f.authorize).toHaveBeenCalledOnce()
   await act(async () => { pending.resolve({ authenticated: true }) })
   expect(f.getSession).toHaveBeenCalledTimes(reads)
-})
-
-it('closes connector details after definitive authorization failure despite a stale local snapshot', async () => {
-  const f = fixture()
-  f.changeSession({ authenticated: true, employeeId: 'employee' })
-  f.resources.mockResolvedValueOnce([{ id: 'erp', version: '1.0.0', name: 'ERP', visibility: 'COMPANY', reviewStatus: 'PUBLISHED' }])
-  await renderAfterInitialPrompt(f.tree('connectors'))
-  fireEvent.click(await screen.findByRole('button', { name: 'ERP' }))
-  await screen.findByRole('dialog', { name: zh.connectorDetails })
-  f.resources.mockRejectedValue(new ProductError('EMPLOYEE_UNAUTHORIZED', 'Private server diagnostic'))
-  act(() => { f.refreshCatalog(); f.requireSignIn() })
-  const login = await screen.findByRole('dialog', { name: zh.authTitle })
-  expect(screen.getAllByRole('dialog')).toEqual([login])
-  expect(within(login).getByRole('button', { name: zh.signIn })).toBeDefined()
-  expect(screen.queryByText(/EMPLOYEE_UNAUTHORIZED|Private server diagnostic/u)).toBeNull()
 })
 
 it('routes an open picker to shared login when its initial identity read confirms sign-out', async () => {

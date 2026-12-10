@@ -48,7 +48,7 @@ export class DeepSeekHarnessProductIpc {
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.failRequest(requestId, new Error(`deepseek-harness product: ${method} timed out`), true)
-      }, timeoutMs ?? (method === 'connectors.list' ? 2 * 600_000 + PRODUCT_REQUEST_TIMEOUT_MS : PRODUCT_REQUEST_TIMEOUT_MS))
+      }, timeoutMs ?? PRODUCT_REQUEST_TIMEOUT_MS)
       timer.unref()
       let listener: Disposable | undefined
       this.pending.set(requestId, { resolve, reject, timer, removeAbort: () => { listener?.[Symbol.dispose]() } })

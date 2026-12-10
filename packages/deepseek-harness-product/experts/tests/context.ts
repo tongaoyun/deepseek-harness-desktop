@@ -5,5 +5,8 @@ import { onTestFinished } from 'vitest'
 export function createTestContext(services: object): Context {
   const owner = new Context()
   onTestFinished(() => owner.fiber.dispose())
-  return owner.extend({ get: () => undefined, ...services })
+  return owner.extend({ get: (name: string) => name === 'agentPresets' ? {
+    composedPreset: () => undefined,
+    register: async () => async () => {},
+  } : undefined, ...services })
 }

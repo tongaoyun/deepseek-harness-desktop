@@ -1,6 +1,6 @@
 # 企业桌面项目总览
 
-企业桌面结合 Harness 的对话、执行、审批和文档预览，以及公司专家、技能、连接器和资料库。员工通过钉钉登录；管理员使用服务端提供的[网页控制中心](http://www.instudio.me:6206/traefik/deepseek-harness/)。使用桌面无需在本地启动控制中心。
+企业桌面结合 Harness 的对话、执行、审批和文档预览，以及公司专家和资料库。员工通过钉钉登录；管理员使用服务端提供的[网页控制中心](http://www.instudio.me:6206/traefik/deepseek-harness/)。使用桌面无需在本地启动控制中心。
 
 ## 目录
 
@@ -13,12 +13,11 @@
 <a id="capabilities"></a>
 ## 能力使用
 
-左侧“扩展能力”打开专家套件、技能、连接器和资料库；切换页面保留对话和草稿。专家、技能随桌面更新，内容发布无需重新打包软件。
+左侧“扩展能力”打开专家套件和资料库；切换页面保留对话和草稿。专家界面随桌面更新，内容发布无需重新打包软件。
 
 | 能力 | 使用方式 |
 | --- | --- |
 | 专家套件与技能 | “市场”使用公司审核内容，“我的”创建、导入和管理个人内容；执行使用原生 Agent、Skill Provider 和审批 |
-| 企业连接器 | 浏览公司连接器目录、授权第三方账号和按需发现工具；写操作需要审批 |
 | 个人 MCP | 在「插件 → 连接器」添加或管理官方自定义 MCP 服务，连接设置和凭据由 Harness 管理 |
 | 资料库 | 浏览个人与已加入团队的资料；从对话加号菜单选择文件，使用原生附件与文件工具 |
 
@@ -40,7 +39,7 @@
 | `deepseek-harness-server` | 认证、控制中心、内容发布审核、连接器授权、企业资料权限与 MinIO 文件存储 |
 | `k3s-gitops` | Fleet 管理的部署清单 |
 
-产品通过 Cordis、原生 Remote 和 UI 插槽扩展 Harness；[原生能力复用](../../../docs/subsystems/deepseek-harness-product.md#原生能力复用)说明各类扩展的职责。连接器业务实现归属 `erp-mcp-gateway` 等业务服务，目录与授权归属服务端。包职责见[包地图](../../../packages/deepseek-harness-product/README.md)，固定基线见 [UPSTREAM_TAG](../../../UPSTREAM_TAG)，通用补丁见[补丁清单](../../../scripts/upstream-patches/manifest.json)。
+产品通过 Cordis、原生 Remote 和 UI 插槽扩展 Harness。各模块职责见[原生能力复用](../../../docs/subsystems/deepseek-harness-product.md#原生能力复用)。
 
 <a id="development-and-delivery"></a>
 ## 开发与交付

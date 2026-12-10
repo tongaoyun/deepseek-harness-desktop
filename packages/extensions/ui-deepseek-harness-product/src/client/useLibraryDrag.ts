@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from 'react'
-import type { LibraryLocation } from './LibraryBrowser.tsx'
+import type { LibraryLocation } from './library-data.ts'
 import type { LibraryItem } from './LibraryFileList.tsx'
 import { useLibraryRequests } from './library-data.ts'
 

@@ -6,7 +6,8 @@
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
   "files": [
-    "lib",
+    "lib/*.js",
+    "lib/types/**/*.d.ts",
     "locale/*.json",
     "cordis.patch.yml"
   ],
@@ -15,9 +16,13 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./*": {
-      "types": "./lib/types/*.d.ts",
-      "default": "./lib/*.js"
+    "./company-content": {
+      "types": "./lib/types/company-content.d.ts",
+      "default": "./lib/company-content.js"
+    },
+    "./inference-default": {
+      "types": "./lib/types/inference-default.d.ts",
+      "default": "./lib/inference-default.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json"
@@ -40,7 +45,6 @@
     "@deepseek-ai/dsh-host-webserver": "workspace:*",
     "@deepseek-ai/dsh-home-paths": "workspace:*",
     "@deepseek-ai/dsh-jobs": "workspace:*",
-    "@deepseek-ai/dsh-mcp-client": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-schedule": "workspace:*",
     "@deepseek-ai/dsh-session-query": "workspace:*",
@@ -71,7 +75,6 @@
     "@deepseek-ai/dsh-session-store": "workspace:*",
     "@deepseek-ai/dsh-api-session-controller": "workspace:*",
     "@deepseek-ai/dsh-config-editor": "workspace:*",
-    "@deepseek-ai/dsh-mcp-resources": "workspace:*",
     "@deepseek-ai/dsh-ptc-runtime-node": "workspace:*",
     "@deepseek-ai/dsh-subprocess-local": "workspace:*",
     "@deepseek-ai/dsh-sandbox-local": "workspace:*",

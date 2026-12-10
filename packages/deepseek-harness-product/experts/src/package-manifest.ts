@@ -1,4 +1,7 @@
 /** Manifest encoding shared by the expert editor and immutable package storage. */
+import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
+import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
+import type { CustomExpertInput } from './expert-contract.ts'
 import { z } from 'zod'
 
 /** Retain imported metadata verbatim until its display summary changes.
@@ -20,4 +23,22 @@ export function expertPackageManifest(slug: string, description: string, source?
  */
 export function expertDescriptionSummary(description: string): string {
   return description.trim().slice(0, 160).trim()
+}
+
+/** Assemble the same portable AgentSpec files for editor export and immutable storage. */
+export function assembleExpertPackage(input: CustomExpertInput, expectedSlug?: string): Record<string, string> {
+  const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? `custom-${crypto.randomUUID()}`, input.description, input.manifest)
+  const slug = agentSpecManifest(manifest).worker.suggested_name
+  if (expectedSlug !== undefined && slug !== expectedSlug) throw new Error('AgentSpec 标识与专家不一致')
+  const root = `experts/${slug}/`
+  const encode = (text: string) => bytesToBase64(new TextEncoder().encode(text))
+  const files: Record<string, string> = { [root + 'manifest.json']: encode(manifest), [root + 'config/SOUL.md']: encode(input.prompt) }
+  if (input.agents !== undefined) files[root + 'config/AGENTS.md'] = encode(input.agents)
+  for (const [path, value] of Object.entries(input.resources ?? {})) {
+    if (Object.hasOwn(files, root + path) || path === 'config/AGENTS.md' || path.split('/')[0].toLowerCase() === '.package-index.json') {
+      throw new Error('附件路径与专家说明冲突')
+    }
+    files[root + path] = value
+  }
+  return files
 }

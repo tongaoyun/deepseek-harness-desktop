@@ -1,11 +1,12 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys } from './client/catalog-search.ts'
 import { emptyCompanySource, testPackageStore } from '../tests/packages.ts'
 import { createTestContext } from '../tests/context.ts'
-import { createActivationProbe } from '../tests/activation-probe.ts'
 import { expertPackageFiles } from './expert-packages.ts'
 import { importExpertPackage } from './package-transfer.ts'
 import { loadEditorReview, continueEditorReview } from "./client/editor-review.ts";
 import { describe, expect, it } from "vitest";
-import { buildExpertReference, writeEnabled, matchExpertQuery } from "./client/index.ts";
+import { buildExpertReference, writeEnabled } from "./client/index.ts";
 import { Context } from "@deepseek-ai/cordis";
 import type { SettingsNamespace } from "@deepseek-ai/dsh-settings";
 import {
@@ -45,20 +46,8 @@ class TestSettings extends MemorySettings {
 
 function volatileConfig(settings: TestSettings) {
   settings.register("agency-agents", (value) => value);
-  const read = () => (settings.get("agency-agents") ?? {}) as {
-    enabled?: string[];
-    customExperts?: unknown[];
-    customTeams?: unknown[];
-    enabledTeams?: string[]; personalLibraries?: Record<string, unknown>; personalContentClaimed?: boolean;
-  };
-  return {
-    personalLibraries: { get: () => read().personalLibraries ?? {} },
-    personalContentClaimed: { get: () => read().personalContentClaimed ?? false },
-    enabled: { get: () => read().enabled ?? [] },
-    customExperts: { get: () => read().customExperts ?? [] },
-    customTeams: { get: () => read().customTeams ?? [] },
-    enabledTeams: { get: () => read().enabledTeams ?? [] },
-  };
+  const read = () => settings.get('agency-agents') as { personalLibraries?: Record<string, unknown> } | undefined
+  return { personalLibraries: { get: () => read()?.personalLibraries ?? {} } }
 }
 const builtin: ExpertSummary = {
   slug: "builtin-reviewer",
@@ -292,14 +281,13 @@ describe("自定义专家召唤标签", () => {
 describe("真实 Host 与 Remote 集成", () => {
   it("通过 Remote 新建后立即被 list 与 summon 识别，停用和删除后拒绝委派", async () => {
     const settings = new TestSettings(new Context());
-    settings.restore({ "agency-agents": { enabled: [] } });
+    settings.restore({ "agency-agents": { personalLibraries: {} } });
     const services = new Map<string, unknown>();
     const tools = new Map<
       string,
       { execute(args: unknown, exec?: unknown): Promise<unknown> }
     >();
     const starts: Record<string, unknown>[] = [];
-    const probe = createActivationProbe();
     const ctx = createTestContext({
       settings,
       effect: () => () => {},
@@ -318,15 +306,15 @@ describe("真实 Host 与 Remote 集成", () => {
         }) => tools.set(tool.name, tool),
       },
       systemPrompt: { section: () => {} },
-      on: probe.on,
+      on: () => () => {},
       subagents: {
         getProvider: () => ({
           capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
         }),
         startActivation: async (spec: { childId: string; label: string }) => {
-          probe.create(spec);
           starts.push({ ...spec, label: spec.label });
           return {
+            name: 'agent-1',
             result: Promise.resolve({
               output: [{ type: "text", text: "租赁建议" }],
               stopReason: "completed",
@@ -337,6 +325,7 @@ describe("真实 Host 与 Remote 集成", () => {
       },
     });
     services.set('companyContent', await emptyCompanySource());
+    services.set('agentPresets', { composedPreset: () => undefined, register: async () => async () => {} });
     await apply(ctx, { root: "", provider: "spawn", divisions: ["engineering"], ...volatileConfig(settings) } as never);
     const remote = new AgencyAgentsRemote(ctx);
     const initial = await remote.getCatalog(false, new AbortController().signal);
@@ -353,20 +342,17 @@ describe("真实 Host 与 Remote 集成", () => {
     expect(
       await tools
         .get("summon_expert")!
-        .execute({ expert: input.name, task: "分析租赁业务" }, { agent: {} }),
-    ).toEqual({ expert: input.name, answer: "租赁建议" });
+        .execute({ expert: input.name, task: "分析租赁业务" }, { agent: {}, signal: new AbortController().signal }),
+    ).toEqual({ expert: input.name, agent: 'agent-1' });
     expect(starts).toHaveLength(1);
     expect(starts[0]).toMatchObject({
-      label: input.name,
+      label: input.name, delivery: 'parent', agentPreset: expect.stringMatching(/^expert-/u),
     });
-    expect(probe.sections[0]?.text).toContain(input.prompt);
-    expect(probe.restrictions).toEqual([{ deny: ["summon_expert", "summon_experts", "list_experts", "list_expert_teams", "get_expert_team", "summon_expert_team"] }]);
-    expect(probe.listening).toBe(0);
     const disabled = await remote.setEnabled([], saved.revision);
     await expect(
       tools
         .get("summon_expert")!
-        .execute({ expert: input.name, task: "分析" }, { agent: {} }),
+        .execute({ expert: input.name, task: "分析" }, { agent: {}, signal: new AbortController().signal }),
     ).rejects.toThrow();
     const deleted = await remote.deleteCustomExpert(slug, disabled.revision);
     await expect(remote.setEnabled([slug], deleted.revision)).rejects.toThrow();
@@ -374,7 +360,7 @@ describe("真实 Host 与 Remote 集成", () => {
     await expect(
       tools
         .get("summon_expert")!
-        .execute({ expert: input.name, task: "分析" }, { agent: {} }),
+        .execute({ expert: input.name, task: "分析" }, { agent: {}, signal: new AbortController().signal }),
     ).rejects.toThrow();
     expect(starts).toHaveLength(1);
   });
@@ -493,8 +479,9 @@ describe("兼容与恢复入口", () => {
   });
   it("自定义搜索不匹配内部 custom slug，名称仍可搜索", () => {
     const expert = { ...builtin, slug: 'custom-00000000-0000-4000-8000-000000000001', divisionEn: 'Engineering' };
-    expect(matchExpertQuery(expert, 'custom')).toBe(false);
-    expect(matchExpertQuery(expert, 'Reviewer')).toBe(true);
+    const index = new TextSearchIndex([expert], expertSearchKeys);
+    expect(index.search('custom')).toEqual([]);
+    expect(index.search('Reviewer')).toEqual([expert]);
   });
   it("旧查询完成不会清掉写入后新查询的 pending", async () => {
     const resolvers: Array<(value: RemoteResult<CatalogSnapshot>) => void> = [];

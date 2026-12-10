@@ -1,7 +1,9 @@
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys } from '../../src/client/catalog-search.ts'
 import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { describe, expect, it, vi } from 'vitest'
-import { expertDetectText, insertExpertReference, matchExpertQuery, type ReferenceInsertionTarget } from '../../src/client/index.ts'
+import { expertDetectText, insertExpertReference, type ReferenceInsertionTarget } from '../../src/client/index.ts'
 import { composerProjection } from '../../src/test-utils/composer-projection.ts'
 import { insertTeamReference, teamReference } from '../../src/client/team-reference.ts'
 
@@ -57,12 +59,12 @@ describe('选择专家时自动填入任务示例', () => {
     await new Promise<void>(resolve => setTimeout(resolve, 0))
     expect(value.snapshot().draft).toContain(TEST_TEAMS[0].examples[0])
   })
-  it('UI 不匹配 build、guide 等单词内部的字母', () => {
-    const expert = { slug: 'builder', name: '开发专家', nameEn: 'Builder', division: '', divisionEn: '', divisionZh: '', description: '', descriptionEn: 'Build a guide for acquisition' }
-    expect(matchExpertQuery(expert, 'UI')).toBe(false)
-    expect(matchExpertQuery({ ...expert, nameEn: 'Engineering reviewer' }, 'eng')).toBe(true)
-    expect(matchExpertQuery({ ...expert, nameEn: 'Engineering reviewer' }, 'rev')).toBe(true)
-    expect(matchExpertQuery({ ...expert, descriptionEn: 'Build UI components' }, 'UI')).toBe(true)
+  it('名称前缀排在简介子串之前，支持全角与多关键词', () => {
+    const builder = { slug: 'builder', name: '开发专家', nameEn: 'Builder', division: '', description: 'Build a guide' }
+    const designer = { ...builder, slug: 'designer', nameEn: 'UI designer' }
+    const index = new TextSearchIndex([builder, designer], expertSearchKeys)
+    expect(index.search('ＵＩ')).toEqual([designer, builder])
+    expect(index.search('dsg 开发')).toEqual([designer])
   })
   it('已有多枚剪贴板引用时按 detect 坐标追加专家和示例', () => {
     const value = input('\uFFFC \uFFFC ')

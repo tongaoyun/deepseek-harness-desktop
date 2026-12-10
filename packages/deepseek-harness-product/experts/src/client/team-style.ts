@@ -37,6 +37,10 @@ export const TEAM_CSS = `
 .aag-host-modal.agt-detail .agt-detail-content>div:last-child{flex:1;min-height:0;overflow:hidden}
 .agt-dialog.agt-detail{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .aag-host-modal.agt-detail .aag-directory-feedback{flex:1;min-width:0}
+@media(max-width:560px){
+  .aag-host-modal.agt-detail .aag-directory-feedback{display:grid;grid-template-rows:60px 32px;justify-items:start}
+  .aag-host-modal.agt-detail .aag-directory-feedback>.aag-editor-feedback{width:100%;height:100%}
+}
 .agt-detail-head{display:flex;align-items:center;gap:16px}
 .agt-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
 .agt-name-line h2{margin:0}

@@ -34,6 +34,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, onTestFinished } from 'vitest'
+import { personalTeamDocuments } from '../src/settings.ts'
 import * as Experts from '../src/index.ts'
 import { writeExpertFixture as writePersonaFixture } from './packages.ts'
 import { TEST_TEAMS } from '../src/fixtures/teams.ts'
@@ -85,19 +86,17 @@ class WorkflowProgram extends PtcRuntime {
     const child = await host.startChild({ prompt: 'Review independently' })
     await host.childResult(child)
     await host.disposeChild(child)
-    return { logs: [], value: { value: 'Reviewed', stopReason: 'completed', agentsStarted: 1 } }
+    return { output: [], value: { value: 'Reviewed', stopReason: 'completed', agentsStarted: 1 } }
   }
 }
 
 describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registration', (registration) => {
-  const cases: [mode: 'team' | 'expert' | 'native-team', tool: 'subagent' | 'subagent_fork' | 'workflow'][] = [
+  const cases: [mode: 'team' | 'expert', tool: 'subagent' | 'subagent_fork' | 'workflow'][] = [
     ['team', 'subagent'], ['team', 'subagent_fork'],
     ['expert', 'subagent'], ['expert', 'subagent_fork'],
   ]
   if (registration === 'preset') cases.push(['team', 'workflow'], ['expert', 'workflow'])
-  if (registration === 'global') cases.push(['native-team', 'subagent'], ['native-team', 'subagent_fork'])
   it.each(cases)('%s enforces its delegation policy for native %s at depth 2', async (mode, tool) => {
-    const nativeTeam = mode === 'native-team'
     const isTeam = mode !== 'expert'
     const root = await mkdtemp(join(tmpdir(), 'expert-delegation-loader-'))
     const ctx = new Context()
@@ -114,7 +113,8 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     ctx.provide('webServer', {})
     await ctx.plugin(Loader)
     Object.assign(ctx.loader.builtins, {
-      include: Include, presets: AgentPresets, preset: AgentPreset, llm: LlmRuntime, sessions: SessionStore, sessionData: PersistedSessionData, persistence: JsonlPersistence,
+      include: Include, presets: AgentPresets, preset: AgentPreset, llm: LlmRuntime,
+      sessions: SessionStore, sessionData: PersistedSessionData, persistence: JsonlPersistence,
       projections: SessionProjections, fs: FsLocal, workingDirectory: WorkingDirectory,
       prompt: SystemPrompt, tools: Tools, executor: NativeExecutor,
       agents: AgentRegistry, loop: AgentLoop, subagents: Subagents,
@@ -138,7 +138,7 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
       { name: 'cordis:tools' }, { name: 'cordis:executor' },
       { name: 'cordis:agents' }, { name: 'cordis:loop', config: { agents: [] } },
       { name: 'cordis:subagents', config: { maxDepth: 2 } },
-      ...nativeTeam ? [
+      ...isTeam ? [
         { name: 'cordis:query', config: { path: ':memory:', openAt: 'never' } },
         { name: 'cordis:agentTeams', config: { defaultEnabled: true } },
         { name: 'cordis:teamTools' }, { name: 'cordis:subagentControl' },
@@ -148,12 +148,12 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
         { name: 'cordis:sandboxPolicy', config: { mode: 'danger-full-access', workspaceRoot: root } },
         { name: 'cordis:workflowRuntime' }, { name: 'cordis:workflowEngine' },
       ] : []),
+      { name: 'cordis:presets', config: { default: 'standard' } },
       ...(registration === 'global' ? delegationPlugins : [
-        { name: 'cordis:presets', config: { default: 'standard' } },
         { name: 'cordis:preset', config: { id: 'standard', plugins: delegationPlugins } },
       ]),
       { name: 'cordis:experts', config: { root: expertsRoot, divisions: ['engineering'],
-        enabled: ['reviewer', 'tester'], personalContentClaimed: true, personalLibraries: { local: { enabled: ['reviewer', 'tester'], customTeams: [team], enabledTeams: [team.id] } }, maxDepth: 2 } },
+        personalLibraries: { local: { enabled: ['reviewer', 'tester'], customTeams: personalTeamDocuments([team]), enabledTeams: [team.id] } }, maxDepth: 2 } },
     ]))
     await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
     await ctx.loader.await()
@@ -191,10 +191,8 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     const args = isTeam ? { team: team.id, task: 'Review' } : { expert: 'reviewer', task: 'Review' }
     const batch = await ctx.tools.execute({ agent: parent, signal: new AbortController().signal,
       calls: [{ id: ToolCallId('review'), type: 'tool-call', name, arguments: JSON.stringify(args) }] })
-    if (nativeTeam) {
-      while (await ctx.subagents.waitForTreeWork(parent)) await parent.whenIdle()
-      await parent.whenIdle()
-    }
+    while (await ctx.subagents.waitForTreeWork(parent)) await parent.whenIdle()
+    await parent.whenIdle()
     expect(batch.results[0].result.isError, JSON.stringify(batch.results[0].result)).toBe(false)
     const count = isTeam ? 2 : 1
     expect(members).toHaveLength(count)

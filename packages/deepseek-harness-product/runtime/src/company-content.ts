@@ -5,12 +5,12 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-session-query'
 import { z } from 'zod'
-import { addAbortListener } from 'node:events'
+import { waitForProductOperation } from '@deepseek-harness/product'
 import type { CompanyContentRoots, CompanyContentSource } from '@deepseek-harness/product/protocol'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
 const rootsSchema = z.object({ version: z.string().min(1).max(80), sha256: z.string().regex(/^[a-f0-9]{64}$/u),
-  skillsRoot: z.string().min(1), expertsRoot: z.string().min(1) }).strict()
+  expertsRoot: z.string().min(1) }).strict()
 
 interface BindingRequest {
   readonly controller: AbortController
@@ -106,7 +106,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
    * @param signal - Cancel this reader; the last reader also cancels main-process verification.
    * @returns Roots revalidated by main; only concurrent requests share a check.
    */
-  async forSession(sessionId: string, signal = this.lifecycle.signal): Promise<CompanyContentRoots> {
+  async forSession(sessionId: string, signal: AbortSignal = this.lifecycle.signal): Promise<CompanyContentRoots> {
     signal = AbortSignal.any([signal, this.lifecycle.signal])
     signal.throwIfAborted()
     let pending = this.pendingBindings.get(sessionId)
@@ -135,13 +135,8 @@ export class CompanyContent extends Service implements CompanyContentSource {
       }).catch(() => undefined)
     }
     pending.readers++
-    const cancelled = Promise.withResolvers<never>()
-    using _listener = addAbortListener(signal, () => { cancelled.reject(signal.reason) })
-    try {
-      const value = await Promise.race([pending.result, cancelled.promise])
-      signal.throwIfAborted()
-      return value
-    }
+    const result = pending.result
+    try { return await waitForProductOperation(() => result, signal) }
     finally {
       if (--pending.readers === 0) {
         if (this.pendingBindings.get(sessionId) === pending) this.pendingBindings.delete(sessionId)

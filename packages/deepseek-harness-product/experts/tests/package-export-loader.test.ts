@@ -1,4 +1,5 @@
 /** Complete AgentSpec exports retain the selected source and immutable company version. */
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -75,13 +76,14 @@ async function fixture(locale = 'en') {
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }, { ns: 'locale', value: { preference: locale } }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools,
     experts: Experts, remote: Remote, typert: Typert, access: Access, gateway: Gateway })
   const config = join(root, 'cordis.yml')
   await writeFile(config, JSON.stringify(['prompt', 'tools', 'typert', 'access', 'gateway', 'remote', 'experts']
     .map(name => ({ name: `cordis:${name}`, ...name === 'experts' ? { config: {
-      root: join(root, 'local', 'experts'), personalContentClaimed: true,
+      root: join(root, 'local', 'experts'),
       personalLibraries: { [createHash('sha256').update('employee').digest('hex')]: {
         enabled: [], customExperts: [{ ...personalMetadata, ...personalRef }],
       } },

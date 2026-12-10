@@ -4,7 +4,7 @@ import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LIBRARY_ATTACHMENT_LIMITS, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { productApi } from './product-api.ts'
+import { observeEmployeeSession, productApi } from './product-api.ts'
 import { NS, type DeepSeekHarnessProductKey } from '../locales.ts'
 import { LibraryFilePicker } from './LibraryFilePicker.tsx'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
@@ -68,15 +68,10 @@ export function TaskLibraryInput({
     setVerificationError(undefined)
   }, [sessionId, close])
   useEffect(() => {
-    const api = productApi()
-    let live = true
     setVerifying(true)
-    let identity: string | undefined
-    const updateIdentity = (session: Awaited<ReturnType<NonNullable<typeof api>['getSession']>>, changed = false) => {
-      const next = JSON.stringify([session.authenticated, session.employeeId])
+    const dispose = observeEmployeeSession(productApi(), (session, changed) => {
       const requested = pickerRequested.current
-      if (identity === undefined ? changed : next !== identity) close()
-      identity = next
+      if (changed) close()
       capture()
       const authorized = session.authenticated === true && !!session.employeeId
       if (!authorized) {
@@ -86,36 +81,18 @@ export function TaskLibraryInput({
       setAuthenticated(authorized)
       setVerificationError(undefined)
       setVerifying(false)
-    }
-    const dispose = api?.subscribe((event) => {
-      const value = event.payload
-      if (event.type !== 'session.changed' || typeof value !== 'object' || value === null ||
-        !('authenticated' in value) || typeof value.authenticated !== 'boolean') return
-      updateIdentity({ authenticated: value.authenticated,
-        ...('employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {}),
-      }, true)
-    })
-    void api?.getSession().then((session) => {
-      if (live && identity === undefined) updateIdentity(session)
-    }).catch((failure: unknown) => {
-      if (live && identity === undefined) {
-        setAuthenticated(undefined)
-        setVerificationError(failure)
-        setVerifying(false)
-      }
-    })
-    if (api === undefined) {
-      setVerificationError(new Error('Product transport unavailable'))
+    }, (failure) => {
+      setAuthenticated(undefined)
+      setVerificationError(failure)
       setVerifying(false)
-    }
+    })
     return () => {
-      live = false
-      dispose?.()
+      dispose()
       operation.current?.abort()
       operation.current = undefined
     }
   }, [sessionId, revision, close, capture])
-  const attach = async () => {
+  const attach = useCallback(async () => {
     if (authenticated !== true || operation.current || selected.size === 0) return
     const controller = new AbortController()
     operation.current = controller
@@ -136,7 +113,28 @@ export function TaskLibraryInput({
         if (!controller.signal.aborted) setPending(false)
       }
     }
-  }
+  }, [attachLibraryFiles, authenticated, selected, sessionId])
+  const attachFiles = useCallback(() => {
+    void attach()
+  }, [attach])
+  const retryRead = useCallback(() => { if (!verifying) setRevision(value => value + 1) }, [verifying])
+  const toggleEntry = useCallback((entry: LibraryEntry) => {
+    if (operation.current) return
+    const next = new Map(selected)
+    if (!next.delete(entry.id)) {
+      if (next.size >= LIBRARY_ATTACHMENT_LIMITS.files) {
+        setError('librarySelectionCountLimit')
+        return
+      }
+      if ([...next.values(), entry].reduce((bytes, item) => bytes + item.sizeBytes, 0) > LIBRARY_ATTACHMENT_LIMITS.bytes) {
+        setError('librarySelectionSizeLimit')
+        return
+      }
+      next.set(entry.id, entry)
+    }
+    setSelected(next)
+    setError(undefined)
+  }, [selected])
   if (!open) return null
   return (
     <Modal
@@ -162,9 +160,7 @@ export function TaskLibraryInput({
               variant="primary"
               aria-disabled={authenticated !== true || pending || selected.size === 0}
               aria-busy={pending}
-              onClick={() => {
-                void attach()
-              }}
+              onClick={attachFiles}
             >
               {t('libraryAttach')}
             </Button>
@@ -177,7 +173,7 @@ export function TaskLibraryInput({
         <div role="alert">
           <p>{productErrorMessage(verificationError, t, 'loadFailed')}</p>
           <Button ref={retry} variant="outline" aria-disabled={verifying} aria-busy={verifying}
-            onClick={() => { if (!verifying) setRevision(value => value + 1) }}>
+            onClick={retryRead}>
             {t('retry')}
           </Button>
         </div>
@@ -186,23 +182,7 @@ export function TaskLibraryInput({
         t={t}
         selected={selected}
         navigationLocked={pending}
-        onSelect={(entry) => {
-          if (operation.current) return
-          const next = new Map(selected)
-          if (!next.delete(entry.id)) {
-            if (next.size >= LIBRARY_ATTACHMENT_LIMITS.files) {
-              setError('librarySelectionCountLimit')
-              return
-            }
-            if ([...next.values(), entry].reduce((bytes, item) => bytes + item.sizeBytes, 0) > LIBRARY_ATTACHMENT_LIMITS.bytes) {
-              setError('librarySelectionSizeLimit')
-              return
-            }
-            next.set(entry.id, entry)
-          }
-          setSelected(next)
-          setError(undefined)
-        }}
+        onSelect={toggleEntry}
       />}
     </Modal>
   )

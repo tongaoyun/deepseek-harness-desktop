@@ -1194,6 +1194,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport.',
   },
   {
+    key: 'companyContent',
+    pkg: 'product-runtime',
+    title: 'Company expert content',
+    mode: 'service',
+    note: 'Reads authorized expert content and pins the selected revision for each Session.',
+  },
+  {
     key: 'liveshareShares',
     pkg: 'experimental-liveshare',
     title: 'Owner share management Remote',

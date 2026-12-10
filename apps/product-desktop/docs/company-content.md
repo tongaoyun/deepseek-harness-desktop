@@ -1,20 +1,6 @@
-# 专家、技能与专家团
+# 专家与专家团
 
-个人内容在桌面“扩展能力 → 我的”管理，公司审核内容在“市场”使用。技能、专家和专家团分别使用标准 Skill 包、AgentSpec 包和 Team JSON；执行复用 Harness 原生 Skill Provider、Subagent、Agent Team、MCP 与审批。
-
-## 技能包
-
-```text
-skills/orders/
-├── SKILL.md
-├── scripts/
-├── references/
-└── assets/
-```
-
-`SKILL.md` 的 frontmatter 包含非空单行 `name`、`description`，名称与目录一致，正文非空。公司技能简介最多 2,000 字符，调用开关使用原生 `disable-model-invocation`、`user-invocable`。脚本、资料和二进制模板随包保留，加载及调用规则由原生 Skill Provider 决定。公司技能发布到 Nacos Skill Registry。
-
-可选的 `metadata.category` 保存不超过 24 字符的非空单行分类名称，例如 `文档办公`、`数据分析`。桌面 AI 创建技能时选择分类；导入和市场同步读取包内分类，未声明时显示“未分类”。个人分类可调整，提交发布时将当前分类写入导出包，原生加载与调用权限保持独立。
+个人内容在桌面“扩展能力 → 我的”管理，公司审核内容在“市场”使用。专家和专家团使用 AgentSpec 包和 Team JSON，执行复用 Harness 原生 Agent Preset、Subagent、Agent Team 与审批。
 
 ## 专家包
 
@@ -61,16 +47,16 @@ experts/order-expert/
 
 ## 提交与审核
 
-员工在技能、个人专家或团队条目点击“提交发布”，使用当前员工认证提交完整资源。提交、拒绝不改变本地内容；修改后可提交新的内容版本。管理员在控制中心“技能／专家套件 → 员工提交”查看说明、附件和团队固定成员引用，通过后发布到市场；拒绝须填写原因。
+员工在个人专家或团队条目点击“提交发布”，使用当前员工认证提交完整资源。提交、拒绝不改变本地内容；修改后可提交新的内容版本。管理员在控制中心“技能／专家套件 → 员工提交”查看说明、附件和团队固定成员引用，通过后发布到市场；拒绝须填写原因。
 
-管理员也可直接导入单项资源，检查预览及差异后发布。每次只更新或下架一个完整资源，其他资源保留。包最多 2,048 文件、32 MiB；`SKILL.md`、`manifest.json`、`SOUL.md` 和 `AGENTS.md` 各最多 128 KiB。说明须为 UTF-8 文本且不含 NUL；不接受链接、路径穿越、文件与目录冲突或大小写别名。员工令牌、Nacos 凭据与连接器私密配置不属于内容包。
+管理员也可直接导入单项资源，检查预览及差异后发布。每次只更新或下架一个完整资源，其他资源保留。包最多 2,048 文件、32 MiB；`manifest.json`、`SOUL.md` 和 `AGENTS.md` 各最多 128 KiB。说明须为 UTF-8 文本且不含 NUL；不接受链接、路径穿越、文件与目录冲突或大小写别名。员工令牌、Nacos 凭据与连接器私密配置不属于内容包。
 
 ## 同步与存储
 
-桌面通过 Harness 服务端访问 Nacos，凭据只保存在服务端。专用命名空间为 `deepseek-harness-content`：Skill Registry 存技能，AgentSpec 存专家，Config 的 `DEEPSEEK_HARNESS_CONTENT` Group 存不可变团队文档。PostgreSQL 保存审核草稿、归属、目录投影、版本引用与发布索引；MCP 注册和发现独立运行。
+桌面通过 Harness 服务端访问 Nacos，凭据只保存在服务端。专用命名空间为 `deepseek-harness-content`：AgentSpec 存专家，Config 的 `DEEPSEEK_HARNESS_CONTENT` Group 存不可变团队文档。PostgreSQL 保存审核草稿、归属、目录投影、版本引用与发布索引；MCP 注册和发现独立运行。
 
 发布先完成 Nacos 写入和读回校验，再用短数据库事务检查目标资源基线并切换索引。网络失败、依赖缺失或并发冲突不会更新正式目录；超时只读核实实际结果，不盲目重复发布。
 
-桌面使用协议版本 2 读取资源索引，只下载变化的精确版本，校验完整后原子激活。取消同步、文件损坏或员工切换不能安装部分版本。新会话固定发布索引和资源摘要，子会话继承；已开始的会话不随同步切换版本。固定内容不可用时停止执行，保留会话记录。
+桌面使用协议版本 2 读取资源索引，只下载专家和专家团的精确版本，校验完整后原子激活。取消同步、文件损坏或员工切换不能安装部分版本。新会话固定发布索引和资源摘要，子会话继承；已开始的会话不随同步切换版本。固定内容不可用时停止执行，保留会话记录。
 
-开发与验收见[专家模块](../../../packages/deepseek-harness-product/experts/README.md)、[技能模块](../../../packages/deepseek-harness-product/skills/README.md)和[验收入口](acceptance.md)。
+开发与验收见[专家模块](../../../packages/deepseek-harness-product/experts/README.md)和[验收入口](acceptance.md)。

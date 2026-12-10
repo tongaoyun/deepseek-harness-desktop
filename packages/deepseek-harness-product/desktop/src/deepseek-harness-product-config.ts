@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveLibraryFilePolicy, type LibraryFilePolicy } from './library-file-policy.ts'
 import type { DesktopSupportPolicy } from './desktop-support.ts'
-import { resolveConnectorProxyPolicy, type ConnectorProxyPolicy } from './connector-proxy.ts'
 
 /** Inputs used to locate and validate the packaged product configuration. */
 export interface DeepSeekHarnessProductConfigOptions {
@@ -20,7 +19,6 @@ export interface DeepSeekHarnessProductConfig {
   readonly serverUrl: string
   readonly libraryFiles: LibraryFilePolicy
   readonly support: DesktopSupportPolicy
-  readonly connectorProxy: ConnectorProxyPolicy
   readonly companyContentRefreshIntervalMs: number
 }
 
@@ -82,7 +80,6 @@ export function resolveDeepSeekHarnessProductConfig(options: DeepSeekHarnessProd
     serverUrl,
     libraryFiles: resolveLibraryFilePolicy('libraryFiles' in document ? document.libraryFiles : undefined),
     support: { heartbeatIntervalMs: support.heartbeatIntervalMs, reportIntervalMs: support.reportIntervalMs },
-    connectorProxy: resolveConnectorProxyPolicy('connectorProxy' in document ? document.connectorProxy : undefined),
     companyContentRefreshIntervalMs: document.companyContentRefreshIntervalMs,
   }
 }

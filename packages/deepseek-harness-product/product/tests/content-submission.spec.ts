@@ -2,9 +2,10 @@ import { expect, it, vi } from 'vitest'
 import { DeepSeekHarnessProductBridge } from '../src/bridge.ts'
 import { companyResourceRevision, contentDigest } from '../src/company-content.ts'
 
-const files = { 'skills/orders/SKILL.md': Buffer.from('---\nname: orders\ndescription: Review orders\n---\nUse approved tools.').toString('base64'),
-  'skills/orders/references/policy.md': Buffer.from('Read-only policy').toString('base64') }
-const input = { resourceKey: 'skills/orders', files }
+import { expertFiles } from './content-fixtures.ts'
+
+const files = expertFiles('orders', 'Use approved tools.')
+const input = { resourceKey: 'experts/orders', files }
 it('looks up the exact display revision while keeping the package digest unchanged', async () => {
   const sha256 = contentDigest(files)
   const catalog = { name: '订单核对', division: 'business', avatar: '2' }
@@ -58,7 +59,7 @@ it('validates native content, uploads one resource and keeps employee credential
     expect(requests.at(-1)?.authorization).toBe('Bearer main-only-secret')
     expect(JSON.stringify(result)).not.toContain('main-only-secret')
     await expect(bridge.invoke('content.submissions.submit', { ...input, ownerEmployeeId: 'bob' })).rejects.toThrow()
-    await expect(bridge.invoke('content.submissions.submit', { ...input, resourceKey: 'skills/other' })).rejects.toThrow()
+    await expect(bridge.invoke('content.submissions.submit', { ...input, resourceKey: 'experts/other' })).rejects.toThrow()
     await expect(bridge.invoke('content.submissions.submit', { ...input, files: { ...files, '../secret': 'YQ==' } })).rejects.toThrow()
     expect(requests.filter(item => item.path.endsWith('/submissions'))).toHaveLength(1)
   } finally { await bridge.dispose() }

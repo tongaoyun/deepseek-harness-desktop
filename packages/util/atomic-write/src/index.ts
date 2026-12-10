@@ -29,9 +29,10 @@ function isTransientWindowsRenameError(error: unknown): boolean {
 }
 
 /** Replace the target after bounded retries for transient Windows interference. */
-async function renameAtomicTemp(temp: string, filename: string): Promise<void> {
+async function renameAtomicTemp(temp: string, filename: string, signal?: AbortSignal): Promise<void> {
   let delay = WINDOWS_RENAME_RETRY_INITIAL_MS
   for (let retries = 0;; retries += 1) {
+    signal?.throwIfAborted()
     try {
       await rename(temp, filename)
       return
@@ -60,6 +61,8 @@ export interface WriteFileAtomicOptions {
    * default — pass `0o700` when the tree holds user-private data.
    */
   dirMode?: number
+  /** Cancel before publication, including between Windows rename attempts. */
+  signal?: AbortSignal
 }
 
 /**
@@ -79,6 +82,7 @@ export interface WriteFileAtomicOptions {
  * @param options - permission bits for the replacement inode.
  */
 export async function writeFileAtomic(filename: string, content: string | Uint8Array, options: WriteFileAtomicOptions): Promise<void> {
+  options.signal?.throwIfAborted()
   await mkdir(dirname(filename), {
     recursive: true,
     ...options.dirMode === undefined ? {} : { mode: options.dirMode },
@@ -87,8 +91,8 @@ export async function writeFileAtomic(filename: string, content: string | Uint8A
   // and parent directory and preserves owner-only permissions on Windows.
   const temp = `${filename}.${randomBytes(6).toString('hex')}.tmp`
   try {
-    await writeFile(temp, content, { mode: options.mode, flag: 'wx' })
-    await renameAtomicTemp(temp, filename)
+    await writeFile(temp, content, { mode: options.mode, flag: 'wx', signal: options.signal })
+    await renameAtomicTemp(temp, filename, options.signal)
   } catch (error) {
     await rm(temp, { force: true })
     throw error

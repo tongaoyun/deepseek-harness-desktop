@@ -1,5 +1,6 @@
+import { teamSearchIndex } from './catalog-search.ts';
 import type { ExpertClientState } from './client-state.ts'
-import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
 import React from 'react';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts';
 import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx';
@@ -56,10 +57,7 @@ export function TeamMenu(props: {
         const signal = directory.getSignal();
         if ((operation.current && !operation.current.aborted) || !snapshot || !signal || signal.aborted)
             return;
-        if (reviewed && (reviewed.revision !== snapshot.revision
-            || !deepEqualJson(team, snapshot.teams.find(value => value.id === team.id) ?? null)
-            || reviewed.enabledTeams.includes(team.id) !== snapshot.enabledTeams.includes(team.id)
-            || team.members.some(member => reviewed.enabledExperts.includes(member.expertSlug) !== snapshot.enabledExperts.includes(member.expertSlug)))) {
+        if (reviewed && !teamReviewIsCurrent(team, reviewed, snapshot)) {
             setError("配置已更新，请读取最新内容后重试。");
             return;
         }
@@ -90,10 +88,8 @@ export function TeamMenu(props: {
             }
             if (signal.aborted)
                 return;
-            const current = props.cache.teams.getSnapshot();
-            const selected = current?.teams.find(value => value.id === team.id);
-            if (!current || !selected || !current.enabledTeams.includes(team.id)
-                || teamIssue(selected, props.cache.catalog.getSnapshot().experts, current.enabledExperts)) {
+            const selected = teamForDraft(props.cache, team.id);
+            if (!selected) {
                 throw new Error(tx("团队已停用或成员失效，请修复后再发送。"));
             }
             const inserted = await insert?.(selected, example);
@@ -112,10 +108,8 @@ export function TeamMenu(props: {
                 setPending(null);
         }
     };
-    const teams = snapshot?.teams.filter((t) => (query !== '' || snapshot.enabledTeams.includes(t.id)) &&
-        `${t.name} ${t.description}`
-            .toLowerCase()
-            .includes(query.toLowerCase())) ?? [];
+    const index = React.useMemo(() => teamSearchIndex(snapshot?.teams ?? []), [snapshot?.teams]);
+    const teams = index.search(query).filter(team => query.trim() !== '' || snapshot!.enabledTeams.includes(team.id));
     return (<div className="agt-compact">
       <Input ref={searchRef} data-modal-autofocus aria-label={tx("搜索专家团")} placeholder={tx("搜索团队或工作目标")} value={query}
         onFocus={() => setFocused(null)} onChange={(e) => setQuery(e.target.value)}/>

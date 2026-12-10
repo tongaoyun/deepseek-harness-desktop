@@ -4,9 +4,12 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type
 import { extname, join } from 'node:path'
 import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
-import { isLibraryResourceId, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
-import { LIBRARY_FILE_CHUNK_BYTES, type LibraryFilePolicy } from './library-file-policy.ts'
+import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
+import type { LibraryFilePolicy } from './library-file-policy.ts'
 import { waitForNativeDialog } from './native-dialog.ts'
+import { resolveDragFileName } from '@deepseek-ai/dsh-util-file-drag'
+import { isOfficePreviewExtension } from '@deepseek-ai/dsh-office-kit/types'
+import { decodeLibraryChunk } from '@deepseek-harness/product'
 import { LibraryEntrySchema } from '@deepseek-harness/product/library'
 
 interface Identity { readonly libraryId: string; readonly entryId: string }
@@ -192,7 +195,8 @@ export class LibraryFiles {
       await this.reauthorize(entry, api, employeeId, lifetime)
       if (method === 'runtime.library.preview.write.append') {
         const offset = position(input.offset)
-        const data = chunkBytes(input.dataBase64)
+        const data = decodeLibraryChunk(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
+        if (!data) invalid()
         if (entry.ready || entry.mediaType !== 'application/pdf' || entry.writing || offset !== entry.byteLength) invalid()
         if (entry.byteLength + data.length > entry.limit) tooLarge()
         entry.writing = true
@@ -273,7 +277,7 @@ export class LibraryFiles {
     if (metadata.id !== identity.entryId || metadata.libraryId !== identity.libraryId || metadata.kind !== 'FILE' || metadata.sha256 === null) {
       throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file identity', false)
     }
-    return { ...identity, filename: metadata.name, exportFilename: fileName(metadata.name),
+    return { ...identity, filename: metadata.name, exportFilename: resolveDragFileName({ name: metadata.name, mediaType: '' }, 240),
       contentVersion: metadata.sha256, sizeBytes: metadata.sizeBytes,
       previewMaxBytes: this.options.policy.previewMaxBytes, downloadMaxBytes: this.options.policy.downloadMaxBytes }
   }
@@ -390,35 +394,10 @@ function ids(input: Readonly<Record<string, unknown>>): Identity {
 }
 const id = isLibraryResourceId
 function transferId(value: unknown): LibraryTransferId {
-  if (typeof value !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value)) invalid()
-  return value as LibraryTransferId
+  if (!isLibraryTransferId(value)) invalid()
+  return value
 }
 function position(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) invalid(); return value }
-function chunkBytes(value: unknown): Buffer {
-  if (typeof value !== 'string' || value.length === 0 || value.length > Math.ceil(LIBRARY_FILE_CHUNK_BYTES / 3) * 4
-    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value)) invalid()
-  const data = Buffer.from(value, 'base64')
-  if (data.length > LIBRARY_FILE_CHUNK_BYTES) invalid()
-  return data
-}
-function fileName(value: string): string {
-  const sanitized = value.replace(/[\\/\x00-\x1f\x7f<>:"|?*]/gu, '_').replace(/^\.+/u, '_').replace(/[. ]+$/u, '')
-  // Win32 reserves device stems even when a document extension is present.
-  const reserved = /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)/iu
-  const extension = extname(sanitized)
-  const suffix = Buffer.byteLength(extension) <= 32 ? extension : ''
-  const stem = suffix === '' ? sanitized : sanitized.slice(0, -suffix.length)
-  let name = ''
-  let remaining = 240 - Buffer.byteLength(suffix) - (reserved.test(sanitized) ? 1 : 0)
-  for (const character of stem) {
-    const size = Buffer.byteLength(character)
-    if (size > remaining) break
-    name += character
-    remaining -= size
-  }
-  const filename = `${name.replace(/[. ]+$/u, '') || 'document'}${suffix}`
-  return reserved.test(filename) ? `_${filename}` : filename
-}
-function office(value: string): boolean { return /\.(?:docx?|xlsx?|pptx?)$/iu.test(value) }
+function office(filename: string): boolean { return isOfficePreviewExtension(extname(filename).slice(1).toLowerCase()) }
 function invalid(): never { throw new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid file transfer request', false) }
 function tooLarge(): never { throw new ProductError('LIBRARY_PREVIEW_TOO_LARGE', 'File exceeds the configured size limit', false) }

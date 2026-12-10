@@ -1,6 +1,7 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
-import { spawn, execFileSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
+import { execa } from 'execa'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -41,14 +42,7 @@ function debugPort(name: string, fallback: number): number {
 }
 
 async function run(command: string, args: readonly string[], cwd: string, environment = process.env): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, args, { cwd, env: environment, stdio: 'inherit' })
-    child.once('error', reject)
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise()
-      else reject(new Error(`desktop development: ${args.join(' ')} exited with ${String(code ?? signal)}`))
-    })
-  })
+  await execa(command, args, { cwd, env: environment, stdio: 'inherit' })
 }
 
 /** Workspace packages declaring `dsh.native`; development loads them in place, so they build in their own directories. */

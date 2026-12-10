@@ -71,14 +71,12 @@ async function savedTeam(base?: Parameters<typeof createExpertLibrary>[0]) {
   return { ...host, snapshot, team: snapshot.teams[0] }
 }
 
-it('keeps current execution metadata complete after team mutations', async () => {
-  const { ctx, invoke, snapshot, team } = await savedTeam()
-  const engine: NonNullable<TeamSnapshot['engine']> = { state: 'enabled', mode: 'native', reason: 'Available', recommendation: '' }
-  ctx.provide('agencyAgentsTeamEngine', () => engine)
+it('returns the current team snapshot after mutations', async () => {
+  const { invoke, snapshot, team } = await savedTeam()
   const enabled = teamSnapshotSchema.parse(await invoke('setTeamEnabled', { id: team.id, enabled: true, expectedRevision: snapshot.revision }))
-  expect(enabled).toMatchObject({ engine })
+  expect(enabled.enabledTeams).toContain(team.id)
   const removed = teamSnapshotSchema.parse(await invoke('deleteTeam', { id: team.id, expectedRevision: enabled.revision }))
-  expect(removed).toMatchObject({ teams: [], engine })
+  expect(removed).toMatchObject({ teams: [], enabledTeams: [] })
 })
 
 it('refuses to publish a team before its personal member experts are published', async () => {
@@ -216,12 +214,10 @@ it('passes native prompt cancellation to its source and rejects a late prompt', 
   await rejected
 })
 
-it('cancelling a team snapshot prevents reading native engine metadata', async () => {
-  const { ctx, invoke, teams } = await boot()
+it('rejects a team snapshot that finishes after cancellation', async () => {
+  const { invoke, teams } = await boot()
   const reading = Promise.withResolvers<TeamSnapshot>()
   const snapshot = vi.spyOn(teams, 'snapshot').mockReturnValueOnce(reading.promise)
-  const engine = vi.fn(() => ({ state: 'disabled', mode: 'native', reason: '', recommendation: '' }))
-  ctx.provide('agencyAgentsTeamEngine', engine)
   const controller = new AbortController()
   const pending = invoke('getTeams', {}, controller.signal)
   const rejected = expect(pending).rejects.toThrow()
@@ -229,7 +225,6 @@ it('cancelling a team snapshot prevents reading native engine metadata', async (
   controller.abort()
   reading.resolve({ teams: [], enabledTeams: [], enabledExperts: [], revision: 0 })
   await rejected
-  expect(engine).not.toHaveBeenCalled()
 })
 
 it('keeps a concurrent Settings transaction conflict typed across native dispatch and leaves committed data intact', async () => {

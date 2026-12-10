@@ -1,8 +1,8 @@
 /** Keep employee-only pages behind the shared authorization screen. */
-import { createContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { useCallback, createContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Button, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
-import { productApi } from './product-api.ts'
+import { observeEmployeeSession, productApi } from './product-api.ts'
 import { ProductLoading } from './ProductLoading.tsx'
 import { useResultFocus } from './useResultFocus.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -29,41 +29,24 @@ export function EmployeeContent({ children, t }: PropsWithChildren<{
     if (target) focusWithoutRing(target, { preventScroll: true })
   })
   useEffect(() => {
-    const api = productApi()
-    let live = true, received = false
-    const update = (authenticated: boolean, employeeId?: string) => {
-      received = true
+    return observeEmployeeSession(productApi(), (session) => {
       pending.current = false
       capture()
-      setIdentity(authenticated && employeeId ? employeeId : null)
+      setIdentity(session.authenticated && session.employeeId ? session.employeeId : null)
       setError(false); setChecking(false)
-    }
-    const unsubscribe = api?.subscribe((event) => {
-      if (event.type === 'auth.required') { update(false); return }
-      const value = event.payload
-      if (event.type === 'session.changed' && typeof value === 'object' && value !== null
-        && 'authenticated' in value && typeof value.authenticated === 'boolean') {
-        update(value.authenticated, 'employeeId' in value && typeof value.employeeId === 'string' ? value.employeeId : undefined)
-      }
-    })
-    if (!api) { pending.current = false; setError(true); setChecking(false) }
-    else void api.getSession().then((session) => {
-      if (live && !received) update(session.authenticated === true, session.employeeId)
-    }).catch(() => {
-      if (live && !received) { pending.current = false; setError(true); setChecking(false) }
-    })
-    return () => { live = false; unsubscribe?.() }
+    }, () => { pending.current = false; setError(true); setChecking(false) })
   }, [retry, capture])
+  const retryVerification = useCallback(() => {
+    if (pending.current) return
+    pending.current = true
+    setChecking(true); setRetry(value => value + 1)
+  }, [])
   return <section ref={root} tabIndex={-1} className={css.catalogPage}>
     {identity && <EmployeeIdentity.Provider key={identity} value={identity}>{children}</EmployeeIdentity.Provider>}
     {identity === undefined && !error && <ProductLoading label={t('loading')} />}
     {error && <div role="alert" className={css.catalogStatus}>
       <p>{t('loadFailed')}</p>
-      <Button variant="outline" aria-disabled={checking} aria-busy={checking} onClick={() => {
-        if (pending.current) return
-        pending.current = true
-        setChecking(true); setRetry(value => value + 1)
-      }}>{t('retry')}</Button>
+      <Button variant="outline" aria-disabled={checking} aria-busy={checking} onClick={retryVerification}>{t('retry')}</Button>
     </div>}
   </section>
 }

@@ -1,10 +1,12 @@
 import { teamFixture } from '../../product/tests/content-fixtures.ts'
 import { createHash } from 'node:crypto'
 /** Filesystem failures must not publish or permanently poison the company's expert catalog. */
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import Tools from '@deepseek-ai/dsh-tools'
 import Typert from '@deepseek-ai/dsh-typert-registry'
 import Gateway from '@deepseek-ai/dsh-api-gateway'
@@ -53,12 +55,13 @@ it.each(['root', 'metadata', 'team'] as const)('recovers the same company releas
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
-  Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools,
+  Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools, nativeRegistry: NativeRegistry,
     experts: Experts, remote: Remote, typert: Typert, access: Access, gateway: Gateway })
   const config = join(root, 'cordis.yml')
-  await writeFile(config, JSON.stringify(['prompt', 'tools', 'typert', 'access', 'gateway', 'remote', 'experts']
-    .map(name => ({ name: `cordis:${name}`, ...name === 'experts' ? { config: { divisions: [], personalContentClaimed: true, personalLibraries: { [createHash('sha256').update('employee').digest('hex')]: { enabled: [] } } } } : {} }))))
+  await writeFile(config, JSON.stringify(['prompt', 'tools', 'nativeRegistry', 'typert', 'access', 'gateway', 'remote', 'experts']
+    .map(name => ({ name: `cordis:${name}`, ...name === 'experts' ? { config: { divisions: [], personalLibraries: { [createHash('sha256').update('employee').digest('hex')]: { enabled: [] } } } } : {} }))))
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()
   for (const entry of ctx.loader.entries()) await entry.fiber?.await()

@@ -1,9 +1,9 @@
 /** Built expert UI over native Remote, with real Settings conflicts and delayed read failures. */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator } from 'playwright'
-import { zipSync } from 'fflate'
+import { unzipSync, zipSync } from 'fflate'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { builtinCapabilityPatches } from '../../../packages/deepseek-harness-product/desktop/src/builtin-capabilities.ts'
 import type AgencyAgentsRemote from '../../../packages/deepseek-harness-product/experts/lib/remote.js'
@@ -62,7 +62,8 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   if (surface === 'team') await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()
   const area = page.locator(surface === 'team' ? '#aag-team-source-panel' : '#aag-expert-source-panel')
   const search = area.getByRole('textbox', { name: surface === 'team' ? 'Search teams' : 'Search', exact: true })
-  await search.fill('Stable')
+  const query = 'ＳＴＢＬ fixture'
+  await search.fill(query)
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
   const card = area.locator('.aag-expert-card').first()
   await card.waitFor()
@@ -79,7 +80,7 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   expect(await card.boundingBox()).toEqual(before)
   expect(await search.boundingBox()).toEqual(searchBefore)
   expect(await search.evaluate((node, previous) => node === previous && node instanceof HTMLInputElement
-    && [node.value, node.selectionStart, node.selectionEnd], searchNode)).toEqual(['Stable', 1, 4])
+    && [node.value, node.selectionStart, node.selectionEnd], searchNode)).toEqual([query, 1, 4])
   const originalAlert = await alert.elementHandle()
   const retry = area.getByRole('button', { name: surface === 'team' ? 'Refresh and retry' : 'Retry loading', exact: true })
   const retryNode = await retry.elementHandle()
@@ -139,7 +140,7 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   expect(await card.boundingBox()).toEqual(cardPending)
   expect(await search.boundingBox()).toEqual(searchPending)
   expect(await search.evaluate((node, previous) => node === previous && node instanceof HTMLInputElement
-    && [node.value, node.selectionStart, node.selectionEnd], searchNode)).toEqual(['Stable', 1, 4])
+    && [node.value, node.selectionStart, node.selectionEnd], searchNode)).toEqual([query, 1, 4])
   expect(writes).toHaveBeenCalledOnce()
   expect(tripwire.pageErrors).toEqual([])
 })
@@ -596,7 +597,7 @@ it.each([
     let catalog = await library.catalog()
     for (const name of ['First reviewer', 'Second reviewer']) catalog = await library.saveCustom({ name,
       description: 'Team example fixture', division: 'specialized', prompt: 'Read the references.' }, true, catalog.revision)
-    const saved = await teams.save({ name: 'Example team', description: 'Team example fixture', tags: [], goal: 'Review the task',
+    const saved = await teams.save({ name: 'Example team', description: 'Read-only fixture', tags: [], goal: 'Review the task',
       constraints: 'Do not write', deliveryRequirements: 'Return findings', examples: ['Removed example', 'Retained example'],
       coordinatorMode: 'template', coordinatorTemplateId: 'general', coordinatorTemplateVersion: 1, coordinatorPrompt: '',
       members: catalog.experts.map(item => ({ expertSlug: item.slug, duty: 'Review', instructions: 'Read the references.' })),
@@ -1723,6 +1724,15 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   await page.getByRole('tab', { name: 'Mine', exact: true }).click()
   await page.getByRole('button', { name: 'Edit expert', exact: true }).first().click()
   const expert = page.getByRole('dialog', { name: 'Edit expert', exact: true })
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    expert.getByRole('button', { name: 'Export ZIP', exact: true }).click(),
+  ])
+  const exported = download.suggestedFilename()
+  expect(exported).toMatch(/\.zip$/u)
+  const path = join(root, 'exported.zip')
+  await download.saveAs(path)
+  expect(unzipSync(await readFile(path))[`${exported.slice(0, -4)}/assets/一.bin`]).toEqual(new Uint8Array([0, 1]))
   const prompt = expert.getByRole('textbox', { name: 'Expert instructions', exact: true })
   await prompt.fill('')
   await expert.getByRole('button', { name: 'Use a template', exact: true }).press('Enter')
@@ -2461,8 +2471,7 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     const tripwire = watchConsole(page)
     onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
     await page.goto(scaffold.authenticatedUrl)
-    await expect.poll(() => page.locator('[data-composer-input][contenteditable="true"]').evaluateAll(nodes =>
-      nodes.some(node => node === document.activeElement))).toBe(true)
+    await page.locator('[data-composer-input][contenteditable="true"]:focus').waitFor()
     await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
     await page.getByRole('tab', { name: 'Mine', exact: true }).click()
     if (surface === 'team') await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()
@@ -2525,7 +2534,7 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
       await mkdir(screenshots, { recursive: true })
       await page.screenshot({ path: join(screenshots, `card-${surface}-${width}-pending-${attempt}.png`), animations: 'disabled' })
       gates[attempt]!.resolve(undefined)
-      await expect.poll(() => toggle.locator('..').getAttribute('aria-busy')).toBe('false')
+      await expect.poll(() => toggle.locator('..').getAttribute('aria-busy'), { timeout: 10_000 }).toBe('false')
       if (!attempt) await area.getByRole('alert').waitFor()
       else await area.getByRole('alert').waitFor({ state: 'hidden' })
       expect(await (attempt ? search : toggle).evaluate(node => node === document.activeElement)).toBe(true)

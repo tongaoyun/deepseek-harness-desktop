@@ -1,12 +1,15 @@
 /** Explicit employee feedback; failed or cancelled submissions retain the draft and operation ID. */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconCloseOutlineRegular, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_MESSAGE_LENGTH, isFeedbackImage } from '@deepseek-harness/product/protocol'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
-import { productApi } from './product-api.ts'
+import { observeEmployeeSession, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
+
+const FEEDBACK_CATEGORY_LABELS = { BUG: 'feedbackBug', SUGGESTION: 'feedbackSuggestion', QUESTION: 'feedbackQuestion', OTHER: 'feedbackOther' } as const
 
 type FeedbackImage = { readonly id: string; readonly file: File }
 
@@ -34,12 +37,11 @@ export function DesktopFeedback({ open, onClose, t }: {
     focusDraft.current = false
     if (messageInput.current) focusWithoutRing(messageInput.current, { preventScroll: true })
   }, [pending, receipt])
-  const identityKnown = useRef(false)
-  const operation = useRef<{ live: boolean; request?: string; employeeId?: string | undefined }>({ live: true })
-  const resetReceipt = () => { operationId.current = randomUUID(); setReceipt(''); setError(undefined) }
+  const operation = useRef<{ live: boolean; request?: string }>({ live: true })
+  const resetReceipt = useCallback(() => { operationId.current = randomUUID(); setReceipt(''); setError(undefined) }, [])
   const addImages = (selected: File[]) => {
     if (pending || !selected.length) return
-    if (images.length + selected.length > 4 || selected.some(file => file.size < 1 || file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) {
+    if (images.length + selected.length > FEEDBACK_MAX_IMAGES || selected.some(file => !isFeedbackImage(file.name, file.type, file.size))) {
       setError({ failure: undefined, fallback: 'feedbackImagesInvalid' }); return
     }
     const attachments = selected.map(file => ({ id: randomUUID(), file }))
@@ -55,38 +57,22 @@ export function DesktopFeedback({ open, onClose, t }: {
   }, [])
   useEffect(() => {
     const api = productApi()
-    let live = true
-    let revision = 0
-    const updateIdentity = (employee: unknown, changed = false) => {
-      if (identityKnown.current ? employee !== operation.current.employeeId : changed) {
-        if (operation.current.request) api?.cancel(operation.current.request)
-        delete operation.current.request
-        setPending(false)
-        setMessage(''); setImages([]); setCategory('BUG'); resetReceipt()
-      }
-      identityKnown.current = true
-      operation.current.employeeId = typeof employee === 'string' ? employee : undefined
-    }
-    const unsubscribe = api?.subscribe((event) => {
-      if (event.type !== 'session.changed') return
-      revision++
-      const value = event.payload
-      const employee = typeof value === 'object' && value !== null && 'employeeId' in value ? value.employeeId : undefined
-      updateIdentity(employee, true)
+    return observeEmployeeSession(api, (_session, changed) => {
+      if (!changed) return
+      if (operation.current.request) api?.cancel(operation.current.request)
+      delete operation.current.request
+      setPending(false)
+      setMessage(''); setImages([]); setCategory('BUG'); resetReceipt()
     })
-    void api?.getSession().then((session) => { if (live && revision === 0) updateIdentity(session.employeeId) }).catch(() => {
-      // Session reads can fail during login; subsequent identity events still clear stale drafts.
-    })
-    return () => { live = false; unsubscribe?.() }
   }, [])
-  const close = () => {
+  const close = useCallback(() => {
     if (operation.current.request) productApi()?.cancel(operation.current.request)
     if (operation.current.request) setError({ failure: undefined, fallback: 'feedbackSendFailed' })
     delete operation.current.request
     setPending(false)
     onClose()
-  }
-  const submit = async (): Promise<void> => {
+  }, [onClose])
+  const submit = useCallback(async (): Promise<void> => {
     const api = productApi()
     if (!api || operation.current.request || !message.trim()) return
     const request = randomUUID(); operation.current.request = request
@@ -112,11 +98,17 @@ export function DesktopFeedback({ open, onClose, t }: {
         if (operation.current.live) setPending(false)
       }
     }
-  }
+  }, [category, images, message])
+  const removeImage = useCallback((id: string) => {
+    if (messageInput.current) focusWithoutRing(messageInput.current, { preventScroll: true })
+    setImages(current => current.filter(image => image.id !== id))
+    resetReceipt()
+  }, [resetReceipt])
+  const sendFeedback = useCallback(() => { void submit() }, [submit])
   return <Modal open={open} onClose={close} title={t('feedbackTitle')} closeLabel={t('close')} className={css.feedbackModal as string} contentClassName={css.feedbackContent as string}
     footer={<><Button variant="ghost" size="sm" onClick={close}>{t('close')}</Button><Button ref={sendButton} size="sm" disabled={!message.trim()}
       aria-disabled={pending || !message.trim()} aria-busy={pending} className={pending ? 'product-control-pending' : undefined}
-      onClick={() => { void submit() }}>
+      onClick={sendFeedback}>
       <ProductActionLabel pending={pending} label={t('feedbackSend')} pendingLabel={t('feedbackSending')} />
     </Button></>}>
     <div className={css.feedbackBody}>
@@ -127,7 +119,7 @@ export function DesktopFeedback({ open, onClose, t }: {
         {receipt && <p role="status" className={css.catalogStatus}>{t('feedbackSent')} <span>{receipt}</span></p>}
       </div>
       <label>{t('feedbackCategory')}<select disabled={pending} value={category} onChange={(event) => { setCategory(event.target.value); resetReceipt() }}>
-        <option value="BUG">{t('feedbackBug')}</option><option value="SUGGESTION">{t('feedbackSuggestion')}</option><option value="QUESTION">{t('feedbackQuestion')}</option><option value="OTHER">{t('feedbackOther')}</option>
+        {FEEDBACK_CATEGORIES.map(value => <option key={value} value={value}>{t(FEEDBACK_CATEGORY_LABELS[value])}</option>)}
       </select></label>
       <div className={css.feedbackField}>
         <label htmlFor={messageId}>{t('feedbackMessage')}</label>
@@ -141,7 +133,7 @@ export function DesktopFeedback({ open, onClose, t }: {
           if (text && input) {
             resetReceipt()
             const start = input.selectionStart, end = input.selectionEnd
-            const inserted = text.slice(0, Math.max(0, 2000 - message.length + end - start))
+            const inserted = text.slice(0, Math.max(0, FEEDBACK_MAX_MESSAGE_LENGTH - message.length + end - start))
             input.setRangeText(inserted, start, end, 'end')
             setMessage(input.value)
           }
@@ -151,14 +143,13 @@ export function DesktopFeedback({ open, onClose, t }: {
         }} onDrop={(event) => {
           if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }
         }}>
-          <textarea ref={messageInput} id={messageId} data-modal-autofocus disabled={pending} maxLength={2000} rows={7}
+          <textarea ref={messageInput} id={messageId} data-modal-autofocus disabled={pending}
+            maxLength={FEEDBACK_MAX_MESSAGE_LENGTH} rows={7}
             value={message} onChange={(event) => { setMessage(event.target.value); resetReceipt() }} />
-          {images.length > 0 && <div className={css.feedbackImageGrid} aria-label={t('feedbackImages')}>{images.map(({ id, file }) => <FeedbackImagePreview key={id} file={file} pending={pending} t={t} onRemove={() => {
-            if (messageInput.current) focusWithoutRing(messageInput.current, { preventScroll: true })
-            setImages(current => current.filter(image => image.id !== id)); resetReceipt()
-          }} />)}</div>}
+          {images.length > 0 && <div className={css.feedbackImageGrid} aria-label={t('feedbackImages')}>{images.map(({ id, file }) => <FeedbackImagePreview key={id} id={id} file={file} pending={pending} t={t} onRemove={removeImage} />)}</div>}
           <div className={css.feedbackEditorMeta}>
-            <span>{message.length}/2000</span>{images.length > 0 && <span>{images.length}/4</span>}
+            <span>{message.length}/{FEEDBACK_MAX_MESSAGE_LENGTH}</span>
+            {images.length > 0 && <span>{images.length}/{FEEDBACK_MAX_IMAGES}</span>}
           </div>
         </div>
       </div>
@@ -166,11 +157,12 @@ export function DesktopFeedback({ open, onClose, t }: {
   </Modal>
 }
 
-function FeedbackImagePreview({ file, pending, t, onRemove }: {
+function FeedbackImagePreview({ id, file, pending, t, onRemove }: {
+  id: string
   file: File
   pending: boolean
   t: (key: DeepSeekHarnessProductKey) => string
-  onRemove: () => void
+  onRemove: (id: string) => void
 }): ReactNode {
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -182,7 +174,7 @@ function FeedbackImagePreview({ file, pending, t, onRemove }: {
   return <div className={css.feedbackImageItem}>
     <div className={css.feedbackImageFrame}>{failed ? <span>{t('feedbackImagePreviewFailed')}</span> : url && <img src={url} alt={file.name} onError={() => { setFailed(true) }} />}
       <button type="button" disabled={pending} className={pending ? 'product-control-pending' : undefined}
-        title={t('remove')} aria-label={`${t('remove')} ${file.name}`} onClick={onRemove}><IconCloseOutlineRegular size={14} /></button>
+        title={t('remove')} aria-label={`${t('remove')} ${file.name}`} onClick={() => { onRemove(id) }}><IconCloseOutlineRegular size={14} /></button>
     </div><small title={file.name}>{file.name}</small>
   </div>
 }
