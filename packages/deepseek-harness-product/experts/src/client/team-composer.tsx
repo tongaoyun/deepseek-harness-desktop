@@ -1,5 +1,5 @@
 import { teamSearchIndex } from './catalog-search.ts';
-import type { ExpertClientState } from './client-state.ts'
+import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
 import React from 'react';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts';
@@ -82,16 +82,11 @@ export function TeamMenu(props: {
                 if (signal.aborted)
                     return;
                 setConfirm(null);
-                const accepted = await props.cache.teams.acceptMutation(next, started);
-                if (signal.aborted) return;
-                props.cache.catalog.adoptRevision(accepted.revision, accepted.enabledExperts);
+                await acceptTeamMutation(props.cache, next, started, signal);
             }
             if (signal.aborted)
                 return;
-            const selected = teamForDraft(props.cache, team.id);
-            if (!selected) {
-                throw new Error(tx("团队已停用或成员失效，请修复后再发送。"));
-            }
+            const selected = teamForDraft(props.cache, team.id, locale);
             const inserted = await insert?.(selected, example);
             if (signal.aborted) return;
             if (!inserted) throw new Error(tx("无法插入团队，请确认当前聊天草稿后重试。"));

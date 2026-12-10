@@ -1,6 +1,6 @@
 import { teamSearchIndex } from './catalog-search.ts';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { ExpertClientState } from './client-state.ts'
+import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
 import { StateDot, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
@@ -197,11 +197,6 @@ export function TeamsPanel(props: {
         }).catch(cause => { if (live && !signal.aborted) feedback.onError?.(cause); });
         return () => { live = false; };
     }, [props.active, props.source, props.remote, props.cache, directory.refresh, directory.getSignal, captureFeedback]);
-    const accept = async (value: TeamSnapshot, started: TeamSnapshot | null, signal: AbortSignal) => {
-        const next = await props.cache.teams.acceptMutation(value, started);
-        signal.throwIfAborted();
-        props.cache.catalog.adoptRevision(next.revision, next.enabledExperts);
-    };
     const change = async (team: ExpertTeam, action: 'enable' | 'delete' | 'select', example?: string, reviewed?: TeamSnapshot, returnFocus?: HTMLElement | null) => {
         const signal = directory.getSignal();
         if ((operation.current && !operation.current.aborted) || !snapshot || !signal || signal.aborted)
@@ -238,7 +233,7 @@ export function TeamsPanel(props: {
                 setConfirm(null);
                 setDetailsId(null);
                 setNotice(tx("专家团已删除，成员与历史会话保留。"));
-                await accept(next, started, signal);
+                await acceptTeamMutation(props.cache, next, started, signal);
             }
             else {
                 if (action === 'enable' ||
@@ -247,15 +242,12 @@ export function TeamsPanel(props: {
                     const next = await unwrap(props.remote.setTeamEnabled(team.id, enabling, revision, signal));
                     if (signal.aborted) return;
                     setConfirm(null);
-                    await accept(next, started, signal);
+                    await acceptTeamMutation(props.cache, next, started, signal);
                 }
                 if (signal.aborted)
                     return;
                 if (action === 'select') {
-                    const selected = teamForDraft(props.cache, team.id);
-                    if (!selected) {
-                        throw new Error(tx("团队已停用或成员失效，请修复后再发送。"));
-                    }
+                    const selected = teamForDraft(props.cache, team.id, locale);
                     const inserted = await insert?.(selected, example);
                     if (signal.aborted) return;
                     if (!inserted) {
@@ -406,7 +398,7 @@ export function TeamsPanel(props: {
                 const next = await unwrap(props.remote.saveTeam(value, enabled, revision ?? editor.revision, signal));
                 signal.throwIfAborted();
                 try {
-                    await accept(next, started, signal);
+                    await acceptTeamMutation(props.cache, next, started, signal);
                 } catch (cause) {
                     if (!signal.aborted) setError(cause instanceof Error ? cause.message : "加载失败。");
                 }

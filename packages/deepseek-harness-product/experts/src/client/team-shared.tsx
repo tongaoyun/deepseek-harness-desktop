@@ -1,4 +1,5 @@
 import { useTeamLocale } from './team-locale.ts';
+import { teamText, type TeamLocale } from '../team-i18n.ts';
 import { LibraryConfirm } from './library-ui.tsx';
 import { Modal } from './plugin-ui.ts';
 import React from 'react';
@@ -113,10 +114,10 @@ export function teamReviewIsCurrent(team: ExpertTeam, reviewed: TeamSnapshot, cu
 }
 
 /** Resolve the enabled team against the live catalogs immediately before editing the draft. */
-export function teamForDraft(cache: ExpertClientState, id: string): ExpertTeam | undefined {
+export function teamForDraft(cache: ExpertClientState, id: string, locale: TeamLocale): ExpertTeam {
     const current = cache.teams.getSnapshot();
     const selected = current?.teams.find(team => team.id === id);
     if (current && selected && current.enabledTeams.includes(id)
         && !teamIssue(selected, cache.catalog.getSnapshot().experts, current.enabledExperts)) return selected;
-    return undefined;
+    throw new Error(teamText(locale, "团队已停用或成员失效，请修复后再发送。"));
 }
