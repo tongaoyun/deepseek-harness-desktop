@@ -10,7 +10,7 @@ import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
 import type { TeamSnapshot } from '../../src/team-contract.ts'
 import { useTeamDirectory } from '../../src/client/team-directory.ts'
 import { TeamLocaleContext } from '../../src/client/team-locale.ts'
-import { Modal } from '../../src/client/plugin-ui.ts'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 const team = { ...TEST_TEAMS[0], name: 'Original team' }
 const original: TeamSnapshot = { teams: [team], enabledTeams: [team.id],

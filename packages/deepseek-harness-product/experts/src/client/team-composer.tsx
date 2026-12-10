@@ -5,9 +5,8 @@ import React from 'react';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts';
 import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx';
 import { TeamAvatars, TeamConfirm, teamIssue } from './team-shared.tsx';
-import { Button } from './plugin-ui.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
-import { Input, focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Input, focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useLibraryRemovalFocus } from './library-ui.tsx';
 /** 对话中的专家团选择；后台移除聚焦条目时返回搜索，不抢占其他控件。 */
 export function TeamMenu(props: {
@@ -136,7 +135,7 @@ export function TeamMenu(props: {
         <div className="aag-editor-feedback">
           {error && !detail && !confirm && <div className="aag-error" role="alert" tabIndex={0}>{error}</div>}
         </div>
-        {error && !detail && !confirm && <Button size="sm" aria-disabled={directory.refreshing} aria-busy={directory.refreshing}
+        {error && !detail && !confirm && <Button variant="outline" size="sm" aria-disabled={directory.refreshing} aria-busy={directory.refreshing}
           className={directory.refreshing ? 'product-control-pending' : undefined} onClick={() => void directory.refresh()}>{tx("刷新")}</Button>}
       </div>
       {detail && (<TeamDetails team={detail} experts={experts} busy={busy} error={confirm ? undefined : error}

@@ -1,5 +1,4 @@
-import { Button, Modal } from './plugin-ui.ts'
-import { Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Modal, Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 
 /** 控件移除后，将其仍持有的焦点交还当前内容，不滚动或抢占其他控件。
@@ -44,7 +43,7 @@ export function LibraryReadFeedback(props: {
         <p id={messageId} role="alert">{props.error}</p>
       </div>}
     </div>
-    {props.error && props.onRetry && <Button ref={props.retryRef} aria-disabled={props.busy || (props.locked ?? false)} aria-busy={props.busy}
+    {props.error && props.onRetry && <Button variant="outline" ref={props.retryRef} aria-disabled={props.busy || (props.locked ?? false)} aria-busy={props.busy}
       className={props.busy || props.locked ? 'product-control-pending' : undefined}
       onClick={() => { if (!props.busy && !props.locked) props.onRetry?.() }}>{props.retryLabel}</Button>}
   </div>
@@ -129,10 +128,10 @@ export function LibraryEditorFooter(props: {
         {props.error && <p className="aag-error" role="alert">{props.error}</p>}
       </div>
       <div className="aag-editor-actions">
-        <Button aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
+        <Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
           onClick={() => { if (!props.busy) props.close() }}>{props.cancelLabel}</Button>
         {!props.editing && (
-          <Button disabled={props.blocked} aria-disabled={props.busy || props.blocked} aria-busy={props.saving === 'save'}
+          <Button variant="outline" disabled={props.blocked} aria-disabled={props.busy || props.blocked} aria-busy={props.saving === 'save'}
             className={props.busy && !props.blocked ? 'product-control-pending' : undefined}
             onClick={() => { if (!props.busy && !props.blocked) props.save() }}>
             <span className="aag-editor-action-label">
@@ -234,7 +233,7 @@ export function LibraryConfirm(props: {
     <Modal
       open
       closeLabel={props.closeLabel}
-      className="aag-confirm-modal"
+      className="aag-theme aag-host-modal aag-confirm-modal"
       contentClassName="aag-confirm-content"
       title={props.title}
       description={props.description}
@@ -242,8 +241,8 @@ export function LibraryConfirm(props: {
       footer={[
         <Button key="cancel" variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
           onClick={() => { if (!props.busy) props.close() }}>{props.cancelLabel}</Button>,
-        <Button key="confirm" variant={props.danger ? 'outline' : 'primary'} danger={props.danger} aria-disabled={props.busy}
-          aria-busy={props.busy} className={props.busy ? 'product-control-pending' : undefined}
+        <Button key="confirm" variant={props.danger ? 'outline' : 'primary'} aria-disabled={props.busy}
+          aria-busy={props.busy} className={[props.danger && 'is-danger', props.busy && 'product-control-pending'].filter(Boolean).join(' ')}
           onClick={() => { if (!props.busy) props.confirm() }}>{props.pendingLabel ? <span className="aag-editor-action-label">
             <span aria-hidden={props.busy === true}>{props.confirmLabel}</span>
             <span aria-hidden={props.busy !== true}>{props.pendingLabel}</span>

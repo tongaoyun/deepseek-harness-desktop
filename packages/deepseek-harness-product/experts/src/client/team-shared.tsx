@@ -1,8 +1,8 @@
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { localizedExpertName } from '../names.ts';
 import { useTeamLocale } from './team-locale.ts';
 import { teamText, type TeamLocale } from '../team-i18n.ts';
 import { LibraryConfirm } from './library-ui.tsx';
-import { Modal } from './plugin-ui.ts';
 import React from 'react';
 import type { ExpertSummary } from '../expert-contract.ts';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
@@ -39,6 +39,7 @@ export function TeamDialog({ title, children, close, footer, className = '', }: 
     const { tx } = useTeamLocale();
     const editor = className === 'agt-editor';
     const modalClass = [
+        'aag-theme aag-host-modal',
         editor ? 'agt-editor-modal' : '',
         className === 'agt-picker' ? 'agt-picker' : '',
         className === 'agt-detail' ? 'agt-detail' : '',

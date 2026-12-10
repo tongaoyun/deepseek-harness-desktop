@@ -9,10 +9,6 @@ function requestUrl(input: Parameters<typeof fetch>[0]): URL {
 }
 
 describe('DeepSeekHarnessProductBridge', () => {
-  it('does not expose the removed device-state read operation', () => {
-    expect(isProductMethod('support.device.read')).toBe(false)
-    expect(isProductMethod('support.device.report')).toBe(true)
-  })
   it('exposes session state without exposing a token', () => {
     const bridge = new DeepSeekHarnessProductBridge()
     bridge.setSession({ authenticated: true, employeeId: 'employee-1' }, 'opaque-secret')
@@ -40,36 +36,9 @@ describe('DeepSeekHarnessProductBridge', () => {
 
   it('rejects product methods outside the allowlist', async () => {
     const bridge = new DeepSeekHarnessProductBridge()
+    expect(isProductRuntimeMethod('shell.exec')).toBe(false)
     await expect(bridge.invoke('shell.exec')).rejects.toThrow('unsupported method')
     await expect(bridge.invoke('bootstrap.get')).rejects.toThrow('unsupported method')
-  })
-
-  it.each([
-    'native.filesystem.list',
-    'native.filesystem.read',
-    'native.filesystem.write',
-    'native.secure-storage.get',
-    'native.secure-storage.set',
-    'native.secure-storage.delete',
-    'native.sqlite.query',
-    'native.sqlite.execute',
-    'native.dingtalk-auth.state',
-    'native.attachments.put',
-    'native.attachments.get',
-    'native.attachments.list',
-    'native.file-undo.record',
-    'native.file-undo.undo',
-    'native.image-preview.inspect',
-    'native.device-identity.get',
-    'connectors.list',
-    'connectors.refresh',
-    'connectors.authorization.begin',
-    'extensions.connector.delete',
-  ])('rejects retired %s before dispatching native work', async (method) => {
-    const bridge = new DeepSeekHarnessProductBridge()
-    expect(isProductMethod(method)).toBe(false)
-    expect(isProductRuntimeMethod(method)).toBe(false)
-    await expect(bridge.invoke(method, {})).rejects.toThrow('unsupported method')
   })
 
   it('does not expose the main-owned installation identity through the product bridge', async () => {

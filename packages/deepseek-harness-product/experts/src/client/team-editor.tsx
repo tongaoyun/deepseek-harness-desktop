@@ -8,8 +8,8 @@ import { LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } fr
 import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
-import { Button, TextArea } from './plugin-ui.ts';
-import { Input, SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { TextArea } from './plugin-ui.ts'
+import { Button, Input, SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { CategorySelect } from './category-select.ts';
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories';
 import { TeamDialog, TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx';
@@ -334,12 +334,12 @@ export function TeamEditor(props: {
                     <small>{tx("场景标签：最多 3 个，每个标签最多 16 个字符。")}</small>
                   </label>
                   <p className="agt-help">{tx("团队头像由成员头像自动组成。")}</p>
-                  <Button onClick={() => setPreview(true)}>{tx("预览")}</Button>
+                  <Button variant="outline" onClick={() => setPreview(true)}>{tx("预览")}</Button>
                 </>)}
               {section(tx("团队成员"), <>
                   <div className="agt-row">
                     <span>{draft.members.length} / 8</span>
-                    <Button ref={addMember} disabled={draft.members.length >= 8} onClick={() => {
+                    <Button variant="outline" ref={addMember} disabled={draft.members.length >= 8} onClick={() => {
                 setQuery('');
                 setPickerSource('all');
                 setPickerDivision('');
@@ -355,7 +355,7 @@ export function TeamEditor(props: {
                       <div className="agt-row">
                         <Avatar expert={member}/>
                         <strong>{memberName}</strong>
-                        <Button className="aag-icon-btn" title={tx("替换")} aria-label={tx("替换成员 {0}", [memberName])} onClick={() => {
+                        <Button variant="outline" className="aag-icon-btn" title={tx("替换")} aria-label={tx("替换成员 {0}", [memberName])} onClick={() => {
                     setQuery('');
                     setPickerSource('all');
                     setPickerDivision('');
@@ -364,7 +364,7 @@ export function TeamEditor(props: {
                 }}>
                           <IconRefreshOutlineMedium />
                         </Button>
-                        <Button ref={(node) => { if (node) memberButtons.current.set(m.expertSlug, node); else memberButtons.current.delete(m.expertSlug) }}
+                        <Button variant="outline" ref={(node) => { if (node) memberButtons.current.set(m.expertSlug, node); else memberButtons.current.delete(m.expertSlug) }}
                           className="aag-icon-btn" danger title={tx("删除成员 {0}", [memberName])} aria-label={tx("删除成员 {0}", [memberName])} onClick={() => {
                     const adjacent = draft.members[i + 1] ?? draft.members[i - 1];
                     const target = adjacent ? memberButtons.current.get(adjacent.expertSlug) : addMember.current;
@@ -392,9 +392,9 @@ export function TeamEditor(props: {
                 })}/>
                         </label>
                         <div className="agt-row">
-                          <Button className="agt-member-move" aria-disabled={i === 0}
+                          <Button variant="outline" className="agt-member-move" aria-disabled={i === 0}
                             onClick={(event) => moveMember(i, -1, event.currentTarget)}>{tx("上移")}</Button>
-                          <Button className="agt-member-move" aria-disabled={i === draft.members.length - 1}
+                          <Button variant="outline" className="agt-member-move" aria-disabled={i === draft.members.length - 1}
                             onClick={(event) => moveMember(i, 1, event.currentTarget)}>{tx("下移")}</Button>
                         </div>
                       </details>
@@ -424,7 +424,7 @@ export function TeamEditor(props: {
                         })
                       }}
                     />
-                    <Button onClick={() => setConfirm('restore')}>
+                    <Button variant="outline" onClick={() => setConfirm('restore')}>
                       <IconRefreshOutlineMedium />{tx("恢复团队模板")}</Button>
                   </div>
                   <TextArea name="coordinatorPrompt" className="agt-prompt" aria-label={tx("主理人提示词正文")} readOnly={draft.coordinatorMode === 'template'} value={effectiveCoordinator(draft, locale)} onChange={(e) => patch({ coordinatorPrompt: e.target.value })}/>
@@ -440,7 +440,7 @@ export function TeamEditor(props: {
                         aria-label={`${tx("任务示例")}${i + 1}`} value={example} maxLength={1000} rows={2} onChange={(e) => patch({
                     examples: draft.examples.map((v, n) => n === i ? e.target.value : v),
                 })}/>
-                      <Button disabled={draft.examples.length <= 1} onClick={() => {
+                      <Button variant="outline" disabled={draft.examples.length <= 1} onClick={() => {
                     const adjacent = exampleKeys[i + 1] ?? exampleKeys[i - 1];
                     const field = adjacent === undefined ? undefined : exampleFields.current.get(adjacent);
                     if (field) focusWithoutRing(field, { preventScroll: true });
@@ -448,7 +448,7 @@ export function TeamEditor(props: {
                     patch({ examples: draft.examples.filter((_, n) => n !== i) });
                 }}>{tx("移除此示例")}</Button>
                     </label>))}
-                  <Button disabled={draft.examples.length >= 3} onClick={() => {
+                  <Button variant="outline" disabled={draft.examples.length >= 3} onClick={() => {
                     const key = randomUUID();
                     addedExample.current = key;
                     setExampleKeys(keys => [...keys, key]);
@@ -458,7 +458,7 @@ export function TeamEditor(props: {
                 </>)}
             </fieldset>
             {needsReview && (<section ref={reviewArea} className="aag-custom-review">
-                <Button ref={reviewTrigger} aria-disabled={busy} aria-busy={activity === 'review'} className={busy ? 'product-control-pending' : undefined}
+                <Button variant="outline" ref={reviewTrigger} aria-disabled={busy} aria-busy={activity === 'review'} className={busy ? 'product-control-pending' : undefined}
                   onClick={() => void refreshReview()}>{tx("读取最新配置")}</Button>
                 {review && (<>
                     <h4>{tx("最新内容")}</h4>
@@ -480,8 +480,8 @@ export function TeamEditor(props: {
                       </>) : (<p>{tx("该专家团已被删除，保留草稿将另存为新团队。")}</p>)}
                     <p>{tx("请核对差异，再选择保留草稿或采用最新配置。")}</p>
                     <div className="aag-custom-review-actions">
-                      <Button aria-disabled={busy} className={busy ? 'product-control-pending' : undefined} onClick={() => continueReview(false)}>{tx("保留我的草稿")}</Button>
-                      {review.teams.some((team) => team.id === draft.id) && (<Button aria-disabled={busy} className={busy ? 'product-control-pending' : undefined} onClick={() => continueReview(true)}>{tx("使用最新内容")}</Button>)}
+                      <Button variant="outline" aria-disabled={busy} className={busy ? 'product-control-pending' : undefined} onClick={() => continueReview(false)}>{tx("保留我的草稿")}</Button>
+                      {review.teams.some((team) => team.id === draft.id) && (<Button variant="outline" aria-disabled={busy} className={busy ? 'product-control-pending' : undefined} onClick={() => continueReview(true)}>{tx("使用最新内容")}</Button>)}
                     </div>
                   </>)}
               </section>)}{' '}

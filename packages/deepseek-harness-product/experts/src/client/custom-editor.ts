@@ -1,9 +1,9 @@
-import { Input, fileSizeText, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Modal, Input, fileSizeText, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AGENT_SPEC_TEXT_MAX_BYTES } from '@deepseek-harness/product/agent-spec'
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { PackageTransferError, importPackageFiles, draftPackageFiles, downloadPackage, addPackageResources, base64ByteLength } from './package-files.ts'
 import { LibraryConfirm, LibraryEditorFooter, useLibraryActionFocus, useLibraryUnloadGuard } from './library-ui.tsx'
-import { Button, Modal, TextArea } from './plugin-ui.ts'
+import { TextArea } from './plugin-ui.ts'
 import React from 'react'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { CategorySelect } from './category-select.ts'
@@ -209,12 +209,12 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
   const errorText = error === null ? '' : 'key' in error ? props.t(error.key) : error.message
   return h(Modal, {
     open: true,
-    className: 'aag-editor-modal',
+    className: 'aag-theme aag-host-modal aag-editor-modal',
     contentClassName: 'aag-editor-modal-content',
     title: props.t(props.importOnly ? 'custom.importPackage' : draft.slug ? 'custom.edit' : 'custom.new'),
     closeLabel: props.t('settings.promptClose'),
     onClose: () => { if (discard) setDiscard(false); else close() },
-    footer: waitingForImport ? h(Button, { onClick: close, 'aria-disabled': busy, className: pendingClass }, props.t('custom.cancel')) : h(LibraryEditorFooter, {
+    footer: waitingForImport ? h(Button, { variant: 'outline', onClick: close, 'aria-disabled': busy, className: pendingClass }, props.t('custom.cancel')) : h(LibraryEditorFooter, {
       editing: !!draft.slug, busy, saving: activity === 'save' || activity === 'primary' ? activity : false, blocked: needsReview, inert: discard, error: errorText,
       help: props.t('custom.enableHint'), cancelLabel: props.t('custom.cancel'), saveLabel: props.t('custom.save'),
       primaryLabel: props.t(draft.slug ? 'custom.saveChanges' : 'custom.saveEnable'), pendingLabel: props.t('custom.saving'),
@@ -226,13 +226,13 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
     h('div', { className: 'aag-package-toolbar', role: 'group', 'aria-label': props.t('custom.packageActions') },
       h('input', { ref: zipInput, type: 'file', accept: '.zip', hidden: true, disabled: busy, 'aria-label': props.t('custom.importZip'), onChange: selectFiles(importFiles) }),
       h('input', { ref: directoryInput, type: 'file', multiple: true, webkitdirectory: '', hidden: true, disabled: busy, 'aria-label': props.t('custom.importDirectory'), onChange: selectFiles(importFiles) }),
-      h(Button, { 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'zip', onClick: () => { if (!saving.current) zipInput.current?.click() } }, props.t('custom.importZip')),
-      h(Button, { 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'directory', onClick: () => { if (!saving.current) directoryInput.current?.click() } }, props.t('custom.importDirectory')),
-      h(Button, { className: `aag-package-export${busy && draft.prompt.trim() ? ' product-control-pending' : ''}`, disabled: busy || !draft.prompt.trim(), onClick: () => { void exportZip() } }, props.t('custom.exportZip'))),
+      h(Button, { variant: 'outline', 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'zip', onClick: () => { if (!saving.current) zipInput.current?.click() } }, props.t('custom.importZip')),
+      h(Button, { variant: 'outline', 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'directory', onClick: () => { if (!saving.current) directoryInput.current?.click() } }, props.t('custom.importDirectory')),
+      h(Button, { variant: 'outline', className: `aag-package-export${busy && draft.prompt.trim() ? ' product-control-pending' : ''}`, disabled: busy || !draft.prompt.trim(), onClick: () => { void exportZip() } }, props.t('custom.exportZip'))),
     waitingForImport ? null : h(React.Fragment, null,
     h('div', { className: 'aag-custom-identity' },
       h('img', { src: EXPERT_AVATAR_URLS[draft.avatar], width: 44, height: 44, alt: '' }),
-      h(Button, { ref: avatarTrigger, disabled: busy, className: pendingClass, 'aria-expanded': avatarExpanded, 'aria-controls': 'aag-custom-avatars', onClick: () => setAvatarExpanded(value => !value) }, props.t('custom.changeAvatar'))),
+      h(Button, { variant: 'outline', ref: avatarTrigger, disabled: busy, className: pendingClass, 'aria-expanded': avatarExpanded, 'aria-controls': 'aag-custom-avatars', onClick: () => setAvatarExpanded(value => !value) }, props.t('custom.changeAvatar'))),
     avatarExpanded ? h('fieldset', { id: 'aag-custom-avatars', className: 'aag-custom-avatars', disabled: busy }, h('legend', null, props.t('custom.avatar')),
       EXPERT_AVATAR_URLS.map((url, index) => h('button', {
         key: url, type: 'button', 'aria-label': `${props.t('custom.avatar')} ${index + 1}`,
@@ -256,7 +256,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         options: props.divisions.map(division => ({ value: division, label: resolveContentCategory(division)[props.locale] })),
       })),
     h('div', { className: 'aag-custom-prompt-head' }, h('label', { htmlFor: 'aag-custom-prompt' }, props.t('custom.prompt')),
-      draft.prompt === '' ? h(Button, { disabled: busy, className: pendingClass, onClick: (event) => {
+      draft.prompt === '' ? h(Button, { variant: 'outline', disabled: busy, className: pendingClass, onClick: (event) => {
         if (promptInput.current && event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
           focusWithoutRing(promptInput.current, { preventScroll: true })
         }
@@ -272,13 +272,13 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
       h('div', { className: 'aag-custom-resource-head' },
         h('h3', null, props.t('custom.resources')),
         h('input', { ref: attachmentInput, type: 'file', multiple: true, hidden: true, disabled: busy, 'aria-label': props.t('custom.attachments'), onChange: selectFiles(files => { void attachments(files) }) }),
-        h(Button, { ref: attachmentTrigger, 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'attachments', onClick: () => { if (!saving.current) attachmentInput.current?.click() } }, props.t('custom.attachments'))),
+        h(Button, { variant: 'outline', ref: attachmentTrigger, 'aria-disabled': busy, className: pendingClass, 'aria-busy': activity === 'attachments', onClick: () => { if (!saving.current) attachmentInput.current?.click() } }, props.t('custom.attachments'))),
       resources.length === 0
         ? h('p', { className: 'aag-custom-resource-empty' }, props.t('custom.resourcesHint'))
         : h('ul', { className: 'aag-custom-resource-list' }, resources.map(([path, value], index) => h('li', { key: path },
           h('span', { className: 'aag-custom-resource-path', title: path }, path),
           h('span', { className: 'aag-custom-resource-size' }, fileSizeText(base64ByteLength(value))),
-          h(Button, {
+          h(Button, { variant: 'outline',
             ref: (node: HTMLButtonElement | null) => { if (node) resourceButtons.current.set(path, node); else resourceButtons.current.delete(path) },
             disabled: busy, className: pendingClass, 'aria-label': `${props.t('custom.removeAttachment')}: ${path}`,
             onClick: () => {
@@ -293,7 +293,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
     waitingForImport ? h('div', { className: 'aag-editor-feedback' },
       errorText ? h('p', { className: 'aag-error', role: 'alert', tabIndex: 0 }, errorText) : null) : null,
       needsReview ? h("section", { ref: reviewArea, className: "aag-custom-review" },
-        h(Button, { ref: reviewTrigger, 'aria-disabled': busy, 'aria-busy': activity === 'review', className: pendingClass,
+        h(Button, { variant: 'outline', ref: reviewTrigger, 'aria-disabled': busy, 'aria-busy': activity === 'review', className: pendingClass,
           onClick: refreshReview }, props.t("custom.reviewLatest")),
         review === null ? null : h(React.Fragment, null,
           h("h4", null, props.t("custom.latestContent")),
@@ -308,8 +308,8 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
               ),
           h("p", null, props.t("custom.reviewHint")),
           h("div", { className: "aag-custom-review-actions" },
-            h(Button, { 'aria-disabled': busy, className: pendingClass, onClick: () => continueReview(false) }, props.t(draft.slug && review.expert === undefined ? "custom.continueAsNew" : "custom.keepDraft")),
-            review.expert === undefined ? null : h(Button, { 'aria-disabled': busy, className: pendingClass, onClick: () => continueReview(true) }, props.t("custom.useLatest")),
+            h(Button, { variant: 'outline', 'aria-disabled': busy, className: pendingClass, onClick: () => continueReview(false) }, props.t(draft.slug && review.expert === undefined ? "custom.continueAsNew" : "custom.keepDraft")),
+            review.expert === undefined ? null : h(Button, { variant: 'outline', 'aria-disabled': busy, className: pendingClass, onClick: () => continueReview(true) }, props.t("custom.useLatest")),
           ),
         ),
       ) : null,

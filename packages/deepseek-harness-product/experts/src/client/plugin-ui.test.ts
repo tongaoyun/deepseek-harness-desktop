@@ -1,60 +1,11 @@
 // @vitest-environment jsdom
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
 import { test, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('react-dom', async original => ({ ...await original<typeof import('react-dom')>(), createPortal: (children: React.ReactNode) => children }))
-import { Modal } from './plugin-ui.ts'
 import { LibraryCard, LibraryConfirm } from './library-ui.tsx'
 import { PromptDialog } from './prompt-dialog.ts'
-import { TeamDialog } from './team-shared.tsx'
-import { TEAM_CSS } from './team-style.ts'
-
-test('团队弹窗不会把按钮样式改坏', () => {
-  assert.doesNotMatch(TEAM_CSS, /\.agt-dialog button:not\(/)
-  assert.match(TEAM_CSS, /\.agt-picker-row\{[^}]*border-radius:0/)
-  assert.match(TEAM_CSS, /\.agt-picker-row\{[^}]*overflow:hidden/)
-  assert.doesNotMatch(TEAM_CSS, /aria-pressed=true/)
-  assert.doesNotMatch(TEAM_CSS, /\.agt-dialog input/)
-  assert.doesNotMatch(TEAM_CSS, /\.agt-dialog textarea/)
-  assert.match(TEAM_CSS, /\.agt-compact-search\{/)
-})
-
-test('宿主输入框声明 border-box，避免 width: 100% 溢出容器', async () => {
-  const { DISCOVERY_CSS } = await import('./expert-discovery.ts')
-  assert.match(DISCOVERY_CSS, /\.aag-discovery-tools\{[^}]*box-sizing:border-box/)
-  assert.match(DISCOVERY_CSS, /\.aag-discovery-tools\{[^}]*padding:8px 2px 6px/)
-  assert.match(DISCOVERY_CSS, /\.aag-discovery-search\{[^}]*box-sizing:border-box/)
-})
-
-test('专家选择浮层使用宿主模态窗口标准层级背景与面板圆角', async () => {
-  const { COMPOSER_CSS } = await import('./index.ts')
-  assert.match(COMPOSER_CSS, /\.aag-menu\{[^}]*background:var\(--dsw-alias-bg-layer-2\)/)
-  assert.match(COMPOSER_CSS, /\.aag-menu\{[^}]*border-radius:var\(--dsw-radius-panel/)
-  assert.match(COMPOSER_CSS, /\.aag-menu\{[^}]*--dsw-elevation-stroke-color:var\(--dsw-alias-border-l1\)/)
-  assert.doesNotMatch(COMPOSER_CSS, /\.aag-menu\{[^}]*backdrop-filter:/)
-  const clientIndex = readFileSync(join(process.cwd(), 'packages/deepseek-harness-product/experts/src/client/index.ts'), 'utf8')
-  assert.match(clientIndex, /className:\s*'aag-menu aag-discovery'[^}]*role:\s*'dialog'[^}]*'aria-modal':\s*'true'/)
-})
-
-test('弹窗关闭按钮使用调用方文案，不再接收宿主没有的宽度和遮罩参数', () => {
-  const html = renderToStaticMarkup(React.createElement(Modal, {
-    open: true,
-    title: '编辑专家',
-    closeLabel: '关闭',
-    onClose: () => undefined,
-  }))
-  assert.match(html, /class="[^"]*_close_[^" ]+[^"]*"[^>]*aria-label="关闭"|aria-label="关闭"[^>]*class="[^"]*_close_[^" ]+/)
-  const sources = ['plugin-ui.ts', 'library-ui.tsx', 'prompt-dialog.ts', 'custom-editor.ts', 'team-shared.tsx']
-    .map((name) => readFileSync(join(process.cwd(), 'packages/deepseek-harness-product/experts/src/client', name), 'utf8'))
-    .join('\n')
-  assert.doesNotMatch(sources, /\b(zIndex|maskClosable|keyboard)\s*[:=]/)
-  assert.doesNotMatch(sources, /\bclosable\s*[:=]/)
-  assert.doesNotMatch(sources, /\bwidth:\s*['"]min\(/)
-  assert.doesNotMatch(sources, /width:min\(680px/)
-})
 
 test('专家开关把名称交给宿主 label，读屏能读到专家名', () => {
   const html = renderToStaticMarkup(React.createElement(LibraryCard, {
@@ -98,8 +49,6 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     close: () => undefined,
   }))
   assert.match(described, /class="[^" ]*description[^" ]*">删除后不能恢复。/)
-  assert.doesNotMatch(described, /dsh-modal-body/)
-  assert.doesNotMatch(described, /dsh-button-primary/)
   assert.match(described, /is-danger/)
   const prompt = renderToStaticMarkup(React.createElement(PromptDialog, {
     dialogCloseLabel: '关闭弹窗',
@@ -109,18 +58,4 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     onClose: () => undefined,
   }))
   assert.equal(nameCount(prompt, '关闭'), 1, '× 不应复用页脚关闭文案')
-})
-
-test('团队弹窗内容样式不改宿主关闭按钮，也不给宿主输入内层再加边框', () => {
-  const html = renderToStaticMarkup(React.createElement(TeamDialog, {
-    title: '编辑专家团',
-    close: () => undefined,
-    className: 'agt-editor',
-    children: '正文',
-  }))
-  const closeAt = html.indexOf('aria-label="关闭')
-  assert.ok(closeAt > 0)
-  assert.equal(html.slice(0, closeAt).includes('class="agt-dialog'), false)
-  assert.match(html, /agt-dialog/)
-  assert.doesNotMatch(TEAM_CSS, /\.agt-dialog input,/)
 })

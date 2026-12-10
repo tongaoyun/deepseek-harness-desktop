@@ -68,9 +68,9 @@ description: "通过官方界面插槽提供企业登录、资料库与产品支
 ## 已知限制与延期工作
 <a id="known-limitations-and-deferred-work"></a>
 
-- 企业服务需要有效员工身份及可访问的组织服务；第三方专家和技能插件使用其自身的管理入口。
+- 企业服务需要员工授权和可访问的组织服务。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-公开接口与生命周期检查见[桌面验收](../../../apps/product-desktop/docs/acceptance.md)。
+验收流程见[桌面验收](../../../apps/product-desktop/docs/acceptance.md)。

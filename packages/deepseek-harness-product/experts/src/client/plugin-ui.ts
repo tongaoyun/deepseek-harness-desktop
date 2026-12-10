@@ -1,71 +1,9 @@
-import {
-  Button as PrimitiveButton,
-  Modal as PrimitiveModal,
-  StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 
 /** 多行输入使用标准 textarea 属性和产品输入样式。 */
 export const TextArea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function TextArea({ rows = 3, className, ...props }, ref) {
   const classes = ['aag-textarea', className].filter(Boolean).join(' ')
   return React.createElement('textarea', { ...props, ref, rows, className: classes })
-})
-
-type NativeModalProps = Extract<React.ComponentProps<typeof PrimitiveModal>, { headless?: false }>
-type ModalProps = Pick<NativeModalProps, 'title' | 'description' | 'children' | 'footer' | 'onClose' | 'className' | 'contentClassName'>
-  & Pick<NativeModalProps, 'closeLabel'>
-  & Partial<Pick<NativeModalProps, 'open'>>
-
-/**
- * 弹窗关闭沿用原生 onClose；产品只补齐主题和关闭按钮文案。
- * closeLabel 只用于右上角的 ×：必须是「关闭弹窗」这类独立文案，复用例文会和页脚动作重名。
- */
-export function Modal({
-  open = true,
-  title,
-  description,
-  children,
-  footer,
-  onClose,
-  className,
-  contentClassName,
-  closeLabel,
-}: ModalProps): React.ReactElement | null {
-  return React.createElement(PrimitiveModal, {
-    open,
-    title,
-    description,
-    footer,
-    closeLabel,
-    className: ['aag-theme', 'aag-host-modal', className].filter(Boolean).join(' '),
-    contentClassName,
-    onClose,
-  }, children)
-}
-
-type ButtonProps = React.ComponentPropsWithoutRef<typeof PrimitiveButton> & {
-  /** 原生 Modal 在记录打开按钮后聚焦此控件。 */
-  'data-modal-autofocus'?: boolean
-  danger?: boolean
-  loading?: boolean
-}
-
-/** 原生按钮和加载指示保留操作文案；产品补充危险态，并禁用忙碌操作。 */
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button({ variant = 'outline', danger, loading, className, icon, ...props }, ref) {
-  const classes = [
-    'aag-theme',
-    className,
-    danger ? 'is-danger' : '',
-  ].filter(Boolean).join(' ')
-  return React.createElement(PrimitiveButton, {
-    ...props,
-    ref,
-    variant,
-    className: classes,
-    icon: loading ? React.createElement(StateDot, { state: 'ongoing', size: 14 }) : icon,
-    'aria-busy': loading || props['aria-busy'],
-    disabled: props.disabled || loading,
-  })
 })
 
 /** 宿主原语接不住的少量版式。确认框保持宿主 380px，长表单只加宽自己的类。 */

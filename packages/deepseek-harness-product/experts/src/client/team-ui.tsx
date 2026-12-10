@@ -3,11 +3,11 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
-import { Input, StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Input, StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { LibraryCard, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx';
-import { Button, TextArea } from './plugin-ui.ts';
+import { TextArea } from './plugin-ui.ts'
 import { CategorySelect } from './category-select.ts';
 import React from 'react';
 import { effectiveCoordinator, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
@@ -80,9 +80,9 @@ export function TeamDetails(props: {
             {props.onSelect && (<Button variant="primary" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
               aria-busy={props.selecting !== undefined && props.selecting.example === undefined} onClick={() => { if (!props.busy) props.onSelect?.() }}>
                 <IconSendOutlineMedium size={16}/>{tx("召唤专家团")}</Button>)}
-            {props.onCopy && (<Button aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onCopy?.() }}>
+            {props.onCopy && (<Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onCopy?.() }}>
                 <IconCopyOutlineMedium size={16}/>{tx("复制并自定义")}</Button>)}
-            {props.onEdit && (<Button aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onEdit?.() }}>{tx("编辑专家团")}</Button>)}
+            {props.onEdit && (<Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onEdit?.() }}>{tx("编辑专家团")}</Button>)}
           </div>
         </div>
       </header>
@@ -91,7 +91,7 @@ export function TeamDetails(props: {
         <h3>
           <IconSparkleMedium />{tx("团队帮你做")}</h3>
         <div className="agt-examples">
-          {[...new Set(props.team.examples)].map((example) => (<Button key={example} ref={example === focusedExample ? exampleFocus : undefined}
+          {[...new Set(props.team.examples)].map((example) => (<Button variant="outline" key={example} ref={example === focusedExample ? exampleFocus : undefined}
             onFocus={() => setFocusedExample(example)} disabled={!props.onSelect} aria-disabled={props.busy || !props.onSelect}
             className={props.busy && props.onSelect ? 'product-control-pending' : undefined} aria-busy={props.selecting?.example === example}
             style={{ display: 'flex', width: '100%', height: 'auto', whiteSpace: 'normal', justifyContent: 'space-between' }} onClick={() => { if (!props.busy) props.onSelect?.(example) }}>
@@ -121,10 +121,10 @@ export function TeamDetails(props: {
         <h3>
           <IconFlatListOutlineMedium />{tx("你将获得")}</h3>
         <p>{props.team.deliveryRequirements}</p>
-        <Button style={{ marginTop: 8 }} onClick={() => setPrompt(!prompt)} aria-expanded={prompt}>{tx("查看主理人提示词")}</Button>
+        <Button variant="outline" style={{ marginTop: 8 }} onClick={() => setPrompt(!prompt)} aria-expanded={prompt}>{tx("查看主理人提示词")}</Button>
         {prompt && (<TextArea className="agt-read-prompt" readOnly aria-label={tx("主理人提示词正文")} value={effectiveCoordinator(props.team, locale)} style={{ height: 280, resize: 'none', overflow: 'auto' }}/>)}
       </section>
-      {props.onDelete && (<Button danger aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
+      {props.onDelete && (<Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'is-danger product-control-pending' : 'is-danger'}
         style={{ margin: '0 16px 16px', alignSelf: 'flex-start' }} onClick={() => { if (!props.busy) props.onDelete?.() }}>{tx("删除专家团")}</Button>)}
     </TeamDialog>);
 }
@@ -358,7 +358,7 @@ export function TeamsPanel(props: {
           <IconUsersOutlineMedium size={40}/>
           <h3>{tx("没有找到专家团")}</h3>
           <p>{tx(props.source === 'company' ? "审核发布后的专家团会展示在这里。" : "换个关键词，或创建自己的专家团。")}</p>
-          {(query || status) && <Button onClick={() => {
+          {(query || status) && <Button variant="outline" onClick={() => {
                 setQuery('');
                 setStatus('');
                 const search = searchField.current?.querySelector('input');

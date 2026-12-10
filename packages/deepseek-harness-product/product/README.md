@@ -81,9 +81,9 @@ IPC 只允许固定方法与校验后的标识、版本和操作键。员工身�
 ## 已知限制与延期工作
 <a id="known-limitations-and-deferred-work"></a>
 
-- 企业服务需要有效员工身份及可访问的组织服务；第三方专家和技能插件使用其自身的管理入口。
+- 资料库操作受员工权限和服务端实时授权控制。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-在仓库根目录运行 `pnpm run build:product` 生成声明及 `exports` 对应的运行文件；仅执行本包的 TypeScript 构建不能用于桌面启动。构建后使用普通 Node 导入公开入口，检查实际产物及依赖解析。
+构建产品包使用 `pnpm run build:product`。

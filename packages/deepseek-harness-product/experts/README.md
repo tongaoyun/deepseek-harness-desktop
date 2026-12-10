@@ -58,17 +58,11 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 ## 已知限制与延期工作
 <a id="known-limitations-and-deferred-work"></a>
 
-- AgentSpec 仅分发内容，执行权限由宿主控制。
+- 专家内容由宿主控制执行权限。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-在仓库根目录执行：
-
-```sh
-pnpm run build:product
-pnpm --filter @deepseek-harness/product-experts run build
-pnpm exec vitest run packages/deepseek-harness-product/experts
-```
+构建专家模块使用 `pnpm --filter @deepseek-harness/product-experts run build`，测试使用 `pnpm exec vitest run packages/deepseek-harness-product/experts`。
 
 专家模块随桌面分发。[许可证](LICENSE) · [分发声明](NOTICE)

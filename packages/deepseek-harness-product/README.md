@@ -41,6 +41,4 @@ kind: "package-group"
 <a id="dev-note"></a>
 ## 开发备注
 
-产品包只使用 Harness 公开 API。
-
 增量构建会清理已删除模块的编译产物。桌面扩展通过包根加载，运行时入口由包导出和 Cordis 配置指定。

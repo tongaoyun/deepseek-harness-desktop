@@ -8,8 +8,7 @@ import { customCopyName } from './copy-name.ts'
 import { newExpertSlug } from '../package-manifest.ts'
 import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { Button } from './plugin-ui.ts'
-import { Input, SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Input, SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium, IconPlusOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard } from './library-ui.tsx'
 import type { AgencyTeamsRemote } from './remote.ts'
@@ -627,7 +626,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       mode === 'teams' && 'getTeams' in props.remote ? null : React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
         React.createElement('div', { className: 'aag-editor-feedback' }, insertError === null ? null :
           React.createElement('div', { className: 'aag-error', role: 'alert', tabIndex: 0 }, expertMessage(insertError, props.t))),
-        insertError === null ? null : React.createElement(Button, { size: 'sm', disabled: busy,
+        insertError === null ? null : React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy,
           'aria-disabled': busy || reading, 'aria-busy': reading, className: busy || reading ? 'product-control-pending' : undefined,
           onClick: () => load() }, props.t('btn.refresh'))))
     : null
@@ -990,12 +989,12 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
           React.createElement('strong', null, state === null ? '—' : enabledCount)))))
     const bulkActions = [true, false].map(next => {
       const unavailable = state === null || !filtered.some(expert => !expert.conflict && enabled.has(expert.slug) !== next)
-      return React.createElement(Button, { key: next ? 'enable' : 'disable', disabled: isSaving || unavailable,
+      return React.createElement(Button, { variant: 'outline', key: next ? 'enable' : 'disable', disabled: isSaving || unavailable,
         className: isSaving && !unavailable ? 'product-control-pending' : undefined,
         onClick: () => { setBulkError(null); setBulk({ targets: filtered.filter(expert => !expert.conflict && enabled.has(expert.slug) !== next).map(expert => expert.slug), enabled: next }) } }, props.t(next ? 'bulk.enable' : 'bulk.disable'))
     })
     const filterActions = React.createElement('div', { className: 'aag-filter-actions' }, bulkActions,
-      source === 'custom' ? React.createElement(Button, { disabled: isSaving || state === null, className: isSaving && state !== null ? 'product-control-pending' : undefined, onClick: () => openEditor() }, props.t('custom.importPackage')) : null,
+      source === 'custom' ? React.createElement(Button, { variant: 'outline', disabled: isSaving || state === null, className: isSaving && state !== null ? 'product-control-pending' : undefined, onClick: () => openEditor() }, props.t('custom.importPackage')) : null,
       props.startCreation ? React.createElement(Button, { variant: 'primary', size: 'sm',
         icon: React.createElement(IconPlusOutlineMedium, { size: 16, 'aria-hidden': true }),
         onClick: () => props.startCreation?.('expert'),
@@ -1032,7 +1031,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       nodes.push(React.createElement('div', { key: 'empty', className: 'product-capability-empty' },
         React.createElement('div', null, !hasFilter ? props.t(source === 'custom' ? 'custom.emptyTitle' : 'settings.market.empty') : props.t('settings.empty', { all: props.t('settings.filter.allCategories') })),
         source === 'custom' && !hasFilter ? React.createElement('p', { className: 'aag-note' }, props.t('custom.emptyHint')) : null,
-        hasFilter ? React.createElement(Button, { onClick: resetFilters }, props.t('settings.empty.reset')) : null))
+        hasFilter ? React.createElement(Button, { variant: 'outline', onClick: resetFilters }, props.t('settings.empty.reset')) : null))
     } else if (state !== null) {
       nodes.push(React.createElement(ExpertCardWindow, {
         key: 'cards', items: filtered, resetKey: `${source}\0${division}\0${status}\0${query}`, render: (expert: ExpertView) => {

@@ -110,7 +110,7 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 ## 已知限制与延期工作
 <a id="known-limitations-and-deferred-work"></a>
 
-- 真实钉钉登录需要可访问的产品服务。打包依赖目标平台工具链，签名和部署是独立操作。
+- 登录需要可访问的产品服务，打包需要目标平台工具链。
 
 <a id="dev-note"></a>
 ### 开发备注
