@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { dump, load } from 'js-yaml'
 import { artifactManifest } from '../scripts/github-package.mjs'
-import { collectDesktopRelease, publishDesktopRelease, RELEASE_TARGETS } from '../scripts/desktop-release.mjs'
+import { PRODUCT_DESKTOP_TARGETS } from '../scripts/package-targets.mjs'
+import { collectDesktopRelease, publishDesktopRelease } from '../scripts/desktop-release.mjs'
 import { productSigningMode, productUpdateUrl } from '../scripts/update-release.mjs'
 import { validateSigningRunners } from '../scripts/signing-runners.mjs'
 import { releaseDestination } from '../scripts/deliver-desktop.mjs'
@@ -48,7 +49,7 @@ async function stageSigned(t, change = () => {}) {
   t.after(() => rm(root, { recursive: true, force: true }))
   const stage = join(root, 'stage')
   await mkdir(stage)
-  for (const target of RELEASE_TARGETS) {
+  for (const target of PRODUCT_DESKTOP_TARGETS) {
     const directory = join(root, target)
     const output = join(stage, target)
     await mkdir(directory)

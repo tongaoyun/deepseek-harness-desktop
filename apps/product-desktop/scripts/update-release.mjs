@@ -4,6 +4,7 @@ import { desktopTargetPlatform } from '../../desktop/scripts/desktop-build-paths
 import { createReadStream } from 'node:fs'
 import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { readFile } from 'node:fs/promises'
+import { releaseRepository } from './release-api.mjs'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
 
 /** Name of the native updater feed produced for a nightly desktop build. */
@@ -17,14 +18,14 @@ export function productUpdateMetadataFilename(target, version) {
  * @returns {{packageUrl: string, githubRepository: string}} Credential-free installer metadata.
  */
 export function productPackageMirror(repository) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(repository)) throw new Error('Invalid GitHub fallback repository')
+  if (!releaseRepository.test(repository)) throw new Error('Invalid GitHub fallback repository')
   return { packageUrl: 'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-internal/',
     githubRepository: repository }
 }
 
 /** @param {string} repository Public download owner/name. @returns {string} Anonymous native update feed. */
 export function productUpdateUrl(repository) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(repository)) {
+  if (!releaseRepository.test(repository)) {
     throw new Error('A public GitHub download repository owner/name is required')
   }
   return `https://github.com/${repository}/releases/latest/download/`

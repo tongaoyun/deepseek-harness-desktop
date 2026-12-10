@@ -1,7 +1,7 @@
 import { localizedExpertDescription, localizedExpertName } from './names.ts'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory } from './client/catalog-search.ts'
-import { writeExpertFixture as writeFile, writeTestExpert } from '../tests/packages.ts'
+import { writeExpertCatalog, writeTestExpert } from '../tests/packages.ts'
 import { createTestContext } from '../tests/context.ts'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -129,8 +129,7 @@ describe('官方实时设置读取', () => {
     const configured: unknown[] = []
     const services = new Map<string, { catalog(): Promise<{ enabled: string[]; revision: number }> }>()
     try {
-      await mkdir(join(root, 'engineering'), { recursive: true })
-      await writeFile(join(root, 'engineering', 'reviewer.md'), '---\nname: Reviewer\ndescription: desc\n---\nPersona', 'utf8')
+      await writeExpertCatalog(root, [{ id: 'reviewer', name: 'Reviewer', description: 'desc', soul: 'Persona' }])
       const ctx = {
         settings: {
           describe: () => [{ ns: 'agency-agents', revision: 4, value: stored }],
@@ -185,13 +184,14 @@ describe('truncate', () => {
 })
 
 describe('AgentSpec catalog', () => {
-  it('loads literal SOUL and AGENTS from a complete package', async () => {
+  it('loads catalog metadata and literal instructions from an AgentSpec package', async () => {
     const root = await mkdtemp(join(tmpdir(), 'expert-package-'))
     try {
       await writeTestExpert(root, 'reviewer', 'Literal {{do not interpolate}} instructions')
       const catalog = await loadCatalog(root)
       expect(catalog.has('reviewer')).toBe(true)
       expect((await readExpertPrompt(root, 'reviewer')).prompt).toContain('Literal {{do not interpolate}} instructions')
+      await expect(readExpertPrompt(root, 'missing')).rejects.toThrow()
       await expect(readExpertPrompt(root, '../outside')).rejects.toThrow()
     } finally { await rm(root, { recursive: true, force: true }) }
   })
@@ -227,8 +227,7 @@ describe('summon_expert', () => {
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'aag-'))
-    await mkdir(join(dir, 'engineering'), { recursive: true })
-    await writeFile(join(dir, 'engineering', 'reviewer.md'), '---\nname: Reviewer\ndescription: d\n---\nbody', 'utf8')
+    await writeExpertCatalog(dir, [{ id: 'reviewer', name: 'Reviewer', description: 'd', soul: 'body' }])
   })
 
   afterEach(async () => {
@@ -440,15 +439,6 @@ describe('summon_expert', () => {
 })
 
 describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
-  it('reads a package prompt and rejects path traversal', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'aag-prompt-'))
-    try {
-      await writeTestExpert(root, 'reviewer', 'Persona body')
-      expect((await readExpertPrompt(root, 'reviewer')).prompt).toContain('Persona body')
-      await expect(readExpertPrompt(root, 'missing')).rejects.toThrow()
-      await expect(readExpertPrompt(root, '../package')).rejects.toThrow()
-    } finally { await rm(root, { recursive: true, force: true }) }
-  })
 
   it('将 Settings revision 冲突映射到 i18n key，并区分刷新成败', () => {
     const conflict = expertConflict('The configuration revision is stale')
@@ -506,8 +496,7 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
   it('显式自定义目录通过主插件 persona 服务同步给设置页', async () => {
     const root = await mkdtemp(join(tmpdir(), 'aag-custom-prompt-'))
     try {
-      await mkdir(join(root, 'engineering'), { recursive: true })
-      await writeFile(join(root, 'engineering', 'reviewer.md'), '---\nname: Reviewer\ndescription: desc\n---\nCustom persona', 'utf8')
+      await writeExpertCatalog(root, [{ id: 'reviewer', name: 'Reviewer', description: 'desc', soul: 'Custom persona' }])
       let promptSource: { getPrompt(slug: string, division: string, locale: 'zh' | 'en'): Promise<{ prompt: string }> } | undefined
       const pluginCtx = {
         tools: { register: () => undefined },
@@ -1086,8 +1075,7 @@ describe('list_experts 语言切换', () => {
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'aag-'))
-    await mkdir(join(dir, 'engineering'), { recursive: true })
-    await writeFile(join(dir, 'engineering', 'engineering-code-reviewer.md'), '---\nname: Code Reviewer\ndescription: 中文简介\ndescriptionEn: English intro\nemoji: "🔍"\n---\nbody', 'utf8')
+    await writeExpertCatalog(dir, [{ id: 'engineering-code-reviewer', name: 'Code Reviewer', description: '中文简介', soul: 'body' }])
   })
 
   afterEach(async () => {
@@ -1260,9 +1248,8 @@ describe('summon_experts', () => {
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'aag-'))
-    await mkdir(join(dir, 'engineering'), { recursive: true })
-    await writeFile(join(dir, 'engineering', 'reviewer.md'), '---\nname: Reviewer\ndescription: d\n---\nbody', 'utf8')
-    await writeFile(join(dir, 'engineering', 'historian.md'), '---\nname: Historian\ndescription: d\n---\nbody', 'utf8')
+    await writeExpertCatalog(dir, [{ id: 'reviewer', name: 'Reviewer', description: 'd', soul: 'body' },
+      { id: 'historian', name: 'Historian', description: 'd', soul: 'body' }])
   })
 
   afterEach(async () => {

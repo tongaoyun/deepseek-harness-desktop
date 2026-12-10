@@ -29,14 +29,14 @@ import { PtcRuntime, type PtcRunRequest, type PtcRunSpec, type PtcRunResult } fr
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import WorkflowEngine from '@deepseek-ai/dsh-workflow-ptc'
 import * as WorkflowTool from '@deepseek-ai/dsh-tool-workflow'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { personalTeamDocuments } from '../src/settings.ts'
 import * as Experts from '../src/index.ts'
-import { writeExpertFixture as writePersonaFixture } from './packages.ts'
+import { writeExpertCatalog } from './packages.ts'
 import { TEST_TEAMS } from '../src/fixtures/teams.ts'
 
 class DelegatingAdapter extends LlmAdapter {
@@ -104,10 +104,9 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
       try { await ctx.fiber.dispose() } finally { await rm(root, { recursive: true, force: true }) }
     })
     const expertsRoot = join(root, 'experts')
-    await mkdir(join(expertsRoot, 'engineering'), { recursive: true })
-    for (const name of ['reviewer', 'tester']) {
-      await writePersonaFixture(join(expertsRoot, 'engineering', `${name}.md`), `---\nname: ${name}\ndescription: Review code\n---\nReview the assigned task.\n`)
-    }
+    await writeExpertCatalog(expertsRoot, ['reviewer', 'tester'].map(id => ({
+      id, name: id, description: 'Review code', soul: 'Review the assigned task.\n',
+    })))
     const team = { ...TEST_TEAMS[0], members: ['reviewer', 'tester'].map(expertSlug => ({ expertSlug, expertVersion: '0.0.0-' + 'a'.repeat(56), expertSha256: 'a'.repeat(64), duty: 'Review', instructions: 'Report evidence' })) }
     ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
     ctx.provide('webServer', {})

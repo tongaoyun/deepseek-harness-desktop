@@ -1,4 +1,5 @@
 /** Retain two published desktop versions per update channel, with both supported installers together. */
+import { apiClient, giteaReleaseConnection, releaseRepository, requiredReleaseSetting as required } from './release-api.mjs'
 import { resolve } from 'node:path'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
 
@@ -64,7 +65,7 @@ export function planReleaseRetention(releases) {
  * @returns {Promise<object[]>} Complete inventory including asset metadata.
  */
 export async function readReleaseInventory(client, repository) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(repository)) throw new Error('Invalid release repository')
+  if (!releaseRepository.test(repository)) throw new Error('Invalid release repository')
   const releases = []
   for (let page = 1; page <= 100; page++) {
     const rows = await client.request('GET', `/repos/${repository}/releases?limit=50&per_page=50&page=${page}`)
@@ -102,45 +103,11 @@ export async function applyReleaseRetention(client, repository, plan) {
   return plan.remove.length
 }
 
-/**
- * Build a credential-redacting, origin-bound JSON client; HTTP errors stop cleanup.
- * @param {string} base API origin/prefix.
- * @param {string} authorization Authorization header value.
- * @param {Function} fetchImpl HTTP transport.
- * @returns {object} Release API adapter.
- */
-export function retentionClient(base, authorization, fetchImpl = fetch) {
-  const origin = new URL(base).origin
-  return { async request(method, path) {
-    const url = new URL(base + path)
-    if (url.origin !== origin) throw new Error('Release API origin changed')
-    let response
-    try {
-      response = await fetchImpl(url, { method, redirect: 'error', signal: AbortSignal.timeout(60_000),
-        headers: { Accept: 'application/json', Authorization: authorization } })
-    } catch (error) {
-      // Transport errors can contain proxy credentials; expose only the destination host.
-      throw new Error(`Release retention ${method} ${url.host} transport failed; reconcile before retrying`)
-    }
-    if (!response.ok) {
-      await response.body?.cancel()
-      throw new Error(`Release retention ${method} ${url.host} failed (HTTP ${response.status})`)
-    }
-    return response.status === 204 ? null : response.json()
-  } }
-}
-
 async function main() {
-  const required = name => {
-    const value = process.env[name]?.trim()
-    if (!value) throw new Error(`${name} is required`)
-    return value
-  }
   if (process.argv.slice(2).some(arg => arg !== '--apply')) throw new Error('Usage: release-retention.mjs [--apply]')
   const destinations = [{ name: 'Gitea', repository: required('GITEA_REPOSITORY'),
-    client: retentionClient(required('GITEA_API_URL'), process.env.GITEA_TOKEN
-      ? `token ${process.env.GITEA_TOKEN}` : `Basic ${Buffer.from(`${required('GITEA_USERNAME')}:${required('GITEA_PASSWORD')}`).toString('base64')}`) }]
-  const github = retentionClient('https://api.github.com', `Bearer ${required('GITHUB_DESKTOP_TOKEN')}`)
+    client: giteaReleaseConnection().client }]
+  const github = apiClient('https://api.github.com', `Bearer ${required('GITHUB_DESKTOP_TOKEN')}`)
   const repositories = [...new Set(required('GITHUB_DOWNLOAD_REPOSITORIES').split(',').map(value => value.trim()))]
   destinations.push(...repositories.map(repository => ({ name: 'GitHub downloads', repository, client: github })))
   // All destinations must be readable and valid before any service is modified.

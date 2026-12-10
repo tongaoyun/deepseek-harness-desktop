@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { applyReleaseRetention, planReleaseRetention, readReleaseInventory, retentionClient } from '../scripts/release-retention.mjs'
+import { applyReleaseRetention, planReleaseRetention, readReleaseInventory } from '../scripts/release-retention.mjs'
 
 function release(id, overrides = {}) {
   const version = `0.2.1-rc.2.20261021.${id}.1`
@@ -119,18 +119,6 @@ test('requires the deleted release to disappear from the destination', async () 
   const original = client.request
   client.request = (method, path) => method === 'DELETE' ? null : original(method, path)
   await assert.rejects(applyReleaseRetention(client, 'example/downloads', planReleaseRetention(rows)), /not observed/u)
-})
-
-test('redacts transport credentials and fails on API permission errors', async () => {
-  const client = retentionClient('https://api.github.com', 'private-value', async () => {
-    throw new Error('https://username:private-value@proxy/')
-  })
-  await assert.rejects(client.request('GET', '/repos/example/downloads/releases'), error => {
-    assert.equal(error.message.includes('private-value'), false)
-    return /transport failed/u.test(error.message)
-  })
-  const denied = retentionClient('https://api.github.com', 'private-value', async () => new Response('', { status: 403 }))
-  await assert.rejects(denied.request('DELETE', '/repos/example/downloads/releases/1'), /HTTP 403/u)
 })
 
 test('serializes daily cleanup with publication and keeps manual runs in preview by default', () => {

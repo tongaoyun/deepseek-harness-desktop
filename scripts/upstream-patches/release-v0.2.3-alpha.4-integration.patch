@@ -254,17 +254,14 @@ index 3bb982f03257269e63a4282a69d75a13e8fb4da3..c84b599878eb3b081fb703e45bdf0e56
  | `packages/client/ui-task-surface` | 静态且可操作的 `TaskSurfaceDock`、带 key 的只读 transcript 行、消费 Task Surface 模型并以 `alt-only` 模式使用 `MarkdownText` 的声明式 Web 渲染器、按会话划分的草稿 store，以及提交客户端 |
  | `packages/host/apiproxy` | 类型化的活动 Surface 读取／提交／关闭传输、用户消息来源扩展与传递、队列操作限制，以及认领和终态结果的路由；将校验、待处理协调和接纳委托给 Task Surface 服务 |
 diff --git a/.gitattributes b/.gitattributes
-index f6b77ce2c7ce387f58086014ea8a5c7527566457..4398378173cd6ad10df38a1a0507850f6cf27f24 100644
+index f6b77ce2c7ce387f58086014ea8a5c7527566457..c2486d6e8eb5a09312c73c23e49cffca79781f42 100644
 --- a/.gitattributes
 +++ b/.gitattributes
-@@ -16,6 +16,10 @@ docs/persistence-changes/historical-formats/*.schema.json linguist-generated=tru
+@@ -16,6 +16,7 @@ docs/persistence-changes/historical-formats/*.schema.json linguist-generated=tru
  
  # Unified patch blank context lines require their leading space.
  patches/*.patch whitespace=-blank-at-eol
 +scripts/upstream-patches/*.patch whitespace=-blank-at-eol
-+# Imported community documents retain upstream Markdown hard breaks and ASCII separators.
-+# This applies only to the fixed data payload; plugin source keeps normal whitespace checks.
-+vendor/product-expert-fixtures/** -whitespace conflict-marker-size=128
  
  # Review layers of the forge changes view (dsh-review-layer), for this repository's own conventions:
  # plugin locale dictionaries and the session snapshot tree hide with test files, generated bilingual
@@ -11320,7 +11317,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..64c97fab2d58928613d13e69d819b7bcb2742d72 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..d126edf7c652214648b792eaf6c44c1a6ed92500 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -11665,7 +11662,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..64c97fab2d58928613d13e69d819b7bc
          version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
-@@ -10192,53 +10219,574 @@ importers:
+@@ -10192,53 +10219,571 @@ importers:
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
@@ -11910,9 +11907,6 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..64c97fab2d58928613d13e69d819b7bc
 +      vitest:
 +        specifier: ^4.1.11
 +        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
-+      yaml:
-+        specifier: ^2.8.3
-+        version: 2.9.0
 +
 +  packages/deepseek-harness-product/product:
 +    dependencies:
@@ -12277,7 +12271,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..64c97fab2d58928613d13e69d819b7bc
          specifier: workspace:*
          version: link:../../llm/llm
        '@deepseek-ai/dsh-office-kit':
-@@ -16152,6 +16700,96 @@ importers:
+@@ -16152,6 +16697,96 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { waitForDesktopBuild } from './desktop-release.mjs'
-import { apiClient } from './deliver-desktop.mjs'
+import { apiClient } from './release-api.mjs'
 import { productSigningMode } from './update-release.mjs'
 
 export const PACKAGE_WORKFLOW = '.github/workflows/product-desktop-package.yml'

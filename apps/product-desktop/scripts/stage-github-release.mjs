@@ -3,14 +3,15 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apiClient, downloadDesktopRelease, releaseDestination } from './deliver-desktop.mjs'
+import { apiClient, releaseRepository } from './release-api.mjs'
+import { downloadDesktopRelease, releaseDestination } from './deliver-desktop.mjs'
 import { stageDesktopRelease } from './desktop-release.mjs'
 import { productSigningMode } from './update-release.mjs'
 
 async function main() {
   const { GITHUB_REPOSITORY: repository, PACKAGE_DOWNLOAD_REPOSITORY: downloads, GITHUB_RUN_ID: runId,
     PACKAGE_SOURCE_SHA: commit, GH_TOKEN: readToken, DESKTOP_DOWNLOADS_TOKEN: writeToken } = process.env
-  if (![repository, downloads].every(value => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(value ?? ''))
+  if (![repository, downloads].every(value => releaseRepository.test(value))
     || repository === downloads || !/^[1-9]\d*$/u.test(runId ?? '') || !/^[a-f0-9]{40}$/u.test(commit ?? '')
     || !readToken || !writeToken) throw new Error('Hosted staging requires exact source, run and separate build/download credentials')
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()

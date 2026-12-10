@@ -1,11 +1,10 @@
 import { mkdtempSync } from 'node:fs'
-import { rm, mkdir, writeFile, readFile } from 'node:fs/promises'
+import { rm, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, onTestFinished } from 'vitest'
 import { ExpertPackageStore } from '../src/expert-packages.ts'
-import { z } from 'zod'
-import { companyResourceVersionSchema } from '@deepseek-harness/product/company-content'
+import { contentIndex, expertFiles, versionRef } from '../../product/tests/content-fixtures.ts'
 const stores = new Map<string, ExpertPackageStore>()
 export function testPackageStore(): ExpertPackageStore {
   const id = expect.getState().currentTestName!
@@ -17,32 +16,28 @@ export function testPackageStore(): ExpertPackageStore {
   }
   return store
 }
-export async function writeTestExpert(root: string, id: string, soul: string) {
+export async function writeTestExpert(root: string, id: string, soul: string, description?: string) {
+  const files = expertFiles(id, soul, description)
   await mkdir(join(root, id, 'config'), { recursive: true })
-  await writeFile(join(root, id, 'manifest.json'), JSON.stringify({ worker: { suggested_name: id }, description: 'Expert instructions' }))
-  await writeFile(join(root, id, 'config/SOUL.md'), soul)
+  for (const [path, encoded] of Object.entries(files)) {
+    await writeFile(join(root, path.slice('experts/'.length)), Buffer.from(encoded, 'base64'))
+  }
+  return files
 }
 
-/** Convert compact test metadata to an AgentSpec fixture; production never reads Markdown personas. */
-export async function writeExpertFixture(path: string, data: string, _encoding?: string) {
-  const match = /^(.*)\/([^/]+)\/([^/]+)\.md$/u.exec(path)
-  if (!match) { await writeFile(path, data); return }
-  const [, root, division, id] = match
-  const { parse } = await import('yaml')
-  const document = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(data)
-  if (!document) throw new Error('Invalid test fixture')
-  const metadata = z.object({ name: z.string(), description: z.string() }).parse(parse(document[1]))
-  await writeTestExpert(root, id, document[2])
-  await writeFile(join(root, id, 'manifest.json'), JSON.stringify({ worker: { suggested_name: id }, description: metadata.description }))
-  const { versionRef, expertFiles } = await import('../../product/tests/content-fixtures.ts')
-  const ref = versionRef('experts/' + id, expertFiles(id, document[2]))
-  ref.name = metadata.name; ref.catalog = { name: metadata.name, division, avatar: '0' }
-  let index: { resources: typeof ref[]; dependencies: typeof ref[] } = { resources: [], dependencies: [] }
-  try { index = z.object({ resources: z.array(companyResourceVersionSchema), dependencies: z.array(companyResourceVersionSchema) })
-    .parse(JSON.parse(await readFile(join(root, '..', 'catalog.json'), 'utf8'))) } catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error }
-  index.resources = [...index.resources.filter(item => item.resourceKey !== ref.resourceKey), ref]
-  await writeFile(join(root, '..', 'catalog.json'), JSON.stringify(index))
-  await rm(join(root, division), { recursive: true, force: true })
+export async function writeExpertCatalog(root: string, entries: readonly {
+  id: string
+  name: string
+  description: string
+  soul: string
+}[]) {
+  const resources = []
+  for (const { id, name, description, soul } of entries) {
+    const files = await writeTestExpert(root, id, soul, description)
+    const ref = versionRef('experts/' + id, files)
+    resources.push({ ...ref, name, description, catalog: { name, division: 'engineering', avatar: '0' } })
+  }
+  await writeFile(join(root, '..', 'catalog.json'), JSON.stringify(contentIndex('1.0.0', resources)))
 }
 
 export async function emptyCompanySource() {

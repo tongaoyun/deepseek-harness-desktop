@@ -1,5 +1,4 @@
 /** Verify hosted build archives and stage identical, immutable desktop releases. */
-import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -13,11 +12,9 @@ import { productSigningMode, productUpdateFeeds, validateInternalSignature } fro
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
 import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 
-export const RELEASE_TARGETS = PRODUCT_DESKTOP_TARGETS
 const MAX_FILE = 2 * 1024 ** 3
 const MAX_ARCHIVE = 3 * 1024 ** 3
 const safeName = name => /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name)
-const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
 /**
  * Bound transfer concurrency; stop scheduling after failure and join every started operation before rejecting.
@@ -52,7 +49,7 @@ export async function mapReleaseWork(items, operation, concurrency = 3) {
 export async function desktopPackageAttempts(request, repository, run, signing) {
   if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 || run.event !== 'workflow_dispatch'
     || run.path !== '.github/workflows/product-desktop-package.yml') throw new Error('Invalid desktop workflow identity')
-  const names = new Map([['preflight', 'preflight'], ...RELEASE_TARGETS.map(target => [`${target} ${signing}`, target])])
+  const names = new Map([['preflight', 'preflight'], ...PRODUCT_DESKTOP_TARGETS.map(target => [`${target} ${signing}`, target])])
   const selected = new Map()
   for (let attempt = run.run_attempt; attempt >= 1 && selected.size < names.size; attempt--) {
     const execution = await request('GET', `/repos/${repository}/actions/runs/${run.id}/attempts/${attempt}`)
@@ -84,7 +81,7 @@ export async function desktopPackageAttempts(request, repository, run, signing) 
     }
   }
   if (selected.size !== names.size) throw new Error('Missing successful desktop package jobs')
-  return Object.fromEntries(RELEASE_TARGETS.map(target => [target, selected.get(`${target} ${signing}`)]))
+  return Object.fromEntries(PRODUCT_DESKTOP_TARGETS.map(target => [target, selected.get(`${target} ${signing}`)]))
 }
 
 /**
@@ -158,7 +155,7 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
   const names = new Set()
   const expectedVersion = githubBuildVersion({ PACKAGE_SOURCE_SHA: commit, GITHUB_RUN_NUMBER: String(run.run_number),
     GITHUB_RUN_ATTEMPT: String(run.run_attempt), PACKAGE_BUILD_DATE: run.created_at }, productVersion)
-  for (const target of RELEASE_TARGETS) {
+  for (const target of PRODUCT_DESKTOP_TARGETS) {
     const folder = join(directory, target)
     const manifest = JSON.parse(await readFile(join(folder, 'build-manifest.json'), 'utf8'))
     if (manifest.target !== target || manifest.commit !== commit || manifest.signing !== signing
@@ -196,26 +193,27 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
     manifests.push(manifest)
   }
   const version = manifests[0].version
+  async function writeMetadata(name, text) {
+    const path = join(directory, name)
+    const bytes = Buffer.from(text)
+    await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+    const { size, digest: sha256 } = await digestDesktopBytes([bytes], 'sha256', 'hex')
+    files.push({ path, name, size, sha256 })
+    return sha256
+  }
   if (signing !== 'unsigned') {
     const feeds = await productUpdateFeeds(manifests, files, options.downloadRepository, version, run.created_at)
-    for (const feed of feeds) {
-      const path = join(directory, feed.name)
-      await writeFile(path, feed.bytes, { mode: 0o600, flag: 'wx' })
-      files.push({ path, name: feed.name, size: Buffer.byteLength(feed.bytes), sha256: digest(feed.bytes) })
-    }
+    for (const feed of feeds) await writeMetadata(feed.name, feed.bytes)
   }
   const aggregate = { version, commit, signing, githubRunId: run.id,
-    githubBuildAttempts: options.packageAttempts ?? Object.fromEntries(RELEASE_TARGETS.map(target => [target, run.run_attempt])),
+    githubBuildAttempts: options.packageAttempts ?? Object.fromEntries(PRODUCT_DESKTOP_TARGETS.map(target => [target, run.run_attempt])),
     targets: manifests }
   const manifestBytes = JSON.stringify(aggregate, null, 2) + '\n'
   const sums = files.map(file => `${file.sha256}  ${file.name}`).sort().join('\n') + '\n'
-  for (const [name, bytes] of [['build-manifest.json', manifestBytes], ['SHA256SUMS.txt', sums]]) {
-    const path = join(directory, name)
-    await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
-    files.push({ path, name, size: Buffer.byteLength(bytes), sha256: digest(bytes) })
-  }
+  const manifestHash = await writeMetadata('build-manifest.json', manifestBytes)
+  await writeMetadata('SHA256SUMS.txt', sums)
   return { version, tag: `v${version}`, commit, files, prerelease: signing === 'unsigned',
-    body: `${signing === 'internal' ? '内部免费更新版本：macOS 使用固定自签证书，未经过 Apple 公证；Windows 未签名。首次安装可能出现系统安全提示。' : signing === 'signed' ? 'Signed product desktop update.' : 'Unsigned development desktop build.'}\n\nSource: ${commit}\nManifest SHA-256: ${digest(manifestBytes)}\n\nWindows x64 and macOS ARM64. ${signing !== 'unsigned' ? 'Native updates require download and restart confirmation.' : 'No automatic update feed.'}\n` }
+    body: `${signing === 'internal' ? '内部免费更新版本：macOS 使用固定自签证书，未经过 Apple 公证；Windows 未签名。首次安装可能出现系统安全提示。' : signing === 'signed' ? 'Signed product desktop update.' : 'Unsigned development desktop build.'}\n\nSource: ${commit}\nManifest SHA-256: ${manifestHash}\n\nWindows x64 and macOS ARM64. ${signing !== 'unsigned' ? 'Native updates require download and restart confirmation.' : 'No automatic update feed.'}\n` }
 }
 
 /**

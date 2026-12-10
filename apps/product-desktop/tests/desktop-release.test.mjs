@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Zip, ZipPassThrough, zipSync } from 'fflate'
-import { collectDesktopRelease, desktopPackageAttempts, extractBuildArchive, mapReleaseWork, publishDesktopRelease, RELEASE_TARGETS, stageDesktopRelease, waitForDesktopBuild } from '../scripts/desktop-release.mjs'
-import { apiClient, downloadDesktopRelease, releaseDestination, stageBuildArchive } from '../scripts/deliver-desktop.mjs'
+import { PRODUCT_DESKTOP_TARGETS } from '../scripts/package-targets.mjs'
+import { collectDesktopRelease, desktopPackageAttempts, extractBuildArchive, mapReleaseWork, publishDesktopRelease, stageDesktopRelease, waitForDesktopBuild } from '../scripts/desktop-release.mjs'
+import { apiClient } from '../scripts/release-api.mjs'
+import { downloadDesktopRelease, releaseDestination, stageBuildArchive } from '../scripts/deliver-desktop.mjs'
 
 const commit = 'a'.repeat(40)
 const version = '0.2.1-alpha.2.20261012.9.1'
@@ -65,27 +67,27 @@ const attemptRequest = jobs => async (_method, path) => {
 test('reuses earlier successful platforms while selecting the latest execution and checking preflight', async () => {
   const latest = { ...run, run_attempt: 2 }
   const request = attemptRequest(attempt => attempt === 2
-    ? [packageJob('mac-arm64', 2)] : ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target)))
+    ? [packageJob('mac-arm64', 2)] : ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target)))
   assert.deepEqual(await desktopPackageAttempts(request, 'owner/build', latest, 'unsigned'), {
     'win-x64': 1, 'mac-arm64': 2,
   })
   for (const patch of [{ conclusion: 'failure' }, { conclusion: 'cancelled' }, { conclusion: 'skipped' },
     { status: 'in_progress' }, { head_sha: 'b'.repeat(40) }, { run_id: 100 }, { run_attempt: 1 }]) {
     await assert.rejects(desktopPackageAttempts(attemptRequest(attempt => attempt === 2
-      ? [packageJob('mac-arm64', 2, patch)] : ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target))),
+      ? [packageJob('mac-arm64', 2, patch)] : ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target))),
     'owner/build', latest, 'unsigned'), /not successful/u)
   }
-  await assert.rejects(desktopPackageAttempts(attemptRequest(() => RELEASE_TARGETS.map(target => packageJob(target))),
+  await assert.rejects(desktopPackageAttempts(attemptRequest(() => PRODUCT_DESKTOP_TARGETS.map(target => packageJob(target))),
     'owner/build', run, 'unsigned'), /Missing/u)
   await assert.rejects(desktopPackageAttempts(request, 'owner/build', { ...latest, path: 'other.yml' }, 'unsigned'), /identity/u)
 })
 
 test('distinguishes inherited GitHub jobs from real reruns before selecting immutable artifacts', async () => {
   const rows = {
-    1: ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target)),
-    2: ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target, target === 'mac-arm64' ? 2 : 1,
+    1: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target)),
+    2: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target, target === 'mac-arm64' ? 2 : 1,
       { id: `copied-2-${target}`, run_attempt: 2 })),
-    3: ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target,
+    3: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target,
       target === 'win-x64' ? 3 : target === 'mac-arm64' ? 2 : 1, { id: `copied-3-${target}`, run_attempt: 3 })),
   }
   const latest = { ...run, run_attempt: 3 }
@@ -108,15 +110,15 @@ test('verifies hosted packages before accepting an in-progress staging run and r
   const original = await staged(t)
   const directory = await mkdtemp(join(tmpdir(), 'harness-hosted-download-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const artifacts = RELEASE_TARGETS.map((target, index) => ({ id: index + 1, expired: false,
+  const artifacts = PRODUCT_DESKTOP_TARGETS.map((target, index) => ({ id: index + 1, expired: false,
     name: `harness-${target}-unsigned-9-1`, workflow_run: { id: run.id, head_sha: commit } }))
   const client = {
     request: async (method, path) => path.includes('/attempts/')
-      ? attemptRequest(attempt => ['preflight', ...RELEASE_TARGETS].map(target => packageJob(target, 1,
+      ? attemptRequest(attempt => ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target, 1,
         { run_attempt: attempt })))(method, path) : { artifacts },
     download: async path => {
       const index = Number(/artifacts\/(\d+)/u.exec(path)[1]) - 1
-      const target = RELEASE_TARGETS[index]
+      const target = PRODUCT_DESKTOP_TARGETS[index]
       const entries = {}
       for (const name of await readdir(join(original, target))) entries[name] = await readFile(join(original, target, name))
       return (async function* () { yield zipSync(entries) })()
@@ -147,7 +149,7 @@ test('verifies hosted packages before accepting an in-progress staging run and r
 test('staging leaves drafts private and published retries do not change aggregate identity', async t => {
   const first = await staged(t)
   const second = await staged(t)
-  const packageAttempts = Object.fromEntries(RELEASE_TARGETS.map(target => [target, 1]))
+  const packageAttempts = Object.fromEntries(PRODUCT_DESKTOP_TARGETS.map(target => [target, 1]))
   const one = await collectDesktopRelease(first, run, commit, productVersion, { packageAttempts })
   const two = await collectDesktopRelease(second, { ...run, run_attempt: 3 }, commit, productVersion, { packageAttempts })
   assert.equal(one.body, two.body)
@@ -361,7 +363,7 @@ test('refuses ambiguous GitHub drafts and returns no match only after inspecting
 async function staged(t) {
   const folder = await mkdtemp(join(tmpdir(), 'harness-release-test-'))
   t.after(() => rm(folder, { recursive: true, force: true }))
-  for (const target of RELEASE_TARGETS) {
+  for (const target of PRODUCT_DESKTOP_TARGETS) {
     const directory = join(folder, target)
     await mkdir(directory)
     const name = `Harness-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
@@ -380,7 +382,7 @@ test('aggregates all platforms and writes matching source, version and checksums
   assert.equal(release.files.length, 4)
   const manifest = JSON.parse(await readFile(join(directory, 'build-manifest.json'), 'utf8'))
   assert.equal(manifest.commit, commit)
-  assert.deepEqual(manifest.targets.map(row => row.target), RELEASE_TARGETS)
+  assert.deepEqual(manifest.targets.map(row => row.target), PRODUCT_DESKTOP_TARGETS)
   assert.equal((await readFile(join(directory, 'SHA256SUMS.txt'), 'utf8')).trim().split('\n').length, 2)
 })
 

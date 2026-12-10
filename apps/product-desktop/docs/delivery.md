@@ -111,6 +111,8 @@ DSH_DESKTOP_MANDATORY_UPDATE_ENABLED=0
 
 Actions 安装包保留一天，截图、JSON 验收报告及打包诊断保留十四天。成功和失败构建均上传阶段日志及 Office 调用栈采样；组装、afterPack 校验、afterSign 检查分别记录耗时，组装记录 CPU 与内存用量，不记录配置或命令参数。日志及 Actions 产物遵循源码仓库可见性。归档 Host 启动回归必须在产品 bootstrap 编译后、安装包上传前运行，不能依赖 runner 缓存。
 
-Gitea Release 和两个 GitHub 下载仓库分别保留最新两个已发布版本，开发预发布与原生更新渠道分别计数；按发布时间排序，每个版本完整保留 Windows x64、macOS ARM64 安装包及 ZIP、blockmap、更新清单和校验文件。草稿不计数、不自动删除。回收仅处理产品交付版本标签，保留源码 Git tag；有安装文件的旧版本须在两个保留版本均含两平台安装包时才可删除，权限或元数据异常会停止清理。
+Gitea 和两个 GitHub 下载仓库按发布时间排序，开发预发布和原生更新渠道各保留最近两个已发布版本及其全部附件。回收只处理产品版本标签对应的 Release，保留草稿和 Git tag。删除含安装文件的旧版本前，两个保留版本都必须有 Windows x64 和 macOS ARM64 安装包。
 
-“桌面 Release 回收”工作流每日北京时间 09:00 执行，使用与发布相同的互斥组。手动运行默认只预览，开启 `apply` 才删除；不重新打包或发布桌面。Gitea 软件包的保留规则不适用于 Release 附件。内部更新另发布 `deepseek-harness-desktop-internal` Generic 包，每个版本包含两平台安装包及全部配套文件；沿用 Gitea 每包最新两版规则。发布前逐文件匿名回读并校验 SHA-256，通过后才发布两端 Release；已存在文件只验证，不覆盖。
+“桌面 Release 回收”每日北京时间 09:00 执行，与发布任务互斥。手动运行默认预览，开启 `apply` 才删除。任务先读取所有仓库，删除前复核待保留和待删除的记录。删除请求失败时停止，重新运行会按当前库存生成计划。
+
+内部更新同时发布 Gitea Generic 包 `deepseek-harness-desktop-internal`，每包保留最新两版。发布两端 Release 前逐文件匿名回读并核对 SHA-256，已存在的文件只做校验。

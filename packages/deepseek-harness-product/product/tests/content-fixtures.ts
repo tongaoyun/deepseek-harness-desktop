@@ -3,8 +3,8 @@ import { contentDigest, type CompanyResourceVersion } from '../src/company-conte
 import { publishedTeamDocument } from '../src/company-team.ts'
 
 export const encoded = (text: string) => Buffer.from(text).toString('base64')
-export function expertFiles(id: string, soul = 'Follow the supplied instructions.') {
-  return { [`experts/${id}/manifest.json`]: encoded(JSON.stringify({ worker: { suggested_name: id }, description: 'Expert instructions' })),
+export function expertFiles(id: string, soul = 'Follow the supplied instructions.', description = 'Expert instructions') {
+  return { [`experts/${id}/manifest.json`]: encoded(JSON.stringify({ worker: { suggested_name: id }, description })),
     [`experts/${id}/config/SOUL.md`]: encoded(soul) }
 }
 export function versionRef(

@@ -122,7 +122,7 @@
         {
           "path": ".gitattributes",
           "before": "6a7c3e12a0e0636f9bd66c03ea61c5474f8bfa10db6bd66eb8582c0a8f162662",
-          "after": "4af3a47af3cd794e0102facadf8255e5eb7543e2ca7964d817a23a84f04870c3"
+          "after": "c9044f21427a3dff5caf74c7be8ebb95a151f13a8b1b44016737e240038bb899"
         },
         {
           "path": ".github/workflows/ci-master.yml",
@@ -1232,7 +1232,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "5330955e66c1366b2ec8c9b194478b2fd6df342a46e108b7660dc1a7dbb8561a"
+          "after": "fee6eaa17718b7f7ef402d4dfc5ef62393fc09a14485de058abae0e226a62fd4"
         },
         {
           "path": "scripts/build.spec.ts",
