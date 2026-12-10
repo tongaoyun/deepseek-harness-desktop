@@ -13900,7 +13900,7 @@ index 64bdf320ad38b7a599cac88d1a581ed1c54cb1e0..849eeb96d90dd384a9f8bf0340901988
      { "path": "./packages/jobs/jobs" },
      { "path": "./packages/jobs/jobs-local" },
 diff --git a/vitest.config.ts b/vitest.config.ts
-index 09028c552db1360055a60d326c2874d540c394dd..b74a87569822c0fca4306a4682cb11f33883bf54 100644
+index 09028c552db1360055a60d326c2874d540c394dd..3b2ade3fd135eefcd395638552190ff2da1fe25f 100644
 --- a/vitest.config.ts
 +++ b/vitest.config.ts
 @@ -20,7 +20,7 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
@@ -13912,3 +13912,11 @@ index 09028c552db1360055a60d326c2874d540c394dd..b74a87569822c0fca4306a4682cb11f3
  
  const windowsUnsupportedPackages = process.platform === 'win32'
    ? [
+@@ -163,6 +163,7 @@ const pwshCoverageExclusions = spawnSync(resolvePwshPath(), ['-NoLogo', '-NoProf
+ 
+ const testIncludes = [
+   'packages/*/*/tests/**/*.spec.{ts,tsx}',
++  'packages/deepseek-harness-product/experts/{src,tests}/**/*.test.{ts,tsx}',
+   // Vendor packages carry their own suites (conformance, goldens, decode
+   // fixtures). They are deliberately outside the coverage gate: coverage
+   // measures `packages/*/*/src`, so nothing here is instrumented or thresholded.

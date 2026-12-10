@@ -1428,7 +1428,7 @@
         {
           "path": "vitest.config.ts",
           "before": "281a961fcfa6c393236dfeae4a28bd1cb807bfc0d2370bc541af7a6036a9f83f",
-          "after": "67e71823e35f9af63a6a90f09ea7737b1e7846484fc28c77d89447e002a510c9"
+          "after": "997210b2676358b62054f894a7421b76b06c9517011d8392f89efd798f5b1c09"
         }
       ],
       "diff": "release-v0.2.3-alpha.4-integration.patch"

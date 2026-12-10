@@ -37,6 +37,7 @@ function task(): TeamTaskView {
 export function createNativeTeam() {
   const members: SubagentDescendantListEntry[] = []
   const subagents = {
+    getProvider: (name: string) => name === 'spawn' ? { capabilities: { agentPreset: true, depthLimit: true } } : undefined,
     namesOf: vi.fn<SubagentService['namesOf']>(() => ({ self: 'lead' })),
     listDescendants: vi.fn<SubagentService['listDescendants']>(async () => members),
     startActivation: vi.fn(async (request: SubagentActivationSpec) => {
