@@ -2,15 +2,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { decodeLibraryBytes, readLibraryEntry, recordLibraryAccess, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
 import type { LibraryFilePolicy } from './library-file-policy.ts'
 import { waitForNativeDialog } from './native-dialog.ts'
 import { resolveDragFileName } from '@deepseek-ai/dsh-util-file-drag'
 import { isOfficePreviewExtension } from '@deepseek-ai/dsh-office-kit/types'
-import { decodeLibraryBytes } from '@deepseek-harness/product'
-import { LibraryEntrySchema } from '@deepseek-harness/product/library'
 
 interface Identity { readonly libraryId: string; readonly entryId: string }
 interface Source extends Identity {
@@ -18,8 +16,6 @@ interface Source extends Identity {
   readonly exportFilename: string
   readonly contentVersion: string
   readonly sizeBytes: number
-  readonly previewMaxBytes: number
-  readonly downloadMaxBytes: number
 }
 interface Transfer {
   readonly id: LibraryTransferId
@@ -153,7 +149,10 @@ export class LibraryFiles {
         signal.throwIfAborted()
         if (destination === undefined) return { cancelled: true }
         await this.reauthorize(entry, api, employeeId, signal)
-        await this.recordAccess(api, source, employeeId, signal)
+        const acknowledged = await recordLibraryAccess(api, source, signal)
+        signal.throwIfAborted()
+        if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_REVOKED', 'Employee changed', false)
+        if (!acknowledged) throw new ProductError('INVALID_SERVER_RESPONSE', 'File access was not acknowledged', true)
         await copyFile(entry.path, destination)
         return { cancelled: false }
       } finally {
@@ -164,7 +163,7 @@ export class LibraryFiles {
       only(input, ['libraryId', 'entryId'])
       const source = await this.authorize(api, ids(input), employeeId, signal)
       if (!office(source.filename)) invalid()
-      if (source.sizeBytes > Math.min(source.previewMaxBytes, this.options.policy.officeInputMaxBytes)) tooLarge()
+      if (source.sizeBytes > Math.min(this.options.policy.previewMaxBytes, this.options.policy.officeInputMaxBytes)) tooLarge()
       return descriptor(await this.create(source, employeeId, this.options.policy.officeOutputMaxBytes, 'application/pdf', 'rendered', signal))
     }
     only(input, method === 'runtime.library.preview.write.append' ? ['transferId', 'offset', 'dataBase64']
@@ -220,8 +219,8 @@ export class LibraryFiles {
   private async original(api: DeepSeekHarnessApiClient, source: Source, employeeId: string,
     download: boolean, signal: AbortSignal): Promise<Transfer> {
     const extension = extname(source.filename).toLowerCase()
-    const maximum = download ? Math.min(source.downloadMaxBytes, this.options.policy.downloadMaxBytes)
-      : Math.min(source.previewMaxBytes, extension === '.xlsx' ? this.options.policy.spreadsheetMaxBytes
+    const maximum = download ? this.options.policy.downloadMaxBytes
+      : Math.min(this.options.policy.previewMaxBytes, extension === '.xlsx' ? this.options.policy.spreadsheetMaxBytes
         : office(source.filename) ? this.options.policy.officeInputMaxBytes : this.options.policy.previewMaxBytes)
     if (source.sizeBytes > maximum) tooLarge()
     const entry = await this.create(source, employeeId, maximum, 'application/octet-stream', download ? 'download' : 'preview', signal)
@@ -242,24 +241,16 @@ export class LibraryFiles {
     } catch (cause) { await this.remove(entry); throw cause }
   }
 
-  private async recordAccess(api: DeepSeekHarnessApiClient, source: Source, employeeId: string, signal: AbortSignal): Promise<void> {
-    const result = await api.request(`/api/v1/libraries/${source.libraryId}/entries/${source.entryId}/access`, { method: 'PUT', signal })
-    signal.throwIfAborted()
-    if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_REVOKED', 'Employee changed', false)
-    if (result !== true) throw new ProductError('INVALID_SERVER_RESPONSE', 'File access was not acknowledged', true)
-  }
-
   private async authorize(api: DeepSeekHarnessApiClient, identity: Identity, employeeId: string, signal: AbortSignal): Promise<Source> {
     this.currentEmployee(employeeId)
-    const metadata = LibraryEntrySchema.parse(await api.request(`/api/v1/libraries/${identity.libraryId}/entries/${identity.entryId}`, { signal }))
+    const metadata = await readLibraryEntry(api, identity, signal)
     signal.throwIfAborted()
     this.currentEmployee(employeeId)
-    if (metadata.id !== identity.entryId || metadata.libraryId !== identity.libraryId || metadata.kind !== 'FILE' || metadata.sha256 === null) {
+    if (metadata.kind !== 'FILE' || metadata.sha256 === null) {
       throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file identity', false)
     }
     return { ...identity, filename: metadata.name, exportFilename: resolveDragFileName({ name: metadata.name, mediaType: '' }, 240),
-      contentVersion: metadata.sha256, sizeBytes: metadata.sizeBytes,
-      previewMaxBytes: this.options.policy.previewMaxBytes, downloadMaxBytes: this.options.policy.downloadMaxBytes }
+      contentVersion: metadata.sha256, sizeBytes: metadata.sizeBytes }
   }
 
   private async reauthorize(entry: Transfer, api: DeepSeekHarnessApiClient, employeeId: string, signal: AbortSignal): Promise<void> {
@@ -270,8 +261,8 @@ export class LibraryFiles {
       || source.exportFilename !== entry.source.exportFilename) {
       throw new ProductError('LIBRARY_PREVIEW_SOURCE_CHANGED', 'The original file changed; reopen the preview', true)
     }
-    if (entry.kind === 'download' ? Math.max(source.sizeBytes, entry.byteLength) > source.downloadMaxBytes
-      : Math.max(source.sizeBytes, entry.kind === 'rendered' ? 0 : entry.byteLength) > source.previewMaxBytes) tooLarge()
+    if (entry.kind === 'download' ? Math.max(source.sizeBytes, entry.byteLength) > this.options.policy.downloadMaxBytes
+      : Math.max(source.sizeBytes, entry.kind === 'rendered' ? 0 : entry.byteLength) > this.options.policy.previewMaxBytes) tooLarge()
   }
   private currentEmployee(employeeId: string): void {
     if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_DENIED', 'Employee identity changed', false)

@@ -362,7 +362,7 @@ export function TeamEditor(props: {
                           <IconRefreshOutlineMedium />
                         </Button>
                         <Button variant="outline" ref={(node) => { if (node) memberButtons.current.set(m.expertSlug, node); else memberButtons.current.delete(m.expertSlug) }}
-                          className="aag-icon-btn" danger title={tx("删除成员 {0}", [memberName])} aria-label={tx("删除成员 {0}", [memberName])} onClick={() => {
+                          className="aag-icon-btn is-danger" title={tx("删除成员 {0}", [memberName])} aria-label={tx("删除成员 {0}", [memberName])} onClick={() => {
                     const adjacent = draft.members[i + 1] ?? draft.members[i - 1];
                     const target = adjacent ? memberButtons.current.get(adjacent.expertSlug) : addMember.current;
                     if (target) focusWithoutRing(target, { preventScroll: true });

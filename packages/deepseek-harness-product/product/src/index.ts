@@ -1,7 +1,7 @@
 export * from './protocol.ts'
 export { waitForProductOperation } from './operation.ts'
 export { decodeLibraryBytes } from './library-chunk.ts'
-export { readLibraryUploadLimit } from './library-bridge.ts'
+export { readLibraryEntry, readLibraryUploadLimit, recordLibraryAccess } from './library-bridge.ts'
 export * from './http-client.ts'
 export * from './bridge.ts'
 export * from './dingtalk-auth.ts'

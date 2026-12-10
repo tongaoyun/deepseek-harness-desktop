@@ -103,8 +103,7 @@ it.each([false, true])('recovers a cleared scrollable team read error without ta
   expect(document.activeElement).toBe(elsewhere ? other : search)
   expect(screen.getByRole('textbox', { name: '搜索专家团' })).toBe(search)
   expect([search.value, search.selectionStart, search.selectionEnd]).toEqual(['team', 1, 3])
-  expect({ errorRemoved: !region.isConnected, searchRetained: search.isConnected,
-    focused: document.activeElement === search ? 'search' : 'other', query: search.value }).toMatchSnapshot()
+  expect(region.isConnected).toBe(false)
 })
 
 it.each([false, true])('captures team close focus from the committed detail callback (commit=%s)', async (commit) => {
@@ -250,7 +249,6 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['empty', 'populated'] as 
     await act(async () => { response.resolve({ ok: true, value: result === 'empty' ? { ...current, teams: [], enabledTeams: [] } : current }) })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(document.activeElement).toBe(elsewhere ? other : search)
-    if (!elsewhere) expect({ focus: document.activeElement?.getAttribute('aria-label'), errors: screen.queryAllByRole('alert').length }).toMatchSnapshot()
   })
 
 it.each((['menu', 'panel'] as const).flatMap(kind => [false, true].map(elsewhere => ({ kind, elsewhere }))))(
@@ -282,7 +280,6 @@ it.each((['menu', 'panel'] as const).flatMap(kind => [false, true].map(elsewhere
     expect(within(dialog).queryByRole('alert')).toBeNull()
     expect(document.activeElement).toBe(elsewhere ? other : within(dialog).getByRole('heading', { name: team.name }))
     expect(insert).toHaveBeenCalledOnce()
-    if (!elsewhere) expect({ title: document.activeElement?.textContent, errors: within(dialog).queryAllByRole('alert').length }).toMatchSnapshot()
   },
 )
 
@@ -479,7 +476,6 @@ it.each([
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: expected }), false, original.revision, expect.any(AbortSignal))
   expect(save.mock.calls[0]?.[0].id).toBeUndefined()
   expect(source.name).toBe(name)
-  expect({ name: input.value, enabled: save.mock.calls[0]?.[1] }).toMatchSnapshot()
 })
 
 it.each(['menu', 'panel'] as const)('does not insert a team after its pending %s enable crosses a directory reset', async (kind) => {
@@ -1026,7 +1022,6 @@ it.each(['menu', 'panel'] as const)('retains a focused task example when the %s 
   act(() => { value.cache.teams.accept(next) })
   expect(dialog.getByRole('button', { name: `“${retained}”` })).toBe(example)
   expect(document.activeElement).toBe(example)
-  expect({ example: example.textContent, focused: document.activeElement === example }).toMatchSnapshot('Refreshed task example')
   await act(async () => { fireEvent.click(example) })
   expect(insert).toHaveBeenCalledWith(next.teams[0], retained)
 })

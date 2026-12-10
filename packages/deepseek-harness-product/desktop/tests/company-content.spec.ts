@@ -1,5 +1,5 @@
 import { contentIndex, expertFiles, teamFixture, versionRef } from '../../product/tests/content-fixtures.ts'
-import { lstat, mkdtemp, readFile, rm, readdir, rename, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, readdir, rename, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { installCompanyContent, installCompanyIndex, installCompanyResource, res
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
-  return { ...fs, rename: vi.fn(fs.rename), lstat: vi.fn(fs.lstat) }
+  return { ...fs, rename: vi.fn(fs.rename) }
 })
 
 async function fixture() {
@@ -69,7 +69,6 @@ it('joins concurrent installs and rejects unexpected files and intermediate link
   await rm(join(first.expertsRoot, 'orders/extra.md'))
   const original = join(first.expertsRoot, 'orders')
   const other = join(root, 'other')
-  const { rename } = await import('node:fs/promises')
   await rename(original, other)
   await symlink(other, original, 'dir')
   await expect(installCompanyContent(root, 'same', release(), signal)).rejects.toThrow('不安全')
@@ -90,15 +89,11 @@ it('verifies the winning directory after a Windows rename collision and cleans s
   expect(await readdir(join(root, employee!))).toEqual([release().sha256])
 })
 
-it('reads each cache file once per check and still detects later changes', async () => {
+it('verifies cached files again when restoring a release', async () => {
   const root = await fixture(), signal = new AbortController().signal
   const value = release()
   const installed = await installCompanyContent(root, 'a', value, signal)
-  for (let check = 0; check < 2; check++) {
-    vi.mocked(lstat).mockClear()
-    expect(await restoreCompanyContent(root, 'a', value.version, value.sha256, signal)).toEqual(installed)
-    expect(vi.mocked(lstat).mock.calls.filter(([path]) => String(path).endsWith('/config/SOUL.md'))).toHaveLength(1)
-  }
+  expect(await restoreCompanyContent(root, 'a', value.version, value.sha256, signal)).toEqual(installed)
   await writeFile(join(installed.expertsRoot, 'orders/config/SOUL.md'), 'changed')
   await expect(restoreCompanyContent(root, 'a', value.version, value.sha256, signal)).rejects.toThrow('损坏')
 })

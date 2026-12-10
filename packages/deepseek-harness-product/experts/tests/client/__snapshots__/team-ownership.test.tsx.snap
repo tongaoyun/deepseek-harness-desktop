@@ -92,38 +92,6 @@ exports[`keeps the panel retry error and selection until the directory recovers 
 }
 `;
 
-exports[`recovers a cleared scrollable team read error without taking another control (elsewhere=false) 1`] = `
-{
-  "errorRemoved": true,
-  "focused": "search",
-  "query": "team",
-  "searchRetained": true,
-}
-`;
-
-exports[`recovers a cleared scrollable team read error without taking another control (elsewhere=true) 1`] = `
-{
-  "errorRemoved": true,
-  "focused": "other",
-  "query": "team",
-  "searchRetained": true,
-}
-`;
-
-exports[`retains a focused task example when the menu team directory removes an earlier example > Refreshed task example 1`] = `
-{
-  "example": "“复核订单资料”",
-  "focused": true,
-}
-`;
-
-exports[`retains a focused task example when the panel team directory removes an earlier example > Refreshed task example 1`] = `
-{
-  "example": "“复核订单资料”",
-  "focused": true,
-}
-`;
-
 exports[`retains a newer 'menu' selection failure when an earlier directory read ends with 'success' (repeated=false) 1`] = `
 {
   "busy": "false",
@@ -139,76 +107,6 @@ exports[`retains a newer 'panel' selection failure when an earlier directory rea
   "error": "团队已启用，但无法写入当前聊天草稿。请关闭设置后，在聊天的专家团入口选择。",
   "query": "team",
   "retry": "刷新重试",
-}
-`;
-
-exports[`returns recovered 'menu' team detail focus to its title without taking another control (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "title": "Original team",
-}
-`;
-
-exports[`returns recovered 'menu' team directory focus after a 'empty' result only when its refresh owns focus (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "focus": "搜索专家团",
-}
-`;
-
-exports[`returns recovered 'menu' team directory focus after a 'populated' result only when its refresh owns focus (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "focus": "搜索专家团",
-}
-`;
-
-exports[`returns recovered 'panel' team detail focus to its title without taking another control (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "title": "Original team",
-}
-`;
-
-exports[`returns recovered 'panel' team directory focus after a 'empty' result only when its refresh owns focus (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "focus": "搜索专家团",
-}
-`;
-
-exports[`returns recovered 'panel' team directory focus after a 'populated' result only when its refresh owns focus (elsewhere=false) 1`] = `
-{
-  "errors": 0,
-  "focus": "搜索专家团",
-}
-`;
-
-exports[`saves a usable 'en' company-team copy named 'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT c…' 1`] = `
-{
-  "enabled": false,
-  "name": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT copy",
-}
-`;
-
-exports[`saves a usable 'zh' company-team copy named 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…' 1`] = `
-{
-  "enabled": false,
-  "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA副本",
-}
-`;
-
-exports[`saves a usable 'zh' company-team copy named 'QA副本 3' 1`] = `
-{
-  "enabled": false,
-  "name": "QA副本 3",
-}
-`;
-
-exports[`saves a usable 'zh' company-team copy named '团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团…' 1`] = `
-{
-  "enabled": false,
-  "name": "团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团团副本",
 }
 `;
 

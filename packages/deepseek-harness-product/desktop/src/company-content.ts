@@ -1,12 +1,20 @@
 /** Immutable, employee-isolated files consumed by the preinstalled native plugins. */
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { companyContentRelease, contentDigest, companyContentIndex, type CompanyResourceVersion } from '@deepseek-harness/product/company-content'
+import { companyContentRelease, contentDigest, companyContentIndex, validateContentFiles, type CompanyContentRelease, type CompanyResourceVersion } from '@deepseek-harness/product/company-content'
 import type { CompanyContentRoots } from '@deepseek-harness/product/protocol'
 
 import { contentDirectory, contentExists, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
 
 const releaseTree = { metadata: 'release.json', directories: ['experts'] }
+
+async function cacheDirectory(root: string, employeeId: string, sha256: string): Promise<string> {
+  if (!/^[a-f0-9]{64}$/u.test(sha256)) throw new Error('公司内容版本无效')
+  const employee = join(root, createHash('sha256').update(employeeId).digest('hex'))
+  await contentDirectory(root, true)
+  await contentDirectory(employee, true)
+  return join(employee, sha256)
+}
 
 async function readCache(directory: string, version: string, sha256: string, signal: AbortSignal): Promise<Record<string, string>> {
   const { files, metadata } = await readContentTree(directory, releaseTree, signal)
@@ -31,10 +39,10 @@ export async function installCompanyContent(root: string, employeeId: string, va
   signal: AbortSignal): Promise<CompanyContentRoots> {
   const release = companyContentRelease(value)
   signal.throwIfAborted()
-  await contentDirectory(root, true)
-  const employee = join(root, createHash('sha256').update(employeeId).digest('hex'))
-  await contentDirectory(employee, true)
-  const directory = join(employee, release.sha256)
+  return installRelease(await cacheDirectory(root, employeeId, release.sha256), release, signal)
+}
+
+async function installRelease(directory: string, release: CompanyContentRelease, signal: AbortSignal): Promise<CompanyContentRoots> {
   await installContentTree(directory, { ...releaseTree, files: release.files,
     document: JSON.stringify({ version: release.version, sha256: release.sha256 }) },
   () => readCache(directory, release.version, release.sha256, signal), signal)
@@ -52,11 +60,7 @@ export async function installCompanyContent(root: string, employeeId: string, va
  */
 export async function restoreCompanyContent(root: string, employeeId: string, version: string, sha256: string,
   signal: AbortSignal): Promise<CompanyContentRoots> {
-  if (!/^[a-f0-9]{64}$/u.test(sha256)) throw new Error('公司内容版本无效')
-  const employee = join(root, createHash('sha256').update(employeeId).digest('hex'))
-  await contentDirectory(root, true)
-  await contentDirectory(employee, true)
-  const directory = join(employee, sha256)
+  const directory = await cacheDirectory(root, employeeId, sha256)
   await readCache(directory, version, sha256, signal)
   return { version, sha256, expertsRoot: join(directory, 'experts') }
 }
@@ -75,11 +79,7 @@ export async function installCompanyResource(root: string, employeeId: string,
   signal: AbortSignal): Promise<{ roots: CompanyContentRoots; files: Readonly<Record<string, string>> }> {
   signal.throwIfAborted()
   await contentDirectory(root, true)
-  const resourceRoot = join(root, 'resources')
-  await contentDirectory(resourceRoot, true)
-  const employee = join(resourceRoot, createHash('sha256').update(employeeId).digest('hex'))
-  await contentDirectory(employee, true)
-  const directory = join(employee, ref.sha256)
+  const directory = await cacheDirectory(join(root, 'resources'), employeeId, ref.sha256)
   let files: Readonly<Record<string, string>>
   const cached = await contentExists(directory)
   if (cached) files = await readCache(directory, ref.version, ref.sha256, signal)
@@ -94,10 +94,11 @@ export async function installCompanyResource(root: string, employeeId: string,
     ref.resourceKey.startsWith('teams/') ? path !== ref.resourceKey + '.json' : !path.startsWith(ref.resourceKey + '/'))) {
     throw new Error('资源内容与版本索引不符')
   }
-  if (!cached) await installCompanyContent(resourceRoot, employeeId, { version: ref.version, sha256: ref.sha256, files }, signal)
   signal.throwIfAborted()
-  return { files, roots: { version: ref.version, sha256: ref.sha256,
-    expertsRoot: join(directory, 'experts') } }
+  const { version, sha256 } = ref
+  const roots = cached ? { version, sha256, expertsRoot: join(directory, 'experts') }
+    : await installRelease(directory, { version, sha256, files }, signal)
+  return { files, roots }
 }
 
 /** Download changed versions and atomically install a complete local catalog.
@@ -125,5 +126,7 @@ export async function installCompanyIndex(root: string, employeeId: string, valu
   }
   files['catalog.json'] = Buffer.from(JSON.stringify(index)).toString('base64')
   signal.throwIfAborted()
-  return installCompanyContent(root, employeeId, { version: index.version, sha256: contentDigest(files), files }, signal)
+  const validated = validateContentFiles(files)
+  const sha256 = contentDigest(validated)
+  return installRelease(await cacheDirectory(root, employeeId, sha256), { version: index.version, sha256, files: validated }, signal)
 }

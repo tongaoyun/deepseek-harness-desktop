@@ -5,6 +5,7 @@ import type { DeepSeekHarnessApiClient } from './http-client.ts'
 import {
   LibrarySchema,
   LibraryEntrySchema,
+  type LibraryEntry,
   LibraryPageSchema,
   LibraryEntryPageSchema,
   LibraryIdentitySchema,
@@ -56,6 +57,31 @@ const key = z.string().regex(/^[A-Za-z0-9._~-]{16,128}$/u)
 export async function readLibraryUploadLimit(api: DeepSeekHarnessApiClient, signal: AbortSignal): Promise<number> {
   return z.number().int().positive().parse(await api.request('/api/v1/libraries/file-policy', { signal }))
 }
+
+/** Read the authorized entry and verify its requested library and entry IDs. */
+export async function readLibraryEntry(
+  api: DeepSeekHarnessApiClient,
+  identity: z.infer<typeof LibraryIdentitySchema>,
+  signal: AbortSignal,
+): Promise<LibraryEntry> {
+  const { libraryId, entryId } = identity
+  const entry = LibraryEntrySchema.parse(await api.request(`/api/v1/libraries/${libraryId}/entries/${entryId}`, { signal }))
+  reply(entry.id === entryId && entry.libraryId === libraryId)
+  return entry
+}
+
+/** Return whether the server acknowledged this access for the authenticated employee. */
+export async function recordLibraryAccess(
+  api: DeepSeekHarnessApiClient,
+  identity: z.infer<typeof LibraryIdentitySchema>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { libraryId, entryId } = identity
+  const result = await api.request(`/api/v1/libraries/${libraryId}/entries/${entryId}/access`, { method: 'PUT', signal })
+  signal.throwIfAborted()
+  return result === true
+}
+
 /** Dispatch one allowlisted library metadata request.
  * @param api Employee-authenticated server client.
  * @param method Product metadata method.
@@ -87,12 +113,8 @@ export async function invokeLibrary(
     return result
   }
   if (method === 'library.entries.access') {
-    const value = LibraryIdentitySchema.parse(input)
-    const result = await api.request(`/api/v1/libraries/${value.libraryId}/entries/${value.entryId}/access`, {
-      method: 'PUT', signal,
-    })
-    reply(result === true)
-    return result
+    reply(await recordLibraryAccess(api, LibraryIdentitySchema.parse(input), signal))
+    return true
   }
   if (method === 'library.personal.ensure') {
     z.object({}).strict().parse(input)
@@ -212,14 +234,7 @@ export async function invokeLibrary(
     )
     return result
   }
-  if (method === 'library.entries.get') {
-    const value = LibraryIdentitySchema.parse(input)
-    const entry = LibraryEntrySchema.parse(
-      await api.request(`/api/v1/libraries/${value.libraryId}/entries/${value.entryId}`, { signal }),
-    )
-    reply(entry.id === value.entryId && entry.libraryId === value.libraryId)
-    return entry
-  }
+  if (method === 'library.entries.get') return readLibraryEntry(api, LibraryIdentitySchema.parse(input), signal)
   if (method === 'library.folders.create') {
     const {
       libraryId,
