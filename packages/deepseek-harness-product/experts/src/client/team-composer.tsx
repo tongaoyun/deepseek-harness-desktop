@@ -5,9 +5,9 @@ import React from 'react';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts';
 import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx';
 import { TeamAvatars, TeamConfirm, teamIssue } from './team-shared.tsx';
-import { Button, Input } from './plugin-ui.ts';
+import { Button } from './plugin-ui.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
-import { focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Input, focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useLibraryRemovalFocus } from './library-ui.tsx';
 /** 对话中的专家团选择；后台移除聚焦条目时返回搜索，不抢占其他控件。 */
 export function TeamMenu(props: {
@@ -106,7 +106,7 @@ export function TeamMenu(props: {
     const index = React.useMemo(() => teamSearchIndex(snapshot?.teams ?? []), [snapshot?.teams]);
     const teams = index.search(query).filter(team => query.trim() !== '' || snapshot!.enabledTeams.includes(team.id));
     return (<div className="agt-compact">
-      <Input ref={searchRef} data-modal-autofocus aria-label={tx("搜索专家团")} placeholder={tx("搜索团队或工作目标")} value={query}
+      <Input ref={searchRef} className="agt-compact-search" data-modal-autofocus aria-label={tx("搜索专家团")} placeholder={tx("搜索团队或工作目标")} value={query}
         onFocus={() => setFocused(null)} onChange={(e) => setQuery(e.target.value)}/>
       <div className="agt-compact-list">
         {teams.map((team) => (<div className="agt-compact-row" key={team.id}>

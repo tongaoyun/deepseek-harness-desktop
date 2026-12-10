@@ -6,7 +6,7 @@ import { test, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('react-dom', async original => ({ ...await original<typeof import('react-dom')>(), createPortal: (children: React.ReactNode) => children }))
-import { Input, Modal } from './plugin-ui.ts'
+import { Modal } from './plugin-ui.ts'
 import { LibraryCard, LibraryConfirm } from './library-ui.tsx'
 import { PromptDialog } from './prompt-dialog.ts'
 import { TeamDialog } from './team-shared.tsx'
@@ -19,17 +19,14 @@ test('团队弹窗不会把按钮样式改坏', () => {
   assert.doesNotMatch(TEAM_CSS, /aria-pressed=true/)
   assert.doesNotMatch(TEAM_CSS, /\.agt-dialog input/)
   assert.doesNotMatch(TEAM_CSS, /\.agt-dialog textarea/)
-  assert.match(TEAM_CSS, /\.agt-compact>\.aag-host-input\{/)
+  assert.match(TEAM_CSS, /\.agt-compact-search\{/)
 })
 
 test('宿主输入框声明 border-box，避免 width: 100% 溢出容器', async () => {
-  const { PLUGIN_UI_CSS } = await import('./plugin-ui.ts')
   const { DISCOVERY_CSS } = await import('./expert-discovery.ts')
-  assert.match(PLUGIN_UI_CSS, /\.aag-host-input\{[^}]*box-sizing:border-box/)
-  assert.doesNotMatch(PLUGIN_UI_CSS, /\.aag-input-clearable/)
   assert.match(DISCOVERY_CSS, /\.aag-discovery-tools\{[^}]*box-sizing:border-box/)
   assert.match(DISCOVERY_CSS, /\.aag-discovery-tools\{[^}]*padding:8px 2px 6px/)
-  assert.match(DISCOVERY_CSS, /\.aag-discovery-tools \.aag-host-input\{[^}]*box-sizing:border-box/)
+  assert.match(DISCOVERY_CSS, /\.aag-discovery-search\{[^}]*box-sizing:border-box/)
 })
 
 test('专家选择浮层使用宿主模态窗口标准层级背景与面板圆角', async () => {
@@ -40,19 +37,6 @@ test('专家选择浮层使用宿主模态窗口标准层级背景与面板圆�
   assert.doesNotMatch(COMPOSER_CSS, /\.aag-menu\{[^}]*backdrop-filter:/)
   const clientIndex = readFileSync(join(process.cwd(), 'packages/deepseek-harness-product/experts/src/client/index.ts'), 'utf8')
   assert.match(clientIndex, /className:\s*'aag-menu aag-discovery'[^}]*role:\s*'dialog'[^}]*'aria-modal':\s*'true'/)
-})
-
-test('输入框使用宿主原生 Input 属性和图标，不手写清除按钮', () => {
-  const html = renderToStaticMarkup(React.createElement(Input, {
-    value: 'review',
-    icon: React.createElement('span', { 'aria-label': '搜索' }),
-    'aria-label': '搜索专家',
-    onChange: () => undefined,
-  }))
-  assert.match(html, /aria-label="搜索专家"/)
-  assert.match(html, /aria-label="搜索"/)
-  assert.doesNotMatch(html, /aag-input-clearable/)
-  assert.doesNotMatch(html, /<button/)
 })
 
 test('弹窗关闭按钮使用调用方文案，不再接收宿主没有的宽度和遮罩参数', () => {

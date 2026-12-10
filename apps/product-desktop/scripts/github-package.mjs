@@ -1,9 +1,9 @@
 /** Prepare credential-free CI settings and record the produced installer identities. */
-import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, createReadStream, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { relative, resolve, sep } from 'node:path'
-import { desktopBuildVersionPrefix } from '../../desktop/scripts/desktop-build-version.mjs'
+import { desktopCiVersion } from '../../desktop/scripts/desktop-ci-version.mjs'
 import { loadDesktopPackageEnvironment, validateDesktopPackageEnvironment } from '../../desktop/scripts/desktop-package-environment.mjs'
 import { productSigningMode, productUpdateMetadataFilename, productUpdateUrl, validateInternalSignature } from './update-release.mjs'
 import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory } from './package-targets.mjs'
@@ -17,13 +17,11 @@ import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory } from './package-tar
  */
 export function githubBuildVersion(environment, productVersion, now = new Date()) {
   if (!/^[a-f0-9]{40}$/u.test(environment.PACKAGE_SOURCE_SHA ?? '')) throw new Error('An exact source commit is required')
-  for (const name of ['GITHUB_RUN_NUMBER', 'GITHUB_RUN_ATTEMPT']) {
-    if (!/^[1-9]\d*$/u.test(environment[name] ?? '')) throw new Error(`${name} must be a positive integer`)
-  }
+  if (!/^[1-9]\d*$/u.test(environment.GITHUB_RUN_ATTEMPT ?? '')) throw new Error('GITHUB_RUN_ATTEMPT must be a positive integer')
   const started = environment.PACKAGE_BUILD_DATE === undefined ? now : new Date(environment.PACKAGE_BUILD_DATE)
   if (!Number.isFinite(started.getTime())) throw new Error('A valid build start date is required')
-  const date = started.toISOString().slice(0, 10).replaceAll('-', '')
-  return `${desktopBuildVersionPrefix(productVersion)}${date}.${environment.GITHUB_RUN_NUMBER}.1`
+  // Both targets must keep the original version when GitHub retries only one failed job.
+  return desktopCiVersion({ ...environment, PACKAGE_VERSION_MODE: 'build-number', GITHUB_RUN_ATTEMPT: '1' }, productVersion, started)
 }
 
 /**
@@ -33,13 +31,14 @@ export function githubBuildVersion(environment, productVersion, now = new Date()
  * @param {string} commit Exact source commit.
  * @param {string} version Packaged desktop version.
  * @param {object} options Signing mode and public download repository; omitted produces development installers.
- * @returns {object} Credential-free download manifest.
+ * @returns {Promise<object>} Credential-free download manifest.
  */
-export function artifactManifest(directory, target, commit, version, options = {}) {
+export async function artifactManifest(directory, target, commit, version, options = {}) {
   if (!PRODUCT_DESKTOP_TARGETS.includes(target)) throw new Error('Unsupported package target')
   if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('An exact source commit is required')
   const signing = productSigningMode(options.signing)
   let update
+  let metadata
   if (signing !== 'unsigned') {
     const record = JSON.parse(readFileSync(resolve(directory, `${target}-${signing === 'internal' ? 'internal' : 'release'}.json`), 'utf8'))
     const updateUrl = productUpdateUrl(options.downloadRepository)
@@ -52,27 +51,34 @@ export function artifactManifest(directory, target, commit, version, options = {
       if (record.signing !== 'internal' || record.notarized !== false) throw new Error('Invalid internal release completion record')
       validateInternalSignature(target, record.codeSigning, options.internalCertificateSHA256)
     }
-    const metadata = readFileSync(resolve(directory, productUpdateMetadataFilename(target, version)))
+    metadata = readFileSync(resolve(directory, productUpdateMetadataFilename(target, version)))
     if (metadata.length > 64 * 1024) throw new Error('Native updater metadata exceeds limits')
-    writeFileSync(resolve(directory, `${target}-nightly.yml`), metadata, { flag: 'wx' })
     update = { updateUrl, channel: 'nightly', ...(signing === 'internal' ? { codeSigning: record.codeSigning, notarized: false } : {}) }
   }
   const names = readdirSync(directory, { withFileTypes: true })
     .filter(entry => entry.isFile() && /\.(?:exe|dmg|zip|blockmap)$/u.test(entry.name)).map(entry => entry.name).sort()
-  if (signing !== 'unsigned') names.push(`${target}-nightly.yml`)
   const required = target === 'win-x64' ? ['.exe'] : signing !== 'unsigned' ? ['.dmg', '.zip'] : ['.dmg']
   for (const extension of required) {
     if (names.filter(name => name.endsWith(extension)).length !== 1) throw new Error(`Expected one ${extension} installer for ${target}`)
   }
   if (signing === 'signed' && names.some(name => /-unsigned\.|-unnotarized\./u.test(name))) throw new Error('Signed release contains development artifacts')
-  if (signing === 'internal' && names.some(name => !name.endsWith('.yml') && !/-internal\.(?:exe|dmg|zip)(?:\.blockmap)?$/u.test(name))) {
+  if (signing === 'internal' && names.some(name => !/-internal\.(?:exe|dmg|zip)(?:\.blockmap)?$/u.test(name))) {
     throw new Error('Internal release contains artifacts from another distribution mode')
   }
-  return { target, commit, version, signing, ...update, artifacts: names.map(name => {
-    const bytes = readFileSync(resolve(directory, name))
-    if (bytes.length === 0) throw new Error(`Empty installer: ${name}`)
-    return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
-  }) }
+  const artifacts = []
+  for (const name of names) {
+    const { size, digest } = await digestDesktopBytes(createReadStream(resolve(directory, name)), 'sha256', 'hex')
+    if (size === 0) throw new Error(`Empty installer: ${name}`)
+    artifacts.push({ name, size, sha256: digest })
+  }
+  if (metadata !== undefined) {
+    const name = `${target}-nightly.yml`
+    const { size, digest } = await digestDesktopBytes([metadata], 'sha256', 'hex')
+    if (size === 0) throw new Error(`Empty metadata: ${name}`)
+    writeFileSync(resolve(directory, name), metadata, { flag: 'wx' })
+    artifacts.push({ name, size, sha256: digest })
+  }
+  return { target, commit, version, signing, ...update, artifacts }
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.filename) {
@@ -110,7 +116,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
     if (!PRODUCT_DESKTOP_TARGETS.includes(target)) throw new Error('Unsupported package target')
     const signing = productSigningMode(process.env.PACKAGE_SIGNING)
     const directory = productArtifactDirectory(target, signing)
-    const manifest = artifactManifest(directory, target, commit, process.env.PACKAGE_VERSION,
+    const manifest = await artifactManifest(directory, target, commit, process.env.PACKAGE_VERSION,
       { signing, downloadRepository: process.env.PACKAGE_DOWNLOAD_REPOSITORY, internalCertificateSHA256: process.env.PACKAGE_INTERNAL_CERTIFICATE_SHA256 })
     writeFileSync(resolve(directory, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
   } else throw new Error('Select prepare or artifacts')

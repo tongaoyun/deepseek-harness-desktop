@@ -67,7 +67,7 @@ async function stageSigned(t, change = () => {}) {
     change({ metadata, record, target })
     await writeFile(join(directory, target === 'win-x64' ? 'nightly.yml' : 'nightly-mac.yml'), dump(metadata))
     await writeFile(join(directory, `${target}-release.json`), JSON.stringify(record))
-    const manifest = artifactManifest(directory, target, commit, version, { signing: 'signed', downloadRepository: repository })
+    const manifest = await artifactManifest(directory, target, commit, version, { signing: 'signed', downloadRepository: repository })
     await writeFile(join(output, 'build-manifest.json'), JSON.stringify(manifest))
     for (const artifact of manifest.artifacts) await writeFile(join(output, artifact.name), await readFile(join(directory, artifact.name)))
   }

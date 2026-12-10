@@ -252,25 +252,25 @@ test('repeated synchronization keeps already selected workflow states without fo
   assert.equal(calls.some(call => call.method === 'PUT'), false)
 })
 
-test('writes credential-free identities only after all required installers exist', () => {
+test('writes credential-free identities only after all required installers exist', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'harness-github-artifacts-'))
   try {
     writeFileSync(join(directory, 'Harness.zip'), 'archive')
-    assert.throws(() => artifactManifest(directory, 'mac-arm64', commit, '0.2.1'), /\.dmg/u)
+    await assert.rejects(artifactManifest(directory, 'mac-arm64', commit, '0.2.1'), /\.dmg/u)
     writeFileSync(join(directory, 'Harness.dmg'), 'installer')
     writeFileSync(join(directory, '.env'), 'TOKEN=private')
-    const manifest = artifactManifest(directory, 'mac-arm64', commit, '0.2.1')
+    const manifest = await artifactManifest(directory, 'mac-arm64', commit, '0.2.1')
     assert.equal(manifest.commit, commit)
     assert.equal(manifest.signing, 'unsigned')
     assert.deepEqual(manifest.artifacts.map(value => value.name), ['Harness.dmg', 'Harness.zip'])
     assert.ok(manifest.artifacts.every(value => /^[a-f0-9]{64}$/u.test(value.sha256)))
     assert.equal(JSON.stringify(manifest).includes('private'), false)
     rmSync(join(directory, 'Harness.zip'))
-    assert.throws(() => artifactManifest(directory, 'mac-x64', commit, '0.2.1'), /Unsupported package target/u)
+    await assert.rejects(artifactManifest(directory, 'mac-x64', commit, '0.2.1'), /Unsupported package target/u)
     writeFileSync(join(directory, 'Harness.exe'), '')
-    assert.throws(() => artifactManifest(directory, 'win-x64', commit, '0.2.1'), /Empty/u)
+    await assert.rejects(artifactManifest(directory, 'win-x64', commit, '0.2.1'), /Empty/u)
     writeFileSync(join(directory, 'Other.dmg'), 'duplicate')
-    assert.throws(() => artifactManifest(directory, 'mac-arm64', commit, '0.2.1'), /Expected one/u)
+    await assert.rejects(artifactManifest(directory, 'mac-arm64', commit, '0.2.1'), /Expected one/u)
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 

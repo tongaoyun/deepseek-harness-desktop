@@ -1,4 +1,4 @@
-import { Button, Input, Modal } from './plugin-ui.ts'
+import { Button, Modal, TextArea } from './plugin-ui.ts'
 import React from 'react'
 
 /** 提示词正文独立滚动，标题和关闭操作保留在视口内；焦点由原生弹窗管理。 */
@@ -19,7 +19,7 @@ export function PromptDialog(props: {
     footer: [
       React.createElement(Button, { key: 'close', variant: 'primary', 'data-modal-autofocus': true, onClick: props.onClose }, props.closeLabel),
     ],
-  }, React.createElement(Input.TextArea, {
+  }, React.createElement(TextArea, {
     className: 'aag-prompt-body',
     readOnly: true,
     value: props.value.prompt,

@@ -1,6 +1,5 @@
 import {
   Button as PrimitiveButton,
-  Input as PrimitiveInput,
   Modal as PrimitiveModal,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -11,17 +10,6 @@ export const TextArea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
   const classes = ['aag-textarea', className].filter(Boolean).join(' ')
   return React.createElement('textarea', { ...props, ref, rows, className: classes })
 })
-
-type InputProps = React.ComponentPropsWithoutRef<typeof PrimitiveInput> & {
-  /** 原生 Modal 在记录打开按钮后聚焦此控件。 */
-  'data-modal-autofocus'?: boolean
-}
-
-/** 单行输入透传原生属性和输入节点引用，多行表单使用产品 TextArea。 */
-export const Input = Object.assign(React.forwardRef<HTMLInputElement, InputProps>(function Input({ className, ...props }, ref) {
-  const classes = ['aag-host-input', className].filter(Boolean).join(' ')
-  return React.createElement(PrimitiveInput, { ...props, ref, className: classes })
-}), { TextArea })
 
 type NativeModalProps = Extract<React.ComponentProps<typeof PrimitiveModal>, { headless?: false }>
 type ModalProps = Pick<NativeModalProps, 'title' | 'description' | 'children' | 'footer' | 'onClose' | 'className' | 'contentClassName'>
@@ -84,7 +72,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
 export const PLUGIN_UI_CSS = `
 .aag-theme .is-danger{color:var(--dsw-alias-state-error-primary,#ef4444)!important;border:0.5px solid var(--dsw-alias-state-error-primary,#ef4444)!important;background:transparent!important}
 .aag-theme .is-danger:hover:not(:disabled){background:var(--dsw-alias-state-error-tertiary,rgba(239,68,68,0.15))!important;color:var(--dsw-alias-state-error-primary,#ef4444)!important;border-color:var(--dsw-alias-state-error-primary,#ef4444)!important}
-.aag-host-input{box-sizing:border-box}
 .aag-confirm-modal{max-height:100%;overflow-wrap:anywhere}
 .aag-confirm-modal>div:last-child{flex-shrink:0;flex-wrap:wrap}
 .aag-confirm-modal .aag-editor-action-label{white-space:nowrap}

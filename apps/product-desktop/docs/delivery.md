@@ -24,7 +24,9 @@ node apps/product-desktop/scripts/sync-github.mjs --repository OWNER/deepseek-ha
 | `signing` | `unsigned`、`internal` 或 `signed` |
 | `github_run_id` | 恢复一次已成功构建的发布，须与原源码及签名模式一致 |
 
-新构建要求精确源码的 main CI 成功，编译前通过原生发布包版本校验，校验上游补丁后同步。恢复使用当前 `main` 的发布脚本和原 `source_sha` 的产物校验，两者都须通过 main CI。两个平台共用 `${源码版本前缀}${UTC日期}.${GitHub运行编号}.1`，重试不改变版本；产物名仍记录各平台的实际尝试次数。按各次运行的开始时间区分实际执行与 GitHub 继承的旧 job；继承记录的新 ID 和尝试编号不改变产物归属。每个平台选择最新一次实际执行，必须成功且属于同一源码、工作流和分发模式，任一失败、取消或身份不符均停止发布。
+构建前校验源码提交的 main CI、发布包版本和上游补丁。恢复发布使用当前 `main` 的脚本和原 `source_sha` 的产物，两份源码均须通过 main CI。
+
+两个平台使用 DSH 构建版本号 `${源码版本前缀}${UTC日期}.${GitHub运行编号}.1`。同一次运行重试沿用版本号，产物名记录实际尝试次数。每个平台最近一次实际执行必须成功，且源码、工作流和分发模式须一致。
 
 内网 runner 下载有界 ZIP，按中央目录仅解压普通文件并校验清单，完成后清理临时压缩包。公开下载仓库只接收安装文件和元数据，不推送源码。
 
@@ -105,7 +107,7 @@ DSH_DESKTOP_MANDATORY_UPDATE_ENABLED=0
 
 ## 产物与保留
 
-两平台先运行已构建的官方及产品 profile，再验证安装后的完整应用；失败阻止发布。成功构建生成安装包、blockmap 和平台 `build-manifest.json`，发布端汇总源码、版本、平台、大小及 SHA-256，并生成 `SHA256SUMS.txt`。
+两平台先运行已构建的官方及产品 profile，再验证安装后的完整应用；失败阻止发布。构建器逐文件流式计算大小与 SHA-256，写入平台 `build-manifest.json`。发布端校验安装包和配套文件后生成 `SHA256SUMS.txt`。
 
 Actions 安装包保留一天，截图、JSON 验收报告及打包诊断保留十四天。成功和失败构建均上传阶段日志及 Office 调用栈采样；组装、afterPack 校验、afterSign 检查分别记录耗时，组装记录 CPU 与内存用量，不记录配置或命令参数。日志及 Actions 产物遵循源码仓库可见性。归档 Host 启动回归必须在产品 bootstrap 编译后、安装包上传前运行，不能依赖 runner 缓存。
 

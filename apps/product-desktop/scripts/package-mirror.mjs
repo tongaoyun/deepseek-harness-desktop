@@ -1,5 +1,5 @@
 /** Publish verified release bytes through Gitea's public generic-package download route. */
-import { createHash } from 'node:crypto'
+import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { createReadStream } from 'node:fs'
 import { productPackageMirror } from './update-release.mjs'
 import { mapReleaseWork } from './desktop-release.mjs'
@@ -35,14 +35,8 @@ export async function publishPackageMirror(release, client, apiBase, { fetchImpl
       redirect: 'error', signal: AbortSignal.timeout(15 * 60_000),
     })
     if (!result.ok) { await result.body?.cancel(); throw new Error(`Anonymous package download failed (${result.status})`) }
-    const hash = createHash('sha256')
-    let size = 0
-    for await (const chunk of result.body) {
-      size += chunk.length
-      if (size > file.size) throw new Error('Package mirror exceeds declared size')
-      hash.update(chunk)
-    }
-    if (size !== file.size || hash.digest('hex') !== file.sha256) throw new Error('Package mirror checksum mismatch')
+    const { size, digest } = await digestDesktopBytes(result.body, 'sha256', 'hex', file.size)
+    if (size !== file.size || digest !== file.sha256) throw new Error('Package mirror checksum mismatch')
   }
   const transfer = async file => {
     if (!existing.some(item => item.name === file.name)) {
@@ -55,7 +49,6 @@ export async function publishPackageMirror(release, client, apiBase, { fetchImpl
     }
     await verify(file)
   }
-  // Complete payloads before publishing either native metadata file.
-  await mapReleaseWork(release.files.filter(file => !/^nightly(?:-mac)?\.yml$/u.test(file.name)), transfer, 3)
-  await mapReleaseWork(release.files.filter(file => /^nightly(?:-mac)?\.yml$/u.test(file.name)), transfer, 2)
+  await reconcileDesktopArtifacts(release.files, file => /^nightly(?:-mac)?\.yml$/u.test(file.name),
+    files => mapReleaseWork(files, transfer))
 }

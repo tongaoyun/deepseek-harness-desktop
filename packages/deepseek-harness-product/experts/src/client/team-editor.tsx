@@ -8,8 +8,8 @@ import { LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } fr
 import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
-import { Button, Input } from './plugin-ui.ts';
-import { SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, TextArea } from './plugin-ui.ts';
+import { Input, SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { CategorySelect } from './category-select.ts';
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories';
 import { TeamDialog, TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx';
@@ -315,7 +315,7 @@ export function TeamEditor(props: {
     </section>);
     const field = (label: string, key: 'name' | 'description' | 'goal' | 'constraints' | 'deliveryRequirements', max: number, multi = false) => (<label className="aag-custom-field">
       <span>{label}{key !== 'constraints' && <small>{tx("必填")}</small>}</span>
-      {multi ? (<Input.TextArea aria-label={label} name={key} value={draft[key]} maxLength={max} onChange={(e) => patch({ [key]: e.target.value })} rows={key === 'description' ? 2 : 3} required={key !== 'constraints'}/>) : (<Input aria-label={label} name={key} value={draft[key]} maxLength={max} required={key !== 'constraints'} onChange={(e) => patch({ [key]: e.target.value })}/>)}
+      {multi ? (<TextArea aria-label={label} name={key} value={draft[key]} maxLength={max} onChange={(e) => patch({ [key]: e.target.value })} rows={key === 'description' ? 2 : 3} required={key !== 'constraints'}/>) : (<Input aria-label={label} name={key} value={draft[key]} maxLength={max} required={key !== 'constraints'} onChange={(e) => patch({ [key]: e.target.value })}/>)}
     </label>);
     return (<TeamDialog title={props.initial?.id ? tx("编辑专家团") : tx("新建专家团")} close={close} className="agt-editor" footer={<LibraryEditorFooter editing={!!draft.id} busy={busy} saving={activity === 'save' || activity === 'primary' ? activity : false} blocked={needsReview} error={error} help={tx("保存配置不会发送任务。")} cancelLabel={tx("取消")} saveLabel={tx("保存")} primaryLabel={draft.id ? tx("保存修改") : tx("保存并启用")} pendingLabel={tx("正在保存…")} close={close} save={() => void submit(false)} primary={() => void submit(draft.id ? currentEnabled : true)}/>}>
       <form ref={form} onSubmit={(e) => {
@@ -385,7 +385,7 @@ export function TeamEditor(props: {
                         <summary>{tx("展开详细分工")}</summary>
                         <label className="aag-custom-field">
                           <span>{tx("详细分工")}</span>
-                          <Input.TextArea aria-label={tx("详细分工")} value={m.instructions} maxLength={2000} rows={3} onChange={(e) => patch({
+                          <TextArea aria-label={tx("详细分工")} value={m.instructions} maxLength={2000} rows={3} onChange={(e) => patch({
                     members: draft.members.map((v, n) => n === i
                         ? { ...v, instructions: e.target.value }
                         : v),
@@ -427,7 +427,7 @@ export function TeamEditor(props: {
                     <Button onClick={() => setConfirm('restore')}>
                       <IconRefreshOutlineMedium />{tx("恢复团队模板")}</Button>
                   </div>
-                  <Input.TextArea name="coordinatorPrompt" className="agt-prompt" aria-label={tx("主理人提示词正文")} readOnly={draft.coordinatorMode === 'template'} value={effectiveCoordinator(draft, locale)} onChange={(e) => patch({ coordinatorPrompt: e.target.value })}/>
+                  <TextArea name="coordinatorPrompt" className="agt-prompt" aria-label={tx("主理人提示词正文")} readOnly={draft.coordinatorMode === 'template'} value={effectiveCoordinator(draft, locale)} onChange={(e) => patch({ coordinatorPrompt: e.target.value })}/>
                   <p className="agt-help">{tx("目标、约束、成员分工和交付要求会自动加入，无需重复填写。")}<span className="agt-count">
                       {Array.from(effectiveCoordinator(draft, locale)).length} / 12000
                     </span>
@@ -436,7 +436,7 @@ export function TeamEditor(props: {
               {section(tx("任务示例"), <>
                   {draft.examples.map((example, i) => (<label key={exampleKeys[i]} className="aag-custom-field">
                       <span>{tx("任务示例")}{i + 1}</span>
-                      <Input.TextArea ref={(node) => { if (node) exampleFields.current.set(exampleKeys[i], node); else exampleFields.current.delete(exampleKeys[i]) }}
+                      <TextArea ref={(node) => { if (node) exampleFields.current.set(exampleKeys[i], node); else exampleFields.current.delete(exampleKeys[i]) }}
                         aria-label={`${tx("任务示例")}${i + 1}`} value={example} maxLength={1000} rows={2} onChange={(e) => patch({
                     examples: draft.examples.map((v, n) => n === i ? e.target.value : v),
                 })}/>
@@ -476,7 +476,7 @@ export function TeamEditor(props: {
                             {teamMemberName(props.experts, member.expertSlug, locale) ?? tx("成员已失效")}
                             ：{member.duty}。{member.instructions}
                           </p>))}
-                        <Input.TextArea aria-label={tx("最新主理人提示词")} readOnly value={effectiveCoordinator(latestTeam, locale)} rows={8}/>
+                        <TextArea aria-label={tx("最新主理人提示词")} readOnly value={effectiveCoordinator(latestTeam, locale)} rows={8}/>
                       </>) : (<p>{tx("该专家团已被删除，保留草稿将另存为新团队。")}</p>)}
                     <p>{tx("请核对差异，再选择保留草稿或采用最新配置。")}</p>
                     <div className="aag-custom-review-actions">

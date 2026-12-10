@@ -3,7 +3,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Button, Input } from '../src/client/plugin-ui.ts'
+import { Button } from '../src/client/plugin-ui.ts'
 
 let container: HTMLDivElement
 let root: Root
@@ -22,7 +22,7 @@ afterEach(async () => {
 it('preserves native submit and reset types while default actions never submit', async () => {
   const submit = vi.fn((event: React.FormEvent<HTMLFormElement>) => { event.preventDefault() })
   await act(async () => { root.render(<form onSubmit={submit}>
-    <Input aria-label="专家名称" name="name" defaultValue="初始名称" />
+    <input aria-label="专家名称" name="name" defaultValue="初始名称" />
     <Button>预览</Button><Button type="submit" variant="primary" size="sm">保存</Button>
     <Button type="reset">重置</Button>
   </form>) })
@@ -58,16 +58,7 @@ it('disables a busy destructive action and preserves its native accessible name'
   expect(click).toHaveBeenCalledOnce()
 })
 
-it('forwards icons and input events through the native controls', async () => {
-  const input = vi.fn()
-  await act(async () => { root.render(<>
-    <Input aria-label="搜索专家" type="search" icon={<span data-testid="search-icon" />} onInput={input} />
-    <Button icon={<span data-testid="add-icon" />}>新建专家</Button>
-  </>) })
-  expect(container.querySelectorAll('[data-testid="search-icon"]')).toHaveLength(1)
+it('forwards the action icon to the native button', async () => {
+  await act(async () => { root.render(<Button icon={<span data-testid="add-icon" />}>新建专家</Button>) })
   expect(container.querySelectorAll('button [data-testid="add-icon"]')).toHaveLength(1)
-  const search = container.querySelector('input')!
-  expect(search.type).toBe('search')
-  await act(async () => search.dispatchEvent(new Event('input', { bubbles: true })))
-  expect(input).toHaveBeenCalledOnce()
 })

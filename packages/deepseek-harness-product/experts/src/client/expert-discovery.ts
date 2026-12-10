@@ -2,7 +2,7 @@ import { localizedExpertName, localizedExpertDescription } from '../names.ts'
 import React from 'react'
 import type { ExpertView } from './catalog.ts'
 import type { AgencyKey } from './locales.ts'
-import { Input } from './plugin-ui.ts'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useLibraryRemovalFocus } from './library-ui.tsx'
 
 interface DiscoveryProps {
@@ -39,7 +39,7 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
   const emptyMessage = discoveryEmptyMessage(props)
   return React.createElement(React.Fragment, null,
     React.createElement('div', { className: 'aag-discovery-tools' },
-      React.createElement(Input, { ref: search, type: 'search', 'data-modal-autofocus': true, value: props.query,
+      React.createElement(Input, { ...{ 'data-modal-autofocus': true }, ref: search, type: 'search', className: 'aag-discovery-search', value: props.query,
         'aria-label': props.t('discovery.search'), placeholder: props.t('discovery.search'),
         onFocus: () => setFocused(null),
         onChange: (event: React.ChangeEvent<HTMLInputElement>) => props.onQuery(event.target.value) })),
@@ -70,7 +70,7 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
 export const DISCOVERY_CSS = `
 .aag-menu.aag-discovery{width:340px;max-width:calc(100vw - 24px);max-height:min(360px,calc(100dvh - 12px - max(12px,var(--dsh-frame-overlay-top,12px))));overflow:hidden;padding:6px;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:1.5}
 .aag-discovery-tools{box-sizing:border-box;padding:8px 2px 6px;flex:none}
-.aag-discovery-tools .aag-host-input{box-sizing:border-box;width:100%}
+.aag-discovery-search{box-sizing:border-box;width:100%}
 .aag-discovery button.aag-discovery-row{display:flex;align-items:center;width:100%;gap:10px;padding:8px 10px;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background 100ms ease}
 .aag-discovery button.aag-discovery-row:hover:not(:disabled),.aag-discovery button.aag-discovery-row:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
 .aag-discovery button:disabled{opacity:.55;cursor:default}

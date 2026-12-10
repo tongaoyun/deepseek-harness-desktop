@@ -3,11 +3,11 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
-import { StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Input, StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { LibraryCard, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx';
-import { Button, Input } from './plugin-ui.ts';
+import { Button, TextArea } from './plugin-ui.ts';
 import { CategorySelect } from './category-select.ts';
 import React from 'react';
 import { effectiveCoordinator, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
@@ -122,7 +122,7 @@ export function TeamDetails(props: {
           <IconFlatListOutlineMedium />{tx("你将获得")}</h3>
         <p>{props.team.deliveryRequirements}</p>
         <Button style={{ marginTop: 8 }} onClick={() => setPrompt(!prompt)} aria-expanded={prompt}>{tx("查看主理人提示词")}</Button>
-        {prompt && (<Input.TextArea className="agt-read-prompt" readOnly aria-label={tx("主理人提示词正文")} value={effectiveCoordinator(props.team, locale)} style={{ height: 280, resize: 'none', overflow: 'auto' }}/>)}
+        {prompt && (<TextArea className="agt-read-prompt" readOnly aria-label={tx("主理人提示词正文")} value={effectiveCoordinator(props.team, locale)} style={{ height: 280, resize: 'none', overflow: 'auto' }}/>)}
       </section>
       {props.onDelete && (<Button danger aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
         style={{ margin: '0 16px 16px', alignSelf: 'flex-start' }} onClick={() => { if (!props.busy) props.onDelete?.() }}>{tx("删除专家团")}</Button>)}

@@ -161,7 +161,7 @@ async function stageInternal(t, change = () => {}) {
     change(record, metadata, target)
     await writeFile(join(directory, target === 'win-x64' ? 'nightly.yml' : 'nightly-mac.yml'), dump(metadata))
     await writeFile(join(directory, `${target}-internal.json`), JSON.stringify(record))
-    const manifest = artifactManifest(directory, target, commit, version,
+    const manifest = await artifactManifest(directory, target, commit, version,
       { signing: 'internal', downloadRepository: repository, internalCertificateSHA256: pin })
     await writeFile(join(output, 'build-manifest.json'), JSON.stringify(manifest))
     for (const file of manifest.artifacts) await writeFile(join(output, file.name), await readFile(join(directory, file.name)))

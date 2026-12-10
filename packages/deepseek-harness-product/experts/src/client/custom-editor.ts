@@ -1,12 +1,11 @@
-import { fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Input, fileSizeText, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AGENT_SPEC_TEXT_MAX_BYTES } from '@deepseek-harness/product/agent-spec'
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { PackageTransferError, importPackageFiles, draftPackageFiles, downloadPackage, addPackageResources, base64ByteLength } from './package-files.ts'
 import { LibraryConfirm, LibraryEditorFooter, useLibraryActionFocus, useLibraryUnloadGuard } from './library-ui.tsx'
-import { Button, Input, Modal } from './plugin-ui.ts'
+import { Button, Modal, TextArea } from './plugin-ui.ts'
 import React from 'react'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CategorySelect } from './category-select.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { customExpertInputSchema, isExpertConflict, DEFAULT_EXPERT_EMOJI, type CatalogSnapshot, type CustomExpertInput } from '../expert-contract.ts'
@@ -244,7 +243,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         },
       }, h('img', { src: url, width: 36, height: 36, alt: '', loading: 'lazy' })))) : null,
     label(props.t('custom.name'), input('name', props.t('custom.name'), 40), true),
-    label(props.t('custom.description'), h(Input.TextArea, {
+    label(props.t('custom.description'), h(TextArea, {
       value: draft.description, rows: 2, maxLength: 160, required: true, disabled: busy,
       'aria-label': props.t('custom.description'), placeholder: props.t('custom.descriptionPlaceholder'),
       onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('description', event.currentTarget.value),
@@ -263,12 +262,12 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         }
         set('prompt', props.t('custom.templateText'))
       } }, props.t('custom.template')) : null),
-    h(Input.TextArea, {
+    h(TextArea, {
       ref: promptInput, id: 'aag-custom-prompt', className: 'aag-custom-prompt', value: draft.prompt, rows: 8, required: true, maxLength: AGENT_SPEC_TEXT_MAX_BYTES, disabled: busy,
       'aria-label': props.t('custom.prompt'), placeholder: props.t('custom.promptPlaceholder'),
       onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('prompt', event.currentTarget.value),
     }),
-    label(props.t('custom.agents'), h(Input.TextArea, { value: draft.agents ?? '', rows: 5, maxLength: AGENT_SPEC_TEXT_MAX_BYTES, disabled: busy, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('agents', event.currentTarget.value) })),
+    label(props.t('custom.agents'), h(TextArea, { value: draft.agents ?? '', rows: 5, maxLength: AGENT_SPEC_TEXT_MAX_BYTES, disabled: busy, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('agents', event.currentTarget.value) })),
     h('section', { className: 'aag-custom-resources', 'aria-label': props.t('custom.resources') },
       h('div', { className: 'aag-custom-resource-head' },
         h('h3', null, props.t('custom.resources')),
@@ -305,7 +304,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
                 h("p", null, review.expert.description),
                 h("p", null, resolveContentCategory(review.expert.division)[props.locale]),
                 h("img", { src: EXPERT_AVATAR_URLS[review.expert.avatar ?? 0], width: 36, height: 36, alt: props.t("custom.avatar") }),
-                h(Input.TextArea, { readOnly: true, value: review.expert.prompt, "aria-label": props.t("custom.latestContent"), rows: 8 }),
+                h(TextArea, { readOnly: true, value: review.expert.prompt, "aria-label": props.t("custom.latestContent"), rows: 8 }),
               ),
           h("p", null, props.t("custom.reviewHint")),
           h("div", { className: "aag-custom-review-actions" },
