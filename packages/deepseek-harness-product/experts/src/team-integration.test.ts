@@ -3,27 +3,13 @@ import { TEST_TEAMS } from './fixtures/teams.ts'
 import { emptyCompanySource } from '../tests/packages.ts'
 import { describe, it, expect } from 'vitest'
 import { createNativeTeam, createTeamAgent } from '../tests/native-team.ts'
-import { Context } from '@deepseek-ai/cordis'
-import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { apply } from './index.ts'
 import AgencyAgentsRemote from './remote.ts'
-import { MemorySettings } from './settings-memory.ts'
-class TestSettings extends MemorySettings {
-  protected async persist(
-    _ns: SettingsNamespace,
-    _section: Record<string, unknown>,
-  ): Promise<void> {}
-}
+import { MemorySettings } from '../tests/settings.ts'
 
-function volatileConfig(settings: TestSettings) {
-  settings.register('agency-agents', (value) => value)
-  const read = () => settings.get('agency-agents') as { personalLibraries?: Record<string, unknown> } | undefined
-  return { personalLibraries: { get: () => read()?.personalLibraries ?? {} } }
-}
 describe('专家团宿主与远端集成', () => {
   it('个人团队创建、启用、主理人规则、三人委派、子会话隔离与停用', async () => {
-    const settings = new TestSettings(new Context())
-    settings.restore({ 'agency-agents': { personalLibraries: {} }, locale: { preference: 'zh' } })
+    const settings = new MemorySettings({ 'agency-agents': { personalLibraries: {} }, locale: { preference: 'zh' } })
     settings.register('locale', value => value)
     const services = new Map<string, unknown>()
     const tools = new Map<
@@ -54,7 +40,7 @@ describe('专家团宿主与远端集成', () => {
     })
     services.set('companyContent', await emptyCompanySource())
     services.set('agentPresets', { composedPreset: () => undefined, register: async () => async () => {} })
-    await apply(ctx, { root: '', provider: 'spawn', divisions: ['product', 'design', 'engineering'], ...volatileConfig(settings) } as never)
+    await apply(ctx, { root: '', provider: 'spawn', divisions: ['product', 'design', 'engineering'], ...settings.volatileConfig() } as never)
     const remote = new AgencyAgentsRemote(ctx)
     expect((await remote.getTeams(new AbortController().signal)).teams).toEqual([])
     const { id: _fixtureId, ...firstDraft } = TEST_TEAMS[0]

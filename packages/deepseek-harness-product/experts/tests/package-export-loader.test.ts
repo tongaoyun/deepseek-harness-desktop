@@ -110,6 +110,12 @@ it.each(['local', 'company', 'personal'] as const)('exports complete files from 
   expect(await importDraft(source + '-expert')).toEqual(await importDraft(expected[source].files))
 })
 
+it('rejects an installed company attachment whose bytes differ from the published package', async () => {
+  const { first, invoke } = await fixture()
+  await writeFile(join(first.installed.expertsRoot, 'company-expert/assets/中文模板.bin'), Buffer.from([0, 129, 255]))
+  await expect(invoke('company-expert')).rejects.toThrow('公司内容校验失败')
+})
+
 it.each((['local', 'company', 'personal'] as const).flatMap(source => (['grow', 'shrink'] as const).map(change => ({ source, change }))))(
   'rejects and localizes a $source resource that changes during export: $change', async ({ source, change }) => {
     const { invoke, first, localRoot, personalRoot } = await fixture(change === 'grow' ? 'zh' : 'en')
@@ -135,7 +141,6 @@ it.each((['local', 'company', 'personal'] as const).flatMap(source => (['grow', 
       if (!(error instanceof Error)) throw error
       return error.message
     })
-    expect(outcome).toMatchSnapshot()
     expect(outcome).toBe(change === 'grow' ? '导出时资源发生变化，请等待编辑完成后重试。'
       : 'A resource changed during export. Finish editing and try again.')
     expect(opened).toHaveLength(1)

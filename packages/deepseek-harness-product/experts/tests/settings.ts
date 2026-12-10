@@ -1,14 +1,17 @@
 import { SettingsConflictError, type SettingsDescriptor, type SettingsPathOp } from '@deepseek-ai/dsh-settings'
-import { expertSettingsNamespace } from './settings.ts'
+import { expertSettingsNamespace } from '../src/settings.ts'
+import { type AgencySettings, type ExpertSettingsStore, validateAgencySettings } from '../src/expert-library.ts'
+import schema from '@deepseek-ai/schemastery'
 
-/** Schemastery schemas accept a schema-specific input shape and return its normalized value. */
-type SettingsSchema = Schemastery<never, unknown> | ((value: never) => unknown)
-type SettingsValidate = (value: never) => void
+const personalSettingsSchema = schema.object({
+  enabled: schema.array(schema.string()).default([]),
+  customExperts: schema.array(schema.any()).default([]),
+  customTeams: schema.array(schema.any()).default([]),
+  enabledTeams: schema.array(schema.string()).default([]),
+})
 
 interface Registration {
-  schema: SettingsSchema
-  base?: unknown
-  validate?: SettingsValidate
+  parse: (section: Record<string, unknown>) => unknown
   resolved: unknown
   revision: number
 }
@@ -18,35 +21,36 @@ export class MemorySettings {
   readonly writable = true
   disk: Record<string, unknown> = {}
   fail = false
-  private document: Record<string, unknown> = {}
+  private readonly document: Record<string, unknown>
   private readonly registrations = new Map<string, Registration>()
   private readonly queues = new Map<string, Promise<void>>()
 
-  constructor(ctx?: object) {
-    if (ctx !== undefined) {
-      Object.defineProperty(ctx, 'settings', { value: this, configurable: true, writable: true })
-    }
-  }
-
-  restore(document: Record<string, unknown>): void {
+  constructor(document: Record<string, unknown> = {}) {
     this.document = structuredClone(document)
-    for (const [ns, registration] of this.registrations) {
-      registration.resolved = this.resolve(registration, this.section(ns))
+  }
+
+  configure(): () => void { return () => {} }
+
+  volatileConfig() {
+    this.register('agency-agents', value => value)
+    return { personalLibraries: { get: () => (this.get('agency-agents') as { personalLibraries?: Record<string, unknown> }).personalLibraries ?? {} } }
+  }
+
+  personalStore(ns: string): ExpertSettingsStore {
+    this.register(ns, (section) => {
+      const settings: AgencySettings = personalSettingsSchema(section)
+      validateAgencySettings(settings)
+      return settings
+    })
+    return {
+      read: () => this.get(ns) as AgencySettings,
+      revision: () => this.registrations.get(ns)!.revision,
+      mutate: (ops, revision) => this.mutate(ns, ops, revision),
     }
   }
 
-  register(ns: string, schema: Schemastery<never, unknown>, options?: { base?: unknown; validate?: SettingsValidate }): void
-  register(ns: string, schema: (value: unknown) => unknown, options?: { base?: unknown; validate?: SettingsValidate }): void
-  register(ns: string, schema: SettingsSchema, options?: { base?: unknown; validate?: SettingsValidate }): void {
-    const registration: Registration = {
-      schema,
-      base: options?.base,
-      validate: options?.validate,
-      resolved: undefined,
-      revision: 0,
-    }
-    registration.resolved = this.resolve(registration, this.section(ns))
-    this.registrations.set(ns, registration)
+  register(ns: string, parse: Registration['parse']): void {
+    this.registrations.set(ns, { parse, resolved: parse(this.section(ns) ?? {}), revision: 0 })
   }
 
   get(ns: string): unknown {
@@ -62,27 +66,23 @@ export class MemorySettings {
 
   mutate(ns: string, ops: readonly SettingsPathOp[], expectedRevision?: number): Promise<void> {
     const previous = this.queues.get(ns) ?? Promise.resolve()
-    const run = previous.catch(() => undefined).then(async () => {
+    const run = previous.catch(() => undefined).then(() => {
       const registration = this.registrations.get(ns)
       if (registration === undefined) throw new Error(`settings namespace "${ns}" is not registered`)
       if (expectedRevision !== undefined && expectedRevision !== registration.revision) {
         throw new SettingsConflictError(expertSettingsNamespace(ns), expectedRevision, registration.revision)
       }
-      const section = { ...(this.section(ns) ?? {}) }
+      const section = structuredClone(this.section(ns) ?? {})
       for (const op of ops) applyPath(section, op)
-      const next = this.resolve(registration, section)
-      await this.persist(ns, section)
+      const next = registration.parse(section)
+      if (this.fail) throw new Error('disk full')
+      this.disk[ns] = structuredClone(section)
       this.document[ns] = section
       registration.resolved = next
       registration.revision += 1
     })
     this.queues.set(ns, run)
     return run
-  }
-
-  protected async persist(ns: string, section: Record<string, unknown>): Promise<void> {
-    if (this.fail) throw new Error('disk full')
-    this.disk[ns] = structuredClone(section)
   }
 
   private section(ns: string): Record<string, unknown> | undefined {
@@ -93,19 +93,13 @@ export class MemorySettings {
     }
     return section as Record<string, unknown>
   }
-
-  private resolve(registration: Registration, section: Record<string, unknown> | undefined): unknown {
-    const value = Reflect.apply(registration.schema, undefined, [{ ...(registration.base as object ?? {}), ...(section ?? {}) }])
-    if (registration.validate !== undefined) Reflect.apply(registration.validate, undefined, [value])
-    return value
-  }
 }
 
 function applyPath(section: Record<string, unknown>, op: SettingsPathOp): void {
   const [head, ...rest] = op.path
   if (head === undefined) return
   if (rest.length === 0) {
-    if (op.op === 'unset') delete section[head]
+    if (op.op === 'unset') Reflect.deleteProperty(section, head)
     else section[head] = op.value
     return
   }

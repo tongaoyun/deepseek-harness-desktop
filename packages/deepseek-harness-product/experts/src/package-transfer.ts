@@ -1,8 +1,7 @@
 /** AgentSpec package import and export over native Remote. */
-import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { agentSpecManifest, companyContentRelease, contentDigest, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES } from '@deepseek-harness/product/company-content'
-import { readContentFile } from '@deepseek-harness/product/content-files'
+import { agentSpecManifest, validateContentFiles } from '@deepseek-harness/product/company-content'
+import { readContentTree } from '@deepseek-harness/product/content-files'
 import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
 import { expertDescriptionSummary } from './package-manifest.ts'
 
@@ -35,7 +34,7 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
   if (entries.length !== 1) throw new Error('请选择一个完整的 AgentSpec 包')
   const prefix = entries[0].slice(0, -'manifest.json'.length)
   if (Object.keys(files).some(path => !path.startsWith(prefix))) throw new Error('一次只能导入一个专家包')
-  const validated = companyContentRelease({ version: '1.0.0', sha256: contentDigest(files), files }).files
+  const validated = validateContentFiles(files)
   const fields = expertPackageFields(validated, prefix)
   const manifest = agentSpecManifest(fields.manifest)
   return customExpertInputSchema.parse({ name: manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
@@ -46,25 +45,11 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
  * @param root - Installed expert catalog directory.
  * @param slug - Package identifier.
  * @param signal - Native request cancellation.
+ * @param expectedSha256 - Digest from the catalog when this is an indexed package.
  * @returns Validated base64-encoded package files.
  */
-export async function readExpertPackage(root: string, slug: string, signal: AbortSignal): Promise<Record<string, string>> {
+export async function readExpertPackage(root: string, slug: string, signal: AbortSignal, expectedSha256?: string): Promise<Record<string, string>> {
   if (!CUSTOM_EXPERT_SLUG.test(slug)) throw new Error('专家标识无效')
-  const files: Record<string, string> = {}
-  let bytes = 0
-  const walk = async (relative: string): Promise<void> => {
-    signal.throwIfAborted()
-    const target = join(root, slug, relative), info = await lstat(target)
-    if (info.isSymbolicLink()) throw new Error('专家包包含不安全路径')
-    if (info.isDirectory()) {
-      for (const name of await readdir(target)) await walk(relative ? relative + '/' + name : name)
-    } else {
-      if (!info.isFile() || Object.keys(files).length >= COMPANY_CONTENT_MAX_FILES) throw new Error('专家包超过限制')
-      const content = await readContentFile(target, COMPANY_CONTENT_MAX_BYTES - bytes, signal)
-      bytes += content.byteLength
-      files[`experts/${slug}/${relative}`] = content.toString('base64')
-    }
-  }
-  await walk('')
-  return { ...companyContentRelease({ version: '1.0.0', sha256: contentDigest(files), files }).files }
+  const { files } = await readContentTree(join(root, slug), undefined, signal)
+  return validateContentFiles(Object.fromEntries(Object.entries(files).map(([path, value]) => [`experts/${slug}/${path}`, value])), expectedSha256)
 }

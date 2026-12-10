@@ -28,6 +28,16 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
     || !('files' in value) || typeof value.files !== 'object' || value.files === null || Array.isArray(value.files)) {
     throw new Error('公司内容格式无效')
   }
+  const files = validateContentFiles(value.files, value.sha256)
+  return Object.freeze({ version: value.version, sha256: value.sha256, files: Object.freeze(files) })
+}
+
+/** Validate file paths, package contents, and any supplied immutable digest.
+ * @param input File map from a release or a local AgentSpec package.
+ * @param expectedSha256 Digest supplied by the release or stored package reference.
+ * @returns A detached map of validated canonical Base64 files.
+ */
+export function validateContentFiles(input: object, expectedSha256?: string): Record<string, string> {
   const expertRe =
     /^(?:experts\/[a-z0-9]+(?:-[a-z0-9]+)*|expert-versions\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9]{64})\/.+$/su
   const files: Record<string, string> = {}
@@ -35,8 +45,8 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
     throw new Error(kind === 'duplicate' ? '公司内容包含非法路径或文件' : '公司内容存在文件或目录名称冲突')
   })
   let bytes = 0
-  if (Object.keys(value.files).length > COMPANY_CONTENT_MAX_FILES) throw new Error('公司内容文件过多')
-  for (const [path, encoded] of Object.entries(value.files)) {
+  if (Object.keys(input).length > COMPANY_CONTENT_MAX_FILES) throw new Error('公司内容文件过多')
+  for (const [path, encoded] of Object.entries(input)) {
     if (typeof encoded !== 'string' || encoded.length > Math.ceil(COMPANY_CONTENT_MAX_BYTES / 3) * 4
       || !isPortableContentPath(path)
       || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new Error('公司内容包含非法路径或文件')
@@ -69,8 +79,8 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
       if (data.length > AGENT_SPEC_TEXT_MAX_BYTES || !schema.safeParse(text).success) throw new Error('专家说明无效')
     }
   }
-  if (contentDigest(files) !== value.sha256) throw new Error('公司内容校验失败')
-  return Object.freeze({ version: value.version, sha256: value.sha256, files: Object.freeze(files) })
+  if (expectedSha256 !== undefined && contentDigest(files) !== expectedSha256) throw new Error('公司内容校验失败')
+  return files
 }
 
 /** Canonical file digest shared with the company's publication service.

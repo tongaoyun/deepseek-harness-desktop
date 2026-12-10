@@ -4,7 +4,6 @@ import { agentSpecManifest } from '@deepseek-harness/product/company-content'
 import { ExpertPackageStore } from './expert-packages.ts'
 import { newExpertSlug } from './package-manifest.ts'
 import { teamText } from './team-i18n.ts'
-import schema from '@deepseek-ai/schemastery'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { z } from 'zod'
 import { CUSTOM_EXPERT_LIMIT, CUSTOM_EXPERT_SLUG, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.ts'
@@ -12,15 +11,6 @@ import { ZH_DIVISION } from './names.ts'
 
 export const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
 export interface AgencySettings { enabled: string[]; customExperts?: CustomExpert[]; customTeams?: ExpertTeam[]; enabledTeams?: string[] }
-
-/** 个人内容与启用状态在同一 namespace 原子持久化；新安装默认为空。 */
-export const agencySettingsSchema = schema.object({
-  enabled: schema.array(schema.string()).default([]),
-  customExperts: schema.array(schema.any()).default([]),
-  customTeams: schema.array(schema.any()).default([]),
-  enabledTeams: schema.array(schema.string()).default([]),
-  personalLibraries: schema.any().default({}),
-})
 
 export function validateAgencySettings(value: AgencySettings, locale: 'zh' | 'en' = 'zh'): void {
   const teams = z.array(teamSchema).max(100).parse(value.customTeams ?? [])

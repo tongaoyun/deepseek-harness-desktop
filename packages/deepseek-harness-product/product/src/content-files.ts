@@ -147,11 +147,11 @@ export async function installContentTree(target: string, input: ContentTree & {
 /**
  * Inspect a bounded immutable tree and return its inventory for digest validation.
  * @param root Owned version directory.
- * @param tree Metadata filename and allowed empty directories.
+ * @param tree For installed caches, verify declared directories and read the separate metadata file.
  * @param signal Optional cancellation.
  * @returns Exactly the inventoried regular files and the metadata document.
  */
-export async function readContentTree(root: string, tree: ContentTree, signal?: AbortSignal): Promise<{
+export async function readContentTree(root: string, tree?: ContentTree, signal?: AbortSignal): Promise<{
   files: Record<string, string>
   metadata: unknown
 }> {
@@ -167,8 +167,8 @@ export async function readContentTree(root: string, tree: ContentTree, signal?: 
     const path = join(root, relative)
     const info = await treeFs.lstat(path)
     if (info.isSymbolicLink()) throw new Error('内容缓存路径不安全')
-    if (info.isDirectory() && relative !== tree.metadata) {
-      directories.add(relative)
+    if (info.isDirectory() && relative !== tree?.metadata) {
+      if (tree) directories.add(relative)
       for (const child of await treeFs.readdir(path)) {
         if (paths.length >= maxEntries) throw new Error('内容缓存条目过多')
         paths.push(relative ? `${relative}/${child}` : child)
@@ -176,7 +176,7 @@ export async function readContentTree(root: string, tree: ContentTree, signal?: 
       return
     }
     if (!info.isFile() || !relative) throw new Error('内容缓存文件损坏')
-    if (relative === tree.metadata) {
+    if (relative === tree?.metadata) {
       metadata = JSON.parse((await readContentFile(path, 512 * 1024, signal)).toString('utf8'))
       return
     }
@@ -192,6 +192,7 @@ export async function readContentTree(root: string, tree: ContentTree, signal?: 
     for (const result of results) if (result.status === 'rejected') throw result.reason
   }
   signal?.throwIfAborted()
+  if (!tree) return { files, metadata }
   const expected = new Set(['', ...(tree.directories ?? [])])
   for (const path of Object.keys(files)) {
     const parts = path.split('/')

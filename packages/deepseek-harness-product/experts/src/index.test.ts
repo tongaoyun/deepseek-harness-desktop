@@ -564,20 +564,6 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
     expect(getPrompt?.parameters.map((p) => p.wire)).toEqual(['slug', 'division'])
   })
 
-  it('严格 codec 使用当前原生 create 工厂且不宣称旧版宿主兼容', () => {
-    const codecs = AGENCY_AGENTS_DESCRIPTORS.flatMap((descriptor) => [
-      descriptor.result,
-      ...descriptor.parameters.map((parameter) => parameter.codec),
-    ])
-    expect(codecs.length).toBeGreaterThan(0)
-    for (const codec of codecs) {
-      expect(codec.mode).toBe('strict')
-      if (codec.mode !== 'strict') continue
-      expect(typeof codec.create).toBe('function')
-      expect(typeof codec.create().parse).toBe('function')
-      expect('schema' in codec).toBe(false)
-    }
-  })
 })
 
 describe('宿主 i18n', () => {

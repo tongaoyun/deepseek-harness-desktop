@@ -1,7 +1,7 @@
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Immutable personal AgentSpec files; Settings references are updated separately. */
 import { join } from 'node:path'
-import { agentSpecPrompt, companyContentRelease, contentDigest } from '@deepseek-harness/product/company-content'
+import { agentSpecPrompt, contentDigest, validateContentFiles } from '@deepseek-harness/product/company-content'
 import { contentDirectory, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
 import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
 import { expertPackageFields } from './package-transfer.ts'
@@ -14,7 +14,7 @@ import { assembleExpertPackage } from './package-manifest.ts'
  */
 export function expertPackageFiles(slug: string, input: CustomExpertInput): Record<string, string> {
   const files = assembleExpertPackage(customExpertInputSchema.parse(input), slug)
-  return { ...companyContentRelease({ version: '1.0.0', sha256: contentDigest(files), files }).files }
+  return validateContentFiles(files)
 }
 
 /** Employee-isolated package storage, addressed by content digest. */
@@ -76,6 +76,6 @@ export class ExpertPackageStore {
       || new Set(index).size !== index.length || index.some(path => typeof path !== 'string' || !Object.hasOwn(files, path))) {
       throw new Error('个人专家文件目录与保存版本不一致，请重新导入或编辑后保存')
     }
-    return { ...companyContentRelease({ version: contentPackageVersion(hash), sha256: hash, files }).files }
+    return validateContentFiles(files, hash)
   }
 }

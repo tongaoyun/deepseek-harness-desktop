@@ -7,10 +7,7 @@ import { importExpertPackage } from './package-transfer.ts'
 import { loadEditorReview, continueEditorReview } from "./client/editor-review.ts";
 import { describe, expect, it } from "vitest";
 import { buildExpertReference, writeEnabled } from "./client/index.ts";
-import { Context } from "@deepseek-ai/cordis";
-import type { SettingsNamespace } from "@deepseek-ai/dsh-settings";
 import {
-  agencySettingsSchema,
   createExpertLibrary,
   validateAgencySettings,
   type AgencySettings,
@@ -20,8 +17,7 @@ import {
   isExpertEmoji,
   type ExpertSummary,
 } from "./expert-contract.ts";
-import { expertSettingsNamespace } from "./settings.ts";
-import { MemorySettings } from "./settings-memory.ts";
+import { MemorySettings } from "../tests/settings.ts";
 import { apply, DEFAULT_DIVISIONS } from "./index.ts";
 import { EXPERT_CATEGORIES } from "./names.ts";
 import AgencyAgentsRemote from "./remote.ts";
@@ -33,22 +29,6 @@ import type { AgencyCatalogRemote } from "./client/remote.ts";
 import type { CatalogSnapshot } from "./expert-contract.ts";
 import { type RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 
-class TestSettings extends MemorySettings {
-  configure(): () => void { return () => {} }
-  protected async persist(
-    ns: SettingsNamespace,
-    section: Record<string, unknown>,
-  ): Promise<void> {
-    if (this.fail) throw new Error("disk full");
-    this.disk[ns] = structuredClone(section);
-  }
-}
-
-function volatileConfig(settings: TestSettings) {
-  settings.register("agency-agents", (value) => value);
-  const read = () => settings.get('agency-agents') as { personalLibraries?: Record<string, unknown> } | undefined
-  return { personalLibraries: { get: () => read()?.personalLibraries ?? {} } }
-}
 const builtin: ExpertSummary = {
   slug: "builtin-reviewer",
   name: "审查员",
@@ -74,20 +54,10 @@ function setup(
   },
   base: () => Promise<ExpertSummary[]> = async () => [builtin],
 ) {
-  const settings = new TestSettings(new Context());
-  settings.restore(document);
-  const ns = expertSettingsNamespace("agency-agents");
-  settings.register(ns, agencySettingsSchema, {
-    validate: validateAgencySettings,
-  });
+  const settings = new MemorySettings(document);
   const library = createExpertLibrary(
     base,
-    {
-      read: () => settings.get(ns) as AgencySettings,
-      revision: () =>
-        settings.describe().find((item) => item.ns === ns)!.revision,
-      mutate: (ops, revision) => settings.mutate(ns, ops, revision),
-    },
+    settings.personalStore('agency-agents'),
     DEFAULT_DIVISIONS,
     () => "zh",
     testPackageStore(),
@@ -134,7 +104,7 @@ describe("自定义专家 Host 存储", () => {
     expect((await restored.library.catalog()).experts.find(item => item.slug === expert.slug)).toEqual(expert);
   });
 
-  it("兼容旧 enabled 配置；新建、启用及重启恢复来自同一持久化文档", async () => {
+  it("新建、启用及重启恢复来自同一持久化文档", async () => {
     const { library, settings } = setup();
     const before = await library.catalog();
     expect(before.enabled).toEqual(["builtin-reviewer"]);
@@ -280,8 +250,7 @@ describe("自定义专家召唤标签", () => {
 
 describe("真实 Host 与 Remote 集成", () => {
   it("通过 Remote 新建后立即被 list 与 summon 识别，停用和删除后拒绝委派", async () => {
-    const settings = new TestSettings(new Context());
-    settings.restore({ "agency-agents": { personalLibraries: {} } });
+    const settings = new MemorySettings({ "agency-agents": { personalLibraries: {} } });
     const services = new Map<string, unknown>();
     const tools = new Map<
       string,
@@ -326,7 +295,7 @@ describe("真实 Host 与 Remote 集成", () => {
     });
     services.set('companyContent', await emptyCompanySource());
     services.set('agentPresets', { composedPreset: () => undefined, register: async () => async () => {} });
-    await apply(ctx, { root: "", provider: "spawn", divisions: ["engineering"], ...volatileConfig(settings) } as never);
+    await apply(ctx, { root: "", provider: "spawn", divisions: ["engineering"], ...settings.volatileConfig() } as never);
     const remote = new AgencyAgentsRemote(ctx);
     const initial = await remote.getCatalog(false, new AbortController().signal);
     await expect(remote.setEnabled(['missing-expert'], initial.revision)).rejects.toThrow();

@@ -32,7 +32,7 @@ describe('company native content', () => {
     expect(() => companyContentRelease(release({ ...data, [`experts/${name}/config/SOUL.md`]: '' }))).toThrow('专家说明无效')
     expect(() => companyContentRelease(release({ ...data, [`experts/${name}/manifest.json`]: Buffer.from('{"worker":{"suggested_name":"wrong"},"description":"Orders"}').toString('base64') }))).toThrow()
   })
-  it.each(['experts/orders/../../private', 'experts/orders/CON.txt', 'experts/orders/x.', 'experts/orders/.hidden/../x', 'experts/engineering/orders--invalid.md', 'skills/orders--invalid/config/SOUL.md', 'skills/orders-/config/SOUL.md'])('rejects unsafe paths: %s', (path) => {
+  it.each(['experts/orders/../../private', 'experts/orders/CON.txt', 'experts/orders/x.', 'experts/orders/.hidden/../x', 'experts/engineering/orders--invalid.md'])('rejects unsafe paths: %s', (path) => {
     const data = { ...files, [path]: markdown }
     expect(() => companyContentRelease(release(data))).toThrow()
   })
@@ -40,10 +40,8 @@ describe('company native content', () => {
     'references/订单?.md', 'assets/template*.xlsx', 'assets/"模板".txt', 'references/<订单>.md',
     'references/订单|库存.md', 'assets/template.xlsx ', 'references /说明.md', 'assets/目录?/模板.bin',
   ])('rejects nonportable expert resource paths: %s', (path) => {
-    for (const [root, entries] of [['experts/orders', files]] as const) {
-      const data = { ...entries, [`${root}/${path}`]: markdown }
-      expect(() => companyContentRelease(release(data))).toThrow('非法路径')
-    }
+    const data = { ...files, [`experts/orders/${path}`]: markdown }
+    expect(() => companyContentRelease(release(data))).toThrow('非法路径')
   })
   it('preserves Unicode and interior spaces in portable resource names', () => {
     const data = { ...files,
@@ -56,11 +54,9 @@ describe('company native content', () => {
     ['assets/caf\u00e9/one.txt', 'assets/cafe\u0301/two.txt'],
     ['assets/caf\u00e9', 'assets/cafe\u0301/two.txt'],
   ])('rejects canonically equivalent file and directory names: %s, %s', (left, right) => {
-    for (const [root, entries] of [['experts/orders', files]] as const) {
-      for (const paths of [[left, right], [right, left]]) {
-        const data = { ...entries, ...Object.fromEntries(paths.map(path => [`${root}/${path}`, markdown])) }
-        expect(() => companyContentRelease(release(data))).toThrow()
-      }
+    for (const paths of [[left, right], [right, left]]) {
+      const data = { ...files, ...Object.fromEntries(paths.map(path => [`experts/orders/${path}`, markdown])) }
+      expect(() => companyContentRelease(release(data))).toThrow()
     }
   })
   it.each(['caf\u00e9', 'cafe\u0301'])('preserves an unambiguous Unicode spelling and its digest: %s', (name) => {

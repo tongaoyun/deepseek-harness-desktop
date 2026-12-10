@@ -1,7 +1,6 @@
 /** Team activation rejects incomplete fixed versions; editing can repair them without losing the team. */
 import { expect, it, vi } from 'vitest'
-import { agencySettingsSchema, validateAgencySettings, type AgencySettings } from '../src/expert-library.ts'
-import { MemorySettings } from '../src/settings-memory.ts'
+import { MemorySettings } from './settings.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
 import { dispatchTeamMembers } from '../src/team-runtime.ts'
 import { TEST_TEAMS } from '../src/fixtures/teams.ts'
@@ -15,14 +14,10 @@ const experts: ExpertSummary[] = TEST_TEAMS[0].members.map(member => ({
 }))
 
 function fixture(team: ExpertTeam, currentExperts = experts) {
-  const settings = new MemorySettings()
-  settings.restore({ personal: { enabled: experts.map(expert => expert.slug), customTeams: [team], enabledTeams: [team.id] } })
-  settings.register('personal', agencySettingsSchema, { validate: validateAgencySettings })
-  const store = {
-    read: () => settings.get('personal') as AgencySettings,
-    revision: () => settings.describe()[0].revision,
-    mutate: (ops, revision) => settings.mutate('personal', ops, revision),
-  } satisfies Parameters<typeof createTeamLibrary>[1]
+  const settings = new MemorySettings({
+    personal: { enabled: experts.map(expert => expert.slug), customTeams: [team], enabledTeams: [team.id] },
+  })
+  const store = settings.personalStore('personal')
   const library = createTeamLibrary(async () => ({
     all: { experts: currentExperts, enabled: store.read().enabled, revision: store.revision() }, shared: [],
   }), store)

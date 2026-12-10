@@ -15,12 +15,12 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import Remote from '../src/remote.ts'
 import { AGENCY_PERSONA_SERVICE, type AgencyPersonaSource } from '../src/index.ts'
-import { AGENCY_LIBRARY_SERVICE, agencySettingsSchema, createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
+import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
 import { AGENCY_TEAM_SERVICE, createTeamLibrary } from '../src/team-library.ts'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { teamSnapshotSchema, type TeamSnapshot } from '../src/team-contract.ts'
 import { TEST_TEAMS } from '../src/fixtures/teams.ts'
-import { MemorySettings } from '../src/settings-memory.ts'
+import { MemorySettings } from './settings.ts'
 import { expertSettingsNamespace } from '../src/settings.ts'
 import { catalogSnapshotSchema, type ExpertSummary } from '../src/expert-contract.ts'
 import { AGENCY_AGENTS_DESCRIPTORS, TYPERT_REMOTE } from '../src/remote-contract.ts'
@@ -36,12 +36,7 @@ async function boot(base?: Parameters<typeof createExpertLibrary>[0]) {
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   const settings = new MemorySettings()
   const ns = expertSettingsNamespace('agency-agents')
-  settings.register(ns, agencySettingsSchema)
-  const store = {
-    read: () => settings.get(ns) as AgencySettings,
-    revision: () => settings.describe().find(item => item.ns === ns)!.revision,
-    mutate: (ops, revision) => settings.mutate(ns, ops, revision),
-  } satisfies Parameters<typeof createExpertLibrary>[1]
+  const store = settings.personalStore(ns)
   const library = createExpertLibrary(base ?? (() => Promise.resolve([])), store, ['engineering'], () => 'en', testPackageStore())
   const teams = createTeamLibrary(async (_sessionId, signal) => ({ all: await library.catalog(signal), shared: [] }), store, () => 'en')
   await ctx.plugin(Loader)

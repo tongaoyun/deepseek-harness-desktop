@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ExpertPackageStore, expertPackageFiles } from '../src/expert-packages.ts'
-import { agencySettingsSchema, createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
-import { MemorySettings } from '../src/settings-memory.ts'
+import { createExpertLibrary } from '../src/expert-library.ts'
+import { MemorySettings } from './settings.ts'
 import type { CustomExpertInput, ExpertSummary } from '../src/expert-contract.ts'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -32,12 +32,7 @@ it.each(['company-name', 'company-english-name', 'company-id', 'personal-name', 
   'rejects a %s conflict before writing package files, even when storage is unavailable', async (conflict) => {
     const { root, packages } = await fixture()
     const settings = new MemorySettings()
-    settings.register('personal', agencySettingsSchema)
-    const store = {
-      read: () => settings.get('personal') as AgencySettings,
-      revision: () => settings.describe()[0].revision,
-      mutate: (ops, revision) => settings.mutate('personal', ops, revision),
-    } satisfies Parameters<typeof createExpertLibrary>[1]
+    const store = settings.personalStore('personal')
     const company: ExpertSummary = { slug: 'company-orders', name: '公司订单专家', nameEn: 'Order Expert',
       description: '核对订单', descriptionEn: '', division: 'orders', divisionZh: '订单', emoji: '🧩', custom: false }
     const library = createExpertLibrary(async () => [company], store, ['orders'], () => 'zh', packages)

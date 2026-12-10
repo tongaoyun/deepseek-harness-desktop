@@ -13,9 +13,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { AGENCY_LIBRARY_SERVICE, agencySettingsSchema, createExpertLibrary, type AgencySettings } from '../../src/expert-library.ts'
+import { AGENCY_LIBRARY_SERVICE, createExpertLibrary } from '../../src/expert-library.ts'
 import { AGENCY_TEAM_SERVICE, createTeamLibrary } from '../../src/team-library.ts'
-import { MemorySettings } from '../../src/settings-memory.ts'
+import { MemorySettings } from '../settings.ts'
 import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
 import { TYPERT_REMOTE } from '../../src/remote-contract.ts'
 import Remote from '../../src/remote.ts'
@@ -32,12 +32,7 @@ async function boot() {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   const settings = new MemorySettings()
-  settings.register('agency-agents', agencySettingsSchema)
-  const store = {
-    read: () => settings.get('agency-agents') as AgencySettings,
-    revision: () => settings.describe().find(value => value.ns === 'agency-agents')!.revision,
-    mutate: (ops, revision) => settings.mutate('agency-agents', ops, revision),
-  } satisfies Parameters<typeof createExpertLibrary>[1]
+  const store = settings.personalStore('agency-agents')
   const library = createExpertLibrary(async () => [], store, ['engineering'], () => 'zh', testPackageStore())
   const teams = createTeamLibrary(async (_session, signal) => ({ all: await library.catalog(signal), shared: [] }), store, () => 'zh')
   await ctx.plugin(Loader)

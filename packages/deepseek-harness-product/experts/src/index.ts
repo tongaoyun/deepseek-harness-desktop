@@ -377,7 +377,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       } else {
         const root = expert.company ? companyDirectory : catalogRoot
         if (root === undefined) throw new Error('Expert package is unavailable')
-        files = await readExpertPackage(root, slug, signal)
+        files = await readExpertPackage(root, slug, signal, expert.packageSha256)
       }
       return { resourceKey: 'experts/' + slug, files, catalog: { name: expert.name, division: expert.division, avatar: String(expert.avatar ?? 0) } }
     },

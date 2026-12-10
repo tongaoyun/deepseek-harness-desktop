@@ -18,11 +18,11 @@ import { contentIndex, encoded, expertFiles, versionRef } from '../../../product
 import { publishedTeamDocument } from '@deepseek-harness/product/company-team'
 import { readCompanyTeams } from '../../src/company-teams.ts'
 import { readPackageCatalog } from '../../src/package-catalog.ts'
-import { AGENCY_LIBRARY_SERVICE, agencySettingsSchema, createExpertLibrary, type AgencySettings } from '../../src/expert-library.ts'
+import { AGENCY_LIBRARY_SERVICE, createExpertLibrary } from '../../src/expert-library.ts'
 import { AGENCY_TEAM_SERVICE, createTeamLibrary } from '../../src/team-library.ts'
 import { catalogSnapshotSchema } from '../../src/expert-contract.ts'
 import { teamSnapshotSchema } from '../../src/team-contract.ts'
-import { MemorySettings } from '../../src/settings-memory.ts'
+import { MemorySettings } from '../settings.ts'
 import Remote from '../../src/remote.ts'
 import { createExpertClientState } from '../../src/client/client-state.ts'
 import { TeamsPanel, type TeamRemote } from '../../src/client/team-ui.tsx'
@@ -58,12 +58,7 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
   const source = shared.teams[0]
   const before = structuredClone(source)
   const settings = new MemorySettings()
-  settings.register('agency-agents', agencySettingsSchema)
-  const store = {
-    read: () => settings.get('agency-agents') as AgencySettings,
-    revision: () => settings.describe().find(value => value.ns === 'agency-agents')!.revision,
-    mutate: (ops, revision) => settings.mutate('agency-agents', ops, revision),
-  } satisfies Parameters<typeof createExpertLibrary>[1]
+  const store = settings.personalStore('agency-agents')
   const available = catalogState === 'conflicted' ? standalone.map(expert => ({ ...expert, name: standalone[0].name, nameEn: standalone[0].nameEn })) : standalone
   const library = createExpertLibrary(async () => [...available, ...shared.experts.values()], store, ['specialized'], () => 'zh')
   const teams = createTeamLibrary(async (_session, active) => ({ all: await library.catalog(active), shared: shared.teams }), store)

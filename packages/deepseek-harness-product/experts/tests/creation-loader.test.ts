@@ -20,9 +20,8 @@ import UserApproval from '@deepseek-ai/dsh-user-approval'
 import type { ExpertSummary } from '../src/expert-contract.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
 import { ExpertPackageStore } from '../src/expert-packages.ts'
-import { MemorySettings } from '../src/settings-memory.ts'
-import { agencySettingsSchema } from '../src/expert-library.ts'
-import { createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
+import { MemorySettings } from './settings.ts'
+import { createExpertLibrary } from '../src/expert-library.ts'
 import { registerCreationTools } from '../src/creation-tools.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/company-content'
 import { CONTENT_CATEGORIES } from '@deepseek-harness/product/content-categories'
@@ -55,14 +54,7 @@ async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly Exp
     tools: ToolRuntime, approval: UserApproval,
   })
   const settings = new MemorySettings()
-  settings.register('personal', agencySettingsSchema)
-  const store = { read: () => settings.get('personal') as AgencySettings, revision: () => {
-    const section = settings.describe().find(item => item.ns === 'personal')
-    if (!section) throw new Error('Personal settings are missing')
-    return section.revision
-  },
-  mutate: (ops, revision) => settings.mutate('personal', ops, revision),
-  } satisfies Parameters<typeof createExpertLibrary>[1]
+  const store = settings.personalStore('personal')
   const members: ExpertSummary[] = [{ slug: 'engineering-reviewer', name: '代码审查员', nameEn: 'Code Reviewer', description: 'Review code', descriptionEn: '', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: false, packageVersion: '1.0.0', packageSha256: 'a'.repeat(64) }, { slug: 'testing-reviewer', name: '测试审查员', nameEn: 'Test Reviewer', description: 'Review tests', descriptionEn: '', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: false, packageVersion: '1.0.0', packageSha256: 'b'.repeat(64) }]
   const library = createExpertLibrary(loadCatalog ?? (() => Promise.resolve(members)), store, ['engineering'], () => 'en', new ExpertPackageStore(async () => join(root, 'packages')))
   const teams = createTeamLibrary(async (_sessionId, signal) => ({ all: await library.catalog(signal), shared: [] }), store, () => 'en')
