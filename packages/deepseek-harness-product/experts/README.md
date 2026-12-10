@@ -30,7 +30,9 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 
 管理页和聊天选择器通过原生 Remote/Typert 访问目录和团队，共享订阅结果。专家和团队选人使用 DSH `TextSearchIndex` 检索中英文名称、简介和分类。显示文本跟随界面语言，缺少英文简介时使用中文原文。图标、弹窗和语言服务由 DSH 提供。卡片、选择器和团队成员共用头像资源。
 
-选择专家或团队会将引用写入当前聊天草稿。替换团队或追加示例前需确认。编辑器支持 AgentSpec 目录或 ZIP 导入和完整 ZIP 导出。[界面交互规范](../../extensions/ui-deepseek-harness-product/DESIGN.md)
+复制市场专家时，Host 按专家标识读取完整包。编辑器保留清单、说明和附件，保存后创建个人专家。编辑器也支持 AgentSpec 目录或 ZIP 导入和完整 ZIP 导出。
+
+选择专家或团队会将引用写入当前聊天草稿。替换团队或追加示例前需确认。[界面交互规范](../../extensions/ui-deepseek-harness-product/DESIGN.md)
 
 ## 执行
 

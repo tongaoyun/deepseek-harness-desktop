@@ -98,19 +98,22 @@ async function fixture(locale = 'en') {
     prompt: () => ctx.typertGateway.invoke({ namespace: 'agencyAgents', method: 'getPrompt',
       args: { slug: personal.slug, division: personal.division }, peer, signal }),
     update: () => { current = second.installed },
+    importDraft: (source: string | Record<string, string>) => ctx.typertGateway.invoke({
+      namespace: 'agencyAgents', method: 'importExpert', args: { source }, peer, signal }),
     invoke: (slug: string, requestSignal = signal) => ctx.typertGateway.invoke({ namespace: 'agencyAgents', method: 'exportExpert',
       args: { slug }, peer, signal: requestSignal }),
   }
 }
 
 it.each(['local', 'company', 'personal'] as const)('exports complete files from the selected %s source while all catalogs are installed', async (source) => {
-  const { invoke, first, localFiles, personalFiles } = await fixture()
+  const { invoke, importDraft, first, localFiles, personalFiles } = await fixture()
   const expected = {
     local: { files: localFiles, catalog: { name: 'local-expert', division: 'specialized', avatar: '0' } },
     company: { files: first.files, catalog: first.catalog },
     personal: { files: personalFiles, catalog: { name: '个人专家', division: 'specialized', avatar: '5' } },
   }
   expect(await invoke(source + '-expert')).toEqual({ resourceKey: 'experts/' + source + '-expert', ...expected[source] })
+  expect(await importDraft(source + '-expert')).toEqual(await importDraft(expected[source].files))
 })
 
 it.each((['local', 'company', 'personal'] as const).flatMap(source => (['grow', 'shrink'] as const).map(change => ({ source, change }))))(

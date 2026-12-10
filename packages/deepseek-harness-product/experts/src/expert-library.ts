@@ -2,7 +2,7 @@ import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/company-content'
 import { ExpertPackageStore } from './expert-packages.ts'
-import { randomUUID } from 'node:crypto'
+import { newExpertSlug } from './package-manifest.ts'
 import { teamText } from './team-i18n.ts'
 import schema from '@deepseek-ai/schemastery'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
@@ -182,7 +182,7 @@ export function createExpertLibrary(
       const state = read()
       if (value.slug !== undefined && !state.customExperts.some(item => item.slug === value.slug)) throw customError('missing', locale())
       if (value.slug === undefined && state.customExperts.length >= CUSTOM_EXPERT_LIMIT) throw customError('limit', locale())
-      const slug = value.slug ?? (value.manifest ? agentSpecManifest(value.manifest).worker.suggested_name : `custom-${randomUUID()}`)
+      const slug = value.slug ?? (value.manifest ? agentSpecManifest(value.manifest).worker.suggested_name : newExpertSlug())
       if (value.slug === undefined && state.customExperts.some(item => item.slug === slug)) throw customError('duplicate', locale())
       assertUnique({ slug, name: value.name, nameEn: value.name },
         [...catalogExperts, ...state.customExperts.filter(item => item.slug !== slug).map(summary)])

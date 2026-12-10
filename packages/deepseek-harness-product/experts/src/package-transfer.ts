@@ -3,7 +3,7 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { agentSpecManifest, companyContentRelease, contentDigest, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES } from '@deepseek-harness/product/company-content'
 import { readContentFile } from '@deepseek-harness/product/content-files'
-import { customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
+import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
 import { expertDescriptionSummary } from './package-manifest.ts'
 
 /** Product package access, including complete reference and template files. */
@@ -18,6 +18,14 @@ export interface ExpertPackageSource {
 /** Host-owned package source service. */
 export const EXPERT_PACKAGE_SOURCE = 'agencyExpertPackages'
 
+/** Decode the editor fields from a validated, single-expert file tree. */
+export function expertPackageFields(files: Readonly<Record<string, string>>, prefix: string) {
+  const relative = Object.fromEntries(Object.entries(files).map(([path, value]) => [path.slice(prefix.length), value]))
+  const { 'manifest.json': manifest, 'config/SOUL.md': soul, 'config/AGENTS.md': agents, ...resources } = relative
+  const decode = (encoded: string) => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(encoded, 'base64'))
+  return { manifest: decode(manifest), prompt: decode(soul), ...(agents === undefined ? {} : { agents: decode(agents) }), resources }
+}
+
 /** Decode one validated AgentSpec package into editable fields.
  * @param files - Complete base64-encoded package files.
  * @returns Editable expert draft.
@@ -28,13 +36,10 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
   const prefix = entries[0].slice(0, -'manifest.json'.length)
   if (Object.keys(files).some(path => !path.startsWith(prefix))) throw new Error('一次只能导入一个专家包')
   const validated = companyContentRelease({ version: '1.0.0', sha256: contentDigest(files), files }).files
-  const text = (path: string) => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(validated[prefix + path] ?? '', 'base64'))
-  const manifest = agentSpecManifest(text('manifest.json'))
-  const resources = Object.fromEntries(Object.entries(validated).filter(([path]) => !['manifest.json', 'config/SOUL.md', 'config/AGENTS.md'].includes(path.slice(prefix.length))).map(([path, encoded]) => [path.slice(prefix.length), encoded]))
+  const fields = expertPackageFields(validated, prefix)
+  const manifest = agentSpecManifest(fields.manifest)
   return customExpertInputSchema.parse({ name: manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
-    division: 'specialized', prompt: text('config/SOUL.md'),
-    ...Object.hasOwn(validated, prefix + 'config/AGENTS.md') ? { agents: text('config/AGENTS.md') } : {},
-    manifest: text('manifest.json'), resources })
+    division: 'specialized', ...fields })
 }
 
 /** Read a complete immutable company package without following symbolic links.
@@ -44,7 +49,7 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
  * @returns Validated base64-encoded package files.
  */
 export async function readExpertPackage(root: string, slug: string, signal: AbortSignal): Promise<Record<string, string>> {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) throw new Error('专家标识无效')
+  if (!CUSTOM_EXPERT_SLUG.test(slug)) throw new Error('专家标识无效')
   const files: Record<string, string> = {}
   let bytes = 0
   const walk = async (relative: string): Promise<void> => {

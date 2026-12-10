@@ -241,7 +241,6 @@ it.each([
   const catalog = { experts: [source, ...existing.map((name, index) => ({ ...source, name, nameEn: name, slug: `custom-${index}`, custom: true, company: false }))], enabled: [], revision: 8 }
   getCatalog.mockResolvedValue({ ok: true, value: catalog })
   cache.catalog.accept(catalog)
-  exportExpert.mockResolvedValue({ ok: true, value: { resourceKey: source.slug, catalog: { name }, files: { 'manifest.json': '{}', 'config/SOUL.md': 'Read the reference' } } })
   importExpert.mockResolvedValue({ ok: true, value: { name, description: 'Review code', division: 'engineering', prompt: 'Read the reference',
     manifest: JSON.stringify({ worker: { suggested_name: 'shared-reviewer' }, description: 'Review code' }), resources: { 'references/中文.txt': 'cmVmZXJlbmNl' } } })
   saveCustomExpert.mockResolvedValue({ ok: true, value: { ...catalog, revision: 9 } })
@@ -250,6 +249,8 @@ it.each([
   fireEvent.change(search, { target: { value: name } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('custom.copy') })) })
   const editor = within(await screen.findByRole('dialog', { name: t('custom.new') }))
+  expect(importExpert).toHaveBeenCalledWith(source.slug, expect.any(AbortSignal))
+  expect(exportExpert).not.toHaveBeenCalled()
   const input = editor.getByRole<HTMLInputElement>('textbox', { name: t('custom.name') })
   expect(input.value).toBe(expected)
   await act(async () => { fireEvent.click(editor.getByRole('button', { name: t('custom.save') })) })

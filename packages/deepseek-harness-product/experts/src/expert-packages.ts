@@ -3,7 +3,8 @@ import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { join } from 'node:path'
 import { agentSpecPrompt, companyContentRelease, contentDigest } from '@deepseek-harness/product/company-content'
 import { contentDirectory, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
-import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
+import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
+import { expertPackageFields } from './package-transfer.ts'
 import { assembleExpertPackage } from './package-manifest.ts'
 
 /** Encode an editable AgentSpec package without dropping resource files.
@@ -45,13 +46,8 @@ export class ExpertPackageStore {
    */
   async read(expert: CustomExpert): Promise<CustomExpertInput & { slug: string }> {
     const files = await this.readFiles(expert.slug, expert.packageSha256)
-    const prefix = `experts/${expert.slug}/`
-    const text = (path: string) => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(files[prefix + path] ?? '', 'base64'))
     const { packageVersion: _version, packageSha256: _hash, ...metadata } = expert
-    const resources = Object.fromEntries(Object.entries(files).filter(([path]) => !['manifest.json', 'config/SOUL.md', 'config/AGENTS.md'].includes(path.slice(prefix.length))).map(([path, value]) => [path.slice(prefix.length), value]))
-    return { ...metadata, prompt: text('config/SOUL.md'),
-      ...Object.hasOwn(files, prefix + 'config/AGENTS.md') ? { agents: text('config/AGENTS.md') } : {},
-      manifest: text('manifest.json'), resources }
+    return { ...metadata, ...expertPackageFields(files, `experts/${expert.slug}/`) }
   }
   /** Compose literal instructions with the resource root.
    * @param expert - Exact expert reference.
@@ -69,7 +65,7 @@ export class ExpertPackageStore {
    */
   async readFiles(slug: string, hash: string, signal?: AbortSignal): Promise<Record<string, string>> {
     signal?.throwIfAborted()
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug) || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error('Invalid expert package reference')
+    if (!CUSTOM_EXPERT_SLUG.test(slug) || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error('Invalid expert package reference')
     const employeeRoot = await this.root(), parent = join(employeeRoot, slug), root = join(parent, hash)
     await contentDirectory(employeeRoot)
     await contentDirectory(parent)

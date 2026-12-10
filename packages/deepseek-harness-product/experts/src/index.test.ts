@@ -188,7 +188,7 @@ describe('AgentSpec catalog', () => {
     const root = await mkdtemp(join(tmpdir(), 'expert-package-'))
     try {
       await writeTestExpert(root, 'reviewer', 'Literal {{do not interpolate}} instructions')
-      const catalog = await loadCatalog(root, [])
+      const catalog = await loadCatalog(root)
       expect(catalog.has('reviewer')).toBe(true)
       expect((await readExpertPrompt(root, 'reviewer')).prompt).toContain('Literal {{do not interpolate}} instructions')
       await expect(readExpertPrompt(root, '../outside')).rejects.toThrow()

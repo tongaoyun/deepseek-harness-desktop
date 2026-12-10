@@ -34,7 +34,7 @@ import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-subagent'
-import { readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from './names.ts'
 import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
@@ -200,21 +200,6 @@ export interface AgencyPersonaSource {
   getPrompt(slug: string, division: string, locale: LocaleId, sessionId?: string, signal?: AbortSignal, sha256?: string): Promise<{ prompt: string }>
 }
 
-/** Resolve package personas from an explicitly configured catalog.
- * @param root - Installed expert directory.
- * @param divisions - Display divisions for catalog loading.
- * @param catalog - Optional authoritative catalog reader.
- * @returns Native persona source.
- */
-export function createAgencyPersonaSource(root: string, divisions: readonly string[], catalog?: () => Promise<ReadonlyMap<string, Expert>>): AgencyPersonaSource {
-  return { async getPrompt(slug, _division, locale) {
-    const experts = await (catalog ? catalog() : loadCatalog(root, divisions, locale))
-    if (!experts.has(slug)) throw new PersonaError('PERSONA_NOT_FOUND', locale)
-    return readExpertPrompt(root, slug)
-  } }
-}
-
-/** Concatenate the text blocks of a subagent output. */
 /** 校验 root 目录存在且为目录，否则抛出明确错误（避免静默得到空列表）。 */
 async function assertDirectory(root: string, locale: LocaleId): Promise<void> {
   const info = await stat(root).catch((error: unknown) => {
@@ -235,15 +220,13 @@ function isMissingPath(error: unknown): boolean {
 
 /** Load AgentSpec directory metadata without reading reference materials.
  * @param root - Installed expert directory.
- * @param _divisions - Configured display divisions.
  * @param locale - Locale for diagnostic messages.
- * @param allowNameConflicts - Whether product catalog names may repeat.
  * @returns Expert metadata indexed by package identifier.
  */
-export async function loadCatalog(root: string, _divisions: readonly string[], locale: LocaleId = 'zh', allowNameConflicts = false): Promise<Map<string, Expert>> {
+export async function loadCatalog(root: string, locale: LocaleId = 'zh'): Promise<Map<string, Expert>> {
   await assertDirectory(root, locale)
   const experts = await readPackageCatalog(root)
-  if (!allowNameConflicts && new Set([...experts.values()].map(expert => expert.name.toLowerCase())).size !== experts.size) {
+  if (new Set([...experts.values()].map(expert => expert.name.toLowerCase())).size !== experts.size) {
     throw new Error('Duplicate expert names')
   }
   return experts
@@ -287,11 +270,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const activeLocale = createHostLocaleReader(ctx)
   const teamTx = (key: string, values?: readonly unknown[]) => teamText(activeLocale(), key, values)
   const catalogRoot = resolveCatalogRoot(config.root)
-  const basePersonaSource = catalogRoot === undefined ? undefined : createAgencyPersonaSource(catalogRoot, config.divisions)
   let experts = new Map<string, Expert>()
-  const companyCatalogs = new Map<string, Promise<{ experts: Map<string, Expert>; divisions: string[]; teams: Awaited<ReturnType<typeof readCompanyTeams>> }>>()
+  const companyCatalogs = new Map<string, Promise<{ experts: Map<string, Expert>; teams: Awaited<ReturnType<typeof readCompanyTeams>> }>>()
   let loadError: string | null = null
-  const ready = (catalogRoot === undefined ? Promise.resolve(new Map<string, Expert>()) : loadCatalog(catalogRoot, config.divisions, activeLocale())).then(base => { experts = base })
+  const ready = (catalogRoot === undefined ? Promise.resolve(new Map<string, Expert>()) : loadCatalog(catalogRoot, activeLocale())).then(base => { experts = base })
     .catch((error: unknown) => { loadError = String(error) })
 
   async function ensureReady(): Promise<void> {
@@ -302,19 +284,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const companyCatalog = (root: string) => {
     let pending = companyCatalogs.get(root)
     if (!pending) {
-      pending = readdir(root, { withFileTypes: true }).then(async entries => {
-        const divisions = entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
-        const company = await loadCatalog(root, divisions, activeLocale(), true)
+      pending = readPackageCatalog(root).then(async company => {
         await ensureReady()
         for (const [slug, expert] of company) {
           company.set(slug, { ...expert, company: true })
         }
-        const teams = await readCompanyTeams(root)
+        const teams = await readCompanyTeams(root, company)
         for (const [slug, expert] of teams.experts) {
           if (company.has(slug)) throw new Error(teamTx('公司专家标识与专家团成员冲突'))
           company.set(slug, expert)
         }
-        return { experts: company, divisions, teams }
+        return { experts: company, teams }
       }).catch((cause: unknown) => {
         if (companyCatalogs.get(root) === pending) companyCatalogs.delete(root)
         if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {
@@ -449,8 +429,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           return readExpertPrompt(root, slug)
         }
       }
-      if (basePersonaSource === undefined) throw new PersonaError('PERSONA_NOT_FOUND', locale)
-      return basePersonaSource.getPrompt(slug, division, locale)
+      if (catalogRoot === undefined || !(await loadCatalog(catalogRoot, locale)).has(slug)) throw new PersonaError('PERSONA_NOT_FOUND', locale)
+      return readExpertPrompt(catalogRoot, slug)
     },
   }
   ctx.reflect.provide(AGENCY_LIBRARY_SERVICE, library)

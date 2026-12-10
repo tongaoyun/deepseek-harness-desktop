@@ -7,7 +7,7 @@ import type { ExpertSummary } from './expert-contract.ts'
 import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
 
 /** Team documents and members are read from the same immutable, main-verified release. */
-export async function readCompanyTeams(expertsRoot: string): Promise<{
+export async function readCompanyTeams(expertsRoot: string, directory?: ReadonlyMap<string, ExpertSummary>): Promise<{
   teams: ExpertTeam[]; experts: Map<string, ExpertSummary & { prompt: string }>
 }> {
   const root = join(expertsRoot, '..', 'teams')
@@ -15,7 +15,7 @@ export async function readCompanyTeams(expertsRoot: string): Promise<{
   try { names = await readdir(root) }
   catch (error) { if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { teams: [], experts: new Map() }; throw error }
   const teams: ExpertTeam[] = [], experts = new Map<string, ExpertSummary & { prompt: string }>()
-  const catalog = await readPackageCatalog(expertsRoot)
+  const catalog = directory ?? await readPackageCatalog(expertsRoot)
   for (const name of names.sort()) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(name)) throw new Error('专家团文件名无效')
     const key = name.slice(0, -5), value = publishedTeamDocument(await readFile(join(root, name), 'utf8'))

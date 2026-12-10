@@ -1,8 +1,11 @@
 /** Manifest encoding shared by the expert editor and immutable package storage. */
-import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
+import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import type { CustomExpertInput } from './expert-contract.ts'
 import { z } from 'zod'
+
+/** Generate an identifier for a new personal expert. */
+export function newExpertSlug(): string { return `custom-${randomUUID()}` }
 
 /** Retain imported metadata verbatim until its display summary changes.
  * @param slug - Package identifier used when creating a manifest.
@@ -27,7 +30,7 @@ export function expertDescriptionSummary(description: string): string {
 
 /** Assemble the same portable AgentSpec files for editor export and immutable storage. */
 export function assembleExpertPackage(input: CustomExpertInput, expectedSlug?: string): Record<string, string> {
-  const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? `custom-${crypto.randomUUID()}`, input.description, input.manifest)
+  const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? newExpertSlug(), input.description, input.manifest)
   const slug = agentSpecManifest(manifest).worker.suggested_name
   if (expectedSlug !== undefined && slug !== expectedSlug) throw new Error('AgentSpec 标识与专家不一致')
   const root = `experts/${slug}/`

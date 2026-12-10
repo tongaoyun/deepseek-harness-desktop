@@ -5,6 +5,7 @@ import { resolveContentCategory } from '@deepseek-harness/product/content-catego
 import { createExpertClientState, type ExpertClientState } from './client-state.ts'
 import { commitBulk } from './bulk-operations.ts'
 import { customCopyName } from './copy-name.ts'
+import { newExpertSlug } from '../package-manifest.ts'
 import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input } from './plugin-ui.ts'
@@ -812,15 +813,11 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     if (expert.custom) {
       readDetail(signal => props.remote.getCustomExpert(expert.slug, signal), (expert) => { setEditor({ expert, enabled, revision }) })
     } else {
-      readDetail(async signal => {
-        const source = await props.remote.exportExpert(expert.slug, signal)
-        if (!source.ok) return source
-        return props.remote.importExpert(source.value.files, signal)
-      }, value => {
+      readDetail(signal => props.remote.importExpert(expert.slug, signal), value => {
         const original = localizedExpertName(expert, props.getActive())
         const name = customCopyName(original, ` ${props.getActive() === 'zh' ? '副本' : 'copy'}`, current.experts.flatMap(item => [item.name, item.nameEn]))
         const manifest = value.manifest ? JSON.parse(value.manifest) as Record<string, unknown> : {}
-        manifest.worker = { ...(typeof manifest.worker === 'object' && manifest.worker !== null ? manifest.worker : {}), suggested_name: `custom-${crypto.randomUUID()}` }
+        manifest.worker = { ...(typeof manifest.worker === 'object' && manifest.worker !== null ? manifest.worker : {}), suggested_name: newExpertSlug() }
         setEditor({ expert: { ...value, slug: undefined, manifest: JSON.stringify(manifest), name, description: localizedExpertDescription(expert, props.getActive()).slice(0, 160), division: expert.division,
           emoji: expert.emoji || DEFAULT_EXPERT_EMOJI, avatar: expertAvatarIndexForDivision(expert.slug, expert.division) }, enabled: false, revision })
       })

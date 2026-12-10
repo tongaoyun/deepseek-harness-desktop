@@ -17,7 +17,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     getCustomExpert: (slug: string, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     getPrompt: (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<{ prompt: string; }>>
     getTeams: (signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
-    importExpert: (files: Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
+    importExpert: (source: string | Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     saveCustomExpert: (expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     saveTeam: (team: TeamInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
     setEnabled: (enabled: string[], expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<{ enabled: string[]; revision: number; }>>
@@ -32,7 +32,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'agencyAgents/getCustomExpert': (slug: string, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     'agencyAgents/getPrompt': (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<{ prompt: string; }>>
     'agencyAgents/getTeams': (signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
-    'agencyAgents/importExpert': (files: Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
+    'agencyAgents/importExpert': (source: string | Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     'agencyAgents/saveCustomExpert': (expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     'agencyAgents/saveTeam': (team: TeamInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
     'agencyAgents/setEnabled': (enabled: string[], expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<{ enabled: string[]; revision: number; }>>
@@ -52,7 +52,7 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'agencyAgents/getCustomExpert': TypertRemoteMethod<{ readonly 'slug': string }, CustomExpertInput>
   readonly 'agencyAgents/getPrompt': TypertRemoteMethod<{ readonly 'slug': string; readonly 'division': string }, { prompt: string; }>
   readonly 'agencyAgents/getTeams': TypertRemoteMethod<{  }, TeamSnapshot>
-  readonly 'agencyAgents/importExpert': TypertRemoteMethod<{ readonly 'files': Record<string, string> }, CustomExpertInput>
+  readonly 'agencyAgents/importExpert': TypertRemoteMethod<{ readonly 'source': string | Record<string, string> }, CustomExpertInput>
   readonly 'agencyAgents/saveCustomExpert': TypertRemoteMethod<{ readonly 'expert': CustomExpertInput; readonly 'enabled': boolean; readonly 'expectedRevision': number }, CatalogSnapshot>
   readonly 'agencyAgents/saveTeam': TypertRemoteMethod<{ readonly 'team': TeamInput; readonly 'enabled': boolean; readonly 'expectedRevision': number }, TeamSnapshot>
   readonly 'agencyAgents/setEnabled': TypertRemoteMethod<{ readonly 'enabled': string[]; readonly 'expectedRevision': number }, { enabled: string[]; revision: number; }>

@@ -156,7 +156,7 @@ const _deepseek_harness_product_experts_agencyAgents_getTeams_result$schema = ()
   'revision': z.number(),
 }))
 let _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema$value
-const _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema$value ??= z.record(z.string(), z.string()))
+const _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema$value ??= z.union([z.string(), z.record(z.string(), z.string())]))
 let _deepseek_harness_product_experts_agencyAgents_importExpert_result$schema$value
 const _deepseek_harness_product_experts_agencyAgents_importExpert_result$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_result$schema$value ??= z.object({
   'name': z.string(),
@@ -330,7 +330,7 @@ const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0_stric
 let _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema$value
 const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema$value ??= z.string())
 let _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema$value
-const _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema$value ??= z.record(z.string(), z.string()))
+const _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema$value ??= z.union([z.string(), z.record(z.string(), z.string())]))
 let _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_0_strict$schema$value
 const _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_0_strict$schema$value ??= z.strictObject({
   'name': z.string(),
@@ -436,7 +436,7 @@ const $remote = createTypertRemoteInfo({
         description: '删除完成后的最新目录。',
         jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":237,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":239,"column":9},
     },
     'agencyAgents/deleteTeam': {
       service: 'agencyAgents',
@@ -486,7 +486,7 @@ const $remote = createTypertRemoteInfo({
         description: '删除后的专家团快照。',
         jsonSchema: {"type":"object","properties":{"teams":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"constraints":{"type":"string"},"deliveryRequirements":{"type":"string"},"members":{"type":"array","items":{"type":"object","properties":{"expertSlug":{"type":"string"},"duty":{"type":"string"},"instructions":{"type":"string"},"expertVersion":{"type":"string"},"expertSha256":{"type":"string"}},"required":["expertSlug","duty","instructions"],"additionalProperties":true}},"examples":{"type":"array","items":{"type":"string"}},"coordinatorMode":{"type":"string","enum":["custom","template"]},"coordinatorTemplateId":{"type":"string","enum":["general","product","technical","content","data","research"]},"coordinatorTemplateVersion":{"type":"number","const":1},"coordinatorPrompt":{"type":"string"},"id":{"type":"string"},"company":{"type":"boolean"}},"required":["name","description","tags","goal","constraints","deliveryRequirements","members","examples","coordinatorMode","coordinatorTemplateId","coordinatorTemplateVersion","coordinatorPrompt","id"],"additionalProperties":true}},"enabledTeams":{"type":"array","items":{"type":"string"}},"enabledExperts":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["teams","enabledTeams","enabledExperts","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":170,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":172,"column":9},
     },
     'agencyAgents/exportExpert': {
       service: 'agencyAgents',
@@ -519,7 +519,7 @@ const $remote = createTypertRemoteInfo({
         description: 'Complete package and catalog metadata.',
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":62,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":64,"column":9},
     },
     'agencyAgents/exportTeam': {
       service: 'agencyAgents',
@@ -569,7 +569,7 @@ const $remote = createTypertRemoteInfo({
         description: 'Resource key and Base64-encoded files for company review.',
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":103,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":105,"column":9},
     },
     'agencyAgents/getCatalog': {
       service: 'agencyAgents',
@@ -602,7 +602,7 @@ const $remote = createTypertRemoteInfo({
         description: '当前个人和团队专家目录。',
         jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":190,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":192,"column":9},
     },
     'agencyAgents/getCustomExpert': {
       service: 'agencyAgents',
@@ -635,7 +635,7 @@ const $remote = createTypertRemoteInfo({
         description: '可编辑的个人专家正文和元数据。',
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":206,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":208,"column":9},
     },
     'agencyAgents/getPrompt': {
       service: 'agencyAgents',
@@ -685,7 +685,7 @@ const $remote = createTypertRemoteInfo({
         description: '经当前访问检查读取的专家正文。',
         jsonSchema: {"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":267,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":269,"column":9},
     },
     'agencyAgents/getTeams': {
       service: 'agencyAgents',
@@ -701,7 +701,7 @@ const $remote = createTypertRemoteInfo({
         description: '个人专家团和成员目录。',
         jsonSchema: {"type":"object","properties":{"teams":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"constraints":{"type":"string"},"deliveryRequirements":{"type":"string"},"members":{"type":"array","items":{"type":"object","properties":{"expertSlug":{"type":"string"},"duty":{"type":"string"},"instructions":{"type":"string"},"expertVersion":{"type":"string"},"expertSha256":{"type":"string"}},"required":["expertSlug","duty","instructions"],"additionalProperties":true}},"examples":{"type":"array","items":{"type":"string"}},"coordinatorMode":{"type":"string","enum":["custom","template"]},"coordinatorTemplateId":{"type":"string","enum":["general","product","technical","content","data","research"]},"coordinatorTemplateVersion":{"type":"number","const":1},"coordinatorPrompt":{"type":"string"},"id":{"type":"string"},"company":{"type":"boolean"}},"required":["name","description","tags","goal","constraints","deliveryRequirements","members","examples","coordinatorMode","coordinatorTemplateId","coordinatorTemplateVersion","coordinatorPrompt","id"],"additionalProperties":true}},"enabledTeams":{"type":"array","items":{"type":"string"}},"enabledExperts":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["teams","enabledTeams","enabledExperts","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":88,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":90,"column":9},
     },
     'agencyAgents/importExpert': {
       service: 'agencyAgents',
@@ -709,18 +709,18 @@ const $remote = createTypertRemoteInfo({
       invocation: { kind: 'direct' },
       parameters: [
         {
-          name: 'files',
-          description: 'Complete base64-encoded package files.',
+          name: 'source',
+          description: 'Catalog slug or complete base64-encoded files from a local import.',
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/importExpert:files',
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/importExpert:source',
             create: _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0$schema,
             jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/importExpert:files',
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/importExpert:source',
             create: _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema,
             jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
           },
@@ -801,7 +801,7 @@ const $remote = createTypertRemoteInfo({
         description: '成功提交后的最新目录。',
         jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":222,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":224,"column":9},
     },
     'agencyAgents/saveTeam': {
       service: 'agencyAgents',
@@ -868,7 +868,7 @@ const $remote = createTypertRemoteInfo({
         description: '保存后的专家团快照。',
         jsonSchema: {"type":"object","properties":{"teams":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"constraints":{"type":"string"},"deliveryRequirements":{"type":"string"},"members":{"type":"array","items":{"type":"object","properties":{"expertSlug":{"type":"string"},"duty":{"type":"string"},"instructions":{"type":"string"},"expertVersion":{"type":"string"},"expertSha256":{"type":"string"}},"required":["expertSlug","duty","instructions"],"additionalProperties":true}},"examples":{"type":"array","items":{"type":"string"}},"coordinatorMode":{"type":"string","enum":["custom","template"]},"coordinatorTemplateId":{"type":"string","enum":["general","product","technical","content","data","research"]},"coordinatorTemplateVersion":{"type":"number","const":1},"coordinatorPrompt":{"type":"string"},"id":{"type":"string"},"company":{"type":"boolean"}},"required":["name","description","tags","goal","constraints","deliveryRequirements","members","examples","coordinatorMode","coordinatorTemplateId","coordinatorTemplateVersion","coordinatorPrompt","id"],"additionalProperties":true}},"enabledTeams":{"type":"array","items":{"type":"string"}},"enabledExperts":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["teams","enabledTeams","enabledExperts","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":139,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":141,"column":9},
     },
     'agencyAgents/setEnabled': {
       service: 'agencyAgents',
@@ -918,7 +918,7 @@ const $remote = createTypertRemoteInfo({
         description: '已提交的启用选择及修订号。',
         jsonSchema: {"type":"object","properties":{"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["enabled","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":252,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":254,"column":9},
     },
     'agencyAgents/setTeamEnabled': {
       service: 'agencyAgents',
@@ -985,7 +985,7 @@ const $remote = createTypertRemoteInfo({
         description: '修改后的专家团快照。',
         jsonSchema: {"type":"object","properties":{"teams":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"constraints":{"type":"string"},"deliveryRequirements":{"type":"string"},"members":{"type":"array","items":{"type":"object","properties":{"expertSlug":{"type":"string"},"duty":{"type":"string"},"instructions":{"type":"string"},"expertVersion":{"type":"string"},"expertSha256":{"type":"string"}},"required":["expertSlug","duty","instructions"],"additionalProperties":true}},"examples":{"type":"array","items":{"type":"string"}},"coordinatorMode":{"type":"string","enum":["custom","template"]},"coordinatorTemplateId":{"type":"string","enum":["general","product","technical","content","data","research"]},"coordinatorTemplateVersion":{"type":"number","const":1},"coordinatorPrompt":{"type":"string"},"id":{"type":"string"},"company":{"type":"boolean"}},"required":["name","description","tags","goal","constraints","deliveryRequirements","members","examples","coordinatorMode","coordinatorTemplateId","coordinatorTemplateVersion","coordinatorPrompt","id"],"additionalProperties":true}},"enabledTeams":{"type":"array","items":{"type":"string"}},"enabledExperts":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["teams","enabledTeams","enabledExperts","revision"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":155,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":157,"column":9},
     },
   },
 }, z)

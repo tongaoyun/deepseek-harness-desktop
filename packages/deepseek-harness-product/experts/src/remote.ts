@@ -43,12 +43,14 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   }
 
   /** Import complete package bytes into a personal draft; saving remains explicit.
-   * @param files - Complete base64-encoded package files.
+   * @param source - Catalog slug or complete base64-encoded files from a local import.
    * @param signal - Native request cancellation.
    * @returns Editable package draft.
    */
   @Remote('importExpert')
-  async importExpert(files: Record<string, string>, signal: AbortSignal): Promise<CustomExpertInput> {
+  async importExpert(source: string | Record<string, string>, signal: AbortSignal): Promise<CustomExpertInput> {
+    signal.throwIfAborted()
+    const files = typeof source === 'string' ? (await this.exportExpert(source, signal)).files : source
     signal.throwIfAborted()
     return importExpertPackage(files)
   }
