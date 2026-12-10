@@ -472,12 +472,12 @@
         {
           "path": "docs/config-catalog.md",
           "before": "47b99f0def3279de28ad108f4de8f6fffeaee601047ffe6ac550f3994e2f50a4",
-          "after": "a39b204dfd8326d5586c69fb9ec3a6f55fc320129df5956d81acd6c3351a0182"
+          "after": "7a74721ef9e9d11bf30bf921397d72ed7c7dbda2ad5414de188c95b071a5ca62"
         },
         {
           "path": "docs/config-catalog.zh.md",
           "before": "6929d224dd6a2f39985a31ce58398485ef057412d1503f6b781c2488718199ee",
-          "after": "be6d836801584b61bcd946d4170818a5af6b0e8c47630702351955244709148d"
+          "after": "4ed5fd83108996d5ad455cd5d014ca35abdebfc1a136989ce907643dad475b42"
         },
         {
           "path": "docs/development.i18n.yaml",
@@ -1332,7 +1332,7 @@
         {
           "path": "scripts/no-unknown-casts.baseline.json",
           "before": "1482e5fa0aceaaf46f88e6c2fb6de0795c6d5370b58637690d865ed727115695",
-          "after": "dc3d37ea787463f39be60a2eac63e266d0160b4976a2bd0d1f3213ddecc22349"
+          "after": "452ababd8cf08f95212e62548c24baa1676aa0da3c05b81d92566cd506ab13f7"
         },
         {
           "path": "scripts/persistence-changes.spec.ts",

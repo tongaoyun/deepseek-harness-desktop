@@ -139,7 +139,7 @@ export interface Config {
   provider: string
   /** Division directory names to scan under `root`. */
   divisions: string[]
-  /** 可选的正整数绝对子代理深度上限；未设置时沿用 provider 的默认行为。 */
+  /** Positive safe-integer subagent depth limit; omission uses the provider default. */
   maxDepth?: number
   /** 按员工隔离的个人内容设置。 */
   personalLibraries?: Volatile<Record<string, unknown>>
@@ -155,7 +155,7 @@ export const Config = z.object({
   root: z.string().default(''),
   provider: z.string().default('spawn'),
   divisions: z.array(z.string()).default(DEFAULT_DIVISIONS),
-  maxDepth: z.natural().min(1),
+  maxDepth: z.natural().min(1).max(Number.MAX_SAFE_INTEGER),
   personalLibraries: z.any().default({}).volatile(),
 })
 
@@ -167,15 +167,6 @@ function resolveCatalogRoot(root: string): string | undefined {
   if (root.trim() !== '') return root
   const environmentRoot = process.env[ROOT_ENV]?.trim()
   return environmentRoot === '' ? undefined : environmentRoot
-}
-
-/** 规范化可选深度上限：配置表单的空值等同于未设置，其他值必须允许至少一层子代理。 */
-function normalizeMaxDepth(value: unknown): number | undefined {
-  if (value === undefined || value === null) return undefined
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw new Error(formatHost('zh', 'error.maxDepth'))
-  }
-  return value
 }
 
 /** Truncate a description by Unicode code points.
@@ -266,7 +257,7 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const maxDepth = normalizeMaxDepth(config.maxDepth)
+  const { maxDepth } = config
   const settingsNamespace = expertSettingsNamespace('agency-agents')
   const activeLocale = createHostLocaleReader(ctx)
   const teamTx = (key: string, values?: readonly unknown[]) => teamText(activeLocale(), key, values)

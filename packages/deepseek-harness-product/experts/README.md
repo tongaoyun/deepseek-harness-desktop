@@ -65,4 +65,8 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 
 在仓库根目录执行 `pnpm --filter @deepseek-harness/product-experts run build` 构建模块，执行 `pnpm exec vitest run packages/deepseek-harness-product/experts` 运行测试。Node.js 与 pnpm 版本由根目录配置统一管理，测试夹具位于 `tests/`。
 
+构建使用官方 `decoratorPlugin()` 转换装饰器，并通过 Typert 编译器校验专家 Remote 元数据。
+
+原生配置 Schema 校验可选的 `maxDepth`，取值为正安全整数；省略时沿用子代理提供方默认值。
+
 专家模块随桌面分发。[许可证](LICENSE) · [分发声明](NOTICE)

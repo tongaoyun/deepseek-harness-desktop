@@ -6356,7 +6356,7 @@ export interface Config {
   provider: string
   /** Division directory names to scan under `root`. */
   divisions: string[]
-  /** 可选的正整数绝对子代理深度上限；未设置时沿用 provider 的默认行为。 */
+  /** Positive safe-integer subagent depth limit; omission uses the provider default. */
   maxDepth?: number
   /** 按员工隔离的个人内容设置。 */
   personalLibraries?: Volatile<Record<string, unknown>>

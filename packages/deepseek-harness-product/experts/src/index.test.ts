@@ -61,7 +61,7 @@ function alphaSettings(enabled: readonly string[], locale?: 'zh' | 'en') {
   }
 }
 
-/** 测试里的宿主配置走 0.2 volatile 字段；已自带 get() 的配置保持原样。 */
+/** Registration fixtures expose live personal settings through a read-only config reference. */
 function applyOnHost(ctx: Context, config: Parameters<typeof apply>[1]): Promise<void> {
   // Registration fakes retain the production disposer contract for effect-owned tools.
   const register = ctx.tools.register.bind(ctx.tools)
@@ -79,8 +79,8 @@ function applyOnHost(ctx: Context, config: Parameters<typeof apply>[1]): Promise
 }
 
 describe('Config', () => {
-  it('配置 schema 拒绝零 maxDepth，避免设置界面展示为合法值', () => {
-    expect(() => z.resolve({ maxDepth: 0 }, Config, {})).toThrow()
+  it.each([0, -1, 0.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN])('原生配置校验拒绝无效 maxDepth：%s', (maxDepth) => {
+    expect(() => z.resolve({ maxDepth }, Config, {})).toThrow()
   })
 
   it('配置 schema 允许缺省 maxDepth，解析结果不含该字段', () => {
@@ -144,7 +144,7 @@ describe('官方实时设置读取', () => {
         provider: 'spawn',
         divisions: ['engineering'],
         personalLibraries: { get: () => ({ local: stored }) },
-      } as unknown as Parameters<typeof apply>[1])
+      })
       await expect(services.get('agencyAgentsLibrary')?.catalog()).resolves.toMatchObject({ enabled: ['reviewer'], revision: 4 })
       expect(configured).toEqual([{ auto: false }])
       stored.enabled = []
@@ -326,22 +326,6 @@ describe('summon_expert', () => {
       expect(description).not.toContain('Include all necessary context')
       expect(description).not.toContain('complete, self-contained')
     }
-  })
-
-  it('在注册阶段拒绝零 maxDepth，避免第一次委派才失败', async () => {
-    const ctx = {
-      tools: { register: () => undefined },
-      subagents: { getProvider: () => undefined },
-      systemPrompt: { section: () => undefined },
-      on: () => () => undefined,
-      settings: alphaSettings(['reviewer']),
-      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
-        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
-      },
-      reflect: { provide: () => undefined },
-    } as unknown as Context
-
-    await expect(applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'], maxDepth: 0 })).rejects.toThrow(formatHost('zh', 'error.maxDepth'))
   })
 
   it('分区筛选会去除空白并要求精确 division', async () => {
