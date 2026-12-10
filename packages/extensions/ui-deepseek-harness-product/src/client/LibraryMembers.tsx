@@ -8,6 +8,7 @@ import type { LibraryText } from './library-data.ts'
 import { readLibrary, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { productErrorMessage } from './product-errors.ts'
+import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 
@@ -190,20 +191,16 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
   const selectCandidate = useCallback((item: z.infer<typeof LibraryCandidateSchema>) => {
     if (!writing.current && !reading.current && !pending && readError === undefined) setSelected(item)
   }, [pending, readError])
-  const previousCandidatePage = useCallback(() => {
-    if (!reading.current && !writing.current && candidatePage > 1) setCandidatePage(candidatePage - 1)
-  }, [candidatePage])
-  const nextCandidatePage = useCallback(() => {
-    if (!reading.current && !writing.current && candidatePage < candidatePages) setCandidatePage(candidatePage + 1)
-  }, [candidatePage, candidatePages])
+  const changeCandidatePage = useCallback((value: number) => {
+    if (!reading.current && !writing.current) setCandidatePage(value)
+  }, [])
   const inviteMember = useCallback(() => {
     const id = type === 'COMPANY' ? current.companyId : subject
     if (id) void write('library.members.save', { subjectType: type, subjectId: id, role }, { kind: 'invite' })
   }, [current, role, subject, type, write])
-  const previousPage = useCallback(() => { if (!reading.current && !writing.current && page > 1) setPage(page - 1) }, [page])
-  const nextPage = useCallback(() => {
-    if (!reading.current && !writing.current && page < (members?.totalPages ?? 0)) setPage(page + 1)
-  }, [members, page])
+  const changeMemberPage = useCallback((value: number) => {
+    if (!reading.current && !writing.current) setPage(value)
+  }, [])
   const retryRead = useCallback(() => {
     if (!reading.current && !writing.current) setRevision(value => value + 1)
   }, [])
@@ -256,11 +253,8 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
             </LibraryItemButton>)}
             {!pending && readError === undefined && candidateItems?.length === 0 && <p>{t('libraryCandidatesEmpty')}</p>}
           </div>
-          <div className={css.libraryMemberPagination} hidden={candidatePage <= 1 && candidatePages <= 1}>
-            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage <= 1} onClick={previousCandidatePage}>{t('libraryPrevious')}</Button>
-            <span>{candidatePage} / {Math.max(1, candidatePages)}</span>
-            <Button variant="ghost" size="sm" aria-disabled={pending || busy || candidatePage >= candidatePages} onClick={nextCandidatePage}>{t('libraryNext')}</Button>
-          </div>
+          <LibraryPagination t={t} page={candidatePage} pages={candidatePages} locked={pending || busy}
+            className={css.libraryMemberPagination} onChange={changeCandidatePage} />
           <p className={css.libraryMemberSelected} aria-live="polite">{selected ? t('librarySelectedMember').replace('{name}', selected.name) : t('libraryChooseMember')}</p>
         </>}
         {mode !== 'transfer' && <div className={css.libraryMemberAccess}>
@@ -281,11 +275,8 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
           </li>)}</ul>
           {members?.data.length === 0 && <p>{t('libraryMembersEmpty')}</p>}
         </div>
-        <div className={css.libraryMemberPagination} hidden={page <= 1 && (members?.totalPages ?? 0) <= 1}>
-          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page <= 1} onClick={previousPage}>{t('libraryPrevious')}</Button>
-          <span>{page} / {Math.max(1, members?.totalPages ?? 0)}</span>
-          <Button variant="ghost" size="sm" aria-disabled={pending || busy || page >= (members?.totalPages ?? 0)} onClick={nextPage}>{t('libraryNext')}</Button>
-        </div>
+        <LibraryPagination t={t} page={page} pages={members?.totalPages ?? 0} locked={pending || busy}
+          className={css.libraryMemberPagination} onChange={changeMemberPage} />
       </div>
       <div className={css.libraryMemberFeedback}>
         {(readError !== undefined || writeError !== undefined) && <p role="alert" tabIndex={0} className={css.catalogError}>

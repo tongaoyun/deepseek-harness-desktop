@@ -15,7 +15,6 @@ export const zh = {
   librarySelectionConflict: '选择中包含同名文件或文件夹，请移除重复项后重选。',
 
   library: '资料库',
-  libraryHint: '集中保存文件，选择后交给 AI 使用。',
   libraryFileViews: '文件视图',
   libraryAccessed: '最近访问',
   librarySize: '大小',
@@ -177,7 +176,6 @@ export const en = {
   librarySelectionConflict: 'The selection contains matching file or folder names. Remove duplicates and select again.',
 
   library: 'Libraries',
-  libraryHint: 'Keep files together and select them for AI tasks.',
   libraryFileViews: 'File views',
   libraryAccessed: 'Last accessed',
   librarySize: 'Size',

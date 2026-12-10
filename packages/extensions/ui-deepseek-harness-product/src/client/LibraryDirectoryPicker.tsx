@@ -14,6 +14,7 @@ import { type LibraryText, type LibraryLocation, listLibraries, listLibraryEntri
 import { useResultFocus } from './useResultFocus.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { LibraryLoading } from './LibraryLoading.tsx'
+import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -245,16 +246,6 @@ export function LibraryDirectoryPicker({
     if (error?.folder) void openFolder(error.folder)
     else refresh()
   }, [error, navigationLocked, openFolder, pending, refresh])
-  const previousPage = useCallback(() => {
-    if (navigationLocked || pending || (location ? page : libraryPage) <= 1) return
-    if (location) setPage(value => Math.max(1, value - 1))
-    else setLibraryPage(value => Math.max(1, value - 1))
-  }, [libraryPage, location, navigationLocked, page, pending])
-  const nextPage = useCallback(() => {
-    if (navigationLocked || pending) return
-    if (location && page < pages) setPage(value => value + 1)
-    else if (!location && libraryPage < libraryPages) setLibraryPage(value => value + 1)
-  }, [libraryPage, libraryPages, location, navigationLocked, page, pages, pending])
   const closeFolder = useCallback(() => { preserveModalCloseFocus(); setCreatingFolder(false) }, [preserveModalCloseFocus])
   return (
     <section ref={root} tabIndex={-1} className={css.libraryBrowser} aria-label={t('library')}>
@@ -366,27 +357,8 @@ export function LibraryDirectoryPicker({
           location === undefined ? 'libraryDirectoryEmpty' : 'libraryFoldersEmpty',
         )}</p>}
       </div>
-      <div className={css.libraryPagination} hidden={(location ? page : libraryPage) <= 1 && (location ? pages : libraryPages) <= 1}>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-disabled={(location ? page : libraryPage) <= 1 || pending || navigationLocked}
-          onClick={previousPage}
-        >
-          {t('libraryPrevious')}
-        </Button>
-        <span>
-          {location ? page : libraryPage} / {Math.max(1, location ? pages : libraryPages)}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-disabled={(location ? page >= pages : libraryPage >= libraryPages) || pending || navigationLocked}
-          onClick={nextPage}
-        >
-          {t('libraryNext')}
-        </Button>
-      </div>
+      <LibraryPagination t={t} page={location ? page : libraryPage} pages={location ? pages : libraryPages}
+        locked={pending || navigationLocked || operationPending} variant="outline" onChange={location ? setPage : setLibraryPage} />
       {creatingFolder && location && <LibraryMutation kind="folder" location={location} t={t} renderFactorySlot={renderFactorySlot}
         onClose={closeFolder} onCommitted={committed} />}
     </section>

@@ -6,7 +6,10 @@ export const PRODUCT_PROTOCOL = 'deepseek-harness.native.v1' as const
 /** Credential reference shared by the desktop launcher and company model providers. */
 export const COMPANY_MODEL_KEY = 'DSH_PRODUCT_MODEL_API_KEY'
 
-/** Select the native provider for an exact model ID supplied by employee bootstrap. */
+/** Select the native provider for an employee model.
+ * @param model Exact model ID supplied by employee bootstrap.
+ * @returns The company DeepSeek provider for a deepseek- ID, or the company gateway for other IDs.
+ */
 export function companyModelProvider(model: string): 'product-deepseek' | 'product-gateway' {
   return model.startsWith('deepseek-') ? 'product-deepseek' : 'product-gateway'
 }

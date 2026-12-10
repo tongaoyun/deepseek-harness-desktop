@@ -5,6 +5,7 @@ import { type Library, type LibraryEntry } from '@deepseek-harness/product/libra
 import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { listLibraries, listLibraryEntries, listRecentFiles, readLibrary, readLibraryTrail, useLibraryRead, useLibraryRequests } from './library-data.ts'
 import { LibraryLoading } from './LibraryLoading.tsx'
+import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { productErrorMessage } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
@@ -181,10 +182,6 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
     if (failure?.folder) void openFolder(failure.folder)
     else setRevision(value => value + 1)
   }, [failure, locked, openFolder, pageRead])
-  const previousPage = useCallback(() => { if (!pending && !locked && page > 1) setPage(value => value - 1) }, [locked, page, pending])
-  const nextPage = useCallback(() => {
-    if (!pending && !locked && page < (result?.pages ?? 0)) setPage(value => value + 1)
-  }, [locked, page, pending, result])
   return <section ref={root} className={css.libraryFilePicker} aria-label={t('library')}>
     <div className={css.libraryPickerToolbar}>
       <div className={css.libraryPickerTabs} aria-disabled={locked}><SegmentedTabs<Source> size="sm" label={t('libraryFileViews')} value={source}
@@ -242,12 +239,6 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
         </tbody>
       </table>
     </div>
-    <div className={css.libraryPagination} hidden={page <= 1 && (result?.pages ?? 0) <= 1}>
-      <Button variant="outline" size="sm" aria-disabled={pending || locked || page <= 1}
-        onClick={previousPage}>{t('libraryPrevious')}</Button>
-      <span>{page} / {Math.max(1, result?.pages ?? 0)}</span>
-      <Button variant="outline" size="sm" aria-disabled={pending || locked || page >= (result?.pages ?? 0)}
-        onClick={nextPage}>{t('libraryNext')}</Button>
-    </div>
+    <LibraryPagination t={t} page={page} pages={result?.pages ?? 0} locked={pending || locked} variant="outline" onChange={setPage} />
   </section>
 }

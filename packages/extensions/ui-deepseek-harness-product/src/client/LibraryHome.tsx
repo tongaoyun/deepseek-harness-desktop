@@ -8,6 +8,7 @@ import type { LibraryText, LibraryLocation } from './library-data.ts'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import { LibraryPreview } from './LibraryPreview.tsx'
 import { LibraryDestination } from './LibraryDestination.tsx'
+import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryFileList, type LibraryItem } from './LibraryFileList.tsx'
 import { LibraryMembers } from './LibraryMembers.tsx'
@@ -368,10 +369,6 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     if (visibleDirectory) navigate({ library: visibleDirectory.location.library, parentId: null,
     }, []) }, [navigate, visibleDirectory])
   const searchFiles = useCallback((event: ChangeEvent<HTMLInputElement>) => { setQuery(event.target.value); setPage(1) }, [])
-  const previousPage = useCallback(() => { if (page > 1 && !pending) setPage(page - 1) }, [page, pending])
-  const nextPage = useCallback(() => {
-    if (!pending && page < (result?.totalPages ?? 0)) setPage(page + 1)
-  }, [page, pending, result])
   const closeTeam = useCallback(() => { prepareClose(); setTeamEditor(undefined) }, [prepareClose])
   const closeMembers = useCallback(() => { prepareClose(); setMembersLibrary(undefined) }, [prepareClose])
   const closePreview = useCallback(() => {
@@ -450,11 +447,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
           {...(result.directory ? { location: result.directory.location, trail: result.directory.trail ?? [] } : {})} dragProps={dragProps}
           directory={result.directory !== undefined} onOpen={open} {...(openLibrarySource ? { onSource: openLibrarySource } : {})}
           onEdit={editFile} />}
-        <div className={css.libraryPagination} hidden={page <= 1 && (result?.totalPages ?? 0) <= 1}>
-          <Button variant="ghost" aria-disabled={page <= 1 || pending} onClick={previousPage}>{t('libraryPrevious')}</Button>
-          <span>{page} / {Math.max(1, result?.totalPages ?? 0)}</span>
-          <Button variant="ghost" aria-disabled={pending || page >= (result?.totalPages ?? 0)} onClick={nextPage}>{t('libraryNext')}</Button>
-        </div>
+        <LibraryPagination t={t} page={page} pages={result?.totalPages ?? 0} locked={pending} size="md" onChange={setPage} />
       </div>
     </div>
     {teamEditor && <LibraryMutation renderFactorySlot={renderFactorySlot} kind={teamEditor.kind} t={t}

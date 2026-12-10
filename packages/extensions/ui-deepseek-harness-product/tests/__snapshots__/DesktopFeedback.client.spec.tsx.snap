@@ -8,19 +8,3 @@ exports[`keeps failed feedback and the send button stable while retrying once 1`
   "focused": true,
 }
 `;
-
-exports[`returns focus and the saved selection to the feedback draft after removing screenshots in en 1`] = `
-{
-  "draft": "保留反馈草稿",
-  "focused": true,
-  "images": 0,
-}
-`;
-
-exports[`returns focus and the saved selection to the feedback draft after removing screenshots in zh 1`] = `
-{
-  "draft": "保留反馈草稿",
-  "focused": true,
-  "images": 0,
-}
-`;

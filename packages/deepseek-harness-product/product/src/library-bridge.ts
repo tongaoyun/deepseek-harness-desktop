@@ -39,7 +39,12 @@ export async function readLibraryUploadLimit(api: DeepSeekHarnessApiClient, sign
   return z.number().int().positive().parse(await api.request('/api/v1/libraries/file-policy', { signal }))
 }
 
-/** Read the authorized entry and verify its requested library and entry IDs. */
+/** Read the authorized library entry.
+ * @param api Employee-authenticated client.
+ * @param identity Requested library and entry IDs.
+ * @param signal Request lifetime.
+ * @returns The entry validated against both requested IDs.
+ */
 export async function readLibraryEntry(
   api: DeepSeekHarnessApiClient,
   identity: z.infer<typeof LibraryIdentitySchema>,
@@ -51,7 +56,12 @@ export async function readLibraryEntry(
   return entry
 }
 
-/** Return whether the server acknowledged this access for the authenticated employee. */
+/** Record access to a library entry.
+ * @param api Employee-authenticated client.
+ * @param identity Library and entry IDs to record.
+ * @param signal Request lifetime.
+ * @returns Whether the server acknowledged the access.
+ */
 export async function recordLibraryAccess(
   api: DeepSeekHarnessApiClient,
   identity: z.infer<typeof LibraryIdentitySchema>,

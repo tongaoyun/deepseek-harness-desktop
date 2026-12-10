@@ -83,7 +83,11 @@ export function validateContentFiles(input: object, expectedSha256?: string): Re
   return files
 }
 
-/** Check that a nonempty file list belongs to the exact expert or team named by a validated resource key. */
+/** Check package ownership before accepting its files.
+ * @param resourceKey Validated expert or team key.
+ * @param paths Relative paths in the package.
+ * @returns Whether the list contains only this expert's files or exactly this team's JSON file.
+ */
 export function filesBelongToResource(resourceKey: string, paths: readonly string[]): boolean {
   if (resourceKey.startsWith('teams/')) return paths.length === 1 && paths[0] === resourceKey + '.json'
   return paths.length > 0 && paths.every(path => path.startsWith(resourceKey + '/'))

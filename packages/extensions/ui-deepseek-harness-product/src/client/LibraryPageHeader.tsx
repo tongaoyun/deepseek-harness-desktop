@@ -8,11 +8,11 @@ import css from '../DeepSeekHarnessProduct.module.css'
  * @param props Localized heading and available file actions.
  * @returns A page heading with optional authenticated actions.
  */
-export function LibraryPageHeader({ t, busy = false, onUpload, onGenerate, onMembers, onRename, title, icon }: {
+export function LibraryPageHeader({ t, busy, onUpload, onGenerate, onMembers, onRename, title, icon }: {
   readonly t: LibraryText
-  readonly title?: string
+  readonly title: string
   readonly icon?: ReactNode
-  readonly busy?: boolean
+  readonly busy: boolean
   readonly onMembers?: () => void
   readonly onRename?: () => void
   readonly onUpload?: () => void
@@ -22,11 +22,10 @@ export function LibraryPageHeader({ t, busy = false, onUpload, onGenerate, onMem
   return <header className={css.libraryPageHeader}>
     <div className={css.libraryPageIntro}>
       {icon && <span className={css.libraryTitleIcon} aria-hidden="true">{icon}</span>}
-      {title ? <h2 className={css.libraryPageTitle} aria-label={title}>{onRename
+      <h2 className={css.libraryPageTitle} aria-label={title}>{onRename
         ? <Button variant="ghost" className={css.libraryRenameTitle} aria-label={`${t('libraryRename')}: ${title}`}
           aria-disabled={busy} onClick={renameLibrary}>{title}</Button>
-        : title}</h2> : <h1 className={css.libraryPageTitle}>{t('library')}</h1>}
-      {!title && <p className={css.libraryPageDescription}>{t('libraryHint')}</p>}
+        : title}</h2>
     </div>
     {(onUpload || onGenerate || onMembers) && <div className={css.libraryPageActions}>
       {onMembers && <Button variant="ghost" onClick={onMembers}><IconUsersOutlineRegular size={16} />{t('libraryMemberList')}</Button>}

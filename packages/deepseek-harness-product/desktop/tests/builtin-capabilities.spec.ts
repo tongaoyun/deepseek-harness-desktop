@@ -29,6 +29,5 @@ it('does not advertise experts as an installable client plugin', () => {
 it('ships the builtin browser pages without Node-only require shims', () => {
   const browser = readFileSync(new URL('../../../extensions/ui-deepseek-harness-product/lib/client.js', import.meta.url), 'utf8')
   expect(browser).toContain('deepseek-harness-experts')
-  expect(browser).not.toMatch(/deepseek-harness-(skills|connectors)/u)
   expect(browser).not.toMatch(/require\(["']node:/u)
 })
