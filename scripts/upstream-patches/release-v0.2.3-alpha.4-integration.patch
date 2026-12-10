@@ -11320,7 +11320,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..0ea9d6e056f0c2c7ee0577c2c30e30dd8013c388 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6e64d94ee 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -12278,7 +12278,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..0ea9d6e056f0c2c7ee0577c2c30e30dd
          specifier: workspace:*
          version: link:../office-kit
        '@deepseek-ai/dsh-scope':
-@@ -16152,6 +16697,99 @@ importers:
+@@ -16152,6 +16697,96 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -12332,9 +12332,6 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..0ea9d6e056f0c2c7ee0577c2c30e30dd
 +      '@deepseek-ai/dsh-client-ui-settings':
 +        specifier: workspace:*
 +        version: link:../../client/ui-settings
-+      '@deepseek-ai/dsh-client-ui-settings-general':
-+        specifier: workspace:*
-+        version: link:../../client/ui-settings-general
 +      '@deepseek-ai/dsh-client-ui-sidebar':
 +        specifier: workspace:*
 +        version: link:../../client/ui-sidebar

@@ -2,11 +2,11 @@
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { desktopBuildVersionPrefix } from '../../desktop/scripts/desktop-build-version.mjs'
 import { loadDesktopPackageEnvironment, validateDesktopPackageEnvironment } from '../../desktop/scripts/desktop-package-environment.mjs'
-import { productSigningMode, productUpdateUrl, validateInternalSignature } from './update-release.mjs'
-import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
+import { productSigningMode, productUpdateMetadataFilename, productUpdateUrl, validateInternalSignature } from './update-release.mjs'
+import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory } from './package-targets.mjs'
 
 /**
  * Number an unpublished build without querying release storage.
@@ -52,7 +52,7 @@ export function artifactManifest(directory, target, commit, version, options = {
       if (record.signing !== 'internal' || record.notarized !== false) throw new Error('Invalid internal release completion record')
       validateInternalSignature(target, record.codeSigning, options.internalCertificateSHA256)
     }
-    const metadata = readFileSync(resolve(directory, target === 'win-x64' ? 'nightly.yml' : 'nightly-mac.yml'))
+    const metadata = readFileSync(resolve(directory, productUpdateMetadataFilename(target, version)))
     if (metadata.length > 64 * 1024) throw new Error('Native updater metadata exceeds limits')
     writeFileSync(resolve(directory, `${target}-nightly.yml`), metadata, { flag: 'wx' })
     update = { updateUrl, channel: 'nightly', ...(signing === 'internal' ? { codeSigning: record.codeSigning, notarized: false } : {}) }
@@ -103,13 +103,13 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
       writeFileSync(resolve(root, 'apps/desktop/.env.windows'), 'DSH_DESKTOP_APP_ID=com.instudio.deepseek-harness.desktop\n', { flag: 'wx' })
     }
     appendFileSync(environment.GITHUB_ENV, `PACKAGE_VERSION=${version}\n`)
-    appendFileSync(environment.GITHUB_ENV, `PACKAGE_ARTIFACT_DIRECTORY=${signing === 'signed' ? 'artifacts' : 'unsigned-artifacts'}\n`)
+    appendFileSync(environment.GITHUB_ENV, `PACKAGE_ARTIFACT_DIRECTORY=${relative(root, productArtifactDirectory(environment.PACKAGE_TARGET, signing, environment)).split(sep).join('/')}\n`)
     appendFileSync(environment.GITHUB_STEP_SUMMARY, `${signing} desktop acceptance build\n\nVersion: ${version}\n\nSource: ${commit}\n\n`)
   } else if (process.argv[2] === 'artifacts') {
     const target = process.env.PACKAGE_TARGET
     if (!PRODUCT_DESKTOP_TARGETS.includes(target)) throw new Error('Unsupported package target')
     const signing = productSigningMode(process.env.PACKAGE_SIGNING)
-    const directory = resolve(root, `apps/desktop/.desktop-build/targets/${target}/${signing === 'signed' ? 'artifacts' : 'unsigned-artifacts'}`)
+    const directory = productArtifactDirectory(target, signing)
     const manifest = artifactManifest(directory, target, commit, process.env.PACKAGE_VERSION,
       { signing, downloadRepository: process.env.PACKAGE_DOWNLOAD_REPOSITORY, internalCertificateSHA256: process.env.PACKAGE_INTERNAL_CERTIFICATE_SHA256 })
     writeFileSync(resolve(directory, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })

@@ -8,7 +8,7 @@ import { withInternalMacIdentity } from './internal-signing.mjs'
 import { writeInternalBuildRecord } from './internal-record.mjs'
 import { verifyInternalApplication } from './internal-package.mjs'
 import { parseDesktopPackageInvocation } from '../../desktop/scripts/package-target.ts'
-import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
+import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory } from './package-targets.mjs'
 const invocation = parseDesktopPackageInvocation(process.argv.slice(2))
 const target = invocation.target.name
 if (!PRODUCT_DESKTOP_TARGETS.includes(target)) throw new Error('Product desktop supports Windows x64 and macOS ARM64')
@@ -21,12 +21,12 @@ if (process.platform === 'darwin') mkdirSync(evidenceRoot, { recursive: true })
 const officeEvidence = process.platform === 'darwin' ? mkdtempSync(join(evidenceRoot, 'office-')) : undefined
 const packageAction = async (environment: NodeJS.ProcessEnv) => {
   const args = process.argv.slice(2)
-  if (!args.includes(target)) args.unshift(target)
-  if (environment.PACKAGE_SIGNING === 'internal' && !args.includes('--unsigned')) args.push('--unsigned')
-  if (environment.PACKAGE_SIGNING === 'internal' && !args.includes('--check')) {
-    rmSync(join(root, 'apps/desktop/.desktop-build/targets', target, 'unsigned-artifacts'), { recursive: true, force: true })
+  const internalDirectory = environment.PACKAGE_SIGNING === 'internal' ? productArtifactDirectory(target, 'internal', environment) : undefined
+  if (internalDirectory !== undefined && !invocation.unsigned) args.push('--unsigned')
+  if (internalDirectory !== undefined && !invocation.check) {
+    rmSync(internalDirectory, { recursive: true, force: true })
   }
-  if (target === 'mac-arm64' && process.platform === 'darwin' && !args.includes('--check')) {
+  if (target === 'mac-arm64' && process.platform === 'darwin' && !invocation.check) {
     const options = { cwd: root, stdio: 'inherit', env: environment } as const
     const scratch = mkdtempSync(join(evidenceRoot, 'cua-helper-'))
     const provider = join(root, 'packages/experimental/cua-macos')
@@ -81,15 +81,14 @@ const packageAction = async (environment: NodeJS.ProcessEnv) => {
     process.off('SIGTERM', stop)
   }
   if (process.exitCode === undefined || process.exitCode === 0) {
-    if (environment.PACKAGE_SIGNING === 'internal' && process.platform === 'darwin' && !args.includes('--check')) {
-      await verifyInternalApplication(join(root, 'apps/desktop/.desktop-build/targets', target, 'unsigned-artifacts',
-        'mac-arm64', 'DeepSeek Harness.app'), environment)
+    if (internalDirectory !== undefined && process.platform === 'darwin' && !invocation.check) {
+      await verifyInternalApplication(join(internalDirectory, 'mac-arm64', 'DeepSeek Harness.app'), environment)
     }
-    if (environment.PACKAGE_SIGNING === 'internal' && !args.some(arg => ['--check', '--dir', '--prepare-only'].includes(arg))) {
-      await writeInternalBuildRecord(root, args, environment)
+    if (internalDirectory !== undefined && !invocation.check && !invocation.directory && !invocation.prepareOnly) {
+      await writeInternalBuildRecord(root, internalDirectory, target, environment)
     }
   }
 }
-if (process.env.PACKAGE_SIGNING === 'internal' && process.platform === 'darwin' && !process.argv.includes('--check')) {
+if (process.env.PACKAGE_SIGNING === 'internal' && process.platform === 'darwin' && !invocation.check) {
   await withInternalMacIdentity(process.env, packageAction)
 } else await packageAction(process.env)

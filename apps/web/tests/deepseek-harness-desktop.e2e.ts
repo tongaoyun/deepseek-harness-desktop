@@ -20,7 +20,7 @@ import { contentIndex } from '../../../packages/deepseek-harness-product/product
 import { startMockLlmServer } from '@deepseek-ai/dsh-llm-mock-server'
 import { loadOptionalPatches } from '@deepseek-ai/dsh-app-boot'
 import { closeElectronAcceptance } from '../../product-desktop/scripts/close-electron.mjs'
-import { dialogWithButton, openEmployeeMenu, prepareNativeProductUpdate, type NativeProductUpdateQualification } from '../../product-desktop/tests/native-product-update.mjs'
+import { dialogWithButton, openEmployeeMenu, openNativeUpdateDialog, prepareNativeProductUpdate, type NativeProductUpdateQualification } from '../../product-desktop/tests/native-product-update.mjs'
 
 const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-catalog')
 
@@ -398,12 +398,9 @@ for (const { mode, installed, surface } of desktopCarriers) {
         expect(JSON.stringify(deviceReports)).not.toContain(secret)
         expect(deviceReports[0]?.deviceId).toMatch(/^[0-9a-f-]{36}$/u)
         expect(deviceReports[0]?.desktopVersion).toBe(applicationVersion)
-        await openEmployeeMenu(page)
-        expect(await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/, exact: true }).count()).toBe(1)
         const signing = z.enum(['signed', 'unsigned', 'internal']).default('unsigned').parse(process.env.PACKAGE_SIGNING)
         if (installed === undefined || signing === 'unsigned') {
-          await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/, exact: true }).click()
-          const updatePage = await dialogWithButton(app, /^(Close|关闭)$/)
+          const updatePage = await openNativeUpdateDialog(app, page, /^(Close|关闭)$/)
           await expect.poll(() => updatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
           await expect.poll(() => updatePage.locator('#title').textContent()).toMatch(/Could not check for updates\. Please try again later\.|检查更新失败，请稍后重试。/u)
           expect(await updatePage.locator('#technical-details').getAttribute('open')).toBeNull()
@@ -425,8 +422,9 @@ for (const { mode, installed, surface } of desktopCarriers) {
           await expect.poll(() => retriedUpdatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
           await retriedUpdatePage.locator('#close').click()
           await expect.poll(() => app!.windows().length).toBe(1)
-          await openEmployeeMenu(page)
         }
+        await openEmployeeMenu(page)
+        expect(await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/ }).count()).toBe(0)
         await page.getByRole('menuitem', { name: /^(Feedback|反馈)$/, exact: true }).click()
         const feedbackDialog = page.getByRole('dialog', { name: /^(Feedback|反馈)$/, exact: true })
         await feedbackDialog.getByLabel(/^(Message|反馈内容)$/, { exact: true }).fill('Desktop support acceptance')

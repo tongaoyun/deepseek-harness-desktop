@@ -1,8 +1,15 @@
 /** Assemble native updater metadata from verified, immutable product installers. */
+import { desktopUpdateMetadataFilename } from '../../desktop-publisher/src/desktop-auto-update-environment.mjs'
+import { desktopTargetPlatform } from '../../desktop/scripts/desktop-build-paths.mjs'
 import { createReadStream } from 'node:fs'
 import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { readFile } from 'node:fs/promises'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
+
+/** Name of the native updater feed produced for a nightly desktop build. */
+export function productUpdateMetadataFilename(target, version) {
+  return desktopUpdateMetadataFilename(version, desktopTargetPlatform(target).platform, 'nightly')
+}
 
 /**
  * Select the product's binary-only package; source repository visibility is independent.
@@ -87,7 +94,7 @@ export async function productUpdateFeeds(manifests, files, repository, version, 
     }
     if (entries.filter(entry => entry.url.endsWith(extension)).length !== 1) throw new Error(`Missing native ${extension} update payload`)
     if (manifest.target === 'win-x64' && entries.length !== 1) throw new Error('Unexpected Windows update payload')
-    const name = manifest.target === 'win-x64' ? 'nightly.yml' : 'nightly-mac.yml'
+    const name = productUpdateMetadataFilename(manifest.target, version)
     feeds.set(name, [...(feeds.get(name) ?? []), ...entries])
   }
   return [...feeds].map(([name, entries]) => {

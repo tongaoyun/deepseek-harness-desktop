@@ -1,6 +1,6 @@
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  Button, IconSettingsOutlineMedium, IconQuestionOutlineRegular, IconDownloadOutlineRegular,
+  Button, IconSettingsOutlineMedium, IconQuestionOutlineRegular,
   IconUserOutlineMedium, Menu, Modal, focusWithoutRing,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,9 +22,9 @@ type EmployeeStatus = { readonly phase: 'checking' | 'unavailable' }
  * Authorization retries retain their feedback, focused action and reserved label width.
  * If sign-in removes its directory entry, lost return focus uses the employee button or its page when the sidebar is inert.
  */
-export function DeepSeekHarnessSettingsMenu({ wide, settingsShortcut, openSettings, openSoftwareUpdate,
+export function DeepSeekHarnessSettingsMenu({ wide, settingsShortcut, openSettings,
   openEmployeeSignIn, subscribeEmployeeSignIn, t }:
-PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActions & { readonly openSoftwareUpdate?: () => Promise<void> }) {
+PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActions) {
   const [open, setOpen] = useState(false)
   const employeeButton = useRef<HTMLButtonElement>(null)
   const authorizationFocusArea = useRef<HTMLElement | null>(null)
@@ -60,9 +60,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   }, [])
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const feedbackAfterSignIn = useRef(false)
-  const [updateError, setUpdateError] = useState(false)
-  const [updatePending, setUpdatePending] = useState(false)
-  const operation = useRef({ live: true, pending: false })
   const [employee, setEmployee] = useState<EmployeeStatus>({ phase: 'checking' })
   const [loginVisible, setLoginVisible] = useState(false)
   const [authPending, setAuthPending] = useState(false)
@@ -142,21 +139,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       authorization.current = undefined
     }
   }, [finishAuthorization, requireSignIn])
-  useEffect(() => {
-    operation.current.live = true
-    return () => { operation.current.live = false }
-  }, [])
-  const update = useCallback(async () => {
-    if (openSoftwareUpdate === undefined || operation.current.pending) return
-    operation.current.pending = true
-    setUpdatePending(true); setUpdateError(false)
-    try { await openSoftwareUpdate() }
-    catch { if (operation.current.live) setUpdateError(true) }
-    finally {
-      operation.current.pending = false
-      if (operation.current.live) setUpdatePending(false)
-    }
-  }, [openSoftwareUpdate])
   const signedIn = employee.phase === 'ready' && employee.session.authenticated === true
   const employeeLabel = employee.phase === 'ready'
     ? signedIn ? employee.session.displayName?.trim() || t('employeeSignedIn') : t('employeeSignedOut')
@@ -172,14 +154,12 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       if (signedIn) setFeedbackOpen(true)
       else { feedbackAfterSignIn.current = true; openEmployeeSignIn() }
     }
-    if (id === 'software-update') void update()
-  }, [openEmployeeSignIn, openSettings, signOut, signedIn, update])
+  }, [openEmployeeSignIn, openSettings, signOut, signedIn])
   const closeLogin = useCallback(() => { cancelAuthorization(); setLoginVisible(false) }, [cancelAuthorization])
   const startSignIn = useCallback(() => { void signIn() }, [signIn])
   const closeFeedback = useCallback(() => { setFeedbackOpen(false) }, [])
   return <div className={css.menuRoot}>
     {signOutError && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
-    {updateError && <p role="alert" className={css.catalogError}>{t('softwareUpdateFailed')}</p>}
     <Menu open={open} side="top" portal autoFocus className={css.menuAnchor} listClassName={css.menuList}
       anchor={<button ref={employeeButton} type="button" className={css.menuTrigger} data-collapsed={!wide} title={employeeLabel}
         aria-label={employeeLabel} aria-haspopup="menu" aria-expanded={open}
@@ -191,9 +171,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         ...signedIn ? [] : [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineMedium size={16} /> }],
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineMedium size={16} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-        ...openSoftwareUpdate === undefined ? [] : [
-          { id: 'software-update', label: t('softwareUpdate'), icon: <IconDownloadOutlineRegular size={16} />, disabled: updatePending },
-        ],
         { id: 'feedback', label: t('feedbackTitle'), icon: <IconQuestionOutlineRegular size={16} /> },
         ...signedIn ? [{ id: 'signout', label: t('signOut'), icon: <IconUserOutlineMedium size={16} />, disabled: signOutPending }] : [],
       ]}

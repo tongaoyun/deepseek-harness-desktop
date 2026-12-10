@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { X509Certificate, createHash } from 'node:crypto'
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { resolve, join } from 'node:path'
 import { test } from 'node:test'
 import { dump, load } from 'js-yaml'
 import { internalCertificateIdentity, withInternalMacIdentity } from '../scripts/internal-signing.mjs'
 import { internalBuilderConfig, INTERNAL_APP_ID } from '../scripts/internal-package.mjs'
 import { validateSigningRunners } from '../scripts/signing-runners.mjs'
+import { desktopBuildVersionPrefix } from '../../desktop/scripts/desktop-build-version.mjs'
+import { writeInternalBuildRecord } from '../scripts/internal-record.mjs'
 import { artifactManifest } from '../scripts/github-package.mjs'
 import { collectDesktopRelease, RELEASE_TARGETS } from '../scripts/desktop-release.mjs'
 import { productUpdateUrl } from '../scripts/update-release.mjs'
@@ -21,6 +23,16 @@ const repository = 'example/harness-internal-downloads'
 const environment = { PACKAGE_SIGNING: 'internal', DSH_DESKTOP_UNSIGNED: '1',
   PACKAGE_DOWNLOAD_REPOSITORY: repository, PACKAGE_INTERNAL_CERTIFICATE_SHA256: pin,
   PRODUCT_INTERNAL_CERTIFICATE_SHA1: certificate.fingerprint.replaceAll(':', ''), PRODUCT_INTERNAL_KEYCHAIN: '/private/signing.keychain-db' }
+
+test('internal build records use the version emitted by the native packager', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'harness-build-record-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const product = JSON.parse(await readFile(new URL('../../desktop/package.json', import.meta.url), 'utf8')).version
+  const version = desktopBuildVersionPrefix(product) + '20261210.1'
+  await writeFile(join(directory, 'nightly.yml'), dump({ version }))
+  await writeInternalBuildRecord(resolve(import.meta.dirname, '../../..'), directory, 'win-x64', environment)
+  assert.equal(JSON.parse(await readFile(join(directory, 'win-x64-internal.json'), 'utf8')).version, version)
+})
 
 test('requires the fixed, valid, self-signed code-signing certificate', () => {
   assert.equal(internalCertificateIdentity(pem, pin, now).sha256, pin)

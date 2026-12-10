@@ -8,6 +8,9 @@ export const restartConfirmation: RegExp
  */
 export function openEmployeeMenu(page: Page): Promise<void>
 
+/** Open native updates and wait for the expected shell confirmation. */
+export function openNativeUpdateDialog(application: ElectronApplication, page: Page, button: RegExp): Promise<Page>
+
 interface UpdateDialogWindow {
   isClosed(): boolean
   url(): string

@@ -22,7 +22,7 @@ test('Host diagnostics retain builtin module identities in workspace and install
     'file:///Applications/Harness.app/Contents/Resources/app.asar/node_modules/@deepseek-harness/product-',
     'file:///C:/Harness/resources/app.asar/node_modules/@deepseek-harness/product-',
   ]) {
-    const modules = ['experts/lib/remote.js', 'experts/lib/index.js', 'skills/lib/index.js'].map(path => base + path)
+    const modules = ['experts/lib/remote.js', 'experts/lib/index.js'].map(path => base + path)
     const root = {}
     const output = join(directory, 'modules.json')
     recordHostModules({ root, effect: setup => setup(), appReady: { onReady: ready => ready() },

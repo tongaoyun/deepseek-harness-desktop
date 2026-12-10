@@ -107,8 +107,6 @@ export const zh = {
   companySubmitFailed: '未能确认提交结果，内容已保留，可以重试。',
 
   feedbackTitle: '反馈',
-  softwareUpdate: '检查更新',
-  softwareUpdateFailed: '无法打开检查更新，请重试。',
   feedbackCategory: '反馈类型',
   feedbackBug: '功能问题',
   feedbackSuggestion: '改进建议',
@@ -271,8 +269,6 @@ export const en = {
   companySubmitFailed: 'The result could not be confirmed. Your content is retained; retry to check.',
 
   feedbackTitle: 'Feedback',
-  softwareUpdate: 'Check for updates',
-  softwareUpdateFailed: 'Could not open the update check. Please retry.',
   feedbackCategory: 'Category',
   feedbackBug: 'Bug',
   feedbackSuggestion: 'Suggestion',

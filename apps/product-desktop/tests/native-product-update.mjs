@@ -37,6 +37,20 @@ export async function openEmployeeMenu(page) {
   await page.locator('button[data-collapsed][aria-haspopup="menu"]').click()
 }
 
+/** Open the shell-owned update dialog and propagate launch errors while waiting for its controls. */
+export async function openNativeUpdateDialog(application, page, button) {
+  const opening = windows
+    ? page.evaluate(() => globalThis.dshDesktop.updates.open())
+    : application.evaluate(({ Menu, BrowserWindow }) => {
+      const item = Menu.getApplicationMenu()?.items.flatMap(menu => menu.submenu?.items ?? [])
+        .find(menu => /^(?:Check for Updates|检查更新)…$/iu.test(menu.label))
+      if (!item?.enabled) throw new Error('Native update menu item is unavailable')
+      item.click(item, BrowserWindow.getFocusedWindow())
+    })
+  const dialog = dialogWithButton(application, button)
+  return Promise.race([dialog, opening.then(() => dialog)])
+}
+
 async function descendants(parent) {
   if (windows) {
     return windowsProcessDescendants(await windowsProcessSnapshot(), parent)
@@ -251,9 +265,7 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
       await page.locator(`[data-row-key="session:${session}"]`).click()
       await expect.poll(() => composer.textContent()).toBe(draft)
       console.log('Native product update: downloading the prepared next version')
-      await openEmployeeMenu(page)
-      await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/, exact: true }).click()
-      const install = await dialogWithButton(application, restartConfirmation)
+      const install = await openNativeUpdateDialog(application, page, restartConfirmation)
       assert.ok(requests.includes(payloadPath), 'Product update action must download the next version through its configured provider before restart confirmation')
       assert.ok(requests.includes('/github/releases/latest'), 'Product update must discover the release through its HTTPS API provider')
       assert.ok(requests.includes(`/github/releases/assets/${windows ? 1 : 2}`), 'Product update must parse its platform feed from the published API asset')
@@ -261,10 +273,8 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
       assert.equal(await application.evaluate(({ app }) => app.getVersion()), initialVersion)
       await expect.poll(() => composer.textContent()).toBe(draft)
       console.log('Native product update: cancelled restart retained the old version and draft')
-      await openEmployeeMenu(page)
       await expect.poll(() => application.windows().length).toBe(1)
-      await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/, exact: true }).click()
-      const ready = await dialogWithButton(application, restartConfirmation)
+      const ready = await openNativeUpdateDialog(application, page, restartConfirmation)
       const oldPid = application.process().pid
       initialPid = oldPid
       const previousSnapshot = windows ? await windowsProcessSnapshot() : undefined

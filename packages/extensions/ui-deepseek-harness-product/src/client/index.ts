@@ -12,7 +12,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
-import type { DesktopUpdateBridge } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { en, NS, zh } from '../locales.ts'
@@ -44,15 +43,13 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
   ctx.plugin(Experts, { PageAccess: EmployeeAccess })
-  const carrier = (globalThis as { dshDesktop?: { protocolVersion?: number; updates?: Pick<DesktopUpdateBridge, 'open'> } }).dshDesktop
-  const updates = carrier?.protocolVersion === 1 ? carrier.updates : undefined
   const employeeSignIn = createEmployeeSignInActions(ctx)
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     // The browser slot facade assigns the product's shadowing rank. Supplying
     // a fixed value here bypasses that rank and can leave the official account
     // launcher as the winner when the product package is reloaded.
     name: 'settings.launcher', locale: NS,
-    inject: () => ({ ...employeeSignIn, ...updates === undefined ? {} : { openSoftwareUpdate: () => updates.open() } }),
+    inject: () => employeeSignIn,
   }, DeepSeekHarnessSettingsMenu))
   const actions = createHarnessActions(ctx)
   const libraryOpeners = new Map<SessionId, () => void>()
