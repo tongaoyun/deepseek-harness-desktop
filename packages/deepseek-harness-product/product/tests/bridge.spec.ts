@@ -161,26 +161,15 @@ describe('DeepSeekHarnessProductBridge', () => {
   })
 
   it('requests the selected catalog page and size', async () => {
-    const requested: string[] = []
     const client = new DeepSeekHarnessApiClient({
       baseUrl: 'https://deepseek-harness.test',
       getSessionToken: () => undefined,
-      fetch: (input) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        requested.push(url)
-        const page = Number(new URL(url).searchParams.get('page'))
-        return Promise.resolve(new Response(JSON.stringify({
-          success: true,
-          data: page === 1 ? [{ id: 'one' }] : [{ id: 'two' }],
-          pageIndex: page,
-          pageSize: 1,
-          totalCount: 2,
-          totalPages: 2,
-        }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      fetch: async (input) => {
+        expect(String(input)).toBe('https://deepseek-harness.test/api/v1/libraries?page=2&size=1')
+        return Response.json({ success: true, data: [{ id: 'two' }], pageIndex: 2, pageSize: 1, totalCount: 2, totalPages: 2 })
       },
     })
     await expect(client.list<{ id: string }>('/api/v1/libraries', 2, 1)).resolves.toMatchObject({ data: [{ id: 'two' }], pageIndex: 2, pageSize: 1 })
-    expect(requested).toEqual(['https://deepseek-harness.test/api/v1/libraries?page=2&size=1'])
   })
 
   it('fails when a catalog page omits pagination metadata', async () => {

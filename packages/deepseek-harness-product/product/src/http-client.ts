@@ -161,20 +161,6 @@ export class DeepSeekHarnessApiClient {
     return { mediaType: response.headers.get('content-type') ?? 'application/octet-stream', byteLength }
   }
 
-  private async requestPage<T>(path: string, signal?: AbortSignal): Promise<PageResponse<T>> {
-    const body = await this.send<PageResponse<T>>(path, signal === undefined ? {} : { signal })
-    if (!Array.isArray(body.data)
-      || !Number.isSafeInteger(body.pageIndex) || body.pageIndex < 1
-      || !Number.isSafeInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > 100
-      || !Number.isSafeInteger(body.totalCount) || body.totalCount < 0
-      || !Number.isSafeInteger(body.totalPages) || body.totalPages < 0
-      || body.totalPages !== Math.ceil(body.totalCount / body.pageSize)
-      || body.data.length > body.pageSize) {
-      throw new DeepSeekHarnessApiError(502, 'INVALID_PAGE_RESPONSE', 'server page metadata is invalid')
-    }
-    return body
-  }
-
   /** Read the employee bootstrap document.
    * @param signal - Employee request lifetime.
    * @returns Unwrapped bootstrap data.
@@ -206,12 +192,25 @@ export class DeepSeekHarnessApiClient {
    * @param signal - Optional cancellation for the directory request.
    * @returns Unwrapped page response.
    */
-  list<T>(path: string, page = 1, size = 100, signal?: AbortSignal): Promise<PageResponse<T>> {
+  async list<T>(path: string, page = 1, size = 100, signal?: AbortSignal): Promise<PageResponse<T>> {
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 100) {
-      return Promise.reject(new RangeError('deepseek-harness product: page must be >= 1 and size must be between 1 and 100'))
+      throw new RangeError('deepseek-harness product: page must be >= 1 and size must be between 1 and 100')
     }
     const separator = path.includes('?') ? '&' : '?'
-    return this.requestPage<T>(`${path}${separator}page=${String(page)}&size=${String(size)}`, signal)
+    const body = await this.send<PageResponse<T>>(`${path}${separator}page=${String(page)}&size=${String(size)}`, signal === undefined ? {} : { signal })
+    if (!Array.isArray(body.data)
+      || !Number.isSafeInteger(body.pageIndex) || body.pageIndex < 1
+      || !Number.isSafeInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > 100
+      || !Number.isSafeInteger(body.totalCount) || body.totalCount < 0
+      || !Number.isSafeInteger(body.totalPages) || body.totalPages < 0
+      || body.totalPages !== Math.ceil(body.totalCount / body.pageSize)
+      || body.data.length > body.pageSize) {
+      throw new DeepSeekHarnessApiError(502, 'INVALID_PAGE_RESPONSE', 'server page metadata is invalid')
+    }
+    if (body.pageIndex !== page || body.pageSize !== size) {
+      throw new ProductError('INVALID_SERVER_RESPONSE', 'Page response does not match the request', false)
+    }
+    return body
   }
 }
 

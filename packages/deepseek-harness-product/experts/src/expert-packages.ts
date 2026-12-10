@@ -1,9 +1,10 @@
+import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Immutable personal AgentSpec files; Settings references are updated separately. */
 import { join } from 'node:path'
 import { agentSpecPrompt, contentDigest, validateContentFiles } from '@deepseek-harness/product/company-content'
 import { contentDirectory, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
-import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
+import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
 import { expertPackageFields } from './package-transfer.ts'
 import { assembleExpertPackage } from './package-manifest.ts'
 
@@ -65,7 +66,7 @@ export class ExpertPackageStore {
    */
   async readFiles(slug: string, hash: string, signal?: AbortSignal): Promise<Record<string, string>> {
     signal?.throwIfAborted()
-    if (!CUSTOM_EXPERT_SLUG.test(slug) || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error('Invalid expert package reference')
+    if (!agentSpecSlugSchema.safeParse(slug).success || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error('Invalid expert package reference')
     const employeeRoot = await this.root(), parent = join(employeeRoot, slug), root = join(parent, hash)
     await contentDirectory(employeeRoot)
     await contentDirectory(parent)

@@ -1,15 +1,15 @@
+import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
 import type { TypertRemoteCodecSpec, TypertRemoteMethodSpec } from '@deepseek-ai/dsh-typert-protocol'
 import { fitsEncodedContentLimits } from '@deepseek-harness/product/content-paths'
 import { z } from 'zod'
 import { TYPERT_REMOTE as generated } from './generated/typert.remote-client.js'
 import { teamInputSchema, teamSnapshotSchema } from './team-contract.ts'
-import { CUSTOM_EXPERT_SLUG, catalogSnapshotSchema, customExpertInputSchema, expertEditSchema } from './expert-contract.ts'
+import { catalogSnapshotSchema, customExpertInputSchema, expertEditSchema } from './expert-contract.ts'
 
 const enabledArraySchema = z.array(z.string())
 const revisionSchema = z.number().int().min(0)
 const enabledStateSchema = z.object({ enabled: enabledArraySchema, revision: revisionSchema })
-const customSlugSchema = z.string().regex(CUSTOM_EXPERT_SLUG)
 const teamIdSchema = z.string().min(1).max(128)
 
 type Methods = typeof generated.methods
@@ -24,8 +24,8 @@ type ValidationRules = {
 // Product semantics complement compiler-owned wire facts: TS cannot describe bounds,
 // UUIDs, defaults, transformations or exact-object checks. Missing/new parameters fail closed.
 const validationRules = {
-  'agencyAgents/importExpert': { parameters: { source: z.union([customSlugSchema, z.record(z.string(), z.string()).refine(fitsEncodedContentLimits)]) }, result: customExpertInputSchema },
-  'agencyAgents/exportExpert': { parameters: { slug: z.string().regex(CUSTOM_EXPERT_SLUG) }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()), catalog: z.record(z.string(), z.string()) }).strict() },
+  'agencyAgents/importExpert': { parameters: { source: z.union([agentSpecSlugSchema, z.record(z.string(), z.string()).refine(fitsEncodedContentLimits)]) }, result: customExpertInputSchema },
+  'agencyAgents/exportExpert': { parameters: { slug: agentSpecSlugSchema }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()), catalog: z.record(z.string(), z.string()) }).strict() },
   'agencyAgents/getTeams': { parameters: {}, result: teamSnapshotSchema },
   'agencyAgents/saveTeam': { parameters: { team: teamInputSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: teamSnapshotSchema },
   'agencyAgents/setTeamEnabled': { parameters: { id: teamIdSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: teamSnapshotSchema },
@@ -33,8 +33,8 @@ const validationRules = {
   'agencyAgents/exportTeam': { parameters: { id: teamIdSchema, expectedRevision: revisionSchema }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()) }).strict() },
   'agencyAgents/getCatalog': { parameters: { refreshCompany: z.boolean() }, result: catalogSnapshotSchema },
   'agencyAgents/saveCustomExpert': { parameters: { expert: customExpertInputSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: catalogSnapshotSchema },
-  'agencyAgents/deleteCustomExpert': { parameters: { slug: customSlugSchema, expectedRevision: revisionSchema }, result: catalogSnapshotSchema },
-  'agencyAgents/getCustomExpert': { parameters: { slug: customSlugSchema }, result: expertEditSchema },
+  'agencyAgents/deleteCustomExpert': { parameters: { slug: agentSpecSlugSchema, expectedRevision: revisionSchema }, result: catalogSnapshotSchema },
+  'agencyAgents/getCustomExpert': { parameters: { slug: agentSpecSlugSchema }, result: expertEditSchema },
   'agencyAgents/setEnabled': { parameters: { enabled: enabledArraySchema, expectedRevision: revisionSchema }, result: enabledStateSchema },
   'agencyAgents/getPrompt': { parameters: { slug: z.string().min(1).max(128), division: z.string().min(1).max(64) }, result: z.object({ prompt: z.string() }) },
 } satisfies ValidationRules

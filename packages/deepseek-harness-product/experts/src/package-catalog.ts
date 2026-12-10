@@ -2,7 +2,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { COMPANY_CONTENT_MAX_BYTES, companyResourceVersionSchema } from '@deepseek-harness/product/company-content'
-import { AGENT_SPEC_TEXT_MAX_BYTES, agentSpecManifest, agentSpecPrompt } from '@deepseek-harness/product/agent-spec'
+import { agentSpecSlugSchema, AGENT_SPEC_TEXT_MAX_BYTES, agentSpecManifest, agentSpecPrompt } from '@deepseek-harness/product/agent-spec'
 import { hasFileCode, readContentFile } from '@deepseek-harness/product/content-files'
 import type { ExpertSummary } from './expert-contract.ts'
 import { z } from 'zod'
@@ -35,7 +35,7 @@ export async function readPackageCatalog(root: string): Promise<Map<string, Expe
     metadata = [...index.resources, ...index.dependencies]
   } catch (error) { if (!hasFileCode(error, 'ENOENT')) throw error }
   for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.name)) throw new Error('专家包目录无效')
+    if (!entry.isDirectory() || !agentSpecSlugSchema.safeParse(entry.name).success) throw new Error('专家包目录无效')
     const bytes = await readContentFile(join(root, entry.name, 'manifest.json'), AGENT_SPEC_TEXT_MAX_BYTES)
     const manifest = agentSpecManifest(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     if (manifest.worker.suggested_name !== entry.name) throw new Error('AgentSpec 标识与目录不一致')

@@ -1,3 +1,4 @@
+import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { EXPERT_PACKAGE_SOURCE, readExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
 export { default as AgencyAgentsRemote } from './remote.ts'
 import { registerCreationTools } from './creation-tools.ts'
@@ -192,7 +193,7 @@ export function truncate(text: string, limit: number): string {
  * @returns Literal instructions and the resource directory.
  */
 export async function readExpertPrompt(root: string, slug: string, signal?: AbortSignal): Promise<{ prompt: string }> {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) throw new Error('Invalid expert identifier')
+  if (!agentSpecSlugSchema.safeParse(slug).success) throw new Error('Invalid expert identifier')
   return readPackagePrompt(join(root, slug), signal)
 }
 

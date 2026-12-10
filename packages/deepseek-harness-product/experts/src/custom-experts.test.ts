@@ -445,6 +445,8 @@ describe("兼容与恢复入口", () => {
     const record = { ...metadata, packageVersion: '0.0.0-' + 'a'.repeat(56), packageSha256: 'a'.repeat(64), slug: 'custom-00000000-0000-4000-8000-000000000001' };
     expect(() => validateAgencySettings({ enabled: [], customExperts: [record, { ...record, slug: 'custom-00000000-0000-4000-8000-000000000002' }] }, 'en')).toThrow('already in use');
     expect(customExpertInputSchema.safeParse({ ...input, slug: '../invalid' }).success).toBe(false);
+    expect(customExpertInputSchema.safeParse({ ...input, slug: 'a'.repeat(80) }).success).toBe(true);
+    expect(customExpertInputSchema.safeParse({ ...input, slug: 'a'.repeat(81) }).success).toBe(false);
   });
   it("自定义搜索不匹配内部 custom slug，名称仍可搜索", () => {
     const expert = { ...builtin, slug: 'custom-00000000-0000-4000-8000-000000000001', divisionEn: 'Engineering' };

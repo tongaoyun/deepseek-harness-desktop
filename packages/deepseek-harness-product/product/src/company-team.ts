@@ -1,3 +1,4 @@
+import { agentSpecSlugSchema } from './agent-spec.ts'
 import { contentPackageVersion } from './content-paths.ts'
 import { z } from 'zod'
 
@@ -77,7 +78,7 @@ export const publishedTeamSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(80),
   team: teamInputSchema.safeExtend({
     id: z.never().optional(),
-    members: z.array(teamMemberSchema.safeExtend({ expertSlug: text(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u) })
+    members: z.array(teamMemberSchema.safeExtend({ expertSlug: z.string().trim().pipe(agentSpecSlugSchema) })
       .required({ expertVersion: true, expertSha256: true })
       .refine(member => member.expertVersion === contentPackageVersion(member.expertSha256))).min(2).max(8)
       .refine(items => new Set(items.map(item => item.expertSlug)).size === items.length),

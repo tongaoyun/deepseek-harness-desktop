@@ -1,3 +1,4 @@
+import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/company-content'
@@ -6,7 +7,7 @@ import { newExpertSlug } from './package-manifest.ts'
 import { teamText } from './team-i18n.ts'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { z } from 'zod'
-import { CUSTOM_EXPERT_LIMIT, CUSTOM_EXPERT_SLUG, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.ts'
+import { CUSTOM_EXPERT_LIMIT, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.ts'
 import { ZH_DIVISION } from './names.ts'
 
 export const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
@@ -126,7 +127,7 @@ export function createExpertLibrary(
     return projectExpertCatalog(projectCatalog(catalogExperts), state, store.revision())
   }
   const assertWritable = (slug: string): void => {
-    if (!CUSTOM_EXPERT_SLUG.test(slug)) throw customError('readonly', locale())
+    if (!agentSpecSlugSchema.safeParse(slug).success) throw customError('readonly', locale())
   }
   const persist = async (state: ReturnType<typeof read>, revision: number, catalogExperts: readonly ExpertSummary[], signal?: AbortSignal): Promise<CatalogSnapshot> => {
     signal?.throwIfAborted()

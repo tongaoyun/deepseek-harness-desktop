@@ -1,8 +1,9 @@
 /** AgentSpec package import and export over native Remote. */
+import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { join } from 'node:path'
 import { agentSpecManifest, validateContentFiles } from '@deepseek-harness/product/company-content'
 import { readContentTree } from '@deepseek-harness/product/content-files'
-import { CUSTOM_EXPERT_SLUG, customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
+import { customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
 import { expertDescriptionSummary } from './package-manifest.ts'
 
 /** Product package access, including complete reference and template files. */
@@ -49,7 +50,7 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
  * @returns Validated base64-encoded package files.
  */
 export async function readExpertPackage(root: string, slug: string, signal: AbortSignal, expectedSha256?: string): Promise<Record<string, string>> {
-  if (!CUSTOM_EXPERT_SLUG.test(slug)) throw new Error('专家标识无效')
+  if (!agentSpecSlugSchema.safeParse(slug).success) throw new Error('专家标识无效')
   const { files } = await readContentTree(join(root, slug), undefined, signal)
   return validateContentFiles(Object.fromEntries(Object.entries(files).map(([path, value]) => [`experts/${slug}/${path}`, value])), expectedSha256)
 }

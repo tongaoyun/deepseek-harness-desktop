@@ -1,12 +1,11 @@
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
-import { agentSpecSoulSchema, agentSpecTextSchema } from '@deepseek-harness/product/agent-spec'
+import { agentSpecSlugSchema, agentSpecSoulSchema, agentSpecTextSchema } from '@deepseek-harness/product/agent-spec'
 import { z } from 'zod'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
 /** Host 与 Client 共用的自定义专家数据契约，不包含运行时服务依赖。 */
 export const DEFAULT_EXPERT_EMOJI = '🧩'
 export const CUSTOM_EXPERT_LIMIT = 200
-export const CUSTOM_EXPERT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 /** 允许一个完整 Emoji（含肤色、旗帜和 ZWJ 组合），拒绝普通文本和多图标。 */
@@ -18,7 +17,7 @@ export function isExpertEmoji(value: string): boolean {
 const nameSchema = z.string().trim().min(1).max(40).refine(value => !/[@\r\n\u0000-\u001f\u007f]/u.test(value))
 /** Editable metadata and bounded UTF-8 AgentSpec text, shared by Host and Client. */
 export const customExpertInputSchema = z.object({
-  slug: z.string().regex(CUSTOM_EXPERT_SLUG).optional(),
+  slug: agentSpecSlugSchema.optional(),
   name: nameSchema,
   description: z.string().trim().min(1).max(160),
   division: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u),
@@ -35,7 +34,7 @@ export const customExpertInputSchema = z.object({
 
 /** Settings persist display fields and immutable file coordinates only. */
 export const customExpertSchema = customExpertInputSchema.omit({ prompt: true, agents: true, manifest: true, resources: true }).extend({
-  slug: z.string().regex(CUSTOM_EXPERT_SLUG),
+  slug: agentSpecSlugSchema,
   packageVersion: z.string().regex(/^0\.0\.0-[a-f0-9]{56}$/u),
   packageSha256: z.string().regex(/^[a-f0-9]{64}$/u),
 }).refine(value => value.packageVersion === contentPackageVersion(value.packageSha256))
@@ -49,7 +48,7 @@ export const expertSummarySchema = z.object({
   emoji: z.string(), division: z.string(), divisionZh: z.string(),
   packageVersion: z.string().optional(), packageSha256: z.string().optional(),
   /** Stable package identifier for a team member whose runtime slug is team-scoped. */
-  packageSlug: z.string().regex(CUSTOM_EXPERT_SLUG).optional(),
+  packageSlug: agentSpecSlugSchema.optional(),
   company: z.boolean().optional(),
   teamMember: z.boolean().optional(),
   conflict: z.boolean().optional(),
@@ -62,7 +61,7 @@ export const catalogSnapshotSchema = z.object({
 })
 /** Revision-checked expert directory and enabled selection returned by the Host. */
 export type CatalogSnapshot = z.infer<typeof catalogSnapshotSchema>
-export const expertEditSchema = customExpertInputSchema.extend({ slug: z.string().regex(CUSTOM_EXPERT_SLUG) })
+export const expertEditSchema = customExpertInputSchema.extend({ slug: agentSpecSlugSchema })
 
 const messages = {
   invalid: ['请检查名称、简介、分类和提示词。', 'Check the name, description, category and prompt.'],

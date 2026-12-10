@@ -21,32 +21,13 @@ const version = z.number().int().positive()
 function reply(valid: boolean): void {
   if (!valid) throw new ProductError('INVALID_SERVER_RESPONSE', 'Library response does not match the request', false)
 }
-function pageReply(
-  value: {
-    pageIndex: number
-    pageSize: number
-    totalCount: number
-    totalPages: number
-    data: readonly { id: string }[]
-  },
-  page: number,
-  size: number,
-): void {
-  reply(
-    value.pageIndex === page &&
-      value.pageSize === size &&
-      value.totalPages === Math.ceil(value.totalCount / size) &&
-      value.data.length <= size &&
-      new Set(value.data.map(row => row.id)).size === value.data.length,
-  )
+function uniqueRows(ids: readonly string[]): void {
+  reply(new Set(ids).size === ids.length)
 }
 const libraryIdentity = z.object({ libraryId: id }).strict()
 const paging = {
   page: z.number().int().min(1).max(1_000_000).default(1),
   size: z.number().int().min(1).max(100).default(20),
-}
-const write = {
-  name,
 }
 const key = z.string().regex(/^[A-Za-z0-9._~-]{16,128}$/u)
 /** Read the current server upload policy for the authenticated employee.
@@ -109,7 +90,7 @@ export async function invokeLibrary(
     const result = LibraryFilePageSchema.parse(await api.list(
       `/api/v1/library-files?${new URLSearchParams(filters)}`, page, size, signal,
     ))
-    pageReply({ ...result, data: result.data.map(row => row.entry) }, page, size)
+    uniqueRows(result.data.map(row => row.entry.id))
     return result
   }
   if (method === 'library.entries.access') {
@@ -135,7 +116,7 @@ export async function invokeLibrary(
         signal,
       ),
     )
-    pageReply(result, query.page, query.size)
+    uniqueRows(result.data.map(row => row.id))
     return result
   }
   if (method === 'library.get') {
@@ -145,7 +126,7 @@ export async function invokeLibrary(
     return result
   }
   if (method === 'library.create') {
-    const { key: requestKey, ...body } = z.object({ ...write, key }).strict().parse(input)
+    const { key: requestKey, ...body } = z.object({ name, key }).strict().parse(input)
     const result = LibrarySchema.parse(await api.request('/api/v1/libraries', json(body, 'POST', requestKey)))
     reply(result.scope === 'TEAM' && result.role === 'OWNER' && result.canManage && result.name === body.name)
     return result
@@ -153,7 +134,7 @@ export async function invokeLibrary(
   if (method === 'library.memberOptions.employees') {
     const { query, page, size } = z.object({ query: z.string().max(180).default(''), ...paging }).strict().parse(input)
     const result = LibraryCandidatePageSchema.parse(await api.list(`/api/v1/libraries/member-options/employees?${new URLSearchParams({ query })}`, page, size, signal))
-    pageReply(result, page, size)
+    uniqueRows(result.data.map(row => row.id))
     return result
   }
   if (method === 'library.memberOptions.departments') {
@@ -163,7 +144,7 @@ export async function invokeLibrary(
   if (method === 'library.members.list') {
     const { libraryId, query, page, size } = z.object({ libraryId: id, query: z.string().max(180).default(''), ...paging }).strict().parse(input)
     const result = LibraryMemberPageSchema.parse(await api.list(`/api/v1/libraries/${libraryId}/members?${new URLSearchParams({ query })}`, page, size, signal))
-    pageReply({ ...result, data: result.data.map(row => ({ id: `${row.subjectType}:${row.subjectId}` })) }, page, size)
+    uniqueRows(result.data.map(row => `${row.subjectType}:${row.subjectId}`))
     return result
   }
   if (method === 'library.members.save' || method === 'library.members.remove' || method === 'library.owner.transfer') {
@@ -185,7 +166,7 @@ export async function invokeLibrary(
   }
   if (method === 'library.update') {
     const { libraryId, ...body } = z
-      .object({ libraryId: id, ...write, version })
+      .object({ libraryId: id, name, version })
       .strict()
       .parse(input)
     const result = LibrarySchema.parse(await api.request(`/api/v1/libraries/${libraryId}`, json(body, 'PUT')))
@@ -223,7 +204,7 @@ export async function invokeLibrary(
     const result = LibraryEntryPageSchema.parse(
       await api.list(`/api/v1/libraries/${libraryId}/entries?${params}`, query.page, query.size, signal),
     )
-    pageReply(result, query.page, query.size)
+    uniqueRows(result.data.map(row => row.id))
     reply(
       result.data.every(
         row =>
