@@ -7,19 +7,19 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import { SettingsConflictError } from '@deepseek-ai/dsh-settings'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
+import { credentialRef, normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { catalogModelInfo, registerDeepSeekProvider, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
-import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
+import { COMPANY_MODEL_KEY } from '@deepseek-harness/product/protocol'
 import z from '@deepseek-ai/schemastery'
 
 interface Options { baseURL: string; models: [string, ...string[]] }
-const COMPANY_KEY = 'DSH_PRODUCT_MODEL_API_KEY'
+const companyCredential = credentialRef(COMPANY_MODEL_KEY)
 export const name = 'product-inference-default'
-export const inject = ['agentDefaultModel', 'llm', 'settings']
+export const inject = ['agentDefaultModel', 'credentials', 'llm', 'settings']
 export const Config = z.object({
   baseURL: z.string().required(),
   models: z.array(z.string().required()).min(1).required(),
-  apiKeyEnv: z.const(COMPANY_KEY).role('credential-ref').default(COMPANY_KEY).volatile(),
+  apiKeyEnv: z.const(COMPANY_MODEL_KEY).role('credential-ref').default(COMPANY_MODEL_KEY).volatile(),
 })
 
 /** Keep native adapters and valid user selections while adding company models.
@@ -51,12 +51,12 @@ export function apply(ctx: Context, config: Options): void {
     const options = resolveAdapterOptions({ baseURL: config.baseURL, models: deepseek.map(id => ({ id, name: id })) })
     registerDeepSeekProvider(ctx, 'product-deepseek', {
       providerName: 'Enterprise DeepSeek', options: () => options,
-      resolveAuth: () => {
-        const key = launchEnvironmentOf(ctx).getFrom(COMPANY_KEY, ['process'])?.value
+      resolveAuth: async () => {
+        const key = (await ctx.credentials.resolve(companyCredential))?.value
         if (key === undefined) throw new LlmError('Company model credentials are unavailable; restart and sign in with DingTalk.', 'MISSING_CREDENTIAL')
         const checked = normalizeApiKey(key)
         if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'MISSING_CREDENTIAL')
-        return Promise.resolve({ headers: { 'x-api-key': checked.value } })
+        return { headers: { 'x-api-key': checked.value } }
       },
       discoverModels: provider => Promise.resolve(options.models.map(model => catalogModelInfo(provider, model))),
     })

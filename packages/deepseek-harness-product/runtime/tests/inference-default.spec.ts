@@ -90,7 +90,7 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
   const ctx = await start()
   const configure = async (rows: object[]) => {
     const saved = loadOptionalPatches('test', profile.patchPath)?.filter(row => row.insert === undefined) ?? []
-    await writeFile(profile.patchPath, JSON.stringify([{ insert: rows }, ...saved]))
+    await writeFile(profile.patchPath, JSON.stringify([{ insert: [{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: home, watch: false } }, ...rows] }, ...saved]))
     await reconcileProfilePatches(ctx, readProfilePatches('test', profile), 'test')
     await ctx.loader.await()
   }
@@ -126,10 +126,9 @@ it('adds company providers through native Loader and Settings while retaining pe
 })
 
 it.each([true, false])('uses native provider credential detection for a DeepSeek-only company catalog with company key present: %s', async (present) => {
-  const { ctx, configure, profile } = await fixture({ provider: 'personal', model: 'personal-model' }, present ? { DSH_PRODUCT_MODEL_API_KEY: 'company-model-key' } : {})
+  const { ctx, configure } = await fixture({ provider: 'personal', model: 'personal-model' }, present ? { DSH_PRODUCT_MODEL_API_KEY: 'company-model-key' } : {})
   const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
-  const credentials = { id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } }
-  await configure([credentials, ...company(['deepseek-v4-flash'])])
+  await configure(company(['deepseek-v4-flash']))
   expect([...ctx.loader.entries()].find(entry => entry.options.id === 'product-inference-default')?.fiber?.state).toBe(FiberState.ACTIVE)
   expect(errors).not.toHaveBeenCalled()
   expect(ctx.llm.listConfigurableProviders()).toContainEqual({ provider: 'product-deepseek', displayName: 'Enterprise DeepSeek',
@@ -140,15 +139,25 @@ it.each([true, false])('uses native provider credential detection for a DeepSeek
   expect(await ctx.credentials.describe(credentialRef('DEEPSEEK_API_KEY'))).toMatchObject({ configured: false })
   expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: present,
     ...present ? { source: 'env' } : {} })
-  await configure([credentials])
+  await configure([])
   expect(ctx.llm.listConfigurableProviders().map(row => row.provider)).not.toContain('product-deepseek')
   expect(ctx.settings.describe().map(row => row.ns)).not.toContain('product-inference-default')
 })
 
+it('requires the credential service to release the company key for a DeepSeek request', async () => {
+  const { ctx, configure } = await fixture({ provider: 'personal', model: 'personal-model' })
+  await configure(company(['deepseek-v4-flash']))
+  const resolve = vi.spyOn(ctx.credentials, 'resolve').mockResolvedValue(undefined)
+  const chunks = []
+  for await (const chunk of ctx.llm.stream({ provider: 'product-deepseek', model: 'deepseek-v4-flash', messages: [] })) chunks.push(chunk)
+  expect(resolve).toHaveBeenCalledWith(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))
+  expect(chunks.find(chunk => chunk.type === 'finish')).toMatchObject({ reason: { kind: 'error', failure: { code: 'MISSING_CREDENTIAL' } } })
+})
+
 it('loads a generic-only company route without writing personal model settings', async () => {
-  const { ctx, configure, profile } = await fixture({ provider: 'personal', model: 'personal-model' })
+  const { ctx, configure } = await fixture({ provider: 'personal', model: 'personal-model' })
   const edit = vi.spyOn(ctx.configEditor, 'edit')
-  await configure([{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } }, ...company(['gpt-example'])])
+  await configure(company(['gpt-example']))
   expect(ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
   expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-deepseek')
   expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: true })
@@ -191,8 +200,7 @@ it.each(['current-employee-key', '', undefined])('uses only the signed-in employ
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Fixture listener did not bind TCP')
   const url = `http://127.0.0.1:${address.port}/v1`
-  await configure([{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } },
-    ...company(['gpt-example'], url)])
+  await configure(company(['gpt-example'], url))
   await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
   const companyKey = credentialRef('DSH_PRODUCT_MODEL_API_KEY')
   expect(await ctx.credentials.resolve(companyKey)).toEqual(present ? { value: 'current-employee-key', source: 'env' } : undefined)

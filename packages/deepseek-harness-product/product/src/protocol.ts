@@ -3,6 +3,9 @@
 /** Protocol identifier for the product desktop bridge. */
 export const PRODUCT_PROTOCOL = 'deepseek-harness.native.v1' as const
 
+/** Credential reference shared by the desktop launcher and company model providers. */
+export const COMPANY_MODEL_KEY = 'DSH_PRODUCT_MODEL_API_KEY'
+
 /** Maximum employee browser-authorization duration, shared by main and its callers. */
 export const DINGTALK_AUTHORIZATION_TIMEOUT_MS = 5 * 60_000
 

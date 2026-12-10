@@ -34,7 +34,7 @@ Office 预览在暂存文件清理失败时提示重启桌面端。操作和清�
 
 ## 公司模型
 
-公司 DeepSeek 模型使用 DSH 官方适配器。其他公司模型由 DSH 的 `llm-pi-ai/provider` 加载为 `product-gateway` 路由，随桌面启动配置生效。公司密钥 `DSH_PRODUCT_MODEL_API_KEY` 只从员工进程环境读取。个人密钥和第三方授权由 DSH 凭据存储管理。
+公司 DeepSeek 模型使用 DSH 官方适配器。其他公司模型由 DSH 的 `llm-pi-ai/provider` 加载为 `product-gateway` 路由，随桌面启动配置生效。两条路由都通过 DSH 凭据服务取得 `DSH_PRODUCT_MODEL_API_KEY`。它由桌面登录提供，只读取当前员工的进程环境。个人密钥和第三方授权由 DSH 凭据存储管理。
 
 会话沿用用户保存的有效模型和推理强度。默认模型被 DSH 判定为无效，或首次启动且个人路由没有可用模型时，使用公司默认模型。配置保存失败会停止本次创建，用户可以重试。
 

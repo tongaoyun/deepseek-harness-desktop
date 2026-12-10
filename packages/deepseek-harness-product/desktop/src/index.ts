@@ -10,7 +10,7 @@ import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_COPY, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
 import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
-import { DINGTALK_AUTHORIZATION_TIMEOUT_MS, isProductRuntimeMethod, type ProductSession } from '@deepseek-harness/product/protocol'
+import { COMPANY_MODEL_KEY, DINGTALK_AUTHORIZATION_TIMEOUT_MS, isProductRuntimeMethod, type ProductSession } from '@deepseek-harness/product/protocol'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
 import { DesktopSupport } from './desktop-support.ts'
@@ -369,7 +369,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         return {
           DSH_COMPANY_EXPERTS_ROOT: roots.expertsRoot,
           DEEPSEEK_HARNESS_SESSION_TOKEN: undefined,
-          DSH_PRODUCT_MODEL_API_KEY: bootstrap.modelApiKey,
+          [COMPANY_MODEL_KEY]: bootstrap.modelApiKey,
           DSH_DESKTOP_PROFILE_PATCHES: JSON.stringify([
             fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/cordis.patch.yml')),
             fileURLToPath(import.meta.resolve('@deepseek-harness/product-ui/cordis.patch.yml')),
