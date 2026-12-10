@@ -3,10 +3,11 @@ import { appendFileSync, createReadStream, readFileSync, readdirSync, writeFileS
 import { execFileSync } from 'node:child_process'
 import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 import { relative, resolve, sep } from 'node:path'
+import { desktopBuildRecordFilename } from '../../desktop-publisher/src/desktop-auto-update-environment.mjs'
 import { desktopCiVersion } from '../../desktop/scripts/desktop-ci-version.mjs'
 import { loadDesktopPackageEnvironment, validateDesktopPackageEnvironment } from '../../desktop/scripts/desktop-package-environment.mjs'
 import { productSigningMode, productUpdateMetadataFilename, productUpdateUrl, validateInternalSignature } from './update-release.mjs'
-import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory } from './package-targets.mjs'
+import { PRODUCT_DESKTOP_TARGETS, productArtifactDirectory, validateProductInstallers } from './package-targets.mjs'
 
 /**
  * Number an unpublished build without querying release storage.
@@ -40,7 +41,8 @@ export async function artifactManifest(directory, target, commit, version, optio
   let update
   let metadata
   if (signing !== 'unsigned') {
-    const record = JSON.parse(readFileSync(resolve(directory, `${target}-${signing === 'internal' ? 'internal' : 'release'}.json`), 'utf8'))
+    const filename = signing === 'internal' ? `${target}-internal.json` : desktopBuildRecordFilename(target)
+    const record = JSON.parse(readFileSync(resolve(directory, filename), 'utf8'))
     const updateUrl = productUpdateUrl(options.downloadRepository)
     if (record.schemaVersion !== 1 || record.target !== target || record.version !== version || record.commit !== commit
       || record.dirty !== false || signing === 'signed' && record.environment !== 'production'
@@ -57,14 +59,7 @@ export async function artifactManifest(directory, target, commit, version, optio
   }
   const names = readdirSync(directory, { withFileTypes: true })
     .filter(entry => entry.isFile() && /\.(?:exe|dmg|zip|blockmap)$/u.test(entry.name)).map(entry => entry.name).sort()
-  const required = target === 'win-x64' ? ['.exe'] : signing !== 'unsigned' ? ['.dmg', '.zip'] : ['.dmg']
-  for (const extension of required) {
-    if (names.filter(name => name.endsWith(extension)).length !== 1) throw new Error(`Expected one ${extension} installer for ${target}`)
-  }
-  if (signing === 'signed' && names.some(name => /-unsigned\.|-unnotarized\./u.test(name))) throw new Error('Signed release contains development artifacts')
-  if (signing === 'internal' && names.some(name => !/-internal\.(?:exe|dmg|zip)(?:\.blockmap)?$/u.test(name))) {
-    throw new Error('Internal release contains artifacts from another distribution mode')
-  }
+  validateProductInstallers(target, signing, names)
   const artifacts = []
   for (const name of names) {
     const { size, digest } = await digestDesktopBytes(createReadStream(resolve(directory, name)), 'sha256', 'hex')

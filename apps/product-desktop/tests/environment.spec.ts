@@ -1,25 +1,18 @@
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { productDevelopmentEnvironment, resolveProductDevelopmentHome, resolveProductDevelopmentUserData } from '../scripts/environment.ts'
+import { productDevelopmentEnvironment } from '../scripts/environment.ts'
 
-it('does not reuse the official DSH_HOME for product development', () => {
-  const environment = { DSH_HOME: '/tmp/official-home', DSH_PRODUCT_HOME: undefined }
-  expect(resolveProductDevelopmentHome('/workspace', environment)).toBe(
-    '/workspace/apps/desktop/.desktop-build/product-development/home',
-  )
-  expect(productDevelopmentEnvironment('/workspace', environment)).toMatchObject({
-    DSH_HOME: '/workspace/apps/desktop/.desktop-build/product-development/home',
-    DSH_DESKTOP_USER_DATA_DIR: '/workspace/apps/desktop/.desktop-build/product-development/electron-user-data',
+it('isolates product development state from inherited desktop paths', () => {
+  expect(productDevelopmentEnvironment('/workspace', {
+    DSH_HOME: '/official/home', DSH_DESKTOP_USER_DATA_DIR: '/official/user-data',
+  })).toEqual({
+    DSH_HOME: join('/workspace', 'apps/desktop/.desktop-build/product-development/home'),
+    DSH_DESKTOP_USER_DATA_DIR: join('/workspace', 'apps/desktop/.desktop-build/product-development/electron-user-data'),
   })
 })
 
-it('accepts an explicit product home for isolated fixtures', () => {
-  expect(resolveProductDevelopmentHome('/workspace', { DSH_PRODUCT_HOME: '/tmp/product-home' }))
-    .toBe('/tmp/product-home')
-})
-
-it('keeps product Electron data separate from the official desktop data', () => {
-  expect(resolveProductDevelopmentUserData('/workspace', { DSH_DESKTOP_USER_DATA_DIR: '/tmp/official-user-data' }))
-    .toBe('/workspace/apps/desktop/.desktop-build/product-development/electron-user-data')
-  expect(resolveProductDevelopmentUserData('/workspace', { DSH_PRODUCT_USER_DATA: '/tmp/product-user-data' }))
-    .toBe('/tmp/product-user-data')
+it('passes explicit product directories to the official launcher', () => {
+  expect(productDevelopmentEnvironment('/workspace', {
+    DSH_PRODUCT_HOME: '/product/home', DSH_PRODUCT_USER_DATA: '/product/user-data',
+  })).toEqual({ DSH_HOME: '/product/home', DSH_DESKTOP_USER_DATA_DIR: '/product/user-data' })
 })

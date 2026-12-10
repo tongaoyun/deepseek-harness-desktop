@@ -9,7 +9,7 @@ import { openPromise } from 'yauzl'
 import { githubBuildVersion } from './github-package.mjs'
 import { gt, valid } from 'semver'
 import { productSigningMode, productUpdateFeeds, validateInternalSignature } from './update-release.mjs'
-import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
+import { PRODUCT_DESKTOP_TARGETS, validateProductInstallers } from './package-targets.mjs'
 import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
 
 const MAX_FILE = 2 * 1024 ** 3
@@ -159,26 +159,20 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
     const folder = join(directory, target)
     const manifest = JSON.parse(await readFile(join(folder, 'build-manifest.json'), 'utf8'))
     if (manifest.target !== target || manifest.commit !== commit || manifest.signing !== signing
-      || typeof manifest.version !== 'string'
-      || !/^\d+\.\d+\.\d+-(?:alpha\.\d+|beta\.\d+|rc\.\d+|test)\.\d{8}\.\d+\.\d+$/u.test(manifest.version)
       || manifest.version !== expectedVersion
       || !Array.isArray(manifest.artifacts) || manifest.artifacts.length === 0 || manifest.artifacts.length > 15) {
       throw new Error(`Invalid ${target} build manifest`)
     }
-    if (manifests.length && manifest.version !== manifests[0].version) throw new Error('Platform versions differ')
     if (signing === 'internal') {
       if (manifest.notarized !== false) throw new Error('Internal artifacts must declare that they are not notarized')
       validateInternalSignature(target, manifest.codeSigning, options.internalCertificateSHA256)
     }
-    const required = target === 'win-x64' ? '.exe' : '.dmg'
-    if (manifest.artifacts.filter(file => file.name?.endsWith(required)).length !== 1) throw new Error(`Missing ${target} installer`)
+    const installers = []
     for (const artifact of manifest.artifacts) {
-      if (signing === 'internal' && !artifact.name?.endsWith('.yml') && !/-internal\.(?:exe|dmg|zip)(?:\.blockmap)?$/u.test(artifact.name)) {
-        throw new Error('Internal release contains artifacts from another distribution mode')
-      }
       if (!safeName(artifact.name) || !(/\.(?:exe|dmg|zip|blockmap)$/u.test(artifact.name) || signing !== 'unsigned' && artifact.name === `${target}-nightly.yml`)
         || names.has(artifact.name) || !Number.isSafeInteger(artifact.size) || artifact.size <= 0 || artifact.size > MAX_FILE
         || !/^[a-f0-9]{64}$/u.test(artifact.sha256 ?? '')) throw new Error(`Invalid ${target} artifact`)
+      if (artifact.name !== `${target}-nightly.yml`) installers.push(artifact.name)
       names.add(artifact.name)
       const path = join(folder, artifact.name)
       const actual = await digestDesktopBytes(createReadStream(path), 'sha256', 'hex', MAX_FILE)
@@ -187,6 +181,7 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
       }
       files.push({ ...artifact, path })
     }
+    validateProductInstallers(target, signing, installers)
     const actual = (await readdir(folder)).sort()
     const expected = ['build-manifest.json', ...manifest.artifacts.map(file => file.name)].sort()
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Unlisted ${target} artifact`)

@@ -130,6 +130,20 @@ test('requires the native signed completion record and matching signing mode rat
     { signing: 'signed', downloadRepository: 'other/downloads' }), /configuration/u)
 })
 
+test('rejects non-production companions added after a signed build manifest is generated', async t => {
+  const stage = await stageSigned(t)
+  const output = join(stage, 'win-x64')
+  const path = join(output, 'build-manifest.json')
+  const manifest = JSON.parse(await readFile(path, 'utf8'))
+  const name = 'extra-internal.exe.blockmap'
+  const bytes = Buffer.from('internal blockmap')
+  manifest.artifacts.push({ name, size: bytes.length, sha256: hash(bytes, 'sha256', 'hex') })
+  await writeFile(join(output, name), bytes)
+  await writeFile(path, JSON.stringify(manifest))
+  await assert.rejects(collectDesktopRelease(stage, run, commit, productVersion,
+    { signing: 'signed', downloadRepository: repository }), /non-production artifacts/u)
+})
+
 test('validates native signing machines before queuing jobs and never falls back to unsigned on invalid settings', () => {
   const environment = { PACKAGE_SIGNING: 'signed', PACKAGE_DOWNLOAD_REPOSITORY: repository,
     SIGNING_RUNNERS: JSON.stringify({ 'win-x64': ['self-hosted', 'Windows', 'X64', 'product-signing-win'],

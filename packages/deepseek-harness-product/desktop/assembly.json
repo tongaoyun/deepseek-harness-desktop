@@ -3,7 +3,6 @@
     "@deepseek-harness/product-desktop"
   ],
   "builderConfig": "../../../apps/product-desktop/electron-builder.config.mjs",
-  "buildSteps": [],
   "packageDirectories": [
     ".",
     "../runtime",

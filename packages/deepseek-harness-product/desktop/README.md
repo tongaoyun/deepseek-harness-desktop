@@ -39,9 +39,7 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 
 企业登录、工作区配置和推理 overlay 准备完成前不启动 Host。启动授权和工作区内重新登录共用整窗登录布局；工作区内使用原生 Modal 保留会话节点、草稿和返回焦点，不导航或重载工作区。桌面壳将认证后环境和有序 overlay 交给原生 profile 启动器，加载产品运行时与内建专家；员工令牌留在主进程。通用扩展传输与页面重载规则见 [Desktop](../../../apps/desktop/README.md#low-level-development-overrides)。
 
-通过 `pnpm --dir apps/product-desktop run package <target>` 打包产品，未签名制品添加 `--unsigned`。该入口为官方构建流程选择产品组合。内部桌面 CI 与发布流程使用此入口；根目录的 `package:desktop:*` 命令打包不含产品资源的官方桌面。
-
-产品打包直接将本包 `assembly.json` 交给官方桌面构建流程；产品扩展使用统一 JavaScript 构建，无独立 Rust 工具链。
+通过 `pnpm --dir apps/product-desktop run package <target>` 打包产品，未签名制品添加 `--unsigned`。该入口将本包的 `assembly.json` 交给官方桌面构建流程。根目录的 `package:desktop:*` 命令打包官方桌面。
 
 桌面构建将 `electron` 保留为外部依赖，由正在运行的 Electron 进程提供主进程 API。
 

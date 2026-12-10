@@ -9,7 +9,7 @@
 
 完整重建前退出开发桌面，构建完成后重新启动；原生客户端的启动模块不支持热替换。
 
-产品启动器在 `apps/desktop/.desktop-build/product-development/` 下使用独立 home 和 Electron 用户数据目录，可通过 `DSH_PRODUCT_HOME` 和 `DSH_PRODUCT_USER_DATA` 显式覆盖。继承的官方 `DSH_HOME` 和 `DSH_DESKTOP_USER_DATA_DIR` 不决定产品状态目录。开发时可用 `DEEPSEEK_HARNESS_SERVER_URL` 覆盖服务端 origin，安装版读取打包资源。已保存的员工会话过期时需正常钉钉登录，不在 profile 之间复制令牌。
+开发状态位于 `apps/desktop/.desktop-build/product-development/`。用 `DSH_PRODUCT_HOME` 指定 Harness 目录，`DSH_PRODUCT_USER_DATA` 指定 Electron 用户数据目录。开发服务地址可通过 `DEEPSEEK_HARNESS_SERVER_URL` 覆盖，安装版读取打包配置。
 
 Host 沿用官方 CLI 包作为安装清单入口，插件管理页据此发现随附的实验插件。自定义插件市场在“插件 → 实验性插件 → 更多”中启用；市场源由用户配置，产品不预置市场源。
 
@@ -17,15 +17,13 @@ Host 沿用官方 CLI 包作为安装清单入口，插件管理页据此发现�
 
 Gitea 负责开发评审和 CI；手动工作流“同步桌面构建到 GitHub”同步精确源码提交，由原生 runner 构建 Windows x64 和 macOS ARM64。校验及安装验收通过后，安装包同步到公开 GitHub 下载仓库和内网 Gitea Release。
 
-Gitea CI 的产品测试最多使用 4 个 worker，与共享主机上的其他任务并行；测试范围、超时和断言保持各自定义。
-
 | 模式 | 用途 | 软件内更新 |
 | --- | --- | --- |
 | `unsigned` | 未签名开发预发布 | 无更新源，手动安装 |
 | `internal` | Mac 固定自签、Windows 未签名的免费内部分发 | 下载后确认重启安装；首次安装仍有系统安全提示 |
 | `signed` | 正式可信签名及 Mac 公证 | 下载后确认重启安装；需要签名资质与原生签名机 |
 
-Gitea CI 和同步任务使用内网依赖源，执行一次锁定依赖安装；恢复正式下载地址供源码校验后，不自动重复安装。CI 先检查源码命名、依赖和类型断言，再构建并运行回归。打包前筛选运行时依赖，并缓存下载结果；类型检查由 main CI 执行，安装及自动更新验收保留。参数、缓存范围和发布恢复见[交付说明](docs/delivery.md)。构建仓库的可见性决定源码和 Git 历史是否公开；下载仓库只保存安装文件与校验元数据。
+构建和发布共用安装包校验规则。Windows 需要 EXE，macOS 需要 DMG，支持自动更新的 macOS 版本还需要 ZIP。发布时按构建提交和 CI 版本核对清单，再校验文件大小和 SHA-256。构建参数、缓存和发布恢复见[交付说明](docs/delivery.md)。
 
 ## 发布公司专家与专家团
 
