@@ -17,7 +17,7 @@ import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadC
 import AgencyAgentsRemote from './remote.ts'
 import { AGENCY_AGENTS_DESCRIPTORS } from './remote-contract.ts'
 import { expertConflict } from './expert-contract.ts'
-import { buildExpertMentionLexicon, buildExpertReference, CARD_SETTINGS_CSS, compareExpertName, COMPOSER_CSS, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
+import { buildExpertMentionLexicon, buildExpertReference, compareExpertName, COMPOSER_CSS, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
 import { EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision } from './client/expert-avatar.ts'
 import { en, zh, type AgencyKey } from './client/locales.ts'
 import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, resolveHostLocale, zhHost } from './i18n.ts'
@@ -165,7 +165,6 @@ describe('官方实时设置读取', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
-
 
 })
 
@@ -434,7 +433,6 @@ describe('summon_expert', () => {
     await expect(summon.execute({ expert: 'reviewer', task: longTask }, { agent: {} })).rejects.toThrow(formatHost('zh', 'error.taskLimit', { length: SUMMON_TASK_MAX_CHARS + 1, max: SUMMON_TASK_MAX_CHARS }))
     await expect(summon.execute({ expert: 'reviewer', task: '汉'.repeat(SUMMON_TASK_MAX_CHARS) }, { agent: {}, signal: new AbortController().signal })).rejects.toThrow('provider start reached')
   })
-
 
 })
 
@@ -808,34 +806,12 @@ describe('专家库目标稿样式契约', () => {
     expect(en['settings.title']).toBe('Expert Kits')
   })
 
-  it('保留宿主原设置位置，不改写对话框、导航或全屏尺寸', () => {
-    expect(CARD_SETTINGS_CSS).not.toContain('[role="dialog"]')
-    expect(CARD_SETTINGS_CSS).not.toContain('width:100vw!important')
-    expect(CARD_SETTINGS_CSS).not.toContain('flex:0 0 225px!important')
-    expect(CARD_SETTINGS_CSS).not.toContain('grid-template-columns:403px 403px minmax(0,1fr)')
-    expect(CARD_SETTINGS_CSS).toContain('.aag-section{container-type:inline-size}')
-  })
-
   it('空目录也展示跨境 ERP 分类，业务流程优先且其他收尾', () => {
     const values = expertDivisionFilterValues()
     expect(values).toEqual(['', 'orders', 'catalog', 'supply-chain', 'warehouse', 'logistics', 'finance', 'marketplace', 'marketing', 'analytics', 'product', 'engineering', 'testing', 'support', 'company', 'specialized'])
     expect(new Set(values).size).toBe(values.length)
-    expect(CARD_SETTINGS_CSS).toContain('.aag-expert-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))')
-    expect(CARD_SETTINGS_CSS).not.toContain('width:80px;height:107px')
   })
 
-  it('筛选按内容宽度排列，搜索吃掉剩余空间', () => {
-    expect(CARD_SETTINGS_CSS).toContain('.aag-card-filters{align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;min-width:0}')
-    expect(CARD_SETTINGS_CSS).toContain('.aag-card-filters .aag-field-source,.aag-card-filters .aag-field-category,.aag-card-filters .aag-field-status{flex:0 0 auto;width:auto;max-width:none}')
-    expect(CARD_SETTINGS_CSS).toContain('.aag-card-filters .aag-field-search{flex:1 1 0;min-width:0}')
-    expect(CARD_SETTINGS_CSS).not.toContain('.aag-field-category{flex:0 1 220px}')
-  })
-
-  it('卡片设置页使用宿主主题表面和边框颜色', () => {
-    expect(CARD_SETTINGS_CSS).not.toMatch(/#[0-9a-f]{6}/iu)
-    expect(CARD_SETTINGS_CSS).toContain('background:var(--dsw-alias-bg-layer-1)')
-    expect(CARD_SETTINGS_CSS).toContain('border:0.5px solid var(--dsw-alias-border-l2)')
-  })
 })
 
 describe('@ 菜单分组标题本地化', () => {
@@ -1205,7 +1181,6 @@ describe('list_experts 语言切换', () => {
     expect(list.output.render({ division: 'engineering' }, result)[0]?.text).toContain('## Engineering & Integration (1)')
   })
 })
-
 
 describe('validateSummonSpecs', () => {
   it('拒绝空数组、超量专家、空任务和超长任务', () => {

@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory, teamSearchIndex } from './catalog-search.ts'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
@@ -6,7 +7,7 @@ import { createExpertClientState, type ExpertClientState } from './client-state.
 import { commitBulk } from './bulk-operations.ts'
 import { customCopyName } from './copy-name.ts'
 import { newExpertSlug } from '../package-manifest.ts'
-import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx'
+import { rangeWithFocusedItem, LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input, SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium, IconPlusOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -199,11 +200,6 @@ const EXPERT_MENU_NAME_STYLE = 'flex:1 1 auto;max-width:none;min-width:0'
 export const COMPOSER_CSS = '.aag-menu.aag-discovery{position:fixed;position-anchor:var(--dsh-expert-anchor);top:max(12px,var(--dsh-frame-overlay-top,12px));left:max(12px,anchor(left));right:12px;bottom:max(12px,calc(anchor(top) + 4px));align-self:safe end;justify-self:start;height:fit-content;position-try-fallbacks:--dsh-expert-wide;}@position-try --dsh-expert-wide{left:12px;right:12px;justify-self:safe end;}.aag-btn-wrap{anchor-name:var(--dsh-expert-anchor);position:relative;order:1;display:inline-flex;flex:0 0 auto}.aag-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 8px;white-space:nowrap;border:none;border-radius:999px;corner-shape:round;background:transparent;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;font-weight:500;cursor:pointer}.aag-btn:hover,.aag-btn[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.aag-btn:focus-visible{outline:2px solid var(--dsw-alias-label-secondary);outline-offset:2px}.aag-btn>svg{flex:none}.aag-menu{position:fixed;box-sizing:border-box;padding:4px;display:flex;flex-direction:column;gap:0;width:300px;max-width:360px;max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:var(--dsw-radius-panel,16px);background:var(--dsw-alias-bg-layer-2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);z-index:1000}.aag-menu-title{padding:8px 10px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.aag-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:8px 10px;border:none;border-radius:var(--dsw-radius-md,10px);background:transparent;cursor:pointer;text-align:left;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);box-sizing:border-box}.aag-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}.aag-menu-empty{padding:8px 10px;color:var(--dsw-alias-label-secondary);font-size:13px}'
 export const SETTINGS_CSS = `
 .aag-section{box-sizing:border-box;display:flex;min-width:0;width:100%;flex-direction:column;gap:16px;padding:0 0 32px;color:var(--dsw-alias-label-primary)}
-.aag-toolbar{display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
-.aag-title-row{display:flex;align-items:center;gap:8px 12px;min-width:0;flex-wrap:wrap}
-.aag-settings-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.aag-settings-links>span[data-mpi-check]{display:inline-flex;align-items:center}
-.aag-title{margin:0;font-size:20px;line-height:28px;font-weight:650;letter-spacing:-.2px}
 .aag-note{overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
 .aag-error{color:var(--dsw-alias-state-error-primary);font-size:13px;line-height:20px}
 .aag-directory-feedback{display:flex;align-items:center;gap:8px;min-height:40px}.aag-directory-feedback>.aag-editor-feedback{flex:1}.aag-directory-feedback .aag-error>p{margin:0}
@@ -213,20 +209,14 @@ export const SETTINGS_CSS = `
 .aag-field-search{flex:1 1 0;min-width:0;max-width:100%}
 .aag-search-wrap{display:flex;align-items:center;width:100%;min-width:0;max-width:100%}
 .aag-search{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-@media (max-width:560px){.aag-toolbar,.aag-title-row{flex-wrap:wrap}.aag-filters{flex-direction:column;align-items:stretch}.aag-field-category,.aag-field-search{flex:none}}
+@media (max-width:560px){.aag-filters{flex-direction:column;align-items:stretch}.aag-field-category,.aag-field-search{flex:none}}
 `
 // 虚拟列表行高与卡片和间距保持一致。
 const EXPERT_CARD_GAP = 16
 const EXPERT_CARD_HEIGHT = 206
-const EXPERT_CARD_ROW = EXPERT_CARD_HEIGHT + EXPERT_CARD_GAP
 
-export const CARD_SETTINGS_CSS = `
+const CARD_SETTINGS_CSS = `
 .aag-section{container-type:inline-size}
-.aag-toolbar{display:flex;align-items:flex-start;gap:12px;min-height:36px;padding:0}
-.aag-title-row{display:flex;flex:1;align-items:center;gap:8px 12px;min-width:0;flex-wrap:wrap}
-.aag-title{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.4px;white-space:nowrap}
-.aag-header-stat{display:inline-flex;align-items:baseline;gap:5px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;white-space:nowrap}
-.aag-header-stat strong{color:var(--dsw-alias-label-primary);font-weight:500}
 .aag-card-action:focus-visible{outline:2px solid var(--dsw-alias-label-secondary);outline-offset:2px}
 .aag-card-filters{align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;min-width:0}
 .aag-filter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto;flex:0 1 auto;max-width:100%}
@@ -246,7 +236,7 @@ export const CARD_SETTINGS_CSS = `
 .aag-category[aria-pressed="true"]{font-weight:600}
 .aag-category:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
 .aag-expert-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:2px}
-.aag-expert-window{position:relative;margin-top:2px;overflow-anchor:none}.aag-expert-window>.aag-expert-grid{position:absolute;right:0;left:0;margin-top:0}
+.aag-expert-window{--aag-card-columns:2;position:relative;display:grid;grid-template-columns:repeat(var(--aag-card-columns),minmax(0,1fr));column-gap:${EXPERT_CARD_GAP}px;margin-top:2px;overflow-anchor:none}.aag-expert-window>[role=listitem]{position:absolute;left:0;right:0}
 .aag-expert-card{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;height:${EXPERT_CARD_HEIGHT}px;min-height:${EXPERT_CARD_HEIGHT}px;overflow:hidden;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-1)}
 .aag-expert-card:hover{border-color:var(--dsw-alias-border-l3)}
 .aag-card-body{display:flex;flex:1;flex-direction:column;gap:14px;min-width:0;padding:20px 20px 8px;box-sizing:border-box}
@@ -277,7 +267,7 @@ export const CARD_SETTINGS_CSS = `
 .aag-prompt-body::-webkit-scrollbar{width:6px;height:6px}
 .aag-prompt-body::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l3);border-radius:999px}
 .aag-prompt-body:focus,.aag-prompt-body:focus-visible{border-color:var(--dsw-alias-brand-primary);outline:none;box-shadow:none}
-@container (max-width:519px){.aag-expert-grid{grid-template-columns:1fr}.aag-title-row{gap:8px 12px}.aag-settings-links{flex-basis:100%}}
+@container (max-width:519px){.aag-expert-grid{grid-template-columns:1fr}.aag-expert-window{--aag-card-columns:1}}
 @container (max-width:430px){.aag-card-body{padding:16px 16px 8px}.aag-card-actions{gap:4px}.aag-switch-state{display:none}}
 `
 
@@ -641,99 +631,53 @@ interface OpenPrompt {
   readonly prompt: string
 }
 
-function scrollParent(node: HTMLElement): HTMLElement | Window {
-  let current = node.parentElement
-  while (current !== null && current !== document.body && current !== document.documentElement) {
-    const overflow = getComputedStyle(current).overflowY
-    if (overflow === 'auto' || overflow === 'scroll') return current
-    current = current.parentElement
-  }
-  return window
-}
-
-function focusedCardSlug(node: HTMLElement): string | null {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement) || !node.contains(active)) return null
-  const card = active.closest('[data-expert-slug]')
-  if (!(card instanceof HTMLElement) || !node.contains(card)) return null
-  return card.dataset.expertSlug ?? null
-}
-
-/** 按专家标识保留视口内与持有焦点的卡片，目录更新不改变焦点归属。 */
-function ExpertCardWindow(props: {
+/** The page scrolls as one surface, with the focused expert retained across catalog updates. */
+function ExpertCardWindow({ items, render }: {
   items: readonly ExpertView[]
-  resetKey: string
   render: (item: ExpertView) => React.ReactNode
 }): React.ReactElement {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [range, setRange] = React.useState({ start: 0, end: 8, columns: 2, row: EXPERT_CARD_ROW, pin: null as string | null, key: props.resetKey })
+  const grid = React.useRef<HTMLDivElement>(null)
+  const page = () => grid.current?.closest<HTMLElement>('.product-capability-page') ?? null
+  const [layout, setLayout] = React.useState({ columns: 2, margin: 0 })
+  const [focused, setFocused] = React.useState<string | undefined>(undefined)
   React.useLayoutEffect(() => {
-    setRange((current) => current.key === props.resetKey ? current : { start: 0, end: 8, columns: current.columns, row: current.row, pin: null, key: props.resetKey })
-  }, [props.resetKey])
-  React.useLayoutEffect(() => {
-    const node = ref.current
-    if (node === null) return
-    const scroller = scrollParent(node)
-    let frame = 0
-    const measure = (): void => {
-      const row = EXPERT_CARD_ROW
-      const section = node.closest('.aag-section')
-      const width = section instanceof HTMLElement ? section.clientWidth : node.clientWidth
-      const columns = width > 0 && width <= 519 ? 1 : 2
-      const viewTop = scroller instanceof HTMLElement ? scroller.getBoundingClientRect().top : 0
-      const viewHeight = scroller instanceof HTMLElement ? scroller.clientHeight : window.innerHeight
-      const startPx = Math.max(0, viewTop - node.getBoundingClientRect().top)
-      const rows = Math.ceil(props.items.length / columns)
-      const start = Math.max(0, Math.floor(startPx / row) - 1)
-      const end = Math.min(rows, Math.max(start + 1, Math.ceil((startPx + viewHeight) / row) + 2))
-      const pin = focusedCardSlug(node)
-      setRange(current => current.key === props.resetKey && current.start === start && current.end === end && current.columns === columns && current.row === row && current.pin === pin
-        ? current
-        : { start, end, columns, row, pin, key: props.resetKey })
+    const node = grid.current
+    const scroller = page()
+    if (!node || !scroller) return
+    const measure = () => {
+      const columns = Number(getComputedStyle(node).getPropertyValue('--aag-card-columns')) || 2
+      const margin = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientTop
+      setLayout(current => current.columns === columns && current.margin === margin ? current : { columns, margin })
     }
     measure()
-    const onScroll = (): void => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(measure)
-    }
-    const target: HTMLElement | Window = scroller instanceof HTMLElement ? scroller : window
-    target.addEventListener('scroll', onScroll, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(onScroll)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     observer?.observe(node)
-    if (scroller instanceof HTMLElement) observer?.observe(scroller)
-    window.addEventListener('resize', onScroll)
-    return () => {
-      cancelAnimationFrame(frame)
-      target.removeEventListener('scroll', onScroll)
-      observer?.disconnect()
-      window.removeEventListener('resize', onScroll)
-    }
-  }, [props.resetKey, props.items.length])
-  const columns = Math.max(1, range.columns)
-  const count = props.items.length
-  const rows = Math.ceil(count / columns)
-  const start = rows === 0 ? 0 : Math.min(range.start, rows - 1)
-  const end = Math.min(rows, Math.max(start, range.end))
-  const shown = new Set<number>()
-  for (let index = start * columns; index < Math.min(end * columns, count); index += 1) shown.add(index)
-  const pinnedIndex = range.pin === null ? -1 : props.items.findIndex(item => item.slug === range.pin)
-  if (pinnedIndex >= 0) shown.add(pinnedIndex)
-  const height = rows === 0 ? 0 : rows * range.row - EXPERT_CARD_GAP
-  return React.createElement('div', { ref, className: 'aag-expert-window', role: 'list', 'aria-rowcount': rows, style: { height } },
-    React.createElement('div', { className: 'aag-expert-grid', style: { top: 0, gridAutoRows: `${Math.max(range.row - EXPERT_CARD_GAP, 1)}px` } },
-      [...shown].sort((left, right) => left - right).map((index) => React.createElement('div', {
-        key: props.items[index]!.slug,
-        role: 'listitem',
-        'data-expert-slug': props.items[index]!.slug,
-        'aria-setsize': count,
-        'aria-posinset': index + 1,
-        style: { gridColumn: (index % columns) + 1, gridRow: Math.floor(index / columns) + 1 },
-      }, props.render(props.items[index]!)))))
+    if (scroller.firstElementChild) observer?.observe(scroller.firstElementChild)
+    return () => observer?.disconnect()
+  }, [])
+  const itemKey = React.useCallback((index: number) => items[index]!.slug, [items])
+  const pinned = React.useMemo(() => focused === undefined ? -1 : items.findIndex(item => item.slug === focused), [items, focused])
+  const cards = useVirtualizer({
+    count: items.length, lanes: layout.columns, gap: EXPERT_CARD_GAP, scrollMargin: layout.margin,
+    getScrollElement: page, getItemKey: itemKey, estimateSize: () => EXPERT_CARD_HEIGHT,
+    initialRect: { width: 0, height: window.innerHeight }, overscan: 4,
+    rangeExtractor: range => rangeWithFocusedItem(range, pinned),
+  })
+  return React.createElement('div', {
+    ref: grid, className: 'aag-expert-window', role: 'list', style: { height: cards.getTotalSize() },
+    onFocusCapture: (event: React.FocusEvent<HTMLDivElement>) => setFocused(event.target.closest<HTMLElement>('[data-expert-slug]')?.dataset.expertSlug),
+    onBlurCapture: (event: React.FocusEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(undefined)
+    },
+  }, cards.getVirtualItems().map(card => React.createElement('div', {
+    key: items[card.index]!.slug, role: 'listitem', 'data-expert-slug': items[card.index]!.slug,
+    'aria-setsize': items.length, 'aria-posinset': card.index + 1,
+    style: { top: card.start - layout.margin, gridColumn: `${card.lane + 1} / span 1` },
+  }, render(items[card.index]!))))
 }
 
 function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   fileActions: CustomEditorProps['fileActions']
-  sharedHeader?: boolean
   active?: boolean
   startCreation?: (kind: 'expert' | 'team') => void
   source: 'custom' | 'company'
@@ -967,8 +911,6 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     const experts = state?.experts ?? []
     const enabled = state?.enabled ?? new Set<string>()
     const filtered = searchExpertDirectory(settingsIndex, query, division).filter(expert => status === '' || enabled.has(expert.slug) === (status === 'enabled'))
-    const enabledCount = enabled.size
-    const total = experts.length
     if (experts.some(expert => expert.conflict)) nodes.push(React.createElement('div', { key: 'conflicts', className: 'aag-error', role: 'alert' }, props.t('custom.nameConflictHint')))
     const hasFilter = query.trim() !== '' || division !== '' || status !== ''
     const resetFilters = (): void => {
@@ -976,17 +918,6 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       const search = searchField.current?.querySelector('input')
       if (search) focusWithoutRing(search)
     }
-    if (!props.sharedHeader) nodes.push(React.createElement('div', { key: 'toolbar', className: 'aag-toolbar' },
-      React.createElement('div', { className: 'aag-title-row' },
-        React.createElement('h2', { className: 'aag-title' }, props.t('settings.title')),
-        null),
-      React.createElement('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
-        React.createElement('span', { className: 'aag-header-stat' },
-          React.createElement('strong', null, state === null ? '—' : total),
-          props.t(total === 1 ? 'summary.total.one' : 'summary.total.other', { count: total })),
-        React.createElement('span', { className: 'aag-header-stat' },
-          props.t('summary.enabledPrefix'),
-          React.createElement('strong', null, state === null ? '—' : enabledCount)))))
     const bulkActions = [true, false].map(next => {
       const unavailable = state === null || !filtered.some(expert => !expert.conflict && enabled.has(expert.slug) !== next)
       return React.createElement(Button, { variant: 'outline', key: next ? 'enable' : 'disable', disabled: isSaving || unavailable,
@@ -996,7 +927,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     const filterActions = React.createElement('div', { className: 'aag-filter-actions' }, bulkActions,
       source === 'custom' ? React.createElement(Button, { variant: 'outline', disabled: isSaving || state === null, className: isSaving && state !== null ? 'product-control-pending' : undefined, onClick: () => openEditor() }, props.t('custom.importPackage')) : null,
       props.startCreation ? React.createElement(Button, { variant: 'primary', size: 'sm',
-        icon: React.createElement(IconPlusOutlineMedium, { size: 16, 'aria-hidden': true }),
+        icon: React.createElement(IconPlusOutlineMedium, { size: 16 }),
         onClick: () => props.startCreation?.('expert'),
       }, props.t('creation.expert')) : null)
     if (notice !== null) nodes.push(React.createElement('div', { key: 'notice', className: 'aag-custom-notice', role: 'status' }, props.t(notice)))
@@ -1034,7 +965,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         hasFilter ? React.createElement(Button, { variant: 'outline', onClick: resetFilters }, props.t('settings.empty.reset')) : null))
     } else if (state !== null) {
       nodes.push(React.createElement(ExpertCardWindow, {
-        key: 'cards', items: filtered, resetKey: `${source}\0${division}\0${status}\0${query}`, render: (expert: ExpertView) => {
+        key: 'cards', items: filtered, render: (expert: ExpertView) => {
         const isEnabled = enabled.has(expert.slug)
         const avatar = expertAvatarUrl(expert)
         return React.createElement(LibraryCard, {
@@ -1157,9 +1088,9 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
     ] }),
     React.createElement('div', { id: 'aag-catalog-panel', role: 'tabpanel', 'aria-labelledby': source === 'company' ? 'aag-tab-market' : 'aag-tab-mine' },
       React.createElement('div', { className: 'aag-library-navigation' }, navigation),
-      React.createElement('div', { id: 'aag-library-panel-experts', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-experts', hidden: view !== 'experts' }, React.createElement(ExpertCardsSettings, { ...props, startCreation: beginCreation, source, active: view === 'experts', onSourceChange: (next) => { setSource(next); setView('experts') }, sharedHeader: true })),
+      React.createElement('div', { id: 'aag-library-panel-experts', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-experts', hidden: view !== 'experts' }, React.createElement(ExpertCardsSettings, { ...props, startCreation: beginCreation, source, active: view === 'experts', onSourceChange: (next) => { setSource(next); setView('experts') } })),
       React.createElement('div', { id: 'aag-library-panel-teams', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-teams', hidden: view !== 'teams' }, React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamsPanel, {
-        remote: props.remote as TeamRemote, cache: props.cache, startCreation: beginCreation ? () => beginCreation('team') : undefined, source, active: view === 'teams', onSaved: () => setSource('custom'), sharedHeader: true, prepareSelect: props.prepareTeamSelection,
+        remote: props.remote as TeamRemote, cache: props.cache, startCreation: beginCreation ? () => beginCreation('team') : undefined, source, active: view === 'teams', onSaved: () => setSource('custom'), prepareSelect: props.prepareTeamSelection,
       })))))
 }
 

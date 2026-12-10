@@ -1,11 +1,11 @@
 import { localizedExpertName, localizedExpertDescription } from '../names.ts';
-import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
 import { expertSearchKeys } from './catalog-search.ts';
 import { useTeamLocale } from './team-locale.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto';
-import { LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } from './library-ui.tsx';
+import { rangeWithFocusedItem, LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } from './library-ui.tsx';
 import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
@@ -60,14 +60,7 @@ function MemberPicker(props: {
         getItemKey: index => matches[index].slug,
         estimateSize: () => PICKER_ROW,
         overscan: 4,
-        rangeExtractor: range => {
-            const visible = defaultRangeExtractor(range)
-            if (focusedIndex >= 0 && !visible.includes(focusedIndex)) {
-                visible.push(focusedIndex)
-                visible.sort((a, b) => a - b)
-            }
-            return visible
-        },
+        rangeExtractor: range => rangeWithFocusedItem(range, focusedIndex),
     })
     React.useEffect(() => {
         scroller.current?.scrollTo({ top: 0 })

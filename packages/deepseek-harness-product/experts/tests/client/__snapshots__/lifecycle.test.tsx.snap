@@ -24,22 +24,6 @@ exports[`preserves the editable expert draft and ignores its save result after H
 }
 `;
 
-exports[`retains a focused expert card and its avatar when a preceding expert leaves the directory, scrolled: false > Focused expert after directory update 1`] = `
-{
-  "avatarPreserved": true,
-  "cardPreserved": true,
-  "focusedExpert": "合规审查合规检查其他市场查看复制已启用已停用",
-}
-`;
-
-exports[`retains a focused expert card and its avatar when a preceding expert leaves the directory, scrolled: true > Focused expert after directory update 1`] = `
-{
-  "avatarPreserved": true,
-  "cardPreserved": true,
-  "focusedExpert": "合规审查合规检查其他市场查看复制已启用已停用",
-}
-`;
-
 exports[`retains expert bulk feedback and confirmation controls throughout a retry 1`] = `
 {
   "action": "确认修改",

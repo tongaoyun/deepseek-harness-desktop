@@ -140,9 +140,6 @@ export function TeamsPanel(props: {
     onSaved?(): void;
     prepareSelect?(): (team: ExpertTeam, example?: string) => boolean | Promise<boolean>;
     onSelect?(team: ExpertTeam, example?: string): boolean | Promise<boolean>;
-    headerLinks?: React.ReactNode;
-    sharedHeader?: boolean;
-    title?: string;
 }) {
     const { locale, tx, error, setError, captureFeedback, directory, snapshot, experts } = useTeamDirectoryView({ cache: props.cache, remote: props.remote, fallback: "加载失败。" });
     const [query, setQuery] = React.useState('');
@@ -294,17 +291,6 @@ export function TeamsPanel(props: {
         revision: snapshot!.revision,
     });
     const panel = (<section ref={directoryArea} className="aag-section aag-team-library" id="aag-team-source-panel">
-      {!props.sharedHeader && <div className="aag-toolbar">
-        <div className="aag-title-row">
-          {!props.sharedHeader && <h2 className="aag-title">{props.title ?? tx("专家团")}</h2>}
-          {!props.sharedHeader && props.headerLinks}
-          <span className="aag-header-stat">
-            <strong>{snapshot?.teams.length ?? '—'}</strong>{tx("个专家团")}</span>
-          <span className="aag-header-stat">{tx("已启用")}<strong>{snapshot?.enabledTeams.length ?? '—'}</strong>
-          </span>
-        </div>
-      </div>}
-
       <div className="aag-filters aag-card-filters">
         <div className="aag-field aag-field-status">
           <CategorySelect id="aag-team-status" label={tx("状态")} value={status} onChange={setStatus} options={[

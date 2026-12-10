@@ -37,7 +37,10 @@ function task(): TeamTaskView {
 export function createNativeTeam() {
   const members: SubagentDescendantListEntry[] = []
   const subagents = {
-    getProvider: (name: string) => name === 'spawn' ? { capabilities: { agentPreset: true, depthLimit: true } } : undefined,
+    getProvider: name => name === 'spawn' ? {
+      name, inheritsParentContext: false,
+      capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
+    } : undefined,
     namesOf: vi.fn<SubagentService['namesOf']>(() => ({ self: 'lead' })),
     listDescendants: vi.fn<SubagentService['listDescendants']>(async () => members),
     startActivation: vi.fn(async (request: SubagentActivationSpec) => {
@@ -49,7 +52,7 @@ export function createNativeTeam() {
     }),
     sendMessage: vi.fn<SubagentService['sendMessage']>(async () => MessageId('native-message')),
     interrupt: vi.fn<SubagentService['interrupt']>(() => {}),
-  } satisfies Pick<SubagentService, 'namesOf' | 'listDescendants' | 'startActivation' | 'sendMessage' | 'interrupt'>
+  } satisfies Pick<SubagentService, 'getProvider' | 'namesOf' | 'listDescendants' | 'startActivation' | 'sendMessage' | 'interrupt'>
   const service = {
     isEnabled: vi.fn<NativeTeamService['isEnabled']>(() => true),
     createTask: vi.fn<NativeTeamService['createTask']>(async () => task()),

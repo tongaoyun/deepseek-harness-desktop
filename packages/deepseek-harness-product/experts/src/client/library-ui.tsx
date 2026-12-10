@@ -1,5 +1,17 @@
 import { Button, Modal, Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
+import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
+
+/** Keep the focused item mounted outside the visible range, in keyboard navigation order.
+ * @param range Visible range and overscan supplied by the host virtualizer.
+ * @param index Focused item index, or -1 when the list does not own focus.
+ * @returns Indices to render in list order.
+ */
+export function rangeWithFocusedItem(range: Range, index: number): number[] {
+  const visible = defaultRangeExtractor(range)
+  if (index < 0 || visible.includes(index)) return visible
+  return [...visible, index].sort((left, right) => left - right)
+}
 
 /** 控件移除后，将其仍持有的焦点交还当前内容，不滚动或抢占其他控件。
  * @param getTarget 结果提交后仍存在的焦点目标。

@@ -84,7 +84,7 @@ export const TEAM_EN = {
   '专家团已加入草稿，确认需求后发送。': 'Team added to the draft. Review your task before sending.', '操作失败。': 'The operation failed.',
   '{0}副本': '{0} copy',
   '专家团': 'Expert teams', '专家': 'Experts', '专家库类型': 'Expert library view',
-  '个专家团': ' teams', '已启用': 'Enabled', '新建专家团': 'New team', '刷新': 'Refresh', '来源': 'Source', '全部': 'All', '全部来源': 'All sources',
+  '已启用': 'Enabled', '新建专家团': 'New team', '刷新': 'Refresh', '来源': 'Source', '全部': 'All', '全部来源': 'All sources',
   '市场': 'Marketplace', '我的': 'Mine', '自定义': 'Custom', '状态': 'Status', '全部状态': 'All statuses', '已停用': 'Disabled', '搜索': 'Search',
   '搜索专家团': 'Search teams', '搜索团队、用途或成员': 'Search teams, uses or members', '清除搜索': 'Clear search', '刷新重试': 'Refresh and retry',
   '正在加载专家团…': 'Loading teams…', '{0} 位专家': '{0} experts', '更多': 'More', '查看详情': 'View details',

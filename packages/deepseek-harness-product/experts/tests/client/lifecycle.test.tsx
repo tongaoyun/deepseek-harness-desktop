@@ -32,6 +32,10 @@ import { en, zh } from '../../src/client/locales.ts'
 afterEach(cleanup)
 
 async function fixture(renderMain: boolean | 'picker' = false, personal = false) {
+  if (renderMain === true) {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(720)
+    onTestFinished(() => height.mockRestore())
+  }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SlotRegistry).await()
@@ -773,11 +777,10 @@ it.each([false, true])('retains a focused expert card and its avatar when a prec
   const avatar = card.querySelector('img')
   preview.focus()
   if (scrolled) {
-    const list = view.container.querySelector<HTMLElement>('.aag-expert-window')
-    if (!list) throw new Error('Expert list is missing')
-    const bounds = vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -4000, 800, 20000))
-    onTestFinished(() => { bounds.mockRestore() })
-    fireEvent.scroll(window)
+    const page = view.container.querySelector<HTMLElement>('.product-capability-page')
+    if (!page) throw new Error('Expert page is missing')
+    page.scrollTop = 4000
+    fireEvent.scroll(page)
     await waitFor(() => { expect(screen.queryByText(first.name)).toBeNull() })
     expect(document.activeElement).toBe(preview)
   }
@@ -790,10 +793,6 @@ it.each([false, true])('retains a focused expert card and its avatar when a prec
   expect(card.querySelector('img')).toBe(avatar)
   expect(document.activeElement).toBe(preview)
   if (scrolled) expect(screen.queryByText(others[0].name)).toBeNull()
-  expect({ focusedExpert: document.activeElement?.closest('article')?.textContent,
-    cardPreserved: screen.getByText(compliance.name).closest('article') === card,
-    avatarPreserved: card.querySelector('img') === avatar,
-  }).toMatchSnapshot('Focused expert after directory update')
   view.unmount()
 })
 
