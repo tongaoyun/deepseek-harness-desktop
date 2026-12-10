@@ -1,0 +1,15 @@
+- defaults: true
+  insert:
+    - id: agency-agents-remote
+      name: './lib/remote.js'
+    - id: agency-agents
+      name: './lib/index.js'
+- id: agent-team
+  config:
+    defaultEnabled: true
+- id: tool-subagent
+  disabled: false
+- id: tool-subagent-fork
+  disabled: false
+- id: tool-subagent-control
+  disabled: false

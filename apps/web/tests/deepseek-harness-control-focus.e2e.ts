@@ -1,23 +1,17 @@
 /** Product controls over the native Harness UI; only the enterprise transport is replaced. */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { builtinCapabilityPatches } from '../../../packages/deepseek-harness-product/desktop/src/builtin-capabilities.ts'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
 import { controlIsUnclipped, newEnglishPage, REPO_ROOT } from './support.ts'
 
 async function boot(invoke: (method: string, payload?: unknown) => Promise<unknown>,
   getSession = async (): Promise<unknown> => ({ authenticated: true, employeeId: 'employee-fixture', displayName: 'Control reviewer' }),
   initialize?: (home: string, scaffold: WebScaffold) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'product-control-focus-'))
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const overlay = join(root, 'product.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())

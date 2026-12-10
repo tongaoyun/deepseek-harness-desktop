@@ -23,6 +23,7 @@
       "default": "./lib/remote.js"
     },
     "./package.json": "./package.json",
+    "./desktop.patch.yml": "./desktop.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./remote/locale/*.json": "./locale/remote/*.json",
     "./types": {
@@ -33,6 +34,7 @@
   "files": [
     "lib",
     "locale",
+    "desktop.patch.yml",
     "LICENSE",
     "NOTICE",
     "upstream.json"

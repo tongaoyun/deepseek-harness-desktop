@@ -38,7 +38,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from './names.ts'
 import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
-import { isLiveValue, readAgencySettings, readPersonalLibraries, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
+import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
 
 export const name = 'agency-agents'
@@ -188,11 +188,12 @@ export function truncate(text: string, limit: number): string {
 /** Read one AgentSpec package from a trusted installed catalog.
  * @param root - Installed expert catalog directory.
  * @param slug - Package identifier.
+ * @param signal - Persona request lifetime.
  * @returns Literal instructions and the resource directory.
  */
-export async function readExpertPrompt(root: string, slug: string): Promise<{ prompt: string }> {
+export async function readExpertPrompt(root: string, slug: string, signal?: AbortSignal): Promise<{ prompt: string }> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) throw new Error('Invalid expert identifier')
-  return readPackagePrompt(join(root, slug))
+  return readPackagePrompt(join(root, slug), signal)
 }
 
 /** 会话固定版本的专家说明读取接口。 */
@@ -265,8 +266,6 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const maxDepth = normalizeMaxDepth(config.maxDepth)
   const settingsNamespace = expertSettingsNamespace('agency-agents')
-  let settingsSource: () => AgencySettings = () => ({ enabled: [], customExperts: [] })
-  const enabledSet = (): ReadonlySet<string> => new Set(settingsSource().enabled)
   const activeLocale = createHostLocaleReader(ctx)
   const teamTx = (key: string, values?: readonly unknown[]) => teamText(activeLocale(), key, values)
   const catalogRoot = resolveCatalogRoot(config.root)
@@ -328,9 +327,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const readSummaries = async (sessionId?: string, signal?: AbortSignal) =>
     readRootSummaries(await companyRoot(sessionId, signal))
   const personalRoot = await companyRoot()
+  const personalLibraries = config.personalLibraries
+  if (!personalLibraries) throw new Error(formatHost(activeLocale(), 'error.settingsLiveUnsupported'))
+  const readLibraries = () => personalLibrariesSchema.parse(personalLibraries.get())
   const scope = personalRoot ? personalRoot.split(/[\\/]/u).at(-3)! : 'local'
+  const settingsSource = (): AgencySettings => readAgencySettings((readLibraries()[scope] ?? {}) as object, activeLocale())
+  const enabledSet = (): ReadonlySet<string> => new Set(settingsSource().enabled)
   const store: Parameters<typeof createExpertLibrary>[1] = {
-    read: () => settingsSource(),
+    read: settingsSource,
     revision: () => {
       const descriptor = ctx.settings.describe().find(item => item.ns === settingsNamespace)
       if (descriptor === undefined) throw new Error(formatHost(activeLocale(), 'error.settingsMissing'))
@@ -351,7 +355,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if ((root ? root.split(/[\\/]/u).at(-3) : 'local') !== scope) throw new Error('Employee changed. Reopen the expert library.')
     if (personalReady) return personalReady
     personalReady = (async () => {
-      if (scope in readPersonalLibraries(config)) return
+      if (Object.hasOwn(readLibraries(), scope)) return
       await ctx.settings.mutate(settingsNamespace, [
         { op: 'set', path: ['personalLibraries', scope], value: { enabled: [], customExperts: [], customTeams: [], enabledTeams: [] } },
       ], store.revision())
@@ -393,12 +397,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.reflect.provide(AGENCY_TEAM_SERVICE, teamLibrary)
   ctx.tools.guard(exec => blocksNativeDelegation(ctx.get('subagents'), exec.agent, exec.name)
     ? teamTx('专家团成员不能继续创建子代理或扩展专家团，请将缺口交给主理人。') : undefined)
-  if (!isLiveValue(config.personalLibraries)) {
-    throw new Error(formatHost(activeLocale(), 'error.settingsLiveUnsupported'))
-  }
-  settingsSource = () => readAgencySettings((readPersonalLibraries(config)[scope] ?? {}) as object, activeLocale())
   ctx.effect(() => ctx.settings.configure({ auto: false }), 'agency-agents: settings presentation')
-  // 闭包读取当前 source，避免 settings 服务替换时继续持有旧快照。
   const personaSource: AgencyPersonaSource = {
     async getPrompt(slug, division, locale, sessionId, signal, sha256) {
       await ensureReady()
@@ -424,13 +423,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           if (sha256 && company.experts.get(slug)?.packageSha256 !== sha256) {
             const source = ctx.get('companyContent') as CompanyContentSource | undefined
             if (!source) throw new PersonaError('PERSONA_NOT_FOUND', locale)
-            return readPackagePrompt(await source.expertVersion(slug, sha256, signal))
+            return readPackagePrompt(await source.expertVersion(slug, sha256, signal), signal)
           }
-          return readExpertPrompt(root, slug)
+          return readExpertPrompt(root, slug, signal)
         }
       }
       if (catalogRoot === undefined || !(await loadCatalog(catalogRoot, locale)).has(slug)) throw new PersonaError('PERSONA_NOT_FOUND', locale)
-      return readExpertPrompt(catalogRoot, slug)
+      return readExpertPrompt(catalogRoot, slug, signal)
     },
   }
   ctx.reflect.provide(AGENCY_LIBRARY_SERVICE, library)

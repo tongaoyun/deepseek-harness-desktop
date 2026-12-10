@@ -24,13 +24,7 @@ import * as Experts from '../src/index.ts'
 import Remote from '../src/remote.ts'
 import { ExpertPackageStore, expertPackageFiles } from '../src/expert-packages.ts'
 
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof import('node:fs/promises')>()
-  return { ...fs, readFile: vi.fn(fs.readFile) }
-})
-
 async function fixture(locale = 'en') {
-  const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
   const root = await mkdtemp(join(tmpdir(), 'expert-export-loader-'))
   const ctx = new Context()
   const cleanup: Array<() => Promise<void>> = []
@@ -39,7 +33,7 @@ async function fixture(locale = 'en') {
     finally {
       try { await ctx.fiber.dispose() }
       finally {
-        vi.mocked(readFile).mockImplementation(fs.readFile)
+        vi.restoreAllMocks()
         await rm(root, { recursive: true, force: true })
       }
     }
@@ -92,7 +86,7 @@ async function fixture(locale = 'en') {
   await ctx.loader.await()
   for (const entry of ctx.loader.entries()) await entry.fiber?.await()
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
-  return { first, second, localFiles, personalFiles: expertPackageFiles(personal.slug, personal), fs, cleanup,
+  return { first, second, localFiles, personalFiles: expertPackageFiles(personal.slug, personal), cleanup,
     localRoot: join(root, 'local', 'experts'),
     personalRoot: join(first.installed.expertsRoot, '..', '..', 'personal-experts', personal.slug, personalRef.packageSha256),
     prompt: () => ctx.typertGateway.invoke({ namespace: 'agencyAgents', method: 'getPrompt',
@@ -198,16 +192,17 @@ it('blocks personal export and model instructions when the fixed package contain
 })
 
 it.each(['refresh', 'cancel'] as const)('retains one export version across a company catalog %s during metadata reads', async (action) => {
-  const { invoke, first, second, update, fs, cleanup } = await fixture()
+  const { invoke, first, second, update, cleanup } = await fixture()
   const entered = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
   let blocked = false
-  vi.mocked(readFile).mockImplementation(async (...args) => {
+  const open = localFs.open
+  vi.spyOn(localFs, 'open').mockImplementation(async (...args) => {
     if (!blocked && args[0] === join(first.installed.expertsRoot, 'company-expert', 'manifest.json')) {
       blocked = true
       entered.resolve(undefined)
       await release.promise
     }
-    return fs.readFile(...args)
+    return open(...args)
   })
   const controller = new AbortController()
   const pending = invoke('company-expert', controller.signal)

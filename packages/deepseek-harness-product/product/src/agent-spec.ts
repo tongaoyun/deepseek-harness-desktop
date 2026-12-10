@@ -1,6 +1,14 @@
 /** AgentSpec content packages consumed by the product's native expert adapter. */
 import { z } from 'zod'
 
+/** Maximum UTF-8 bytes per AgentSpec manifest or instruction file. */
+export const AGENT_SPEC_TEXT_MAX_BYTES = 128 * 1024
+/** Text accepted in AgentSpec manifests and instruction files. */
+export const agentSpecTextSchema = z.string().max(AGENT_SPEC_TEXT_MAX_BYTES).refine(value => !value.includes('\0')
+  && new TextEncoder().encode(value).byteLength <= AGENT_SPEC_TEXT_MAX_BYTES)
+/** Required, nonblank SOUL.md contents. */
+export const agentSpecSoulSchema = agentSpecTextSchema.refine(value => value.trim().length > 0)
+
 /** AgentSpec metadata; additional upstream fields remain intact during round trips. */
 export const agentSpecManifestSchema = z.looseObject({
   worker: z.looseObject({ suggested_name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(80) }),
@@ -16,7 +24,7 @@ export type AgentSpecManifest = z.infer<typeof agentSpecManifestSchema>
  * @returns Validated upstream metadata.
  */
 export function agentSpecManifest(text: string): AgentSpecManifest {
-  if (new TextEncoder().encode(text).byteLength > 128 * 1024 || text.includes('\0')) throw new Error('AgentSpec manifest.json 无效')
+  if (!agentSpecTextSchema.safeParse(text).success) throw new Error('AgentSpec manifest.json 无效')
   return agentSpecManifestSchema.parse(JSON.parse(text))
 }
 
@@ -27,7 +35,7 @@ export function agentSpecManifest(text: string): AgentSpecManifest {
  * @returns Instructions for the native subagent or teammate.
  */
 export function agentSpecPrompt(soul: string, agents: string, resourceRoot: string): string {
-  if (!soul.trim() || [soul, agents].some(value => value.includes('\0') || new TextEncoder().encode(value).byteLength > 128 * 1024)) {
+  if (!agentSpecSoulSchema.safeParse(soul).success || !agentSpecTextSchema.safeParse(agents).success) {
     throw new Error('专家说明无效，config/SOUL.md 不能为空')
   }
   return [soul, agents, `Expert package resource directory: ${resourceRoot}\nResolve package-relative references against this directory. Read resources with the native file tools when needed. Package metadata does not grant permissions or alter employee access to files.`].filter(Boolean).join('\n\n')

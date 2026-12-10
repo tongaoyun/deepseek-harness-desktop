@@ -1,4 +1,5 @@
 import { fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { AGENT_SPEC_TEXT_MAX_BYTES } from '@deepseek-harness/product/agent-spec'
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { PackageTransferError, importPackageFiles, draftPackageFiles, downloadPackage, addPackageResources, base64ByteLength } from './package-files.ts'
 import { LibraryConfirm, LibraryEditorFooter, useLibraryActionFocus, useLibraryUnloadGuard } from './library-ui.tsx'
@@ -263,11 +264,11 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         set('prompt', props.t('custom.templateText'))
       } }, props.t('custom.template')) : null),
     h(Input.TextArea, {
-      ref: promptInput, id: 'aag-custom-prompt', className: 'aag-custom-prompt', value: draft.prompt, rows: 8, required: true, maxLength: 128 * 1024, disabled: busy,
+      ref: promptInput, id: 'aag-custom-prompt', className: 'aag-custom-prompt', value: draft.prompt, rows: 8, required: true, maxLength: AGENT_SPEC_TEXT_MAX_BYTES, disabled: busy,
       'aria-label': props.t('custom.prompt'), placeholder: props.t('custom.promptPlaceholder'),
       onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('prompt', event.currentTarget.value),
     }),
-    label(props.t('custom.agents'), h(Input.TextArea, { value: draft.agents ?? '', rows: 5, maxLength: 128 * 1024, disabled: busy, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('agents', event.currentTarget.value) })),
+    label(props.t('custom.agents'), h(Input.TextArea, { value: draft.agents ?? '', rows: 5, maxLength: AGENT_SPEC_TEXT_MAX_BYTES, disabled: busy, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => set('agents', event.currentTarget.value) })),
     h('section', { className: 'aag-custom-resources', 'aria-label': props.t('custom.resources') },
       h('div', { className: 'aag-custom-resource-head' },
         h('h3', null, props.t('custom.resources')),

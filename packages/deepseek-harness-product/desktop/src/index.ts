@@ -15,7 +15,6 @@ import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-
 import { DesktopSupport } from './desktop-support.ts'
 import { CompanyContentSync, waitForCompanyContent } from './company-content-sync.ts'
 import { z } from 'zod'
-import { builtinCapabilityPatches } from './builtin-capabilities.ts'
 import { inferenceProfile } from './inference-profile.ts'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
 import { LibraryUploads } from './library-upload.ts'
@@ -365,8 +364,6 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         const modelProfile = join(app.getPath('userData'), 'product-inference.patch.json')
         writeFileSync(modelProfile, JSON.stringify(inferenceProfile(bootstrap,
           fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/inference-default')))), { mode: 0o600 })
-        const builtinCapabilities = join(app.getPath('userData'), 'product-builtin-capabilities.patch.json')
-        writeFileSync(builtinCapabilities, JSON.stringify(builtinCapabilityPatches()), { mode: 0o600 })
         identitySignal.throwIfAborted()
         hostEmployeeId = employeeId
         return {
@@ -376,7 +373,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           DSH_DESKTOP_PROFILE_PATCHES: JSON.stringify([
             fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/cordis.patch.yml')),
             fileURLToPath(import.meta.resolve('@deepseek-harness/product-ui/cordis.patch.yml')),
-            builtinCapabilities,
+            fileURLToPath(import.meta.resolve('@deepseek-harness/product-experts/desktop.patch.yml')),
             modelProfile,
           ]),
         }

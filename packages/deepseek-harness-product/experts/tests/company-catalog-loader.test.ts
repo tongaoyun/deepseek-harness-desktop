@@ -15,7 +15,8 @@ import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { contentDigest } from '@deepseek-harness/product/company-content'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { installCompanyContent, restoreCompanyContent } from '../../desktop/src/company-content.ts'
-import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { promises as fileSystem } from 'node:fs'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -27,7 +28,7 @@ import { catalogSnapshotSchema } from '../src/expert-contract.ts'
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
-  return { ...fs, readdir: vi.fn(fs.readdir), open: vi.fn(fs.open), readFile: vi.fn(fs.readFile) }
+  return { ...fs, readdir: vi.fn(fs.readdir) }
 })
 
 it.each(['root', 'metadata', 'team'] as const)('recovers the same company release after a %s I/O failure without returning a partial catalog', async (operation) => {
@@ -38,8 +39,7 @@ it.each(['root', 'metadata', 'team'] as const)('recovers the same company releas
     try { await ctx.fiber.dispose() }
     finally {
       vi.mocked(readdir).mockImplementation(fs.readdir)
-      vi.mocked(open).mockImplementation(fs.open)
-      vi.mocked(readFile).mockImplementation(fs.readFile)
+      vi.restoreAllMocks()
       await rm(root, { recursive: true, force: true })
     }
   })
@@ -75,13 +75,11 @@ it.each(['root', 'metadata', 'team'] as const)('recovers the same company releas
     if (failing && operation === 'root' && args[0] === directory) throw failure
     return fs.readdir(...args)
   })
-  vi.mocked(open).mockImplementation(async (...args) => {
-    if (failing && operation === 'metadata' && args[0] === join(installed.expertsRoot, 'member-1/manifest.json')) throw failure
-    return fs.open(...args)
-  })
-  vi.mocked(readFile).mockImplementation(async (...args) => {
-    if (failing && (operation === 'team' && args[0] === join(installed.expertsRoot, '../teams/orders.json') || operation === 'metadata' && args[0] === join(installed.expertsRoot, 'member-1/manifest.json'))) throw failure
-    return fs.readFile(...args)
+  const open = fileSystem.open
+  const failedPath = join(directory, operation === 'team' ? '../teams/orders.json' : 'member-1/manifest.json')
+  vi.spyOn(fileSystem, 'open').mockImplementation(async (...args) => {
+    if (failing && operation !== 'root' && args[0] === failedPath) throw failure
+    return open(...args)
   })
 
   const first = await invoke(false).then(() => undefined, (error: unknown) => error)

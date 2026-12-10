@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
+import { boot, initProfile, loadOverlayPatches, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import Settings from '@deepseek-ai/dsh-settings'
 import Tools from '@deepseek-ai/dsh-tools'
@@ -46,7 +46,7 @@ interface AgencyExpertLibrary {
   saveCustom(input: { name: string; description: string; division: string; prompt: string }, enabled: boolean, revision: number): ReturnType<AgencyExpertLibrary['catalog']>
 }
 import { installCompanyContent } from '../src/company-content.ts'
-import { builtinCapabilityPatches } from '../src/builtin-capabilities.ts'
+const expertPatches = loadOverlayPatches('test', fileURLToPath(import.meta.resolve('@deepseek-harness/product-experts/desktop.patch.yml')))
 import { CompanyContent } from '@deepseek-harness/product-runtime/company-content'
 import { CompanyContentSync } from '../src/company-content-sync.ts'
 
@@ -110,7 +110,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     { id: 'typert', name: 'cordis:typert' }, { id: 'access', name: 'cordis:access' }, { id: 'gateway', name: 'cordis:gateway' },
     { id: 'web', name: 'cordis:web', config: { host: '127.0.0.1', port: 0 } },
   ]
-  const capabilities = builtinCapabilityPatches().filter(patch => 'insert' in patch || patch.id === 'agent-team')
+  const capabilities = expertPatches.filter(patch => 'insert' in patch || patch.id === 'agent-team')
   writeFileSync(join(directory, 'cordis.patch.yml'), JSON.stringify([{ insert: rows }, ...capabilities]))
   writeFileSync(join(directory, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
@@ -263,7 +263,7 @@ it('restores personal experts through the builtin profile and official Settings 
       { id: 'web', name: 'cordis:web', config: { host: '127.0.0.1', port: 0 } }] },
   ]))
   const overlay = join(directory, 'experts.overlay.yml')
-  writeFileSync(overlay, JSON.stringify(builtinCapabilityPatches().flatMap(patch => 'insert' in patch && patch.insert !== undefined
+  writeFileSync(overlay, JSON.stringify(expertPatches.flatMap(patch => 'insert' in patch && patch.insert !== undefined
     ? [{ ...patch, insert: patch.insert.filter(entry => entry.id === 'agency-agents') }] : [])))
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),

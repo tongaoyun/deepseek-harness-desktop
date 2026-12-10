@@ -1,5 +1,5 @@
 export { agentSpecManifest, agentSpecManifestSchema, agentSpecPrompt, type AgentSpecManifest } from './agent-spec.ts'
-import { agentSpecManifest } from './agent-spec.ts'
+import { AGENT_SPEC_TEXT_MAX_BYTES, agentSpecManifest, agentSpecSoulSchema, agentSpecTextSchema } from './agent-spec.ts'
 /** Company releases contain data for native plugins, never plugin executables or credentials. */
 import { publishedTeamDocument } from './company-team.ts'
 import { contentPackageVersion, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, createArchivePathValidator, isPortableContentPath } from './content-paths.ts'
@@ -65,7 +65,8 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
       if (encoded === undefined) continue
       const data = Buffer.from(encoded, 'base64')
       const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
-      if (data.length > 128 * 1024 || text.includes('\0') || path.endsWith('/SOUL.md') && !text.trim()) throw new Error('专家说明无效')
+      const schema = path.endsWith('/SOUL.md') ? agentSpecSoulSchema : agentSpecTextSchema
+      if (data.length > AGENT_SPEC_TEXT_MAX_BYTES || !schema.safeParse(text).success) throw new Error('专家说明无效')
     }
   }
   if (contentDigest(files) !== value.sha256) throw new Error('公司内容校验失败')

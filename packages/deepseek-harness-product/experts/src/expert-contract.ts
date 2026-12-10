@@ -1,4 +1,5 @@
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
+import { agentSpecSoulSchema, agentSpecTextSchema } from '@deepseek-harness/product/agent-spec'
 import { z } from 'zod'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
@@ -15,8 +16,6 @@ export function isExpertEmoji(value: string): boolean {
 }
 
 const nameSchema = z.string().trim().min(1).max(40).refine(value => !/[@\r\n\u0000-\u001f\u007f]/u.test(value))
-const packageTextSchema = z.string().max(128 * 1024).refine(value => !value.includes('\0')
-  && new TextEncoder().encode(value).byteLength <= 128 * 1024)
 /** Editable metadata and bounded UTF-8 AgentSpec text, shared by Host and Client. */
 export const customExpertInputSchema = z.object({
   slug: z.string().regex(CUSTOM_EXPERT_SLUG).optional(),
@@ -28,9 +27,9 @@ export const customExpertInputSchema = z.object({
     return trimmed !== '' && isExpertEmoji(trimmed) ? trimmed : DEFAULT_EXPERT_EMOJI
   }),
   avatar: z.number().int().min(0).max(35).default(0),
-  prompt: packageTextSchema.min(1).refine(value => value.trim().length > 0),
-  agents: packageTextSchema.optional(),
-  manifest: packageTextSchema.optional(),
+  prompt: agentSpecSoulSchema,
+  agents: agentSpecTextSchema.optional(),
+  manifest: agentSpecTextSchema.optional(),
   resources: z.record(z.string(), z.string()).default({}),
 }).strict()
 

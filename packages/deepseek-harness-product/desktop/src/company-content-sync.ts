@@ -2,7 +2,7 @@ import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Main owns refresh coalescing, employee isolation and durable Session bindings. */
 import { waitForProductOperation } from '@deepseek-harness/product'
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readFile } from 'node:fs/promises'
+import { contentDirectory, hasFileCode, readContentFile } from '@deepseek-harness/product/content-files'
 import { join } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
@@ -49,7 +49,7 @@ export class CompanyContentSync {
         this.confirmed = true
       } catch (error) {
         // A damaged latest pointer does not hide task history or replace any task binding.
-        if (!missing(error)) this.lastChecked = -Infinity
+        if (!hasFileCode(error, 'ENOENT')) this.lastChecked = -Infinity
       }
       void this.refresh().catch(() => { /* Page checks report the failure and offer retry. */ })
       return this.read()
@@ -113,12 +113,11 @@ export class CompanyContentSync {
     const action = (this.queues.get(request.sessionId) ?? Promise.resolve()).then(() => this.track(async () => {
       operationSignal.throwIfAborted()
       const directory = join(this.employeeRoot, 'sessions')
-      await mkdir(directory, { recursive: true, mode: 0o700 })
-      if ((await lstat(directory)).isSymbolicLink()) throw new Error('公司内容任务缓存路径不安全')
+      await contentDirectory(directory, true)
       const path = join(directory, `${digest(request.sessionId)}.json`)
       let saved: z.infer<typeof binding> | undefined
       try { saved = binding.parse(await this.readJson(path, operationSignal)) }
-      catch (error) { if (!missing(error)) throw error }
+      catch (error) { if (!hasFileCode(error, 'ENOENT')) throw error }
       if (saved) {
         if (saved.sessionId !== request.sessionId) throw new Error('公司内容任务版本不匹配')
         return await this.restore(saved, operationSignal)
@@ -173,19 +172,12 @@ export class CompanyContentSync {
   }
 
   private async readJson(path: string, signal = this.lifecycle.signal): Promise<unknown> {
-    signal.throwIfAborted()
-    const info = await lstat(path)
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 2048) throw new Error('公司内容版本记录已损坏')
-    return JSON.parse(await readFile(path, { encoding: 'utf8', signal }))
+    return JSON.parse((await readContentFile(path, 2048, signal)).toString('utf8'))
   }
 
   private async writeJson(path: string, value: unknown, signal = this.lifecycle.signal): Promise<void> {
     await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700, signal })
   }
-}
-
-function missing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Wait for desktop-owned content work without cancelling other readers.

@@ -1,7 +1,8 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { publishedTeamDocument } from '@deepseek-harness/product/company-team'
+import { COMPANY_TEAM_MAX_BYTES, publishedTeamDocument } from '@deepseek-harness/product/company-team'
+import { hasFileCode, readContentFile } from '@deepseek-harness/product/content-files'
 import type { ExpertTeam } from './team-contract.ts'
 import type { ExpertSummary } from './expert-contract.ts'
 import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
@@ -13,12 +14,14 @@ export async function readCompanyTeams(expertsRoot: string, directory?: Readonly
   const root = join(expertsRoot, '..', 'teams')
   let names: string[]
   try { names = await readdir(root) }
-  catch (error) { if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { teams: [], experts: new Map() }; throw error }
+  catch (error) { if (hasFileCode(error, 'ENOENT')) return { teams: [], experts: new Map() }; throw error }
   const teams: ExpertTeam[] = [], experts = new Map<string, ExpertSummary & { prompt: string }>()
   const catalog = directory ?? await readPackageCatalog(expertsRoot)
   for (const name of names.sort()) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(name)) throw new Error('专家团文件名无效')
-    const key = name.slice(0, -5), value = publishedTeamDocument(await readFile(join(root, name), 'utf8'))
+    const key = name.slice(0, -5)
+    const bytes = await readContentFile(join(root, name), COMPANY_TEAM_MAX_BYTES)
+    const value = publishedTeamDocument(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     const slug = (member: string) => `team-member-${createHash('sha256').update(JSON.stringify([key, member])).digest('hex')}`
     teams.push({ ...value.team, id: `team-shared-${key}`, company: true,
       members: value.team.members.map(member => ({ ...member, expertSlug: slug(member.expertSlug) })) })

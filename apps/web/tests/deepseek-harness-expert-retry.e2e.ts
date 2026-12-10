@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { chromium, type Locator } from 'playwright'
 import { unzipSync, zipSync } from 'fflate'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { builtinCapabilityPatches } from '../../../packages/deepseek-harness-product/desktop/src/builtin-capabilities.ts'
 import type AgencyAgentsRemote from '../../../packages/deepseek-harness-product/experts/lib/remote.js'
 import type { AgencyPersonaSource } from '../../../packages/deepseek-harness-product/experts/lib/index.js'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
@@ -33,11 +32,9 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -153,11 +150,9 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -289,11 +284,9 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -419,11 +412,9 @@ it('keeps long expert prompt previews inside the viewport without rebuilding the
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -483,11 +474,9 @@ it.each((['prompt', 'editor'] as const).flatMap(surface => (['removed', 'moved',
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -584,11 +573,9 @@ it.each([
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -773,11 +760,9 @@ it.each((['expert-removed', 'expert-disabled', 'expert-category', 'team-removed'
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -874,11 +859,9 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -970,11 +953,9 @@ it.each((['expert', 'team-card', 'team-details'] as const).flatMap(surface => [f
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -1065,11 +1046,9 @@ it.each((['expert', 'team'] as const).flatMap(kind => [false, true].map(elsewher
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -1161,11 +1140,9 @@ it.each((['expert-directory', 'team-directory', 'team-detail'] as const)
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -1260,11 +1237,9 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -1379,11 +1354,9 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -1537,11 +1510,9 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -1674,11 +1645,9 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -1830,11 +1799,9 @@ it('keeps expert selection focus and feedback stable through a real Settings con
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -1950,11 +1917,9 @@ it('returns focus to the same expert and team searches after clearing market and
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -2016,11 +1981,9 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -2102,11 +2065,9 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -2227,11 +2188,9 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const overlay = join(root, 'experts.patch.yml')
-  await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
   const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
       join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
@@ -2433,11 +2392,9 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
@@ -2559,11 +2516,9 @@ it.each([{ theme: 'light', width: 1440, height: 900 }, { theme: 'dark', width: 3
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const overlay = join(root, 'experts.patch.yml')
-    await writeFile(overlay, JSON.stringify(builtinCapabilityPatches()))
     const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [overlay, join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
+      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
         join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())

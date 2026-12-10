@@ -34,7 +34,6 @@ vi.mock('../src/company-content-sync.ts', async original => ({
     expertVersion = fixture.expertVersion
     close = fixture.companyClose
   } }))
-vi.mock('../src/builtin-capabilities.ts', () => ({ builtinCapabilityPatches: () => [] }))
 vi.mock('../src/native-capabilities.ts', () => ({ prepareNativeCapabilities: async () => {} }))
 
 vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(), writeFileSync: fixture.writeFile,

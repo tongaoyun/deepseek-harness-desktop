@@ -160,7 +160,8 @@ describe('官方实时设置读取', () => {
       } as unknown as Parameters<typeof apply>[1])
       await expect(services.get('agencyAgentsLibrary')?.catalog()).resolves.toMatchObject({ enabled: ['reviewer'], revision: 4 })
       expect(configured).toEqual([{ auto: false }])
-      expect(readAgencySettings({ enabled: { get: () => ['reviewer'] } }).enabled).toEqual(['reviewer'])
+      stored.enabled = []
+      await expect(services.get('agencyAgentsLibrary')?.catalog()).resolves.toMatchObject({ enabled: [] })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

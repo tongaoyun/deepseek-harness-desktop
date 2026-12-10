@@ -85,11 +85,14 @@ export const publishedTeamSchema = z.object({
 }).strict()
 /** Company team definition and exact member references. */
 export type PublishedTeam = z.infer<typeof publishedTeamSchema>
+/** Maximum UTF-8 bytes in a published team document. */
+export const COMPANY_TEAM_MAX_BYTES = 2 * 1024 * 1024
+
 /** Parse a bounded team definition.
  * @param text - UTF-8 team JSON.
  * @returns Team rules and immutable member references.
  */
 export function publishedTeamDocument(text: string): PublishedTeam {
-  if (new TextEncoder().encode(text).length > 2 * 1024 * 1024) throw new Error('专家团发布文件最多 2 MiB')
+  if (new TextEncoder().encode(text).length > COMPANY_TEAM_MAX_BYTES) throw new Error('专家团发布文件最多 2 MiB')
   return publishedTeamSchema.parse(JSON.parse(text))
 }

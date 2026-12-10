@@ -1,5 +1,6 @@
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -308,12 +309,12 @@ it('serializes the same Session without making unrelated Sessions wait and joins
   const sync = create()
   await sync.prepare(); await sync.refresh()
   await sync.pin({ sessionId: 'slow', started: false })
-  const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+  const inspect = fs.lstat
   const reached = Promise.withResolvers<undefined>(), resume = Promise.withResolvers<undefined>()
   const path = join(root, createHash('sha256').update('a').digest('hex'), 'sessions', `${createHash('sha256').update('slow').digest('hex')}.json`)
-  vi.mocked(lstat).mockImplementation(async (...args) => {
+  vi.spyOn(fs, 'lstat').mockImplementation(async (...args) => {
     if (args[0] === path) { reached.resolve(undefined); await resume.promise }
-    return fs.lstat(...args)
+    return inspect(...args)
   })
   const slow = sync.pin({ sessionId: 'slow', started: true })
   // Attach before close can cancel it, including when an assertion below fails.

@@ -29,7 +29,7 @@ description: "认证产品桌面用户，管理凭据、原生操作与产品资
 
 扩展启动时从 `product.json` 读取服务地址、文件限制、设备上报和公司目录刷新间隔。开发环境可覆盖服务地址，打包应用使用资源内的配置。
 
-产品通过原生桌面 profile 加载 Agent Team，并默认对新会话开启。用户通过原生会话开关控制协作，已保存的关闭状态在恢复会话时保持关闭。专家模块及普通子代理工具由产品固定装配。
+DSH Loader 从专家包的 `desktop.patch.yml` 加载专家和普通子代理工具。新会话默认开启 Agent Team，用户可通过原生会话开关调整。
 
 产品首次准备桌面 profile 时启用原生语音输入；macOS 同时启用 Computer Use，并将未另行选择模式的新会话默认设为 PTC。语音识别模型通过原生插件详情的“下载并准备”安装；Computer Use 的屏幕录制、辅助功能和应用授权沿用原生权限流程。Windows 不启用 macOS Computer Use。
 
@@ -77,7 +77,7 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 <a id="company-content"></a>
 ## 公司内容
 
-产品 profile 默认装配原生 Agent Team 服务、工具和团队面板，保留普通子代理工具；固定装配内建专家，页面合入产品 UI，代码随桌面更新；官方 profile 不加载。个人专家配置使用官方 Settings，本机技能使用原生文件。同步与发布见[公司内容说明](../../../apps/product-desktop/docs/company-content.md)。
+个人专家配置使用 DSH Settings。本机技能由 DSH 文件系统提供方加载。公司内容的同步与发布见[公司内容说明](../../../apps/product-desktop/docs/company-content.md)。
 
 公司内容由 `CompanyContentSync` 在主进程合并与节流请求；启动和页面打开先显示本地目录，后台校验更新。每位员工的目录指针、不可变文件及 Session 版本绑定独立保存，个人团队的公司专家按标识和摘要从独立资源缓存读取，缺失时通过已认证的精确版本接口下载；读取不切换目录指针或 Session 绑定。关闭时取消并等待启动缓存读取、后台刷新、精确版本读取和任务绑定，结束后不再启动刷新。
 
