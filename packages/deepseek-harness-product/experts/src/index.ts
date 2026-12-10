@@ -66,7 +66,7 @@ function summonTaskDescription(scope: 'single' | 'member'): string {
 }
 
 /** 已校验的批量召唤条目。 */
-export interface SummonExpertSpec {
+interface SummonExpertSpec {
   readonly expert: string
   readonly task: string
 }
@@ -163,7 +163,7 @@ export const Config = z.object({
  * @param root - 受控专家目录。
  * @returns 显式或环境变量指定的目录；未配置时为空。
  */
-export function resolveCatalogRoot(root: string): string | undefined {
+function resolveCatalogRoot(root: string): string | undefined {
   if (root.trim() !== '') return root
   const environmentRoot = process.env[ROOT_ENV]?.trim()
   return environmentRoot === '' ? undefined : environmentRoot

@@ -113,4 +113,4 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 <a id="dev-note"></a>
 ### 开发备注
 
-打包、签名和安装验证见[交付说明](../../../apps/product-desktop/docs/delivery.md)与[验收说明](../../../apps/product-desktop/docs/acceptance.md)。
+打包使用官方 [Host smoke](../../../apps/desktop/scripts/smoke-runtime.ts) 和[产物 smoke](../../../apps/desktop/scripts/smoke-prepared-runtime.ts) 验证运行时。签名和安装验证见[交付说明](../../../apps/product-desktop/docs/delivery.md)与[验收说明](../../../apps/product-desktop/docs/acceptance.md)。

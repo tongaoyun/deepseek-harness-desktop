@@ -1,14 +1,11 @@
 /** Keep employee-only pages behind the shared authorization screen. */
-import { useCallback, createContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Button, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { observeEmployeeSession, productApi } from './product-api.ts'
 import { ProductLoading } from './ProductLoading.tsx'
 import { useResultFocus } from './useResultFocus.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
-
-/** Verified employee supplied by product page composition; undefined outside that composition. */
-export const EmployeeIdentity = createContext<string | undefined>(undefined)
 
 /** Mount product content only for a verified employee; renewal preserves the same page instance.
  * @param props Page content and localized verification feedback.
@@ -42,7 +39,7 @@ export function EmployeeContent({ children, t }: PropsWithChildren<{
     setChecking(true); setRetry(value => value + 1)
   }, [])
   return <section ref={root} tabIndex={-1} className={css.catalogPage}>
-    {identity && <EmployeeIdentity.Provider key={identity} value={identity}>{children}</EmployeeIdentity.Provider>}
+    {identity && <Fragment key={identity}>{children}</Fragment>}
     {identity === undefined && !error && <ProductLoading label={t('loading')} />}
     {error && <div role="alert" className={css.catalogStatus}>
       <p>{t('loadFailed')}</p>

@@ -1,4 +1,4 @@
-import type { ExpertTeam, TeamInput } from '../team-contract.js'
+import type { ExpertTeam, TeamInput } from '../../src/team-contract.ts'
 const member = (expertSlug: string, duty: string, instructions: string) => ({
   expertSlug,
   expertVersion: '0.0.0-' + 'a'.repeat(56),

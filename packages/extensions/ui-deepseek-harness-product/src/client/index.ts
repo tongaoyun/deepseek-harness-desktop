@@ -1,6 +1,3 @@
-export * from './DeepSeekHarnessCapabilitiesNavigation.tsx'
-export * from './DeepSeekHarnessSettingsMenu.tsx'
-
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'

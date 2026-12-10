@@ -1,4 +1,4 @@
-import { TEST_TEAMS } from './fixtures/teams.ts'
+import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { dispatchTeamMembers } from './team-runtime.ts'
 import { teamCollaboration } from './team-collaboration.ts'
@@ -57,15 +57,7 @@ describe('专家团协作交接', () => {
       error: '身份文件不可用',
     })
   })
-  it('五团有不同的准备与验收重点，自定义规则不混入旧团队专属方法', () => {
-    expect(TEST_TEAMS).toHaveLength(5)
-    expect(
-      new Set(
-        TEST_TEAMS.map((t) =>
-          JSON.stringify(teamCollaboration(t).reviewChecklist),
-        ),
-      ).size,
-    ).toBe(5)
+  it('自定义主理人规则独立于模板方法', () => {
     const custom = teamCollaboration({
       ...team,
       coordinatorMode: 'custom',

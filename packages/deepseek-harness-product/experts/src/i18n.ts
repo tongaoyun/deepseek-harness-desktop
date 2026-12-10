@@ -45,7 +45,7 @@ export const zhHost = {
 } satisfies Record<string, string>
 
 /** 宿主文案 key 联合。 */
-export type HostKey = keyof typeof zhHost
+type HostKey = keyof typeof zhHost
 
 /** 英文宿主文案，key 完整性由 satisfies 在编译期保证。 */
 export const enHost = {
@@ -161,12 +161,12 @@ export function matchDivision(query: string, division: string): boolean {
 }
 
 /** 按当前语言取分区显示名。 */
-export function localizedDivision(division: string, locale: LocaleId): string {
+function localizedDivision(division: string, locale: LocaleId): string {
   if (locale === 'en') return EN_DIVISION[division] ?? division
   return ZH_DIVISION[division] ?? division
 }
 
-export interface ExpertListGroup {
+interface ExpertListGroup {
   readonly division: string
   readonly count: number
   readonly experts?: ReadonlyArray<{ readonly name: string; readonly emoji: string; readonly description: string }>

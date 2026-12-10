@@ -6,7 +6,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { AgentsButton, buildExpertMentionLexicon } from '../../src/client/index.ts'
 import { createExpertClientState } from '../../src/client/client-state.ts'
 import { zh } from '../../src/client/locales.ts'
-import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
+import { TEST_TEAMS } from '../fixtures/teams.ts'
 
 afterEach(cleanup)
 

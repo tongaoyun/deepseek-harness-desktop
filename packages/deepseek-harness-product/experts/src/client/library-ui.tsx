@@ -90,7 +90,7 @@ export function useLibraryActionFocus(
   }, [area, scope])
 }
 
-export interface LibraryMenuItem {
+interface LibraryMenuItem {
   id: string
   label: string
   shortLabel?: string

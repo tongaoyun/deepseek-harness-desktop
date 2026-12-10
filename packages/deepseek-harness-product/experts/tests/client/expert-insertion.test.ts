@@ -1,10 +1,10 @@
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys } from '../../src/client/catalog-search.ts'
-import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
+import { TEST_TEAMS } from '../fixtures/teams.ts'
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { describe, expect, it, vi } from 'vitest'
 import { expertDetectText, insertExpertReference, type ReferenceInsertionTarget } from '../../src/client/index.ts'
-import { composerProjection } from '../../src/test-utils/composer-projection.ts'
+import { composerProjection } from '../helpers/composer-projection.ts'
 import { insertTeamReference, teamReference } from '../../src/client/team-reference.ts'
 
 const reference = { source: 'agency', ref: 'expert', label: '专家', clipboardText: '@专家' }

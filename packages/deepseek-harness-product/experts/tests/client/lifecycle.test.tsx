@@ -24,7 +24,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import * as Experts from '../../src/client/index.ts'
 import type { ExpertClientState } from '../../src/client/client-state.ts'
 import type { AgencyCatalogRemote, AgencyTeamsRemote } from '../../src/client/remote.ts'
-import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
+import { TEST_TEAMS } from '../fixtures/teams.ts'
 import { CONTENT_CATEGORIES } from '@deepseek-harness/product/content-categories'
 import { teamText } from '../../src/team-i18n.ts'
 import { en, zh } from '../../src/client/locales.ts'
@@ -34,7 +34,7 @@ afterEach(cleanup)
 async function fixture(renderMain: boolean | 'picker' = false, personal = false) {
   if (renderMain === true) {
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(720)
-    onTestFinished(() => height.mockRestore())
+    onTestFinished(() => { height.mockRestore() })
   }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())

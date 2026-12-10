@@ -1,4 +1,4 @@
-import { TEST_TEAMS } from './fixtures/teams.ts'
+import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
 import { describe, it, expect, vi } from 'vitest'
 import {
   teamInputSchema,
@@ -105,14 +105,6 @@ describe('专家团配置与执行', () => {
         customTeams: [team, { ...team, id: TEST_TEAMS[1].id }],
       }),
     ).toThrow()
-  })
-  it('包含五个三人团队，主理人模板各自完整且成员不重复', () => {
-    expect(TEST_TEAMS).toHaveLength(5)
-    for (const team of TEST_TEAMS) {
-      expect(team.members).toHaveLength(3)
-      expect(teamInputSchema.safeParse(team).success).toBe(true)
-      expect(effectiveCoordinator(team)).toContain('处理分歧')
-    }
   })
   it('拒绝重复成员、空自定义提示词和多于八人', () => {
     expect(

@@ -3,10 +3,6 @@
   "description": "Harness \u5185\u5efa\u4e13\u5bb6\u5957\u4ef6\u6a21\u5757",
   "version": "0.1.0",
   "type": "module",
-  "packageManager": "pnpm@11.22.0",
-  "engines": {
-    "node": "^22.19.0 || >=24.0.0"
-  },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "exports": {

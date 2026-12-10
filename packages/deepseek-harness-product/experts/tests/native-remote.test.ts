@@ -19,7 +19,7 @@ import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from
 import { AGENCY_TEAM_SERVICE, createTeamLibrary } from '../src/team-library.ts'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { teamSnapshotSchema, type TeamSnapshot } from '../src/team-contract.ts'
-import { TEST_TEAMS } from '../src/fixtures/teams.ts'
+import { TEST_TEAMS } from './fixtures/teams.ts'
 import { MemorySettings } from './settings.ts'
 import { expertSettingsNamespace } from '../src/settings.ts'
 import { catalogSnapshotSchema, type ExpertSummary } from '../src/expert-contract.ts'

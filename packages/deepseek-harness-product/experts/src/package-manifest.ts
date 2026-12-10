@@ -13,7 +13,7 @@ export function newExpertSlug(): string { return `custom-${randomUUID()}` }
  * @param source - Original manifest; omitted for a newly created package.
  * @returns Original JSON when the summary is unchanged, otherwise JSON with the edited description.
  */
-export function expertPackageManifest(slug: string, description: string, source?: string): string {
+function expertPackageManifest(slug: string, description: string, source?: string): string {
   if (source === undefined) return JSON.stringify({ worker: { suggested_name: slug }, description }, null, 2)
   const document = z.record(z.string(), z.unknown()).parse(JSON.parse(source))
   if (typeof document.description === 'string' && expertDescriptionSummary(document.description) === description.trim()) return source

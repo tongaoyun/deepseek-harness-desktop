@@ -63,6 +63,6 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 <a id="dev-note"></a>
 ### 开发备注
 
-构建专家模块使用 `pnpm --filter @deepseek-harness/product-experts run build`，测试使用 `pnpm exec vitest run packages/deepseek-harness-product/experts`。
+在仓库根目录执行 `pnpm --filter @deepseek-harness/product-experts run build` 构建模块，执行 `pnpm exec vitest run packages/deepseek-harness-product/experts` 运行测试。Node.js 与 pnpm 版本由根目录配置统一管理，测试夹具位于 `tests/`。
 
 专家模块随桌面分发。[许可证](LICENSE) · [分发声明](NOTICE)

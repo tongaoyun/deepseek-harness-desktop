@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { MemorySettings } from './settings.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
 import { dispatchTeamMembers } from '../src/team-runtime.ts'
-import { TEST_TEAMS } from '../src/fixtures/teams.ts'
+import { TEST_TEAMS } from './fixtures/teams.ts'
 import type { ExpertTeam } from '../src/team-contract.ts'
 import type { ExpertSummary } from '../src/expert-contract.ts'
 

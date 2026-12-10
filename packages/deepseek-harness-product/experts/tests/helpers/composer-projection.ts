@@ -1,4 +1,4 @@
-// 测试夹具：按宿主协议输出剪贴板草稿与引用范围，编辑坐标仍使用单字符引用。
+/** Project fake input state for expert-selection tests; reference edit coordinates occupy one character. */
 export function composerProjection(detectText: string, labels: readonly string[]) {
   let draft = ''
   const occurrences: { source: string; offset: number; length: number }[] = []

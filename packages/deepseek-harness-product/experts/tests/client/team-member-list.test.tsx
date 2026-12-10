@@ -5,7 +5,7 @@ import { TeamEditor } from '../../src/client/team-editor.tsx'
 import { TeamLocaleContext } from '../../src/client/team-locale.ts'
 import { teamText } from '../../src/team-i18n.ts'
 import type { ExpertSummary } from '../../src/expert-contract.ts'
-import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
+import { TEST_TEAMS } from '../fixtures/teams.ts'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 

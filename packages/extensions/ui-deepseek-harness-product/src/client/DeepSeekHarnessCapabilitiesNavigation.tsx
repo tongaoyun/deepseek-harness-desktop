@@ -14,7 +14,7 @@ export const CAPABILITY_PANELS = [
   { id: 'deepseek-harness-library' as MainPanelId, labelKey: 'library', icon: IconDatabaseOutlineRegular },
 ] as const
 
-export type CapabilityPanel = typeof CAPABILITY_PANELS[number]
+type CapabilityPanel = typeof CAPABILITY_PANELS[number]
 
 export const EXTENSION_PANELS = [
   { id: 'deepseek-harness-experts' as MainPanelId, labelKey: 'expertKits', icon: IconAgentPresetOutlineRegular },
@@ -30,7 +30,7 @@ PropsRuntime<'sidebar.panelheading'> & PropsLocale<typeof NS>): ReactNode {
 }
 
 /** Keep child labels aligned when wide and expose their own icon in the collapsed rail. */
-export function CapabilityChildIcon({ size, wide, icon: Icon }:
+function CapabilityChildIcon({ size, wide, icon: Icon }:
 PropsRuntime<'sidebar.panellist'> & { readonly icon: CapabilityPanel['icon'] }): ReactNode {
   return <span className={css.capabilityChildIcon}>
     {!wide && <Icon size={size} />}

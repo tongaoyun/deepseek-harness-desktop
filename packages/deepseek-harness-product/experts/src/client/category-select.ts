@@ -2,7 +2,7 @@ import React from 'react'
 import { Menu, Button, IconChevronDownOutlineRegular, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** 设置筛选和专家编辑共用的分类选择选项。 */
-export interface CategoryOption {
+interface CategoryOption {
   readonly value: string
   readonly label: string
 }

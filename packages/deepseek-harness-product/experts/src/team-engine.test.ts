@@ -1,4 +1,4 @@
-import { TEST_TEAMS } from './fixtures/teams.ts'
+import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import { requireAgentTeam, dispatchNativeTeam, blocksNativeDelegation, nativeTeamMemberName } from './team-engine.ts'

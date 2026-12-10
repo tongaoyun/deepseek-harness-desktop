@@ -1,4 +1,4 @@
-import { TEST_TEAMS } from './fixtures/teams.ts'
+import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'

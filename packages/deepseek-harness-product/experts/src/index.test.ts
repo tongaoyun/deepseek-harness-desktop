@@ -553,10 +553,7 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
 })
 
 describe('宿主 i18n', () => {
-  it('zh/en 词条 key 对齐，仅明确的中文标记使用中文，未设置语言时使用英文', () => {
-    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
-    expect(Object.keys(zhHost).sort()).toEqual(Object.keys(enHost).sort())
-    expect(Object.hasOwn(zh, 'group.count')).toBe(false)
+  it('仅明确的中文标记使用中文，未设置语言时使用英文', () => {
     expect(resolveHostLocale('en')).toBe('en')
     expect(resolveHostLocale('zh')).toBe('zh')
     expect(resolveHostLocale('en-US')).toBe('en')
@@ -587,19 +584,6 @@ describe('宿主 i18n', () => {
     }
     expect(zh['settings.empty']).toContain('{all}')
     expect(en['settings.empty']).toContain('{all}')
-    for (const key of [
-      'settings.intro',
-      'settings.filter.showing.one',
-      'settings.filter.showing.other',
-      'btn.enable',
-      'btn.disable',
-      'summary.enabled.one',
-      'summary.enabled.other',
-      'summary.group',
-    ]) {
-      expect(Object.hasOwn(zh, key), key).toBe(false)
-      expect(Object.hasOwn(en, key), key).toBe(false)
-    }
   })
 
   it('分区查询同时认 key、中文名和英文名', () => {

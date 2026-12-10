@@ -37,7 +37,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { personalTeamDocuments } from '../src/settings.ts'
 import * as Experts from '../src/index.ts'
 import { writeExpertCatalog } from './packages.ts'
-import { TEST_TEAMS } from '../src/fixtures/teams.ts'
+import { TEST_TEAMS } from './fixtures/teams.ts'
 
 class DelegatingAdapter extends LlmAdapter {
   readonly advertised: boolean[] = []

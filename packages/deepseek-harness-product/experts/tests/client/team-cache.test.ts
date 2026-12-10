@@ -2,7 +2,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { ExpertTeams } from '../../src/client/team-cache.ts'
 import type { AgencyTeamsRemote } from '../../src/client/remote.ts'
-import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
+import { TEST_TEAMS } from '../fixtures/teams.ts'
 import type { TeamSnapshot } from '../../src/team-contract.ts'
 
 const original: TeamSnapshot = { teams: [TEST_TEAMS[0]], enabledTeams: [], enabledExperts: [], revision: 1 }

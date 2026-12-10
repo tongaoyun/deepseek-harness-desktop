@@ -73,7 +73,7 @@ const messages = {
   limit: ['自定义专家数量已达到上限（200 位），请先删除不再使用的专家。', 'The limit of 200 custom experts has been reached. Delete an unused expert first.'],
   conflict: ['专家配置已被其他窗口修改，请刷新后重试。', 'Expert settings were changed in another window. Refresh and try again.'],
 } as const
-export type CustomErrorKey = keyof typeof messages
+type CustomErrorKey = keyof typeof messages
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap { 'experts/conflict': Record<string, never> }
 }

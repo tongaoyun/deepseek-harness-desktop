@@ -1,5 +1,5 @@
 import { createTestContext } from '../tests/context.ts'
-import { TEST_TEAMS } from './fixtures/teams.ts'
+import { TEST_TEAMS } from '../tests/fixtures/teams.ts'
 import { emptyCompanySource } from '../tests/packages.ts'
 import { describe, it, expect } from 'vitest'
 import { createNativeTeam, createTeamAgent } from '../tests/native-team.ts'
