@@ -74,6 +74,7 @@
     "vitest": "^4.1.8"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-error": "workspace:*",
     "zod": "^4.6.6"
   }
 }

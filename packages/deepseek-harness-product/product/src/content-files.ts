@@ -3,21 +3,20 @@ import { constants, promises as fs, type Stats } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import * as treeFs from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './content-paths.ts'
 
 /** Resource read failures whose codes are localized by the receiving content module. */
-export class ContentFileReadError extends Error {
+export class ContentFileReadError extends HarnessError {
   /** Stable failure code, without local filesystem paths. */
-  readonly code: 'error.contentFile.invalid' | 'error.contentFile.tooLarge' | 'error.contentFile.changed'
+  declare readonly code: 'error.contentFile.invalid' | 'error.contentFile.tooLarge' | 'error.contentFile.changed'
 
   constructor(reason: 'invalid' | 'tooLarge' | 'changed') {
     super({
       invalid: 'Select a regular resource file.',
       tooLarge: 'The resource file exceeds the size limit.',
       changed: 'The resource file changed during reading. Try again.',
-    }[reason])
-    this.code = `error.contentFile.${reason}`
-    this.name = 'ContentFileReadError'
+    }[reason], `error.contentFile.${reason}`)
   }
 }
 
@@ -158,7 +157,7 @@ export async function readContentTree(root: string, tree?: ContentTree, signal?:
 }> {
   const paths = ['']
   const directories = new Set<string>()
-  const files: Record<string, string> = Object.create(null)
+  const files = Object.create(null) as Record<string, string>
   let bytes = 0, count = 0
   let metadata: unknown
   const maxEntries = COMPANY_CONTENT_MAX_FILES * Math.ceil(COMPANY_CONTENT_MAX_PATH_LENGTH / 2) + 3

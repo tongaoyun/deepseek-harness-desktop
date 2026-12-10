@@ -159,8 +159,9 @@ export function verifyDependencies(root) {
       const product = productOwned(path)
       if (!product && specifier.startsWith('@deepseek-harness/')) throw new Error(`Official source imports product: ${path}: ${specifier}`)
       if (!product) continue
-      if (path.startsWith('packages/deepseek-harness-product/product/') && (specifier.startsWith('@deepseek-ai/') || specifier === 'electron')) {
-        throw new Error(`Product protocol must be independent: ${path}: ${specifier}`)
+      if (path.startsWith('packages/deepseek-harness-product/product/') && specifier !== '@deepseek-ai/dsh-error'
+        && (specifier.startsWith('@deepseek-ai/') || specifier === 'electron')) {
+        throw new Error(`Product protocol cannot import runtime packages: ${path}: ${specifier}`)
       }
       if (specifier.startsWith('.')) {
         const target = resolve(root, path, '..', specifier)

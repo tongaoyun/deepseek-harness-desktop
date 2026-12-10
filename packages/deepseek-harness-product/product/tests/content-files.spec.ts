@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { readContentFile } from '../src/content-files.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 
 async function fixture(content = Buffer.from([0, 1, 128, 255])) {
   const root = await mkdtemp(join(tmpdir(), 'content-file-'))
@@ -33,7 +34,9 @@ it.each([0, 4])('reads complete binary files at the exact %i-byte limit and clos
 
 it('rejects a file one byte over the limit before starting a stream', async () => {
   const { file, content, handles } = await fixture()
-  await expect(readContentFile(file, content.length - 1)).rejects.toMatchObject({ code: 'error.contentFile.tooLarge' })
+  const failure = await readContentFile(file, content.length - 1).catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(HarnessError)
+  expect(failure).toMatchObject({ name: 'ContentFileReadError', code: 'error.contentFile.tooLarge' })
   expect(handles.map(handle => handle.fd)).toEqual([-1])
 })
 

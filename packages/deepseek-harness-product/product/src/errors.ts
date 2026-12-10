@@ -1,3 +1,5 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
+
 /** Serializable product failures across renderer, main, Host, and remote boundaries. */
 export interface ProductFailure {
   readonly code: string
@@ -7,12 +9,11 @@ export interface ProductFailure {
 }
 
 /** Product diagnostic retaining private causes and a serializable public failure. */
-export class ProductError extends Error implements ProductFailure {
-  constructor(readonly code: string, message: string, readonly retryable = false,
+export class ProductError extends HarnessError implements ProductFailure {
+  constructor(code: string, message: string, readonly retryable = false,
     readonly resources: ProductFailure['resources'] = [],
     options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'ProductError'
+    super(message, code, options)
   }
   /** Credential-free diagnostic for IPC and HTTP consumers. */
   get publicFailure(): ProductFailure {

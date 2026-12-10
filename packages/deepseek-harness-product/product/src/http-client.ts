@@ -43,7 +43,6 @@ export class DeepSeekHarnessApiError extends ProductError {
     diagnostic?: Pick<ProductFailure, 'retryable'>) {
     super(code, message, diagnostic?.retryable ?? (status >= 500 || status === 429 || code === 'ORGANIZATION_SYNC_EXPIRED'),
       resources)
-    this.name = 'DeepSeekHarnessApiError'
   }
 }
 

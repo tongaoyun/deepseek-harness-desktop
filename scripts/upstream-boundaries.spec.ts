@@ -192,6 +192,23 @@ it('admits explicit public exports and rejects private paths', () => {
   }
 })
 
+it('allows the public error utility in product protocols while rejecting Harness runtime and private imports', () => {
+  const { root } = fixture()
+  const utility = join(root, 'packages/util/error')
+  const protocol = join(root, 'packages/deepseek-harness-product/product/src')
+  mkdirSync(utility, { recursive: true })
+  mkdirSync(protocol, { recursive: true })
+  writeFileSync(join(utility, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-error', exports: { '.': './lib/index.js' } }))
+  const source = join(protocol, 'errors.ts')
+  writeFileSync(source, "import { HarnessError } from '@deepseek-ai/dsh-error'\n")
+  expect(() => { verifyDependencies(root) }).not.toThrow()
+  for (const specifier of ['@deepseek-ai/dsh-host', '@deepseek-ai/cordis', 'electron',
+    '@deepseek-ai/dsh-error/src/index.ts', '@deepseek-ai/dsh-error/lib/index.js']) {
+    writeFileSync(source, `import '${specifier}'\n`)
+    expect(() => { verifyDependencies(root) }).toThrow('Product protocol cannot import runtime packages')
+  }
+})
+
 it('rejects official dependencies on product packages and private product imports', () => {
   const { root } = fixture()
   writeFileSync(join(root, 'apps/host/package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-host', dependencies: { '@deepseek-harness/product': '*' } }))

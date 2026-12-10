@@ -5,5 +5,8 @@
     "outDir": "lib/types"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts"],
+  "references": [
+    { "path": "../../util/error" }
+  ]
 }

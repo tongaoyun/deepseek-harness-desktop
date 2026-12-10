@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { DeepSeekHarnessApiClient, DeepSeekHarnessApiError } from '../src/http-client.ts'
 import { ensureDingTalkSession } from '../src/dingtalk-auth.ts'
 import { ProductError } from '../src/errors.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 
 it.each(['headers', 'body'] as const)('reports a reset during response %s without exposing credentials or retrying the request', async (phase) => {
   const cause = new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) })
@@ -14,7 +15,8 @@ it.each(['headers', 'body'] as const)('reports a reset during response %s withou
   try {
     const error = await client.beginDingTalk().catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ProductError)
-    expect(error).toMatchObject({ code: 'PRODUCT_NETWORK_UNAVAILABLE', retryable: true, cause })
+    expect(error).toBeInstanceOf(HarnessError)
+    expect(error).toMatchObject({ name: 'ProductError', code: 'PRODUCT_NETWORK_UNAVAILABLE', retryable: true, cause })
     expect(JSON.stringify(error)).not.toContain('private-token')
     expect(transport).toHaveBeenCalledOnce()
   } finally { client.close() }
