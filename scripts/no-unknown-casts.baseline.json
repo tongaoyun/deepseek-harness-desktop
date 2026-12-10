@@ -880,11 +880,7 @@
     "6dfe702b6cb8848eeb1d56c5af6ff723d84841aaa1d96790295db4ed70616c65": 1
   },
   "packages/deepseek-harness-product/experts/src/custom-experts.test.ts": {
-    "0585ec2918d8249625edda41c017bc88bb5bd8538091ae218658e43a337e2caa": 1,
-    "4ec86027febf1f06ad42c7759a1145c0e4163c72ba77a5e6047d70c43c6e48a7": 1,
-    "5e9a0c9cbc5ec8cd167153b0b222ffad3e8ff65968e4e6a1210a6c5be8e7a1e1": 1,
-    "62c32a460fd4fbcd82004245cdbf9c956e344358451565dcfac99c689f747e57": 1,
-    "95f8cb27369bc8e0c7fdb2ab159fd183edae314b249ee6d4be765be2d0fecd4d": 1
+    "4ec86027febf1f06ad42c7759a1145c0e4163c72ba77a5e6047d70c43c6e48a7": 1
   },
   "packages/deepseek-harness-product/experts/src/index.test.ts": {
     "31659836e0b2b09dc0577b7974f7a1e809cc886cd3af62a089f0358d6933043b": 1,

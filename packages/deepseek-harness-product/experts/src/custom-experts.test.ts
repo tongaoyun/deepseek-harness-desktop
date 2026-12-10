@@ -21,7 +21,7 @@ import { MemorySettings } from "../tests/settings.ts";
 import { apply, DEFAULT_DIVISIONS } from "./index.ts";
 import { EXPERT_CATEGORIES } from "./names.ts";
 import AgencyAgentsRemote from "./remote.ts";
-import { createExpertClientState } from './client/client-state.ts';
+import { ExpertCatalog } from './client/catalog.ts';
 import { ExpertTeams } from './client/team-cache.ts';
 import type { AgencyTeamsRemote } from "./client/remote.ts";
 import type { TeamSnapshot } from "./team-contract.ts";
@@ -338,17 +338,13 @@ describe("真实 Host 与 Remote 集成", () => {
 describe("动态名册异步一致性", () => {
   it("旧查询不覆盖保存结果，重启后的低修订号仍可刷新", async () => {
     let resolve!: (result: RemoteResult<CatalogSnapshot>) => void;
-    const unused = async (): Promise<never> => { throw new Error("Unexpected catalog mutation"); };
-    const remote: AgencyCatalogRemote = {
+    const remote = {
       getCatalog: () =>
         new Promise<RemoteResult<CatalogSnapshot>>((done) => {
           resolve = done;
         }),
-      importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused,
-      saveCustomExpert: unused,
-      deleteCustomExpert: unused,
     };
-    const cache = createExpertClientState(remote);
+    const cache = { catalog: new ExpertCatalog(remote) };
     const pending = cache.catalog.refresh();
     expect(cache.catalog.refresh()).toBe(pending);
     cache.catalog.accept({
@@ -426,8 +422,8 @@ describe("审查回归", () => {
   });
   it("启停回执覆盖写入前的在途查询", async () => {
     let resolve!: (value: RemoteResult<CatalogSnapshot>) => void;
-    const remote = { getCatalog: () => new Promise<RemoteResult<CatalogSnapshot>>(done => { resolve = done; }), setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) } as unknown as Parameters<typeof writeEnabled>[0];
-    const cache = createExpertClientState(remote);
+    const remote = { getCatalog: () => new Promise<RemoteResult<CatalogSnapshot>>(done => { resolve = done; }), setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
     cache.catalog.accept({ experts: [builtin], enabled: [], revision: 1 });
     const pending = cache.catalog.refresh();
     const write = writeEnabled(remote, cache, new Set([builtin.slug]), 1);
@@ -457,8 +453,8 @@ describe("兼容与恢复入口", () => {
   it("旧查询完成不会清掉写入后新查询的 pending", async () => {
     const resolvers: Array<(value: RemoteResult<CatalogSnapshot>) => void> = [];
     let calls = 0;
-    const remote = { getCatalog: () => { calls++; return new Promise<RemoteResult<CatalogSnapshot>>(done => resolvers.push(done)); }, setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) } as unknown as Parameters<typeof writeEnabled>[0];
-    const cache = createExpertClientState(remote);
+    const remote = { getCatalog: () => { calls++; return new Promise<RemoteResult<CatalogSnapshot>>(done => resolvers.push(done)); }, setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
     cache.catalog.accept({ experts: [builtin], enabled: [], revision: 1 });
     const old = cache.catalog.refresh();
     await writeEnabled(remote, cache, new Set([builtin.slug]), 1);
@@ -475,8 +471,8 @@ describe("兼容与恢复入口", () => {
 describe("名册写入回执顺序", () => {
   it("延迟保存回执不能覆盖已读取的新名册或阻断后续查询", async () => {
     const latest = { experts: [builtin], enabled: [], revision: 3 };
-    const remote = { getCatalog: async () => ({ ok: true as const, value: latest }) } as unknown as AgencyCatalogRemote;
-    const cache = createExpertClientState(remote);
+    const remote = { getCatalog: async () => ({ ok: true as const, value: latest }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
     cache.catalog.accept({ experts: [builtin], enabled: [], revision: 2 });
     const pending = cache.catalog.refresh();
     const accepted = cache.catalog.accept({ experts: [builtin], enabled: [builtin.slug], revision: 1 });
@@ -485,8 +481,8 @@ describe("名册写入回执顺序", () => {
     expect((await pending).revision).toBe(3);
   });
   it("新读取仍允许宿主重启后的修订号回落", async () => {
-    const remote = { getCatalog: async () => ({ ok: true as const, value: { experts: [builtin], enabled: [], revision: 0 } }) } as unknown as AgencyCatalogRemote;
-    const cache = createExpertClientState(remote);
+    const remote = { getCatalog: async () => ({ ok: true as const, value: { experts: [builtin], enabled: [], revision: 0 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
     cache.catalog.accept({ experts: [builtin], enabled: [builtin.slug], revision: 9 });
     expect((await cache.catalog.refresh()).revision).toBe(0);
   });

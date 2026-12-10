@@ -9,7 +9,30 @@ import { installConnection } from '@deepseek-ai/dsh-client-connection/client'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
 import * as Experts from '@deepseek-harness/product-experts/client'
+import * as ProductUi from '../src/client/index.ts'
 import { expect, it, onTestFinished, vi } from 'vitest'
+
+it('mounts the library while the expert module awaits its own native services', async () => {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(SlotRegistry).await()
+  const slots = ctx.get('slots') as SlotRegistry
+  ctx.provide('locale', new LocaleRuntime(ctx))
+  ctx.provide('sessions', {} as never)
+  ctx.provide('conversation', {} as never)
+  ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
+  const removeCommand = vi.fn()
+  ctx.reflect.provide('commandUi', { register: vi.fn(() => removeCommand) })
+  slots.register({ name: 'root', children: { main: { kind: 'keyed', scope: 'root' } } },
+    (props: PropsRenderSlots<'main'>) => { void props.renderSlot; return null })
+  const owner = ctx.plugin(ProductUi)
+  await owner.await()
+  expect(slots.entries('main').map(entry => entry.options.key)).toEqual(['deepseek-harness-library'])
+  expect(ctx.get('remote')).toBeUndefined()
+  await owner.dispose()
+  expect(slots.entries('main')).toHaveLength(0)
+  expect(removeCommand).toHaveBeenCalledOnce()
+})
 
 it('owns main pages, mention sources and remote mounts across unload and reload', async () => {
   const ctx = new Context()

@@ -28,7 +28,8 @@ async function fixture() {
     importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: async () => ({ ok: true, value: { slug: expert.slug, name: expert.name, description: expert.description,
       emoji: expert.emoji, avatar: expert.avatar, division: expert.division, prompt: 'Review with evidence.' } }),
     getTeams: async () => ({ ok: true, value: { teams: [], enabledTeams: [], enabledExperts: [], revision: 1 } }),
-    setEnabled: unused, getPrompt: unused }
+    setEnabled: unused, getPrompt: unused,
+    exportTeam: unused, saveTeam: unused, deleteTeam: unused, setTeamEnabled: unused }
   const cache = createExpertClientState(remote)
   onTestFinished(() => { cache.catalog.dispose(); cache.teams.dispose() })
   cache.catalog.accept(original)

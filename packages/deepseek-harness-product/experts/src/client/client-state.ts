@@ -18,18 +18,13 @@ export async function acceptTeamMutation(cache: ExpertClientState, value: TeamSn
   cache.catalog.adoptRevision(next.revision, next.enabledExperts)
 }
 
-/** Create isolated expert data for a plugin instance; partial remotes support expert-only consumers.
+/** Create isolated expert and team data for one plugin instance.
  * @param remote Native expert Remote namespace.
  * @returns Independent catalog and team snapshots.
  */
-export function createExpertClientState(remote: AgencyCatalogRemote & Partial<AgencyTeamsRemote>): ExpertClientState {
+export function createExpertClientState(remote: Pick<AgencyCatalogRemote, 'getCatalog'> & Pick<AgencyTeamsRemote, 'getTeams'>): ExpertClientState {
   return {
     catalog: new ExpertCatalog(remote),
-    teams: new ExpertTeams({
-      getTeams: (signal) => {
-        if (!remote.getTeams) return Promise.reject(new Error('Expert team Remote is unavailable'))
-        return remote.getTeams(signal)
-      },
-    }),
+    teams: new ExpertTeams(remote),
   }
 }

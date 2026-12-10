@@ -1,8 +1,6 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -21,13 +19,12 @@ import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
 import { LibraryArchive } from './LibraryArchive.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
-import type {} from '@deepseek-ai/dsh-client-ui-agent-preset/client'
 import { createEmployeeSignInActions } from './employee-sign-in.ts'
 import { EmployeeContent } from './EmployeeContent.tsx'
 import { createElement, type PropsWithChildren } from 'react'
 
 export const inject = [
-  'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'conversation', 'layout', 'remote', 'remote.agentPresets', 'commandUi',
+  'slots', 'locale', 'sessions', 'uiWorkspace', 'conversation', 'commandUi',
 ]
 
 const PANEL_COMPONENTS = {

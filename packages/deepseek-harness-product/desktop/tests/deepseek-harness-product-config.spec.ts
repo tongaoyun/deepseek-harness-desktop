@@ -54,7 +54,12 @@ describe('DeepSeekHarness product configuration', () => {
     const defaults = resolveDeepSeekHarnessProductConfig({ ...options, readFile: read() })
     const changed = resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ libraryFiles: { maxTransfers: 2 } }) })
     expect(changed.libraryFiles).toEqual({ ...defaults.libraryFiles, maxTransfers: 2 })
-    expect(() => resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ libraryFiles: null }) })).toThrow()
+  })
+
+  it.each([null, [], { unexpected: 1 }, { toString: 1 }, { maxTransfers: 0 }, { maxTransfers: 65 },
+    { uploadMaxBytes: 1.5 }, { previewMaxBytes: 2 ** 31 }, { fileRequestTimeoutMs: 1_800_001 },
+    { transferLifetimeMs: '60000' }].map(libraryFiles => ({ libraryFiles })))('rejects invalid file policy %# before starting the workspace', ({ libraryFiles }) => {
+    expect(() => resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ libraryFiles }) })).toThrow()
   })
 
   it.each(['missing', 'malformed'])('reports an unreadable %s resource before starting the workspace', (kind) => {

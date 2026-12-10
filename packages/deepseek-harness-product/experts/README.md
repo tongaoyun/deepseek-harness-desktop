@@ -28,7 +28,7 @@ description: "企业桌面专家、专家团与原生委派的集成。"
 
 ## API 与界面
 
-管理页和聊天选择器共享 Remote/Typert 目录订阅。DSH `TextSearchIndex` 支持按中英文名称、简介和分类检索。英文简介缺失时显示中文。团队编辑与选人使用 DSH 弹窗，卡片和成员列表使用 TanStack Virtual 并保留焦点。
+管理页和聊天选择器使用完整的原生 Remote，按插件实例共享专家和专家团目录。DSH `TextSearchIndex` 支持按中英文名称、简介和分类检索。英文简介缺失时显示中文。团队编辑与选人使用 DSH 弹窗，卡片和成员列表使用 TanStack Virtual 并保留焦点。
 
 复制市场专家时，Host 按专家标识读取完整包。编辑器保留清单、说明和附件，保存后创建个人专家。编辑器也支持 AgentSpec 目录或 ZIP 导入和完整 ZIP 导出。
 

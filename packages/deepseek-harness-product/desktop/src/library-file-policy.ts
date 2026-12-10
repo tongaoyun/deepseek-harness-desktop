@@ -1,48 +1,26 @@
 /** Validated product file limits, independently configurable from official renderers. */
+import { z } from 'zod'
+
+const boundedInteger = z.number().int().positive().max(2 ** 31 - 1)
+const libraryFilePolicySchema = z.strictObject({
+  previewMaxBytes: boundedInteger.default(32 * 1024 * 1024),
+  spreadsheetMaxBytes: boundedInteger.default(16 * 1024 * 1024),
+  officeInputMaxBytes: boundedInteger.default(50 * 1024 * 1024),
+  officeOutputMaxBytes: boundedInteger.default(100 * 1024 * 1024),
+  downloadMaxBytes: boundedInteger.default(250 * 1024 * 1024),
+  uploadMaxBytes: boundedInteger.default(50 * 1024 * 1024),
+  transferLifetimeMs: boundedInteger.default(15 * 60_000),
+  fileRequestTimeoutMs: boundedInteger.max(1_800_000).default(5 * 60_000),
+  maxTransfers: boundedInteger.max(64).default(8),
+}).prefault({})
 
 /** Deployment-specific limits for temporary files and preview transport. */
-export interface LibraryFilePolicy {
-  readonly previewMaxBytes: number
-  readonly spreadsheetMaxBytes: number
-  readonly officeInputMaxBytes: number
-  readonly officeOutputMaxBytes: number
-  readonly downloadMaxBytes: number
-  readonly uploadMaxBytes: number
-  readonly transferLifetimeMs: number
-  readonly fileRequestTimeoutMs: number
-  readonly maxTransfers: number
-}
+export type LibraryFilePolicy = Readonly<z.infer<typeof libraryFilePolicySchema>>
 
 /** Resolve and validate deployment configuration before accepting file requests.
  * @param value - Optional libraryFiles object from the main-owned product configuration.
  * @returns Complete limits aligned with the official preview defaults.
  */
 export function resolveLibraryFilePolicy(value?: unknown): LibraryFilePolicy {
-  if (value !== undefined && (typeof value !== 'object' || value === null || Array.isArray(value))) {
-    throw new Error('deepseek-harness product: libraryFiles must be an object')
-  }
-  const values = value === undefined ? {} : value as Readonly<Record<string, unknown>>
-  const defaults: LibraryFilePolicy = {
-    previewMaxBytes: 32 * 1024 * 1024,
-    spreadsheetMaxBytes: 16 * 1024 * 1024,
-    officeInputMaxBytes: 50 * 1024 * 1024,
-    officeOutputMaxBytes: 100 * 1024 * 1024,
-    downloadMaxBytes: 250 * 1024 * 1024,
-    uploadMaxBytes: 50 * 1024 * 1024,
-    transferLifetimeMs: 15 * 60_000,
-    fileRequestTimeoutMs: 5 * 60_000,
-    maxTransfers: 8,
-  }
-  if (Object.keys(values).some(key => !(key in defaults))) throw new Error('deepseek-harness product: unknown libraryFiles option')
-  const result = { ...defaults }
-  for (const key of Object.keys(defaults) as (keyof LibraryFilePolicy)[]) {
-    const requested = values[key]
-    if (requested === undefined) continue
-    if (typeof requested !== 'number' || !Number.isSafeInteger(requested) || requested < 1
-      || (key === 'maxTransfers' ? requested > 64 : key === 'fileRequestTimeoutMs' ? requested > 1_800_000 : requested > 2 ** 31 - 1)) {
-      throw new Error(`deepseek-harness product: libraryFiles.${key} must be a positive bounded integer`)
-    }
-    result[key] = requested
-  }
-  return result
+  return libraryFilePolicySchema.parse(value)
 }

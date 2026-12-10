@@ -19,7 +19,7 @@ const empty = (): CatalogState => ({ experts: [], enabled: new Set(), revision: 
 export class ExpertCatalog extends SnapshotLifecycle<CatalogState, CatalogSnapshot> {
   private companyPending?: Promise<CatalogState>
 
-  constructor(private readonly remote: AgencyCatalogRemote) { super(empty()) }
+  constructor(private readonly remote: Pick<AgencyCatalogRemote, 'getCatalog'>) { super(empty()) }
 
   protected override invalidateReads(): void {
     super.invalidateReads()

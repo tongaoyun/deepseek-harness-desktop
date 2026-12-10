@@ -11374,7 +11374,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..d4d608e63cb1b6c5f4d4898b2422ff2d28286960 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..71053ff4e86d3685dd01033d23d72cdc771ce502 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -12105,7 +12105,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..d4d608e63cb1b6c5f4d4898b2422ff2d
        '@deepseek-ai/dsh-tool-registry-native':
          specifier: workspace:*
          version: link:../../core/tool-registry-native
-@@ -16152,6 +16676,90 @@ importers:
+@@ -16152,6 +16676,84 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -12120,18 +12120,12 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..d4d608e63cb1b6c5f4d4898b2422ff2d
 +      '@deepseek-ai/dsh-api-session-controller':
 +        specifier: workspace:*
 +        version: link:../../api/session-controller
-+      '@deepseek-ai/dsh-api-workspace-controller':
-+        specifier: workspace:*
-+        version: link:../../api/workspace-controller
 +      '@deepseek-ai/dsh-client-locale':
 +        specifier: workspace:*
 +        version: link:../../client/locale
 +      '@deepseek-ai/dsh-client-store':
 +        specifier: workspace:*
 +        version: link:../../client/store
-+      '@deepseek-ai/dsh-client-ui-agent-preset':
-+        specifier: workspace:*
-+        version: link:../../client/ui-agent-preset
 +      '@deepseek-ai/dsh-client-ui-commands':
 +        specifier: workspace:*
 +        version: link:../../client/ui-commands
@@ -12843,19 +12837,15 @@ index 78fd5a9cf960689d3a4de536ba4fb4cf9203bcfd..391b5be291bada41c78fc64bf52f4dee
    it('reports a bad Session and still migrates a later good Session', async () => {
      const root = temporaryRoot()
 diff --git a/scripts/no-unknown-casts.baseline.json b/scripts/no-unknown-casts.baseline.json
-index ae7fbae44562979044c4d9c99e350e92fe63f062..3b8c39a6f4a70438c6a186a0599115ff601931f5 100644
+index ae7fbae44562979044c4d9c99e350e92fe63f062..1063263a5a80da9753c6cb4fcddb1a3416cdad1a 100644
 --- a/scripts/no-unknown-casts.baseline.json
 +++ b/scripts/no-unknown-casts.baseline.json
-@@ -879,6 +879,30 @@
+@@ -879,6 +879,26 @@
    "packages/credentials/credentials-local/tests/watcher.spec.ts": {
      "6dfe702b6cb8848eeb1d56c5af6ff723d84841aaa1d96790295db4ed70616c65": 1
    },
 +  "packages/deepseek-harness-product/experts/src/custom-experts.test.ts": {
-+    "0585ec2918d8249625edda41c017bc88bb5bd8538091ae218658e43a337e2caa": 1,
-+    "4ec86027febf1f06ad42c7759a1145c0e4163c72ba77a5e6047d70c43c6e48a7": 1,
-+    "5e9a0c9cbc5ec8cd167153b0b222ffad3e8ff65968e4e6a1210a6c5be8e7a1e1": 1,
-+    "62c32a460fd4fbcd82004245cdbf9c956e344358451565dcfac99c689f747e57": 1,
-+    "95f8cb27369bc8e0c7fdb2ab159fd183edae314b249ee6d4be765be2d0fecd4d": 1
++    "4ec86027febf1f06ad42c7759a1145c0e4163c72ba77a5e6047d70c43c6e48a7": 1
 +  },
 +  "packages/deepseek-harness-product/experts/src/index.test.ts": {
 +    "31659836e0b2b09dc0577b7974f7a1e809cc886cd3af62a089f0358d6933043b": 1,

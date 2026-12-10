@@ -4,7 +4,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { expertConflict } from '../expert-contract.ts'
 import { loadEditorReview } from './editor-review.ts'
 import { unwrap } from './team-ui.tsx'
-import { createExpertClientState } from './client-state.ts'
+import { ExpertCatalog } from './catalog.ts'
 import { writeEnabled, writeErrorKey } from './index.ts'
 import type { AgencyCatalogRemote } from './remote.ts'
 
@@ -28,15 +28,13 @@ it('keeps a rejected selection write typed and leaves the confirmed catalog unch
   const error = expertConflict('Revision mismatch')
   const unused = (): Promise<never> => Promise.reject(new Error('Unexpected read'))
   const setEnabled = vi.fn<Parameters<typeof writeEnabled>[0]['setEnabled']>().mockResolvedValue({ ok: false, error })
-  const remote: Parameters<typeof writeEnabled>[0] = { getCatalog: unused, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused, saveCustomExpert: unused,
-    deleteCustomExpert: unused, getPrompt: unused, setEnabled }
-  const cache = createExpertClientState(remote)
+  const remote = { getCatalog: unused, setEnabled }
+  const cache = { catalog: new ExpertCatalog(remote) }
   const before = cache.catalog.accept({ experts: [], enabled: [], revision: 1 })
   await expect(writeEnabled(remote, cache, new Set(['reviewer']), 1)).rejects.toBe(error)
   expect(cache.catalog.getSnapshot()).toBe(before)
   expect(setEnabled).toHaveBeenCalledOnce()
   cache.catalog.dispose()
-  cache.teams.dispose()
 })
 
 it('retains the native team failure and returns successful values directly', async () => {

@@ -19,6 +19,7 @@ function setup(shared: boolean, gate?: Promise<void>, options: { preload?: boole
     getPrompt: async () => ({ ok: true, value: { prompt: '说明' } }),
     importExpert: vi.fn(), exportExpert: vi.fn(), setEnabled: vi.fn(),
     getCustomExpert: vi.fn(), saveCustomExpert: vi.fn(), deleteCustomExpert: vi.fn(),
+    exportTeam: vi.fn(), saveTeam: vi.fn(), deleteTeam: vi.fn(), setTeamEnabled: vi.fn(),
     getTeams: async () => { await gate; return { ok: true, value: { teams: [], enabledTeams: [], enabledExperts: [], revision: 0 } } },
   }
   const ctx = new Context()

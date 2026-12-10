@@ -1247,7 +1247,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "d4b3535fd250fdef897b25e6123c1b104896b976828fb544a07502c595f10035"
+          "after": "af47906d32e8012dca280c89fc6dfc83e00f95eef6973e3017c87c7e570d9364"
         },
         {
           "path": "scripts/build.spec.ts",
@@ -1332,7 +1332,7 @@
         {
           "path": "scripts/no-unknown-casts.baseline.json",
           "before": "1482e5fa0aceaaf46f88e6c2fb6de0795c6d5370b58637690d865ed727115695",
-          "after": "452ababd8cf08f95212e62548c24baa1676aa0da3c05b81d92566cd506ab13f7"
+          "after": "f4e217067772c4559dffad77602e4f0280431bb6185cf4c27c408f9a6d161a2d"
         },
         {
           "path": "scripts/persistence-changes.spec.ts",

@@ -13,8 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input, SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium, IconPlusOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard } from './library-ui.tsx'
-import type { AgencyTeamsRemote } from './remote.ts'
-import { TeamsPanel, type TeamRemote } from './team-ui.tsx'
+import { TeamsPanel } from './team-ui.tsx'
 import { TEAM_CSS } from './team-style.ts'
 import { TeamMenu } from './team-composer.tsx'
 import { TEAM_REFERENCE_SOURCE, insertTeamReference, teamReference } from './team-reference.ts'
@@ -47,7 +46,6 @@ import { TYPERT_REMOTE } from './remote.ts'
 import { DEFAULT_EXPERT_EMOJI, isExpertConflict, type CustomExpertInput, type CatalogSnapshot } from '../expert-contract.ts'
 import { type CustomEditorProps, CustomExpertEditor, CustomDeleteDialog, CUSTOM_EDITOR_CSS } from './custom-editor.ts'
 import { createPortal } from 'react-dom'
-import type { AgencyCatalogRemote } from './remote.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -278,8 +276,7 @@ export const CSS = PLUGIN_UI_CSS + TEAM_CSS + COMPOSER_CSS + SETTINGS_CSS + CARD
   + MENU_NAME_OVERRIDE + `{${EXPERT_MENU_NAME_STYLE}}`
 
 /** 本插件 Remote 命名空间的 client 侧 face（ctx.remote.agencyAgents 的形状）。 */
-type AgencyAgentsRemoteApi = AgencyCatalogRemote & Partial<AgencyTeamsRemote>
-  & Pick<TypertRemoteNamespaceMap['agencyAgents'], 'setEnabled' | 'getPrompt'>
+type AgencyAgentsRemoteApi = TypertRemoteNamespaceMap['agencyAgents']
 
 
 class ExpertUnavailableError extends Error {}
@@ -321,7 +318,7 @@ export function writeErrorMessage(
  * @param signal Optional cancellation for the initiating operation.
  * @returns Accepted selection in the current catalog.
  */
-export async function writeEnabled(remote: AgencyAgentsRemoteApi, cache: ExpertClientState, enabled: ReadonlySet<string>, expectedRevision: number, signal?: AbortSignal): Promise<CatalogState> {
+export async function writeEnabled(remote: Pick<AgencyAgentsRemoteApi, 'setEnabled'>, cache: Pick<ExpertClientState, 'catalog'>, enabled: ReadonlySet<string>, expectedRevision: number, signal?: AbortSignal): Promise<CatalogState> {
   const lifetime = signal ? AbortSignal.any([signal, cache.catalog.signal]) : cache.catalog.signal
   lifetime.throwIfAborted()
   const result = await remote.setEnabled([...enabled], expectedRevision, lifetime)
@@ -601,20 +598,20 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       className: 'aag-menu aag-discovery', ref: menuRef, id: menuId, role: 'dialog', 'aria-modal': 'true', 'aria-label': props.t('settings.nav'),
       style: anchorStyle,
     },
-      'getTeams' in props.remote ? React.createElement(SegmentedControl, {
+      React.createElement(SegmentedControl, {
         id: 'aag-composer-mode', label: teamText(props.getActive(), '专家'), value: mode,
         options: [
           { value: 'experts' as const, label: teamText(props.getActive(), '专家') },
           { value: 'teams' as const, label: teamText(props.getActive(), '专家团') },
         ],
         onChange: (value) => setMode(value === 'teams' ? 'teams' : 'experts'),
-      }) : null,
-      mode === 'teams' && 'getTeams' in props.remote ? React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamMenu, { remote: props.remote as TeamRemote, cache: props.cache,
+      }),
+      mode === 'teams' ? React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamMenu, { remote: props.remote, cache: props.cache,
         prepareSelect: props.prepareTeamSelection, onSelected: () => close() })) :
       React.createElement(ExpertDiscovery, { experts: results, enabled: catalog.enabled, locale: props.getActive(), t: props.t, avatarSrc: expertAvatarUrl,
         query, onQuery: setQuery, busy, ready: catalog.revision >= 0,
         hasMore: searching && matches.length > results.length, onPick: slug => { void pick(slug) } }),
-      mode === 'teams' && 'getTeams' in props.remote ? null : React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
+      mode === 'teams' ? null : React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
         React.createElement('div', { className: 'aag-editor-feedback' }, insertError === null ? null :
           React.createElement('div', { className: 'aag-error', role: 'alert', tabIndex: 0 }, expertMessage(insertError, props.t))),
         insertError === null ? null : React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy,
@@ -1091,7 +1088,7 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
       React.createElement('div', { className: 'aag-library-navigation' }, navigation),
       React.createElement('div', { id: 'aag-library-panel-experts', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-experts', hidden: view !== 'experts' }, React.createElement(ExpertCardsSettings, { ...props, startCreation: beginCreation, source, active: view === 'experts', onSourceChange: (next) => { setSource(next); setView('experts') } })),
       React.createElement('div', { id: 'aag-library-panel-teams', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-teams', hidden: view !== 'teams' }, React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamsPanel, {
-        remote: props.remote as TeamRemote, cache: props.cache, startCreation: beginCreation ? () => beginCreation('team') : undefined, source, active: view === 'teams', onSaved: () => setSource('custom'), prepareSelect: props.prepareTeamSelection,
+        remote: props.remote, cache: props.cache, startCreation: beginCreation ? () => beginCreation('team') : undefined, source, active: view === 'teams', onSaved: () => setSource('custom'), prepareSelect: props.prepareTeamSelection,
       })))))
 }
 
