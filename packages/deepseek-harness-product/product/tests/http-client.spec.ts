@@ -40,7 +40,7 @@ it('normalizes streamed file transport failures like JSON requests', async () =>
   const cause = new TypeError('socket closed')
   const client = new DeepSeekHarnessApiClient({ baseUrl: 'https://product.test', getSessionToken: () => undefined,
     fetch: async () => { throw cause } })
-  try { await expect(client.requestBytes('/api/v1/file', 1024)).rejects.toMatchObject({ code: 'PRODUCT_NETWORK_UNAVAILABLE', cause }) }
+  try { await expect(client.streamBytes('/api/v1/file', 1024, async () => {})).rejects.toMatchObject({ code: 'PRODUCT_NETWORK_UNAVAILABLE', cause }) }
   finally { client.close() }
 })
 
@@ -50,7 +50,7 @@ it.each(['json', 'file'] as const)('preserves server retry policy and resource d
       fetch: async () => Response.json({ success: false, errCode: 'CONFIGURATION_REQUIRED', errMessage: 'Check configuration',
         data: { retryable, resources } }, { status }) })
     try {
-      const request = transport === 'json' ? client.request('/api/test') : client.requestBytes('/api/test', 4096)
+      const request = transport === 'json' ? client.request('/api/test') : client.streamBytes('/api/test', 4096, async () => {})
       await expect(request).rejects.toMatchObject({ status, publicFailure: {
         code: 'CONFIGURATION_REQUIRED', message: 'Check configuration', retryable, resources,
       } })

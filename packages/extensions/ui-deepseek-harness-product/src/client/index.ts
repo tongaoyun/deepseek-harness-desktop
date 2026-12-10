@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { DesktopUpdateBridge } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from '../locales.ts'
+import { en, NS, zh } from '../locales.ts'
 import {
   CAPABILITY_PANELS, EXTENSION_PANELS, CapabilitiesHeading, createCapabilityChildIcon,
 } from './DeepSeekHarnessCapabilitiesNavigation.tsx'
@@ -40,7 +40,7 @@ const PANEL_COMPONENTS = {
 
 /** Register DeepSeekHarness capability navigation in the official Harness sidebar. */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'deepseek-harness-product: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'deepseek-harness-product: dictionaries')
   const t = ctx.locale.bind(NS)
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
   ctx.plugin(Experts, { PageAccess: EmployeeAccess })

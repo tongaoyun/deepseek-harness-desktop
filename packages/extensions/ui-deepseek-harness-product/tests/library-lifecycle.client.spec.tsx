@@ -234,7 +234,7 @@ it('locks archive writes until their result and preserves them across same-emplo
   expect(search.readOnly).toBe(true)
   fireEvent.change(search, { target: { value: '不能切换的目录' } })
   fireEvent.click(within(dialog).getByRole('button', { name: zh.library }))
-  expect(within(dialog).queryByRole('button', { name: zh.refresh })).toBeNull()
+  expect(within(dialog).queryByRole('button', { name: '刷新' })).toBeNull()
   expect(search.value).toBe('')
   expect(f.read.mock.calls).toHaveLength(reads)
   fireEvent.keyDown(save, { key: 'Escape' })

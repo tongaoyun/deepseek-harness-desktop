@@ -16,7 +16,10 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SlotRegistry).await()
   const slots = ctx.get('slots') as SlotRegistry
-  ctx.provide('locale', new LocaleRuntime(ctx))
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
+  locale.addLanguage({ id: 'fr', label: 'Français', fallback: 'en' })
+  locale.setLocale('fr')
   ctx.provide('sessions', {} as never)
   ctx.provide('conversation', {} as never)
   ctx.provide('layout', {} as never)
@@ -50,6 +53,10 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
     await vi.waitFor(() => { expect(slots.entries('main').map(entry => entry.options.key).sort()).toEqual([
       'deepseek-harness-experts',
     ]) })
+    expect(locale.bind('agency')('card.copy')).toBe('Copy')
+    const removeFrench = locale.register('agency', 'fr', { 'card.copy': 'Copier' })
+    expect(locale.bind('agency')('card.copy')).toBe('Copier')
+    removeFrench()
     expect(slots.entries('settings.section')).toHaveLength(0)
     expect(sources.size).toBeGreaterThan(0)
     expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(1)

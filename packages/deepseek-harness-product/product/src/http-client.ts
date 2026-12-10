@@ -31,12 +31,6 @@ export interface ProductHttpClientOptions {
   readonly fetch?: typeof globalThis.fetch
 }
 
-/** Complete bounded original file; authorization headers remain in the client. */
-export interface ProductFileBytes {
-  readonly mediaType: string
-  readonly data: Uint8Array
-}
-
 /** Metadata for an authenticated original streamed into an owned sink. */
 export interface ProductFileStream {
   readonly mediaType: string
@@ -64,38 +58,25 @@ export class DeepSeekHarnessApiClient {
     this.requestFetch = options.fetch ?? globalThis.fetch
   }
 
-  /** Resolve one server-relative product URL without exposing credentials.
-   * @param path - Absolute URL or server-relative path.
-   * @returns Validated absolute HTTP URL.
-   */
-  absoluteUrl(path: string): string {
-    const value = new URL(/^https?:\/\//u.test(path)
-      ? path
-      : `${this.baseUrl}/${path.replace(/^\/+/, '')}`)
-    if (!['http:', 'https:'].includes(value.protocol) || value.username !== '' || value.password !== '') {
-      throw new Error('deepseek-harness product: invalid server URL')
-    }
-    return value.href
-  }
-
-  private async send<T extends ColaResponse<unknown>>(path: string, init: RequestInit = {}): Promise<T> {
+  private async fetchResponse(path: string, init: RequestInit, accept: string, timeoutMs = this.options.requestTimeoutMs ?? 60_000) {
     const headers = new Headers(init.headers)
-    headers.set('accept', 'application/json')
+    headers.set('accept', accept)
     const token = this.options.getSessionToken()
     if (token !== undefined) {
       headers.set('authorization', `Bearer ${token}`)
       const employeeId = this.options.getEmployeeId?.()
       if (employeeId !== undefined && employeeId !== '') headers.set('x-deepseek-harness-employee-id', employeeId)
-      if ((init.method ?? 'GET').toUpperCase() !== 'GET' && (init.method ?? 'GET').toUpperCase() !== 'HEAD') {
+      const method = (init.method ?? 'GET').toUpperCase()
+      if (method !== 'GET' && method !== 'HEAD') {
         headers.set('x-requested-with', 'XMLHttpRequest')
       }
     }
-    const signal = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(this.options.requestTimeoutMs ?? 60_000),
-      ...init.signal === undefined || init.signal === null ? [] : [init.signal]])
+    const signal = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(timeoutMs),
+      ...(init.signal ? [init.signal] : [])])
     signal.throwIfAborted()
-    let response: Response
     try {
-      response = await this.requestFetch(`${this.baseUrl}${path}`, { ...init, headers, signal, redirect: 'error' })
+      const response = await this.requestFetch(`${this.baseUrl}${path}`, { ...init, headers, signal, redirect: 'error' })
+      return { response, signal }
     } catch (cause) {
       this.lifecycle.signal.throwIfAborted()
       init.signal?.throwIfAborted()
@@ -103,6 +84,10 @@ export class DeepSeekHarnessApiClient {
       throw new ProductError('PRODUCT_NETWORK_UNAVAILABLE',
         'Unable to reach the product service. The request outcome is unknown.', true, [], { cause })
     }
+  }
+
+  private async send<T extends ColaResponse<unknown>>(path: string, init: RequestInit = {}): Promise<T> {
+    const { response, signal } = await this.fetchResponse(path, init, 'application/json')
     // DELETE endpoints may intentionally return 204 with no COLA envelope.
     // Treat that status as a successful empty response while preserving the
     // normal envelope validation for every response carrying a body.
@@ -145,21 +130,6 @@ export class DeepSeekHarnessApiClient {
     await this.send<ColaResponse<unknown>>(path, init)
   }
 
-  /** Read an authenticated original file without following upstream redirects.
-   * @param path - Server-relative API path.
-   * @param maxBytes - Maximum complete file bytes.
-   * @param signal - Caller cancellation.
-   * @returns Media type and owned bytes, without URLs or credentials.
-   */
-  async requestBytes(path: string, maxBytes: number, signal?: AbortSignal): Promise<ProductFileBytes> {
-    const chunks: Uint8Array[] = []
-    const result = await this.streamBytes(path, maxBytes, (chunk) => { chunks.push(chunk.slice()); return Promise.resolve() }, signal)
-    const data = new Uint8Array(result.byteLength)
-    let offset = 0
-    for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength }
-    return { mediaType: result.mediaType, data }
-  }
-
   /** Stream an authenticated file to an owned sink with bounded memory.
    * @param path - Server-relative API path.
    * @param maxBytes - Maximum total file bytes.
@@ -173,29 +143,10 @@ export class DeepSeekHarnessApiClient {
     if (!path.startsWith('/api/') || path.startsWith('//') || !Number.isSafeInteger(maxBytes) || maxBytes < 1) {
       throw new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid original file request', false)
     }
-    const headers = new Headers({ accept: '*/*' })
-    const token = this.options.getSessionToken()
-    if (token !== undefined) {
-      headers.set('authorization', `Bearer ${token}`)
-      const employeeId = this.options.getEmployeeId?.()
-      if (employeeId) headers.set('x-deepseek-harness-employee-id', employeeId)
-    }
     if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2 ** 31 - 1)) {
       throw new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid original file timeout', false)
     }
-    const lifetime = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(timeoutMs ?? this.options.requestTimeoutMs ?? 60_000),
-      ...signal ? [signal] : []])
-    lifetime.throwIfAborted()
-    let response: Response
-    try {
-      response = await this.requestFetch(`${this.baseUrl}${path}`, { headers, signal: lifetime, redirect: 'error' })
-    } catch (cause) {
-      this.lifecycle.signal.throwIfAborted()
-      signal?.throwIfAborted()
-      if (!(cause instanceof TypeError) && !lifetime.aborted) throw cause
-      throw new ProductError('PRODUCT_NETWORK_UNAVAILABLE',
-        'Unable to reach the product service. The request outcome is unknown.', true, [], { cause })
-    }
+    const { response, signal: lifetime } = await this.fetchResponse(path, signal ? { signal } : {}, '*/*', timeoutMs)
     if (response.body === null) throw new DeepSeekHarnessApiError(502, 'INVALID_SERVER_RESPONSE', 'Original file body is missing')
     if (!response.ok) {
       const data = await readBoundedBody(response, 64 * 1024, lifetime)
@@ -262,37 +213,6 @@ export class DeepSeekHarnessApiClient {
     const separator = path.includes('?') ? '&' : '?'
     return this.requestPage<T>(`${path}${separator}page=${String(page)}&size=${String(size)}`, signal)
   }
-
-  /**
-   * Read a complete server directory using its paging metadata. A malformed
-   * page fails closed instead of returning a misleading first-page snapshot.
-   * @param path - Directory endpoint path.
-   * @param size - Number of records requested per page.
-   * @param signal - Optional cancellation shared by every page request.
-   * @returns Every record across the server's declared pages.
-   */
-  async listAll<T>(path: string, size = 100, signal?: AbortSignal): Promise<readonly T[]> {
-    if (!Number.isSafeInteger(size) || size < 1 || size > 100) {
-      throw new RangeError('deepseek-harness product: size must be between 1 and 100')
-    }
-    const first = await this.list<T>(path, 1, size, signal)
-    if (first.pageIndex !== 1 || first.pageSize !== size) {
-      throw new DeepSeekHarnessApiError(502, 'INVALID_PAGE_RESPONSE', 'server page metadata is invalid')
-    }
-    const all: T[] = [...first.data]
-    for (let page = 2; page <= first.totalPages; page += 1) {
-      const next = await this.list<T>(path, page, size, signal)
-      if (next.pageIndex !== page || next.pageSize !== first.pageSize
-        || next.totalPages !== first.totalPages || next.totalCount !== first.totalCount) {
-        throw new DeepSeekHarnessApiError(502, 'INVALID_PAGE_RESPONSE', 'server page metadata changed during read')
-      }
-      all.push(...next.data)
-    }
-    if (all.length !== first.totalCount) {
-      throw new DeepSeekHarnessApiError(502, 'INVALID_PAGE_RESPONSE', 'server page record count is inconsistent')
-    }
-    return all
-  }
 }
 
 function isEnvelope(value: unknown): value is ColaResponse<unknown> {
@@ -333,7 +253,7 @@ async function readBoundedBody(response: Response, maxBytes: number, signal: Abo
  * @param sizeError - Owning operation's failure for declared or observed overflow.
  * @returns Complete byte count; failure releases the reader without waiting for transport cleanup.
  */
-export async function streamResponseBody(response: Response, maxBytes: number, signal: AbortSignal,
+async function streamResponseBody(response: Response, maxBytes: number, signal: AbortSignal,
   write: (chunk: Uint8Array) => void | Promise<void>, sizeError: Error): Promise<number> {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let complete = false

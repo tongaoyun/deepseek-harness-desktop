@@ -191,7 +191,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     await bridge.dispose()
   })
 
-  it('reads every catalog page instead of silently returning page one', async () => {
+  it('requests the selected catalog page and size', async () => {
     const requested: string[] = []
     const client = new DeepSeekHarnessApiClient({
       baseUrl: 'https://deepseek-harness.test',
@@ -210,8 +210,8 @@ describe('DeepSeekHarnessProductBridge', () => {
         }), { status: 200, headers: { 'content-type': 'application/json' } }))
       },
     })
-    await expect(client.listAll<{ id: string }>('/api/v1/libraries', 1)).resolves.toEqual([{ id: 'one' }, { id: 'two' }])
-    expect(requested.map(url => new URL(url).searchParams.get('page'))).toEqual(['1', '2'])
+    await expect(client.list<{ id: string }>('/api/v1/libraries', 2, 1)).resolves.toMatchObject({ data: [{ id: 'two' }], pageIndex: 2, pageSize: 1 })
+    expect(requested).toEqual(['https://deepseek-harness.test/api/v1/libraries?page=2&size=1'])
   })
 
   it('fails when a catalog page omits pagination metadata', async () => {
@@ -220,7 +220,7 @@ describe('DeepSeekHarnessProductBridge', () => {
       getSessionToken: () => undefined,
       fetch: () => Promise.resolve(new Response(JSON.stringify({ success: true, data: [{ id: 'one' }] }), { status: 200 })),
     })
-    await expect(client.listAll('/api/v1/libraries')).rejects.toMatchObject({ code: 'INVALID_PAGE_RESPONSE', status: 502 })
+    await expect(client.list('/api/v1/libraries')).rejects.toMatchObject({ code: 'INVALID_PAGE_RESPONSE', status: 502 })
   })
 
   it('binds authenticated requests to the employee and CSRF-protects writes', async () => {

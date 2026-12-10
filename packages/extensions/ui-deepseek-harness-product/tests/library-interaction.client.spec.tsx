@@ -322,7 +322,7 @@ it('keeps the move target, search and error nodes stable while a failed move is 
   fireEvent.change(search, { target: { value: '忽略的搜索' } })
   fireEvent.click(row)
   fireEvent.click(screen.getByRole('button', { name: library.name }))
-  expect(screen.queryByRole('button', { name: zh.refresh })).toBeNull()
+  expect(screen.queryByRole('button', { name: '刷新' })).toBeNull()
   fireEvent.keyDown(save, { key: 'Escape' })
   expect(writes).toBe(2)
   expect(read.mock.calls.filter(([method]) => method === 'library.entries.list')).toHaveLength(reads)
@@ -662,7 +662,7 @@ it.each([true, false])('offers nested folder creation in a destination picker on
   read.mockImplementation(async (method, payload) => method === 'library.get' ? { ...library, canManage } : original(method, payload))
   render(<LibraryDirectoryPicker rootLibrary={{ ...library, canManage }} t={t} renderFactorySlot={renderFactorySlot} />)
   await waitFor(() => { expect(read).toHaveBeenCalledWith('library.entries.list', expect.anything()) })
-  expect(screen.queryByRole('button', { name: zh.refresh })).toBeNull()
+  expect(screen.queryByRole('button', { name: '刷新' })).toBeNull()
   expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
   if (!canManage) {
     expect(screen.queryByRole('button', { name: zh.libraryNewFolder })).toBeNull()
