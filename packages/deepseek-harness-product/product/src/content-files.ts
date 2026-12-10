@@ -1,5 +1,5 @@
 /** Bounded reads and atomic installation of immutable content files. */
-import { constants, promises as fs } from 'node:fs'
+import { constants, promises as fs, type Stats } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import * as treeFs from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -25,11 +25,13 @@ export class ContentFileReadError extends Error {
  * @param path Local resource path already selected by the content module.
  * @param maxBytes Inclusive limit for the complete file.
  * @param signal Checked before and after opening, applied to the stream and checked before returning.
+ * @param selected File identity and timestamps captured by a previous selection.
  * @returns Complete bytes; replaced files, changed size, modification or change times,
  * invalid files and size limits reject with ContentFileReadError.
  * All outcomes close the handle.
  */
-export async function readContentFile(path: string, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
+export async function readContentFile(path: string, maxBytes: number, signal?: AbortSignal,
+  selected?: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>): Promise<Buffer> {
   signal?.throwIfAborted()
   const entry = await fs.lstat(path)
   signal?.throwIfAborted()
@@ -41,6 +43,8 @@ export async function readContentFile(path: string, maxBytes: number, signal?: A
     signal?.throwIfAborted()
     if (!info.isFile()) throw new ContentFileReadError('invalid')
     if (info.dev !== entry.dev || info.ino !== entry.ino) throw new ContentFileReadError('changed')
+    if (selected && (info.dev !== selected.dev || info.ino !== selected.ino || info.size !== selected.size
+      || info.mtimeMs !== selected.mtimeMs || info.ctimeMs !== selected.ctimeMs)) throw new ContentFileReadError('changed')
     if (info.size > maxBytes) throw new ContentFileReadError('tooLarge')
     // The inclusive end allows one probe byte beyond the initial size.
     const stream = handle.createReadStream({ start: 0, end: info.size, autoClose: false, ...signal ? { signal } : {} })
@@ -178,8 +182,7 @@ export async function readContentTree(root: string, tree: ContentTree, signal?: 
     }
     bytes += info.size
     if (++count > COMPANY_CONTENT_MAX_FILES || bytes > COMPANY_CONTENT_MAX_BYTES) throw new Error('内容缓存文件超限')
-    const data = await readContentFile(path, info.size, signal)
-    if (data.length !== info.size) throw new Error('内容缓存文件损坏')
+    const data = await readContentFile(path, info.size, signal, info)
     files[relative] = data.toString('base64')
   }
   for (let index = 0; index < paths.length;) {

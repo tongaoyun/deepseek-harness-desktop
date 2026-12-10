@@ -1,18 +1,16 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { assertProductPayload } from '@deepseek-harness/product/protocol'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
-import { ProductData } from './data.ts'
 import { CompanyContent } from './company-content.ts'
 import { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 import { readLibraryArchive } from './library-archive.ts'
 import { renderLibraryOffice } from './library-preview.ts'
 
-export const inject = [...CompanyContent.inject, 'workspaceFiles', 'sandboxPolicy']
+export const inject = [...CompanyContent.inject, 'workspaceFiles', 'fs', 'sandboxPolicy']
 export const name = 'product-runtime'
 /** Loader entry owns process listeners, bridge requests, and all runtime registrations. */
 export function apply(ctx: Context): void {
   const product = new DeepSeekHarnessProductIpc()
-  new ProductData(ctx, product)
   let closed = false
   const operations = new Map<number, { controller: AbortController; settled: Promise<unknown> }>()
   const send = (message: object) => {

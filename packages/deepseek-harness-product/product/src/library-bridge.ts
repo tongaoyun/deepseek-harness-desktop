@@ -48,6 +48,14 @@ const write = {
   name,
 }
 const key = z.string().regex(/^[A-Za-z0-9._~-]{16,128}$/u)
+/** Read the current server upload policy for the authenticated employee.
+ * @param api Employee-authenticated client.
+ * @param signal Request lifetime.
+ * @returns Inclusive per-file byte limit.
+ */
+export async function readLibraryUploadLimit(api: DeepSeekHarnessApiClient, signal: AbortSignal): Promise<number> {
+  return z.number().int().positive().parse(await api.request('/api/v1/libraries/file-policy', { signal }))
+}
 /** Dispatch one allowlisted library metadata request.
  * @param api Employee-authenticated server client.
  * @param method Product metadata method.
@@ -108,12 +116,7 @@ export async function invokeLibrary(
     pageReply(result, query.page, query.size)
     return result
   }
-  if (method === 'library.files.policy')
-    return z
-      .number()
-      .int()
-      .positive()
-      .parse(await api.request('/api/v1/libraries/file-policy', { signal }))
+  if (method === 'library.files.policy') return readLibraryUploadLimit(api, signal)
   if (method === 'library.get') {
     const value = libraryIdentity.parse(input)
     const result = LibrarySchema.parse(await api.request(`/api/v1/libraries/${value.libraryId}`, { signal }))

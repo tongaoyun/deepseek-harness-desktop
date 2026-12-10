@@ -473,12 +473,12 @@
         {
           "path": "docs/config-catalog.md",
           "before": "47b99f0def3279de28ad108f4de8f6fffeaee601047ffe6ac550f3994e2f50a4",
-          "after": "59ad26529aa8e426484c10e140f7c488057762f4e702fb9d61a8239ccb99053e"
+          "after": "7a96fd6ebdf251c0ef3a450288bad3bea041422cc628896eb821aa2dc3a0c787"
         },
         {
           "path": "docs/config-catalog.zh.md",
           "before": "6929d224dd6a2f39985a31ce58398485ef057412d1503f6b781c2488718199ee",
-          "after": "f359ecf5d1a0cfde9e0cc7dcf3b85749b20d5bc5d42609783ee7a113862b71e9"
+          "after": "3e9ea4a09582bb4a5cacf2440b9e0907b1f2dbd8e4ead40f226ed1277698de17"
         },
         {
           "path": "docs/event-producer-consumer.md",
@@ -1233,7 +1233,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "4f16162b75363241ec57f6f3189533e5b5f6b97391d705fea3d621f397d719f4"
+          "after": "0e277c824a3a807f7ca1412deaaaf3939e0df486ddd42bd2dc23f31c5841b717"
         },
         {
           "path": "scripts/build.spec.ts",

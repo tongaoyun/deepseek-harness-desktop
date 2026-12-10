@@ -47,6 +47,17 @@ interface LibraryTransferReader {
   close(id: LibraryTransferId): Promise<unknown>
 }
 
+/** Report a failed close, preserving both errors when the transfer also failed.
+ * @param cleanup Close failure.
+ * @param failure Failure of the operation that owned the handle.
+ * @returns The diagnostic reported to the preview caller.
+ */
+export function libraryTransferCleanupError(cleanup: unknown, failure?: { cause: unknown }): ProductError {
+  return new ProductError('LIBRARY_PREVIEW_CLEANUP_FAILED',
+    'Temporary preview file cleanup could not be confirmed. Restart the desktop app before retrying.', false, [],
+    { cause: failure === undefined ? cleanup : new AggregateError([failure.cause, cleanup], 'Preview operation and private-file cleanup failed') })
+}
+
 /**
  * Consume and release one main-issued read handle, including on cancellation or an invalid response.
  * @param value Raw descriptor from the open request.
@@ -87,9 +98,7 @@ export async function readLibraryTransfer(value: unknown, transport: LibraryTran
   } finally {
     try { await transport.close(id) }
     catch (cleanup) {
-      throw new ProductError('LIBRARY_PREVIEW_CLEANUP_FAILED',
-        'Temporary preview file cleanup could not be confirmed. Restart the desktop app before retrying.', false, [],
-        { cause: failure === undefined ? cleanup : new AggregateError([failure.cause, cleanup], 'Preview operation and private-file cleanup failed') })
+      throw libraryTransferCleanupError(cleanup, failure)
     }
     if (failure === undefined) signal.throwIfAborted()
   }

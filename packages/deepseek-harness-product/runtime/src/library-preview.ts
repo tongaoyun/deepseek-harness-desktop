@@ -5,8 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { OfficeKitError, isOfficePreviewExtension, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, type LibraryFileTransfer } from '@deepseek-harness/product/protocol'
-import { decodeLibraryChunk } from '@deepseek-harness/product'
-import { LibraryEntrySchema, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
+import { decodeLibraryBytes } from '@deepseek-harness/product'
+import { LibraryEntrySchema, libraryTransferCleanupError, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
 /** Authorize before admission and again before returning any cached or new PDF.
@@ -75,8 +75,6 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
     signal.throwIfAborted()
     const descriptor = await product.invoke('runtime.library.preview.write.open', identity, signal)
     const transferId = libraryTransferHandle(descriptor)
-    let committed = false
-    let failure: unknown
     try {
       const output = parseLibraryTransfer(descriptor)
       for (let offset = 0; offset < result.pdf.byteLength; offset += output.chunkSize) {
@@ -94,13 +92,11 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
       if (transfer.transferId !== transferId || transfer.byteLength !== result.pdf.byteLength || transfer.mediaType !== 'application/pdf') {
         throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid converted file descriptor', false)
       }
-      committed = true
       return transfer
     } catch (cause) {
-      failure = cause
+      try { await product.invoke('runtime.library.preview.write.close', { transferId }) }
+      catch (cleanup) { throw libraryTransferCleanupError(cleanup, { cause }) }
       throw cause
-    } finally {
-      if (!committed) await closePreviewWrite(product, transferId, failure)
     }
   } catch (cause) {
     if (signal.aborted && cause instanceof ProductError && cause.code === 'LIBRARY_PREVIEW_CLEANUP_FAILED') ctx.logger.error(cause.message)
@@ -121,21 +117,8 @@ async function readOriginal(product: Pick<DeepSeekHarnessProductIpc, 'invoke'>, 
   const descriptor = await product.invoke('library.files.preview.open', identity, signal, timeoutMs)
   const { data } = await readLibraryTransfer(descriptor, {
     read: (transferId, offset, lifetime) => product.invoke('runtime.library.preview.readChunk', { transferId, offset }, lifetime),
-    decode: ({ dataBase64 }, chunkSize) => decodeLibraryChunk(dataBase64, chunkSize),
+    decode: ({ dataBase64 }, chunkSize) => decodeLibraryBytes(dataBase64, chunkSize),
     close: transferId => product.invoke('library.files.preview.close', { transferId }),
   }, signal, maxBytes)
   return data
-}
-
-async function closePreviewWrite(product: Pick<DeepSeekHarnessProductIpc, 'invoke'>,
-  transferId: string, operationFailure: unknown): Promise<void> {
-  try { await product.invoke('runtime.library.preview.write.close', { transferId }) }
-  catch (cleanupFailure) {
-    const error = new ProductError('LIBRARY_PREVIEW_CLEANUP_FAILED',
-      'Temporary preview file cleanup could not be confirmed. Restart the desktop app before retrying.', false, [], {
-        cause: operationFailure === undefined ? cleanupFailure
-          : new AggregateError([operationFailure, cleanupFailure], 'Preview operation and private-file cleanup failed'),
-      })
-    throw error
-  }
 }

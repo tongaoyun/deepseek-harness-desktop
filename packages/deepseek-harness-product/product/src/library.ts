@@ -1,6 +1,6 @@
 /** File-library wire values contain no storage paths, URLs or credentials. */
 import { z } from 'zod'
-export { libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from './library-transfer.ts'
+export { libraryTransferCleanupError, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from './library-transfer.ts'
 const id = z.uuid()
 const timestamp = z.iso.datetime({ offset: true })
 /** Limits for one library-file selection admitted into the native composer. */
@@ -77,6 +77,13 @@ export const LibrarySelectionSchema = z
 export type LibrarySelection = z.infer<typeof LibrarySelectionSchema>
 /** Resource identity accepted at the product IPC boundary. */
 export const LibraryIdentitySchema = z.object({ libraryId: id, entryId: id }).strict()
+
+/** Session event coordinates of a presented file selected for archiving. */
+export const LibraryArchiveSelectionSchema = z.object({
+  sessionId: z.string().min(1).max(180),
+  seq: z.number().int().nonnegative(),
+  index: z.number().int().nonnegative(),
+}).strict()
 
 /** Cross-library file row; source sessions remain subject to native session access. */
 export const LibraryFileSchema = z.object({

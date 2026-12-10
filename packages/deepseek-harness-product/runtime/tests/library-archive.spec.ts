@@ -9,15 +9,16 @@ function fixture() {
   const target = { type: 'deliverables/presented', data: { turn: 1, callId: 'call', files: [{ path: 'exports/中文模板.bin' }] } }
   const readEvent = vi.fn(async () => ({ session: { cwd: '/workspace' }, target }))
   const stat = vi.fn(async () => ({ absolutePath: '/workspace/exports/中文模板.bin', version: 'v1', bytes: bytes.length }))
-  const readBytes = vi.fn(async (_scope: unknown, _path: string, options: { range: { offset: number; length: number } }) => ({
-    absolutePath: '/workspace/exports/中文模板.bin', version: 'v1', bytes: bytes.length, offset: options.range.offset,
-    data: bytes.subarray(options.range.offset, options.range.offset + Math.min(3, options.range.length)),
-  }))
+  const path = '/workspace/exports/中文模板.bin'
+  const resolve = vi.fn(async () => ({ displayPath: path }))
+  const fileStat = vi.fn(async () => ({ type: 'file', version: 'v1' }))
+  const readBytes = vi.fn(async () => bytes)
   ctx.provide('sessionQuery', { readEvent })
-  ctx.provide('workspaceFiles', { stat, readBytes })
+  ctx.provide('workspaceFiles', { stat })
+  ctx.provide('fs', { resolve, processPath: () => path, stat: fileStat, readBytes })
   ctx.provide('sandboxPolicy', { workspaceRoot: '/fallback' })
   const input = { sessionId: 'session', seq: 3, index: 0, maxBytes: 1024 }
-  return { ctx, input, bytes, target, readEvent, stat, readBytes }
+  return { ctx, input, bytes, target, readEvent, stat, readBytes, fileStat, resolve, path }
 }
 
 it('archives exact native deliverable bytes using trusted event coordinates and Session file authority', async () => {
@@ -27,8 +28,9 @@ it('archives exact native deliverable bytes using trusted event coordinates and 
   expect(Buffer.from(result.dataBase64, 'base64')).toEqual(f.bytes)
   expect(f.readEvent).toHaveBeenCalledWith({ sessionId: 'session', seq: 3, before: 0, after: 0 }, signal)
   expect(f.stat).toHaveBeenCalledTimes(2)
-  expect(f.readBytes.mock.calls.every(([scope, path]) => JSON.stringify(scope) === JSON.stringify({ sessionId: 'session', workspaceRoot: '/workspace' })
-    && path === 'exports/中文模板.bin')).toBe(true)
+  expect(f.stat).toHaveBeenCalledWith({ sessionId: 'session', workspaceRoot: '/workspace' }, 'exports/中文模板.bin', signal)
+  expect(f.resolve).toHaveBeenCalledWith(f.path, { signal })
+  expect(f.readBytes).toHaveBeenCalledExactlyOnceWith({ displayPath: f.path }, signal, f.bytes.length)
 })
 
 it('rejects renderer paths, non-deliverable events and absent file indices before reading files', async () => {
@@ -50,11 +52,20 @@ it('rejects oversize and changing files rather than archiving a partial version'
   await expect(readLibraryArchive(f.ctx, f.input, signal)).rejects.toThrow('changed')
 })
 
+it('rejects a replaced target before reading and refuses a short snapshot', async () => {
+  const f = fixture(), signal = new AbortController().signal
+  f.fileStat.mockResolvedValueOnce({ type: 'file', version: 'v2' })
+  await expect(readLibraryArchive(f.ctx, f.input, signal)).rejects.toThrow('changed')
+  expect(f.readBytes).not.toHaveBeenCalled()
+  f.readBytes.mockResolvedValueOnce(f.bytes.subarray(1))
+  await expect(readLibraryArchive(f.ctx, f.input, signal)).rejects.toThrow('changed')
+})
+
 it('stops reading after employee cancellation', async () => {
   const f = fixture(), owner = new AbortController()
   f.readBytes.mockImplementationOnce(async () => {
     owner.abort(new Error('employee changed'))
-    return { absolutePath: '/workspace/exports/中文模板.bin', version: 'v1', bytes: f.bytes.length, offset: 0, data: f.bytes }
+    return f.bytes
   })
   await expect(readLibraryArchive(f.ctx, f.input, owner.signal)).rejects.toThrow('employee changed')
   expect(f.readBytes).toHaveBeenCalledOnce()

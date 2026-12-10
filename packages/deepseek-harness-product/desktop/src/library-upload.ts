@@ -1,11 +1,11 @@
 /** Native picker and declared-result snapshots remain owned by the authenticated employee. */
 import { createHash, randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { lstat, open, readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { LIBRARY_UPLOAD_LIMITS, LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
-import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { LIBRARY_UPLOAD_LIMITS, LibraryArchiveSelectionSchema, LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
+import { decodeLibraryBytes, readLibraryUploadLimit, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { readContentFile, ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { ProductError } from '@deepseek-harness/product/errors'
 interface Selection {
   readonly kind: 'FILE' | 'FOLDER'
@@ -24,13 +24,6 @@ interface Selection {
   sha256?: string
   receipt?: LibraryEntry
 }
-const archive = z
-  .object({
-    sessionId: z.string().min(1).max(180),
-    seq: z.number().int().nonnegative(),
-    index: z.number().int().nonnegative(),
-  })
-  .strict()
 /** Main owns file snapshots; native dropped paths are validated before issuing employee-owned handles. */
 export class LibraryUploads {
   private readonly selections = new Map<string, Selection>()
@@ -41,7 +34,7 @@ export class LibraryUploads {
     private readonly maxBytes: number,
     private readonly lifetimeMs: number,
     private readonly readArchive?: (
-      input: z.infer<typeof archive> & { maxBytes: number },
+      input: z.infer<typeof LibraryArchiveSelectionSchema> & { maxBytes: number },
       signal: AbortSignal,
     ) => Promise<unknown>,
   ) {}
@@ -78,26 +71,18 @@ export class LibraryUploads {
       if (this.picking) throw new ProductError('LIBRARY_PREVIEW_BUSY', 'File selection already open', true)
       this.picking = true
       try {
-        const limit = Math.min(
-          this.maxBytes,
-          z
-            .number()
-            .int()
-            .positive()
-            .parse(await api.request('/api/v1/libraries/file-policy', { signal })),
-        )
+        const limit = Math.min(this.maxBytes, await readLibraryUploadLimit(api, signal))
         const prepared: Selection[] = []
         if (method === 'library.files.archive.select') {
-          const value = archive.parse(input)
+          const value = LibraryArchiveSelectionSchema.parse(input)
           if (!this.readArchive) throw new Error('Native result reading unavailable')
           const result = z
-            .object({ name: z.string().min(1).max(180), dataBase64: z.string().max(Math.ceil(limit / 3) * 4) })
+            .object({ name: z.string().min(1).max(180), dataBase64: z.string() })
             .strict()
             .parse(await this.readArchive({ ...value, maxBytes: limit }, signal))
           check()
-          const bytes = Buffer.from(result.dataBase64, 'base64')
-          if (bytes.byteLength < 1 || bytes.byteLength > limit || bytes.toString('base64') !== result.dataBase64)
-            throw new Error('Invalid native file snapshot')
+          const bytes = decodeLibraryBytes(result.dataBase64, limit)
+          if (!bytes) throw new Error('Invalid native file snapshot')
           prepared.push({
             kind: 'FILE',
             name: basename(result.name),
@@ -199,44 +184,21 @@ export class LibraryUploads {
     if (selection.receipt) return selection.receipt
     selection.pending = true
     try {
-      const limit = Math.min(
-        this.maxBytes,
-        z
-          .number()
-          .int()
-          .positive()
-          .parse(await api.request('/api/v1/libraries/file-policy', { signal })),
-      )
+      const limit = Math.min(this.maxBytes, await readLibraryUploadLimit(api, signal))
+      check()
       if (selection.sizeBytes > limit)
         throw new ProductError('LIBRARY_FILE_INVALID', 'File exceeds upload policy', false)
       let bytes: Uint8Array
       if ('bytes' in selection.source) bytes = selection.source.bytes
       else {
         const source = selection.source
-        await using file = await open(source.path, constants.O_RDONLY | constants.O_NOFOLLOW)
-        const info = await file.stat()
-        check()
-        if (
-          !info.isFile() ||
-          info.size !== selection.sizeBytes ||
-          info.mtimeMs !== source.mtimeMs ||
-          info.ctimeMs !== source.ctimeMs ||
-          info.dev !== source.dev ||
-          info.ino !== source.ino
-        )
-          throw new ProductError('LIBRARY_FILE_INVALID', 'Selected file changed; select it again', false)
-        bytes = new Uint8Array(selection.sizeBytes)
-        let offset = 0
-        while (offset < bytes.byteLength) {
-          const read = await file.read(bytes, offset, bytes.byteLength - offset, offset)
-          check()
-          if (!read.bytesRead) throw new Error('Selected file truncated')
-          offset += read.bytesRead
+        try {
+          bytes = await readContentFile(source.path, limit, signal, { ...source, size: selection.sizeBytes })
+        } catch (cause) {
+          if (!(cause instanceof ContentFileReadError)) throw cause
+          throw new ProductError('LIBRARY_FILE_INVALID', 'Selected file changed; select it again', false, [], { cause })
         }
-        const after = await file.stat()
         check()
-        if (after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs)
-          throw new ProductError('LIBRARY_FILE_INVALID', 'Selected file changed; select it again', false)
       }
       const sha256 = createHash('sha256').update(bytes).digest('hex')
       if (selection.sha256 && selection.sha256 !== sha256)

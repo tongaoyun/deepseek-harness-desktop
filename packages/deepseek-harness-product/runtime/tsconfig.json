@@ -15,12 +15,6 @@
       "path": "../../../packages/credentials/credentials-local"
     },
     {
-      "path": "../../../packages/core/scope"
-    },
-    {
-      "path": "../../../packages/util/atomic-write"
-    },
-    {
       "path": "../../../packages/util/brand"
     },
     {
@@ -36,13 +30,7 @@
       "path": "../../../packages/boot/cmdline"
     },
     {
-      "path": "../../../packages/skill/skill"
-    },
-    {
       "path": "../../../packages/llm/llm"
-    },
-    {
-      "path": "../../../packages/session/session-projection"
     },
     {
       "path": "../../../vendor/cordis"
@@ -54,52 +42,7 @@
       "path": "../../../packages/core/system-prompt"
     },
     {
-      "path": "../../../packages/core/tools"
-    },
-    {
-      "path": "../../../packages/core/tool-registry-native"
-    },
-    {
-      "path": "../../../packages/core/tool-registry-ptc"
-    },
-    {
-      "path": "../../../packages/jobs/jobs"
-    },
-    {
-      "path": "../../../packages/mcp/mcp-client"
-    },
-    {
-      "path": "../../../packages/preset/agent-preset-registry"
-    },
-    {
-      "path": "../../../packages/schedule/schedule"
-    },
-    {
       "path": "../../../packages/session-query/session-query"
-    },
-    {
-      "path": "../../../packages/skill/skill-filesystem"
-    },
-    {
-      "path": "../../../packages/workspace/workspace"
-    },
-    {
-      "path": "../../../packages/skill/skill-office"
-    },
-    {
-      "path": "../../../packages/util/home-paths"
-    },
-    {
-      "path": "../../../packages/skill/tool-workspace-dependencies"
-    },
-    {
-      "path": "../../../packages/boot/app-boot"
-    },
-    {
-      "path": "../../../packages/client/connection/tsconfig.host.json"
-    },
-    {
-      "path": "../../../packages/host/webserver"
     },
     {
       "path": "../../../packages/deepseek-harness-product/product"
@@ -114,10 +57,16 @@
       "path": "../../../packages/client/ui-deliverables/tsconfig.host.json"
     },
     {
+      "path": "../../../packages/fs/fs"
+    },
+    {
       "path": "../../../packages/api/workspace-files/tsconfig.host.json"
     },
     {
       "path": "../../../packages/sandbox/sandbox-policy"
+    },
+    {
+      "path": "../../../vendor/loader"
     }
   ]
 }

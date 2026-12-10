@@ -9,7 +9,7 @@ import type { LibraryFilePolicy } from './library-file-policy.ts'
 import { waitForNativeDialog } from './native-dialog.ts'
 import { resolveDragFileName } from '@deepseek-ai/dsh-util-file-drag'
 import { isOfficePreviewExtension } from '@deepseek-ai/dsh-office-kit/types'
-import { decodeLibraryChunk } from '@deepseek-harness/product'
+import { decodeLibraryBytes } from '@deepseek-harness/product'
 import { LibraryEntrySchema } from '@deepseek-harness/product/library'
 
 interface Identity { readonly libraryId: string; readonly entryId: string }
@@ -195,7 +195,7 @@ export class LibraryFiles {
       await this.reauthorize(entry, api, employeeId, lifetime)
       if (method === 'runtime.library.preview.write.append') {
         const offset = position(input.offset)
-        const data = decodeLibraryChunk(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
+        const data = decodeLibraryBytes(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
         if (!data) invalid()
         if (entry.ready || entry.mediaType !== 'application/pdf' || entry.writing || offset !== entry.byteLength) invalid()
         if (entry.byteLength + data.length > entry.limit) tooLarge()
