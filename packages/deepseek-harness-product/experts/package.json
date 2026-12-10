@@ -35,8 +35,7 @@
     "locale",
     "LICENSE",
     "NOTICE",
-    "upstream.json",
-    "assets/branding"
+    "upstream.json"
   ],
   "scripts": {
     "build": "tsdown",

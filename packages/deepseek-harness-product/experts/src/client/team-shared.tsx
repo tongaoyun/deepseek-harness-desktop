@@ -9,17 +9,12 @@ import type { ExpertSummary } from '../expert-contract.ts';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
 import type { ExpertClientState } from './client-state.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
-import { EXPERT_AVATAR_URLS } from './avatars.ts';
-import { expertAvatarIndexForDivision } from './index.ts';
+import { expertAvatarUrl } from './expert-avatar.ts';
 export function Avatar({ expert, size = 40, }: {
     expert?: ExpertSummary;
     size?: number;
 }) {
-    return (<img className="agt-avatar" src={EXPERT_AVATAR_URLS[expert?.custom
-            ? (expert.avatar ?? 0)
-            : expert
-                ? expertAvatarIndexForDivision(expert.slug, expert.division)
-                : 0]} width={size} height={size} alt=""/>);
+    return (<img className="agt-avatar" src={expertAvatarUrl(expert)} width={size} height={size} alt=""/>);
 }
 export function TeamAvatars({ team, experts, large = false, }: {
     team: TeamInput;
@@ -72,7 +67,7 @@ export function TeamConfirm({ title, description, children, label, onCancel, onC
     danger?: boolean;
 }) {
     const { tx } = useTeamLocale();
-    return (<LibraryConfirm title={title} description={description} busy={busy} error={error} danger={danger} cancelLabel={cancelLabel ?? tx("取消")} confirmLabel={label} pendingLabel={tx("正在处理…")} close={onCancel} confirm={onConfirm}>
+    return (<LibraryConfirm closeLabel={tx("关闭弹窗")} title={title} description={description} busy={busy} error={error} danger={danger} cancelLabel={cancelLabel ?? tx("取消")} confirmLabel={label} pendingLabel={tx("正在处理…")} close={onCancel} confirm={onConfirm}>
       {children}
     </LibraryConfirm>);
 }

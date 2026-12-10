@@ -26,7 +26,7 @@ export function confirmTeamAction(message: string, locale: TeamLocale, signal?: 
     const cancel = () => finish(false)
     window.addEventListener('pagehide', cancel, { once: true })
     signal?.addEventListener('abort', cancel, { once: true })
-    root.render(<LibraryConfirm title={teamText(locale, '确认选择专家团')} description={message} cancelLabel={teamText(locale, '取消')}
+    root.render(<LibraryConfirm closeLabel={teamText(locale, '关闭弹窗')} title={teamText(locale, '确认选择专家团')} description={message} cancelLabel={teamText(locale, '取消')}
       confirmLabel={teamText(locale, '确认')} close={cancel} confirm={() => finish(true)} />)
   })
 }

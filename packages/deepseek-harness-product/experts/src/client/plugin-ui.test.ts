@@ -94,6 +94,7 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     (html.match(new RegExp(`aria-label="${name}"`, 'g')) ?? []).length
     + (html.match(new RegExp(`>${name}</button>`, 'g')) ?? []).length
   const confirm = renderToStaticMarkup(React.createElement(LibraryConfirm, {
+    closeLabel: 'Close dialog',
     title: '放弃修改',
     confirmLabel: '放弃',
     cancelLabel: '继续编辑',
@@ -101,8 +102,9 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     close: () => undefined,
   }))
   assert.equal(nameCount(confirm, '继续编辑'), 1, '× 不应复用取消文案')
-  assert.match(confirm, /aria-label="关闭弹窗"/)
+  assert.match(confirm, /aria-label="Close dialog"/)
   const described = renderToStaticMarkup(React.createElement(LibraryConfirm, {
+    closeLabel: '关闭弹窗',
     title: '删除专家',
     description: '删除后不能恢复。',
     confirmLabel: '删除',
@@ -116,6 +118,7 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
   assert.doesNotMatch(described, /dsh-button-primary/)
   assert.match(described, /is-danger/)
   const prompt = renderToStaticMarkup(React.createElement(PromptDialog, {
+    dialogCloseLabel: '关闭弹窗',
     value: { name: '专家', prompt: '正文' },
     title: '提示词',
     closeLabel: '关闭',

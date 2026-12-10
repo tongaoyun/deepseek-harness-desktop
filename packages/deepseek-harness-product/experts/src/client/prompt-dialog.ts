@@ -6,10 +6,12 @@ export function PromptDialog(props: {
   readonly value: { name: string; prompt: string }
   readonly title: string
   readonly closeLabel: string
+  readonly dialogCloseLabel: string
   readonly onClose: () => void
 }): React.ReactElement {
   return React.createElement(Modal, {
     open: true,
+    closeLabel: props.dialogCloseLabel,
     title: props.title,
     className: 'aag-prompt-modal',
     contentClassName: 'aag-prompt-content',

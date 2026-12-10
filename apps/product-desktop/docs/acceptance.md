@@ -11,7 +11,7 @@ pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts apps/prod
 pnpm run verify:upstream
 ```
 
-这些入口覆盖源码交付、发布恢复、更新配置、验收进程和上游补丁限制。技能与套件的内容、组合及模型输入由产品包的 Loader/profile 和无密钥 Session 回归验证；检查归属见[运行时](../../../packages/deepseek-harness-product/runtime/README.md)与 [UI](../../../packages/extensions/ui-deepseek-harness-product/README.md)。
+交付检查覆盖发布、更新、安装验收及上游补丁。专家和专家团的装配与模型输入使用 Loader/profile 和无密钥 Session 回归验证。[运行时](../../../packages/deepseek-harness-product/runtime/README.md) · [产品 UI](../../../packages/extensions/ui-deepseek-harness-product/README.md)
 
 ## 安装后界面
 

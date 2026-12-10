@@ -216,6 +216,7 @@ export function LibraryCard(props: {
 /** 删除、放弃修改及启用依赖使用同一种确认弹窗。说明放宿主描述槽，避免正文边距把句子压到按钮上。破坏性操作传 danger，确认键用宿主警示模式的红色描边。 */
 export function LibraryConfirm(props: {
   title: string
+  closeLabel: string
   description?: string
   children?: React.ReactNode
   confirmLabel: string
@@ -232,6 +233,7 @@ export function LibraryConfirm(props: {
   return (
     <Modal
       open
+      closeLabel={props.closeLabel}
       className="aag-confirm-modal"
       contentClassName="aag-confirm-content"
       title={props.title}

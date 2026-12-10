@@ -25,7 +25,8 @@ export const Input = Object.assign(React.forwardRef<HTMLInputElement, InputProps
 
 type NativeModalProps = Extract<React.ComponentProps<typeof PrimitiveModal>, { headless?: false }>
 type ModalProps = Pick<NativeModalProps, 'title' | 'description' | 'children' | 'footer' | 'onClose' | 'className' | 'contentClassName'>
-  & Partial<Pick<NativeModalProps, 'open' | 'closeLabel'>>
+  & Pick<NativeModalProps, 'closeLabel'>
+  & Partial<Pick<NativeModalProps, 'open'>>
 
 /**
  * 弹窗关闭沿用原生 onClose；产品只补齐主题和关闭按钮文案。
@@ -47,7 +48,7 @@ export function Modal({
     title,
     description,
     footer,
-    closeLabel: closeLabel ?? (documentUiLocale() === 'en' ? 'Close dialog' : '关闭弹窗'),
+    closeLabel,
     className: ['aag-theme', 'aag-host-modal', className].filter(Boolean).join(' '),
     contentClassName,
     onClose,
@@ -78,12 +79,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     disabled: props.disabled || loading,
   })
 })
-
-/** 独立挂载的界面按页面语言选择中英文。 */
-export function documentUiLocale(): 'zh' | 'en' {
-  const lang = typeof document === 'undefined' ? '' : document.documentElement.lang.toLowerCase()
-  return lang.startsWith('en') ? 'en' : 'zh'
-}
 
 /** 宿主原语接不住的少量版式。确认框保持宿主 380px，长表单只加宽自己的类。 */
 export const PLUGIN_UI_CSS = `

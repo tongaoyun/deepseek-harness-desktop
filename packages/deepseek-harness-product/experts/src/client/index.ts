@@ -40,7 +40,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { EXPERT_DIVISION_ORDER } from '../names.ts'
-import { EXPERT_AVATAR_URLS } from './avatars.ts'
+import { expertAvatarIndexForDivision, expertAvatarUrl } from './expert-avatar.ts'
 import { zh, en, type AgencyKey } from './locales.ts'
 import { TYPERT_REMOTE } from './remote.ts'
 import { DEFAULT_EXPERT_EMOJI, isExpertConflict, type CustomExpertInput, type CatalogSnapshot } from '../expert-contract.ts'
@@ -64,17 +64,6 @@ type ClientContext = CordisClientContext
 
 
 const DIVISION_ORDER = EXPERT_DIVISION_ORDER
-
-type AvatarCategory = 'development' | 'design' | 'product' | 'research' | 'writing'
-
-/** 头像只按视觉领域分池，目录筛选使用企业业务分类。 */
-const AVATAR_CATEGORY_DIVISIONS: Readonly<Record<AvatarCategory, ReadonlySet<string>>> = {
-  development: new Set(['engineering', 'testing']),
-  design: new Set(['product', 'catalog']),
-  product: new Set(['orders', 'supply-chain', 'warehouse', 'logistics', 'marketplace', 'support', 'company']),
-  research: new Set(['finance', 'analytics']),
-  writing: new Set(['marketing', 'specialized']),
-}
 
 interface ExpertView {
   readonly slug: string
@@ -158,40 +147,6 @@ export function sortExpertsByOrder<T extends { readonly slug: string }>(
   })
 }
 
-/** 根据 slug 稳定分配复用头像；空头像池安全回退为第 0 项。 */
-export function expertAvatarIndex(slug: string, avatarCount: number): number {
-  if (avatarCount <= 0) return 0
-  let hash = 2166136261
-  for (let index = 0; index < slug.length; index += 1) {
-    hash = Math.imul(hash ^ slug.charCodeAt(index), 16777619)
-  }
-  return (hash >>> 0) % avatarCount
-}
-
-/** 五大业务分类各自使用独立头像池，降低同屏重复并保持专家形象稳定。 */
-export const EXPERT_AVATAR_POOL_INDEXES = {
-  development: [1, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
-  writing: [3, 7, 19, 20, 21, 22, 23, 24],
-  product: [0, 8, 25, 26, 27, 28],
-  research: [2, 4, 29, 30, 31, 32],
-  design: [6, 33, 34, 35],
-} as const satisfies Readonly<Record<AvatarCategory, ReadonlyArray<number>>>
-
-const ALL_EXPERT_AVATAR_INDEXES = Object.values(EXPERT_AVATAR_POOL_INDEXES).flat()
-
-function expertCategoryForDivision(division: string): AvatarCategory | undefined {
-  return (Object.entries(AVATAR_CATEGORY_DIVISIONS) as ReadonlyArray<
-    readonly [AvatarCategory, ReadonlySet<string>]
-  >).find(([, divisions]) => divisions.has(division))?.[0]
-}
-
-/** 按分类及标识稳定分配头像，不依赖预置专家名册。 */
-export function expertAvatarIndexForDivision(slug: string, division: string): number {
-  const category = expertCategoryForDivision(division)
-  const pool: readonly number[] = category === undefined ? ALL_EXPERT_AVATAR_INDEXES : EXPERT_AVATAR_POOL_INDEXES[category]
-  return pool[expertAvatarIndex(slug, pool.length)] ?? 0
-}
-
 /** 按当前 locale 取专家显示名：en 用花名册英文名，其余用中文名。 */
 function displayName(e: ExpertView, active: 'zh' | 'en'): string {
   return active === 'en' ? e.nameEn : e.name
@@ -203,11 +158,6 @@ export function inputTriggerCandidateName(
   active: 'zh' | 'en',
 ): string {
   return active === 'en' ? expert.nameEn : expert.name
-}
-
-function menuAvatar(expert: Pick<ExpertView, 'slug' | 'division' | 'custom' | 'avatar'>): string {
-  const index = expert.custom ? expert.avatar ?? 0 : expertAvatarIndexForDivision(expert.slug, expert.division)
-  return EXPERT_AVATAR_URLS[index] ?? EXPERT_AVATAR_URLS[0]
 }
 
 /** 统一生成宿主可识别的专家提及文本，避免重复 @ 或将展示 emoji 写入草稿。 */
@@ -715,7 +665,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       }) : null,
       mode === 'teams' && 'getTeams' in props.remote ? React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamMenu, { remote: props.remote as TeamRemote, cache: props.cache,
         prepareSelect: props.prepareTeamSelection, onSelected: () => close() })) :
-      React.createElement(ExpertDiscovery, { experts: results, enabled: catalog.enabled, locale: props.getActive(), t: props.t, avatarSrc: menuAvatar,
+      React.createElement(ExpertDiscovery, { experts: results, enabled: catalog.enabled, locale: props.getActive(), t: props.t, avatarSrc: expertAvatarUrl,
         query, onQuery: setQuery, busy, ready: catalog.revision >= 0,
         hasMore: searching && matches.length > results.length, onPick: slug => { void pick(slug) } }),
       mode === 'teams' && 'getTeams' in props.remote ? null : React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
@@ -1135,7 +1085,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       nodes.push(React.createElement(ExpertCardWindow, {
         key: 'cards', items: filtered, resetKey: `${source}\0${division}\0${status}\0${query}`, render: (expert: ExpertView) => {
         const isEnabled = enabled.has(expert.slug)
-        const avatar = EXPERT_AVATAR_URLS[expert.custom ? expert.avatar ?? 0 : expertAvatarIndexForDivision(expert.slug, expert.division)] ?? EXPERT_AVATAR_URLS[0]
+        const avatar = expertAvatarUrl(expert)
         return React.createElement(LibraryCard, {
           key: expert.slug,
           name: displayName(expert, props.getActive()),
@@ -1175,7 +1125,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     }
   }
   return React.createElement('section', { ref: directoryArea, className: 'aag-section', id: 'aag-expert-source-panel' }, nodes,
-    bulk === null ? null : React.createElement(LibraryConfirm, { title: props.t('bulk.title'), description: props.t('bulk.description', { action: props.t(bulk.enabled ? 'bulk.enableVerb' : 'bulk.disableVerb'), count: bulk.targets.length }), confirmLabel: props.t('bulk.confirm'), cancelLabel: props.t('bulk.cancel'), busy: isSaving, error: bulkError === null ? null : expertMessage(bulkError, props.t), close: () => { if (!saving.current) setBulk(null) }, confirm: () => {
+    bulk === null ? null : React.createElement(LibraryConfirm, { closeLabel: props.t('dialog.close'), title: props.t('bulk.title'), description: props.t('bulk.description', { action: props.t(bulk.enabled ? 'bulk.enableVerb' : 'bulk.disableVerb'), count: bulk.targets.length }), confirmLabel: props.t('bulk.confirm'), cancelLabel: props.t('bulk.cancel'), busy: isSaving, error: bulkError === null ? null : expertMessage(bulkError, props.t), close: () => { if (!saving.current) setBulk(null) }, confirm: () => {
       if (saving.current) return
       const signal = requestSignal()
       if (!signal || signal.aborted) return
@@ -1206,7 +1156,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       name: deleting.expert.name, busy: isSaving, error: deleteError === null ? null : expertMessage(deleteError, props.t), t: props.t, close: () => { if (!saving.current) setDeleting(null) }, confirm: () => removeExpert(deleting),
     }),
     openPrompt === null ? null : React.createElement(PromptDialog, {
-      value: openPrompt, title: props.t('settings.promptTitle', { name: openPrompt.name }), closeLabel: props.t('settings.promptClose'), onClose: () => { preserveActionFocus(); setOpenPrompt(null) },
+      value: openPrompt, dialogCloseLabel: props.t('dialog.close'), title: props.t('settings.promptTitle', { name: openPrompt.name }), closeLabel: props.t('settings.promptClose'), onClose: () => { preserveActionFocus(); setOpenPrompt(null) },
     }))
 }
 

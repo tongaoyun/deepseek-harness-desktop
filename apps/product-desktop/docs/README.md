@@ -1,62 +1,38 @@
 # 企业桌面项目总览
 
-企业桌面结合 Harness 的对话、执行、审批和文档预览，以及公司专家和资料库。员工通过钉钉登录；管理员使用服务端提供的[网页控制中心](http://www.instudio.me:6206/traefik/deepseek-harness/)。使用桌面无需在本地启动控制中心。
-
-## 目录
-
-- [能力使用](#capabilities)
-- [资料库文件](#library-files)
-- [仓库与架构](#repositories-and-architecture)
-- [开发与交付](#development-and-delivery)
-- [验收与限制](#verification-and-limitations)
+员工通过钉钉登录桌面。管理员在[网页控制中心](http://www.instudio.me:6206/traefik/deepseek-harness/)管理公司内容和企业服务。
 
 <a id="capabilities"></a>
-## 能力使用
 
-左侧“扩展能力”打开专家套件和资料库；切换页面保留对话和草稿。专家界面随桌面更新，内容发布无需重新打包软件。
+## 能力入口
 
-| 能力 | 使用方式 |
+| 能力 | 入口与用途 |
 | --- | --- |
-| 专家套件与技能 | “市场”使用公司审核内容，“我的”创建、导入和管理个人内容；执行使用原生 Agent、Skill Provider 和审批 |
-| 个人 MCP | 在「插件 → 连接器」添加或管理官方自定义 MCP 服务，连接设置和凭据由 Harness 管理 |
-| 资料库 | 浏览个人与已加入团队的资料；从对话加号菜单选择文件，使用原生附件与文件工具 |
-
-公司内容的格式、提交审核、AI 发布及同步见[专家与技能共享](company-content.md)。
+| 专家与专家团 | “扩展能力 → 专家套件”。在“市场”使用审核通过的公司内容，在“我的”管理个人内容。[内容格式与审核](company-content.md) |
+| 技能 | DSH 原生技能提供方加载技能文件，运行权限由宿主管理。 |
+| 连接器 | 在“插件 → 连接器”配置自定义 MCP 服务和凭据。 |
+| 资料库 | “扩展能力 → 资料库”。浏览个人资料和已授权的共享空间，可从对话附件菜单选择文件。 |
 
 <a id="library-files"></a>
+
 ## 资料库文件
 
-浏览个人与已加入团队的资料，所有者与可编辑成员可创建文件夹、上传、重命名、移动及删除。团队资料库默认私有，所有者可添加企业员工或授权部门、全公司，并转移所有权。原文件使用 Harness 原生预览，Word 和 PowerPoint 经原生 Office 转换显示；也可下载或使用系统应用打开。
-
-对话加号菜单选择资料库文件后，文件进入原生附件栏，由原生文件和 Office 工具处理。产物卡片可显式“保存到资料库”；普通模型输出保留在原生会话。权限及存储说明见[产品子系统](../../../docs/subsystems/deepseek-harness-product.md)。
+所有者管理成员和权限，可编辑成员上传、移动和删除文件。选中文件后使用原生预览或下载原件。Word 和 PowerPoint 通过原生 Office 转换预览。对话产物可通过“保存到资料库”选择归档位置。[权限与文件接口](../../../docs/subsystems/deepseek-harness-product.md)
 
 <a id="repositories-and-architecture"></a>
-## 仓库与架构
 
-| 仓库 | 职责 |
-| --- | --- |
-| `deepseek-harness-desktop` | Harness 基线、登记补丁、产品包、UI 和桌面交付 |
-| `deepseek-harness-server` | 认证、控制中心、内容发布审核、连接器授权、企业资料权限与 MinIO 文件存储 |
-| `k3s-gitops` | Fleet 管理的部署清单 |
+## 仓库职责
 
-产品通过 Cordis、原生 Remote 和 UI 插槽扩展 Harness。各模块职责见[原生能力复用](../../../docs/subsystems/deepseek-harness-product.md#原生能力复用)。
+桌面仓库负责 DSH 基线、产品扩展和安装包。企业服务端负责钉钉认证、公司内容审核、资料库权限及文件存储。`k3s-gitops` 保存 Fleet 部署清单。
 
 <a id="development-and-delivery"></a>
+
 ## 开发与交付
 
-使用[产品启动入口](../README.md#local-development)，其 home 和 Electron 用户数据目录与官方装配隔离。凭据留在主进程或服务端，不进入渲染进程变量或提交文件。
-
-Gitea 负责评审和 CI；手动同步工作流调用 GitHub 原生 runner 构建 Windows x64 和 macOS ARM64。安装包发布到公开下载仓库及内网 Gitea，构建仓库的可见性决定源码是否公开。分发模式、更新源和恢复见[交付说明](delivery.md)，证书要求见[签名接入](signing.md)。
-
-服务端使用自己的 CI、Harbor、GitOps 和 Fleet。接口变更先部署服务端，再交付依赖新接口的桌面；服务端 `docs/README.md` 索引 API、部署和领域文档。
+在仓库根目录运行 `pnpm run dev:product-desktop` 构建并启动产品桌面。Gitea 执行 CI，GitHub 原生 runner 构建 Windows x64 和 macOS ARM64 安装包。[开发入口](../README.md#local-development) · [交付说明](delivery.md) · [签名配置](signing.md)
 
 <a id="verification-and-limitations"></a>
-## 验收与限制
 
-按改动选择[仓库测试](../../../docs/testing.zh.md)与[桌面验收](acceptance.md)。服务端资料库验收见其 `docs/library-verification.md`，运行结果单独记录。构建、部署就绪和员工流程验收分别确认。
+## 验收
 
-模拟身份、模型和服务只验证组合、界面及恢复；真实钉钉权限、第二员工隔离和模型效果需单独验收。资料库不解析或索引内容；文件处理由当前模型与原生工具完成。
-
-公司内容版本及原生 Session 分别持久化，详见[运行时](../../../packages/deepseek-harness-product/runtime/README.md)。
-
-产品自有文档以中文维护，操作说明描述当前行为；上游文档遵循其语言与校验规则。
+本地回归验证产品装配和交互。安装、更新、真实员工权限和模型效果分别验收。[桌面验收](acceptance.md) · [仓库测试](../../../docs/testing.zh.md)
