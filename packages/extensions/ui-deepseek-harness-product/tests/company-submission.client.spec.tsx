@@ -9,7 +9,10 @@ import { CompanyContentSubmission } from '../src/client/CompanyContentSubmission
 
 const t = makeTranslate(zh, commonZh)
 const english = makeTranslate(en, commonEn)
-const candidate = { resourceKey: 'skills/orders', files: { 'skills/orders/SKILL.md': 'ZmlsZQ==' } }
+const candidate = { resourceKey: 'experts/orders', files: {
+  'experts/orders/manifest.json': btoa(JSON.stringify({ worker: { suggested_name: 'orders' }, description: 'Order review' })),
+  'experts/orders/config/SOUL.md': btoa('Use approved tools.'),
+} }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function fixture(initialSession = Promise.resolve({ authenticated: true, employeeId: 'alice' })) {
   let listener: ((event: { type: string; payload?: unknown }) => void) | undefined
@@ -25,7 +28,7 @@ function fixture(initialSession = Promise.resolve({ authenticated: true, employe
 }
 async function open(prepare: (signal: AbortSignal) => Promise<typeof candidate> = async () => candidate) {
   await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: { name: '订单核对', prepare } })))
-  await screen.findByText('包含 1 个文件')
+  await screen.findByText('包含 2 个文件')
 }
 
 it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, true].map(elsewhere => ({ stage, elsewhere }))))(
@@ -123,7 +126,7 @@ it.each(['prepare', 'inspect', 'submit'] as const)('localizes the %s failure wit
   expect(screen.getByRole('dialog').textContent).not.toContain('/private/content')
   expect(screen.getByRole('dialog').textContent).toContain('订单核对')
   expect(f.invoke).toHaveBeenCalledTimes(calls)
-  if (stage === 'submit') expect(screen.getByText(en.companySubmitFiles.replace('{count}', '1'))).toBeDefined()
+  if (stage === 'submit') expect(screen.getByText(en.companySubmitFiles.replace('{count}', '2'))).toBeDefined()
 })
 
 it('retains a recognized permission diagnostic when the submission language changes', async () => {
@@ -190,7 +193,7 @@ it.each(['prepare', 'inspect'] as const)('retries a failed %s without closing th
     focused: document.activeElement === retry })
     .toMatchSnapshot('Pending preparation retry')
   await act(async () => { response.resolve(undefined) })
-  await screen.findByText('包含 1 个文件')
+  await screen.findByText('包含 2 个文件')
   expect(screen.getByRole('button', { name: zh.companySubmitTitle })).toBe(retry)
   expect(document.activeElement).toBe(retry)
   expect(prepare).toHaveBeenCalledTimes(2)
@@ -250,11 +253,11 @@ it('replaces a pending retry with a new content intent without accepting the old
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('新内容')).toBeDefined()
   await act(async () => { previous.resolve(candidate) })
-  expect(screen.queryByText('包含 1 个文件')).toBeNull()
+  expect(screen.queryByText('包含 2 个文件')).toBeNull()
   expect(screen.getByRole('button', { name: t('companySubmitWorking') }).getAttribute('aria-busy')).toBe('true')
   expect(f.invoke.mock.calls.filter(call => call[1] !== 'auth.getSession')).toHaveLength(0)
   await act(async () => { next.resolve(candidate) })
-  expect(await screen.findByText('包含 1 个文件')).toBeDefined()
+  expect(await screen.findByText('包含 2 个文件')).toBeDefined()
   expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.inspect')).toHaveLength(1)
 })
 
@@ -330,7 +333,7 @@ it('keeps preparation and submission alive when the locale changes', async () =>
   f.view.rerender(<CompanyContentSubmission t={(...args) => t(...args)} />)
   expect(preparation?.aborted).toBe(false)
   await act(async () => { prepared.resolve(candidate) })
-  await screen.findByText('包含 1 个文件')
+  await screen.findByText('包含 2 个文件')
   const response = Promise.withResolvers<{ ok: true; result: { status: string; reviewNote: string } }>()
   f.invoke.mockImplementationOnce(() => response.promise)
   fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))

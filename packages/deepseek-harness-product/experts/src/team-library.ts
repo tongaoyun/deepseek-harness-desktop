@@ -70,12 +70,6 @@ export function createTeamLibrary(
       const { all, shared } = await prepare(sessionId, signal)
       return project(all, shared)
     },
-    async get(id: string, signal?: AbortSignal): Promise<ExpertTeam> {
-      const { shared } = await prepare(undefined, signal)
-      const team = [...shared, ...teams()].find((team) => team.id === id)
-      if (!team) throw new Error(tx('专家团不存在，请重新选择。'))
-      return team
-    },
     async save(
       input: TeamInput,
       enabled: boolean,

@@ -57,9 +57,9 @@ describe('专家团配置与执行', () => {
     const { store } = setup()
     let locale: 'zh' | 'en' = 'zh'
     const library = createTeamLibrary(async () => ({ all: { experts, enabled: [], revision: store.revision() }, shared: [] }), store, () => locale)
-    await expect(library.get('missing')).rejects.toThrow('专家团不存在')
+    await expect(library.setEnabled('missing', true, 0)).rejects.toThrow('专家团不存在')
     locale = 'en'
-    await expect(library.get('missing')).rejects.toThrow('Team not found')
+    await expect(library.setEnabled('missing', true, 0)).rejects.toThrow('Team not found')
     await library.save(draft(), false, 0)
     await expect(library.save(draft(), false, 1)).rejects.toThrow('already')
     const team = (await library.snapshot()).teams[0]
@@ -74,10 +74,9 @@ describe('专家团配置与执行', () => {
     else await library.setEnabled(TEST_TEAMS[0].id, true, 1)
     expect(store.read().enabled).toEqual([...retained, ...draft().members.map(member => member.expertSlug)])
   })
-  it('默认无预置团队，不保留社区团队名称', async () => {
+  it('初始团队列表为空，可以创建个人团队', async () => {
     const { library } = setup()
     expect((await library.snapshot()).teams).toEqual([])
-    await expect(library.get('team-product')).rejects.toThrow('不存在')
     const saved = await library.save({ ...draft(), name: 'Product Review Team' }, false, 0)
     expect(saved.teams).toHaveLength(1)
   })
