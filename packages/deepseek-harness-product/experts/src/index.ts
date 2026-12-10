@@ -131,13 +131,13 @@ interface Expert {
   readonly divisionZh: string
 }
 
-/** Plugin config: the persona root, the subagent provider, and the divisions to scan. */
+/** AgentSpec root, native subagent provider, and available expert categories. */
 export interface Config {
   /** Directory holding AgentSpec package directories. */
   root: string
   /** `ctx.subagents` provider name (default `spawn`). */
   provider: string
-  /** Division directory names to scan under `root`. */
+  /** Available catalog and personal-expert categories. */
   divisions: string[]
   /** Positive safe-integer subagent depth limit; omission uses the provider default. */
   maxDepth?: number

@@ -27,7 +27,7 @@ description: "认证产品桌面用户，管理凭据、原生操作与产品资
 
 `createExtension` 向官方壳提供启动准备、产品分发、事件和关闭钩子。产品组合负责 `desktop-extension.json`、`assembly.json`、品牌资源与产品配置。官方 profile 默认不加载产品扩展。参见[产品子系统](../../../docs/subsystems/deepseek-harness-product.md)。
 
-扩展启动时从 `product.json` 读取服务地址、文件限制、设备上报和公司目录刷新间隔。开发环境可覆盖服务地址，打包应用使用资源内的配置。
+扩展启动时校验 `product.json` 的服务地址，通过 Schema 读取文件限制、设备上报和公司目录刷新间隔，拒绝未知配置项。开发环境可覆盖服务地址，打包应用使用资源内的配置。
 
 DSH Loader 从专家包的 `desktop.patch.yml` 加载专家和普通子代理工具。新会话默认开启 Agent Team，用户可通过原生会话开关调整。
 
@@ -86,7 +86,7 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 
 `DesktopSupport` 在员工认证后上报主进程采集的 Electron 应用版本、平台、架构、显示缩放及操作系统凭据加密状态。设备标识复用 Harness 原生 `getOrCreateAnonymousUserId`，将当前 `$DSH_HOME`（默认 `~/.dsh`）的匿名 UUID 哈希为公司上报用 UUIDv8；原始匿名 ID 不发送到服务端或页面。同一 home 跨重启共用设备，切换或重置 home 创建新设备。匿名 ID 持久化沿用原生尽力写入语义；home 不可写时仅保证本次进程稳定。打包的 `product.json` 必须提供 `support.heartbeatIntervalMs`（60,000–3,600,000）及 `support.reportIntervalMs`（不小于心跳间隔，不超过 86,400,000）。完整能力上报之间发送在线心跳，元信息变更触发完整上报。失败保留可见的异常状态，在窗口聚焦或下一周期重试，不阻塞对话；恢复成功清除失败码，保留最近完整上报时间。账号切换取消请求并重置员工状态；关闭时取消并等待在途操作。
 
-产品设置入口提供员工主动反馈，包含正文、分类及最多四张主动选择的 PNG/JPEG/WebP 截图，每张不超过 5 MiB。主进程校验内容、补充真实版本和设备 ID，并使用员工范围内的 UUID 幂等键提交；渲染进程仅收到非空回执 ID。失败、取消或回执无效时保留草稿及重试键，修改内容生成新键。设备上报和反馈不收集对话历史、本地路径、员工令牌或运行 Bootstrap 密钥。产品不提供桌面执行审计 API。
+产品设置入口提供员工主动反馈，包含正文、分类及最多四张主动选择的 PNG/JPEG/WebP 截图，每张不超过 5 MiB。主进程校验内容、补充真实版本和设备 ID，并使用员工范围内的 UUID 幂等键提交；渲染进程仅收到非空回执 ID。失败、取消或回执无效时保留草稿及重试键，修改内容生成新键。设备上报和反馈不收集对话历史、本地路径、员工令牌或运行 Bootstrap 密钥。
 
 <a id="model-experience"></a>
 ## 模型体验

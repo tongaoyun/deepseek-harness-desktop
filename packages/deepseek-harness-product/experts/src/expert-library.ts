@@ -95,13 +95,21 @@ export function projectExpertCatalog(catalogExperts: readonly ExpertSummary[], s
   return { experts, enabled: [...new Set(state.enabled.filter(slug => available.has(slug)))], revision }
 }
 
-/** 合并只读基础名册与自定义数据；依赖宿主的持久化事务和修订号仲裁。 */
+/** Merge the catalog and personal packages using native Settings transactions.
+ * @param base Read-only expert catalog.
+ * @param store Personal settings and revision checks.
+ * @param divisions Available categories for personal experts.
+ * @param locale Current diagnostic language.
+ * @param packages Employee-owned immutable AgentSpec storage.
+ * @param prepare Initialize personal settings before an operation.
+ * @returns Expert catalog and personal package operations.
+ */
 export function createExpertLibrary(
   base: (signal?: AbortSignal) => Promise<ReadonlyArray<ExpertSummary>>,
   store: ExpertSettingsStore,
   divisions: readonly string[],
   locale: () => 'zh' | 'en',
-  packages?: ExpertPackageStore,
+  packages: ExpertPackageStore,
   prepare: () => Promise<void> = async () => {},
 ): AgencyExpertLibrary {
   const read = (): { enabled: string[]; customExperts: CustomExpert[] } => {
@@ -151,13 +159,12 @@ export function createExpertLibrary(
       assertWritable(slug)
       const expert = read().customExperts.find(item => item.slug === slug)
       if (expert === undefined) throw customError('missing', locale())
-      if (!packages) throw new Error('Personal expert package storage is unavailable')
       return packages.read(expert)
     },
     async getPrompt(slug, hash) {
       await prepare()
       const expert = read().customExperts.find(item => item.slug === slug)
-      if (!expert || !packages) throw customError('missing', locale())
+      if (!expert) throw customError('missing', locale())
       return packages.prompt(hash ? { ...expert, packageSha256: hash, packageVersion: contentPackageVersion(hash) } : expert)
     },
     async saveCustom(input, enabled, expectedRevision, signal) {
@@ -178,7 +185,6 @@ export function createExpertLibrary(
       assertUnique({ slug, name: value.name, nameEn: value.name },
         [...catalogExperts, ...state.customExperts.filter(item => item.slug !== slug).map(summary)])
       const { prompt: _prompt, agents: _agents, manifest: _manifest, resources: _resources, ...metadata } = value
-      if (!packages) throw new Error('Personal expert package storage is unavailable')
       const packageRef = await packages.save(slug, value)
       signal?.throwIfAborted()
       checkRevision(expectedRevision)

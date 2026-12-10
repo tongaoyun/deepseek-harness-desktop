@@ -141,31 +141,46 @@ describe('DeepSeekHarnessProductBridge', () => {
       serverUrl: 'https://deepseek-harness.test',
       sessionToken: 'employee-session',
       fetch: () => Promise.resolve(Response.json({ success: true, data: {
-        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'],
+        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://MODELS.example.test/v1' }, models: ['deepseek-v4-pro'],
       } })),
     })
     await expect(bridge.loadRuntimeBootstrap()).resolves.toEqual({
       modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'],
     })
+    await bridge.dispose()
   })
 
   it.each([{ models: [] }, { models: [''] }, { models: ['deepseek-v4-flash', 'deepseek-v4-flash'] },
-    { models: ['model\nforged'] }, { models: [' model'] }])('rejects malformed inference model catalogs: %j', async ({ models }) => {
+    { models: ['model\nforged'] }, { models: [' model'] }, { models: ['model\u00a0'] },
+    { modelApiKey: 'key\nforged' }])('rejects malformed inference configuration: %j', async (input) => {
     const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
       fetch: () => Promise.resolve(Response.json({ success: true, data: {
-        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models,
+        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'], ...input,
       } })),
     })
     await expect(bridge.loadRuntimeBootstrap()).rejects.toThrow('invalid runtime bootstrap')
     await bridge.dispose()
   })
 
+  it.each(['file:///private/model', 'https://user:secret@models.example.test/v1',
+    'https://models.example.test/v1?key=secret', 'https://models.example.test/v1#private'])(
+    'rejects an inference endpoint outside the company URL policy: %s', async (litellm) => {
+      const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
+        fetch: () => Promise.resolve(Response.json({ success: true, data: {
+          modelApiKey: 'virtual-key', endpoints: { litellm }, models: ['deepseek-v4-pro'],
+        } })),
+      })
+      try { await expect(bridge.loadRuntimeBootstrap()).rejects.toThrow('invalid inference endpoint') }
+      finally { await bridge.dispose() }
+    },
+  )
+
   it('requests the selected catalog page and size', async () => {
     const client = new DeepSeekHarnessApiClient({
       baseUrl: 'https://deepseek-harness.test',
       getSessionToken: () => undefined,
       fetch: async (input) => {
-        expect(String(input)).toBe('https://deepseek-harness.test/api/v1/libraries?page=2&size=1')
+        expect(input instanceof Request ? input.url : input.toString()).toBe('https://deepseek-harness.test/api/v1/libraries?page=2&size=1')
         return Response.json({ success: true, data: [{ id: 'two' }], pageIndex: 2, pageSize: 1, totalCount: 2, totalPages: 2 })
       },
     })

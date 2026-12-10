@@ -435,8 +435,8 @@ describe("审查回归", () => {
 });
 
 
-describe("兼容与恢复入口", () => {
-  it("中文和英文校验保持对应语言，严格拒绝伪 UUID", () => {
+describe("设置校验与目录读取", () => {
+  it("报告英文名称冲突并限制专家标识的路径与长度", () => {
     const { prompt: _prompt, ...metadata } = input;
     const record = { ...metadata, packageVersion: '0.0.0-' + 'a'.repeat(56), packageSha256: 'a'.repeat(64), slug: 'custom-00000000-0000-4000-8000-000000000001' };
     expect(() => validateAgencySettings({ enabled: [], customExperts: [record, { ...record, slug: 'custom-00000000-0000-4000-8000-000000000002' }] }, 'en')).toThrow('already in use');

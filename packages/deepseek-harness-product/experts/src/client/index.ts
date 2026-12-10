@@ -348,7 +348,6 @@ export interface ReferenceInsertionTarget {
   notify?(level: 'info' | 'error', text: string): void
 }
 
-/** 原生 Session 服务的只读定位能力，不另建兼容接口。 */
 /** 全局目录入口没有 sessionId 时，按原生主视图 retain 查找目标。 */
 export function resolveTargetSessionId(
   sessions: Pick<ISessions, 'list'>,

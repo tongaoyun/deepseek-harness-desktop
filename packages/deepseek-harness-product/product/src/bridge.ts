@@ -16,28 +16,22 @@ export interface ProductRuntimeBootstrap {
   readonly models: readonly string[]
 }
 
+const runtimeBootstrapSchema = z.object({
+  modelApiKey: z.string().regex(/^[\x21-\x7e]+$/u),
+  models: z.array(z.string().regex(/^[^\x00-\x20\x7f]+$/u).refine(model => model.trim() === model))
+    .nonempty().refine(models => new Set(models).size === models.length),
+  endpoints: z.object({ litellm: z.string() }),
+})
+
 function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('deepseek-harness product: invalid runtime bootstrap')
-  }
-  const record = value as Record<string, unknown>
-  const endpoints = record.endpoints
-  const rawModels: unknown = record.models
-  if (typeof record.modelApiKey !== 'string' || !/^[\x21-\x7e]+$/.test(record.modelApiKey)
-    || !Array.isArray(rawModels) || rawModels.length === 0
-    || (rawModels as unknown[]).some(model => typeof model !== 'string' || model.trim() !== model || model === '' || /[\x00-\x20\x7f]/.test(model))
-    || new Set(rawModels).size !== rawModels.length
-    || typeof endpoints !== 'object' || endpoints === null || Array.isArray(endpoints)
-    || typeof (endpoints as Record<string, unknown>).litellm !== 'string') {
-    throw new Error('deepseek-harness product: invalid runtime bootstrap')
-  }
-  const endpoint = new URL((endpoints as Record<string, unknown>).litellm as string)
+  const parsed = runtimeBootstrapSchema.safeParse(value)
+  if (!parsed.success) throw new Error('deepseek-harness product: invalid runtime bootstrap')
+  const endpoint = new URL(parsed.data.endpoints.litellm)
   if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== ''
     || endpoint.search !== '' || endpoint.hash !== '') {
     throw new Error('deepseek-harness product: invalid inference endpoint')
   }
-  return { modelApiKey: record.modelApiKey, endpoints: { litellm: endpoint.href },
-    models: (rawModels as unknown[]).map(model => String(model)) }
+  return { ...parsed.data, endpoints: { litellm: endpoint.href } }
 }
 
 /** Main-process dependencies used to construct the product bridge. */

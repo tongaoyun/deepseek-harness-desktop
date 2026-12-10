@@ -14,15 +14,15 @@ describe('DeepSeekHarness product configuration', () => {
     }
     for (const invalid of [undefined, 0, 999, 3600001, '60000']) {
       expect(() => resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ companyContentRefreshIntervalMs: invalid }) }))
-        .toThrow('Invalid company content refresh interval')
+        .toThrow('companyContentRefreshIntervalMs')
     }
   })
   it('requires bounded main-owned support intervals in the product resource', () => {
     expect(resolveDeepSeekHarnessProductConfig({ ...options, readFile: read() }).support).toEqual(support)
     for (const invalid of [undefined, { ...support, heartbeatIntervalMs: 59999 },
-      { ...support, reportIntervalMs: 200000 }, { ...support, reportIntervalMs: 86400001 }]) {
+      { ...support, reportIntervalMs: 200000 }, { ...support, reportIntervalMs: 86400001 }, { ...support, unexpected: true }]) {
       expect(() => resolveDeepSeekHarnessProductConfig({ ...options, readFile: read({ support: invalid }) }))
-        .toThrow('Invalid desktop support policy')
+        .toThrow('support')
     }
   })
   it('reads the packaged resource and ignores process overrides', () => {
@@ -71,6 +71,7 @@ describe('DeepSeekHarness product configuration', () => {
   })
 
   it.each([
+    [{ unexpected: true }, 'Unrecognized key'],
     [{ version: 2, serverUrl: 'https://deepseek-harness.example.test' }, 'schema version 1'],
     [{ version: 1, serverUrl: 'file:///tmp/server' }, 'HTTP(S) origin'],
     [{ version: 1, serverUrl: 'https://deepseek-harness.example.test/api' }, 'HTTP(S) origin'],

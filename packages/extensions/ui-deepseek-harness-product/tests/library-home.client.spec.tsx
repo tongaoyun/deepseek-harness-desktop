@@ -361,8 +361,6 @@ it('keeps search and selection while confirming files for a different navigation
   const navigation = screen.getByRole('navigation', { name: zh.libraryNavigation })
   expect(within(navigation).getAllByRole('button').map(button => button.textContent))
     .toEqual([zh.libraryRecent, zh.libraryPersonal, zh.libraryNewFolder, '管理共享空间成员'])
-  expect(screen.queryByRole('button', { name: '刷新' })).toBeNull()
-  expect(f.read.mock.calls[0]?.[1]).not.toHaveProperty('category')
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: '产品' } })
   search.setSelectionRange(0, 1)

@@ -3,8 +3,20 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveLibraryFilePolicy, type LibraryFilePolicy } from './library-file-policy.ts'
-import type { DesktopSupportPolicy } from './desktop-support.ts'
+import { z } from 'zod'
+import { libraryFilePolicySchema } from './library-file-policy.ts'
+
+const productConfigSchema = z.strictObject({
+  version: z.literal(1, { error: 'Product configuration must use schema version 1' }),
+  serverUrl: z.unknown().optional(),
+  libraryFiles: libraryFilePolicySchema,
+  support: z.strictObject({
+    heartbeatIntervalMs: z.number().int().min(60_000).max(3_600_000),
+    reportIntervalMs: z.number().int().max(86_400_000),
+  }).refine(value => value.reportIntervalMs >= value.heartbeatIntervalMs,
+    { path: ['reportIntervalMs'], message: 'Report interval must be at least the heartbeat interval' }),
+  companyContentRefreshIntervalMs: z.number().int().min(1000).max(3_600_000),
+})
 
 /** Inputs used to locate and validate the packaged product configuration. */
 export interface DeepSeekHarnessProductConfigOptions {
@@ -15,12 +27,9 @@ export interface DeepSeekHarnessProductConfigOptions {
 }
 
 /** Validated deployment settings shared by one desktop extension lifetime. */
-export interface DeepSeekHarnessProductConfig {
-  readonly serverUrl: string
-  readonly libraryFiles: LibraryFilePolicy
-  readonly support: DesktopSupportPolicy
-  readonly companyContentRefreshIntervalMs: number
-}
+export type DeepSeekHarnessProductConfig = Readonly<
+  Omit<z.infer<typeof productConfigSchema>, 'version' | 'serverUrl'> & { readonly serverUrl: string }
+>
 
 function validateServerUrl(value: unknown, source: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -54,32 +63,11 @@ export function resolveDeepSeekHarnessProductConfig(options: DeepSeekHarnessProd
   } catch (error) {
     throw new Error(`deepseek-harness product: unable to read ${path}`, { cause: error })
   }
-  if (typeof document !== 'object' || document === null || Array.isArray(document)
-    || !('version' in document) || document.version !== 1) {
-    throw new Error(`deepseek-harness product: ${path} must use schema version 1`)
-  }
+  const { version: _version, serverUrl: configuredUrl, ...policies } = productConfigSchema.parse(document)
   const environment = options.environment ?? process.env
   const developmentOverride = options.packaged ? undefined : environment.DEEPSEEK_HARNESS_SERVER_URL?.trim()
   const serverUrl = developmentOverride !== undefined && developmentOverride !== ''
     ? validateServerUrl(developmentOverride, 'DEEPSEEK_HARNESS_SERVER_URL')
-    : validateServerUrl('serverUrl' in document ? document.serverUrl : undefined, path)
-  const support = 'support' in document ? document.support : undefined
-  if (typeof support !== 'object' || support === null
-    || !('heartbeatIntervalMs' in support) || typeof support.heartbeatIntervalMs !== 'number'
-    || !Number.isSafeInteger(support.heartbeatIntervalMs) || support.heartbeatIntervalMs < 60_000
-    || support.heartbeatIntervalMs > 3_600_000
-    || !('reportIntervalMs' in support) || typeof support.reportIntervalMs !== 'number'
-    || !Number.isSafeInteger(support.reportIntervalMs) || support.reportIntervalMs < support.heartbeatIntervalMs
-    || support.reportIntervalMs > 86_400_000) throw new Error('Invalid desktop support policy')
-  if (!('companyContentRefreshIntervalMs' in document)
-    || typeof document.companyContentRefreshIntervalMs !== 'number' || !Number.isSafeInteger(document.companyContentRefreshIntervalMs)
-    || document.companyContentRefreshIntervalMs < 1000 || document.companyContentRefreshIntervalMs > 3_600_000) {
-    throw new Error('Invalid company content refresh interval')
-  }
-  return {
-    serverUrl,
-    libraryFiles: resolveLibraryFilePolicy('libraryFiles' in document ? document.libraryFiles : undefined),
-    support: { heartbeatIntervalMs: support.heartbeatIntervalMs, reportIntervalMs: support.reportIntervalMs },
-    companyContentRefreshIntervalMs: document.companyContentRefreshIntervalMs,
-  }
+    : validateServerUrl(configuredUrl, path)
+  return { ...policies, serverUrl }
 }

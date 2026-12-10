@@ -2,7 +2,8 @@
 import { z } from 'zod'
 
 const boundedInteger = z.number().int().positive().max(2 ** 31 - 1)
-const libraryFilePolicySchema = z.strictObject({
+/** File limits validated before creating desktop transfer resources. */
+export const libraryFilePolicySchema = z.strictObject({
   previewMaxBytes: boundedInteger.default(32 * 1024 * 1024),
   spreadsheetMaxBytes: boundedInteger.default(16 * 1024 * 1024),
   officeInputMaxBytes: boundedInteger.default(50 * 1024 * 1024),
@@ -16,11 +17,3 @@ const libraryFilePolicySchema = z.strictObject({
 
 /** Deployment-specific limits for temporary files and preview transport. */
 export type LibraryFilePolicy = Readonly<z.infer<typeof libraryFilePolicySchema>>
-
-/** Resolve and validate deployment configuration before accepting file requests.
- * @param value - Optional libraryFiles object from the main-owned product configuration.
- * @returns Complete limits aligned with the official preview defaults.
- */
-export function resolveLibraryFilePolicy(value?: unknown): LibraryFilePolicy {
-  return libraryFilePolicySchema.parse(value)
-}

@@ -4,12 +4,10 @@ import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_MESSAGE_LENGTH, isFeedbackImage, type ProductSession } from '@deepseek-harness/product/protocol'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
+import type { DeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
 
 /** Validated deployment intervals; full reports are refreshed independently of presence. */
-export interface DesktopSupportPolicy {
-  readonly heartbeatIntervalMs: number
-  readonly reportIntervalMs: number
-}
+export type DesktopSupportPolicy = Readonly<DeepSeekHarnessProductConfig['support']>
 interface DeviceMetadata {
   readonly desktopVersion: string
   readonly platform: string

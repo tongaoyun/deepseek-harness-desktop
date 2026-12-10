@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { installCompanyIndex } from '../../../desktop/src/company-content.ts'
+import { testPackageStore } from '../packages.ts'
 import { contentIndex, encoded, expertFiles, versionRef } from '../../../product/tests/content-fixtures.ts'
 import { publishedTeamDocument } from '@deepseek-harness/product/company-team'
 import { readCompanyTeams } from '../../src/company-teams.ts'
@@ -60,7 +61,7 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
   const settings = new MemorySettings()
   const store = settings.personalStore('agency-agents')
   const available = catalogState === 'conflicted' ? standalone.map(expert => ({ ...expert, name: standalone[0].name, nameEn: standalone[0].nameEn })) : standalone
-  const library = createExpertLibrary(async () => [...available, ...shared.experts.values()], store, ['specialized'], () => 'zh')
+  const library = createExpertLibrary(async () => [...available, ...shared.experts.values()], store, ['specialized'], () => 'zh', testPackageStore())
   const teams = createTeamLibrary(async (_session, active) => ({ all: await library.catalog(active), shared: shared.teams }), store)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, typert: Typert, gateway: Gateway, access: Access, remote: Remote,

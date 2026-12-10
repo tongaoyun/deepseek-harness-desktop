@@ -10,6 +10,7 @@ import { createExpertLibrary, type AgencySettings } from './expert-library.ts'
 import { resolveEnabledTeam, teamSnapshotSchema } from './team-contract.ts'
 import { dispatchTeamMembers } from './team-runtime.ts'
 import { publishedTeamDocument } from '@deepseek-harness/product/company-team'
+import { testPackageStore } from '../tests/packages.ts'
 
 let document: string
 beforeAll(async () => {
@@ -96,7 +97,7 @@ it('exposes shared teams as read-only and enables all bundled members atomically
   await expect(library.remove(shared.teams[0].id, 1)).rejects.toThrow('只能删除')
   await expect(library.save(shared.teams[0], true, 1)).rejects.toThrow()
   const duplicateNames = [...shared.experts.values(), { ...[...shared.experts.values()][0], slug: 'standalone', teamMember: false }]
-  const experts = createExpertLibrary(async () => duplicateNames, store, ['operations'], () => 'zh')
+  const experts = createExpertLibrary(async () => duplicateNames, store, ['operations'], () => 'zh', testPackageStore())
   expect((await experts.catalog()).experts.some(expert => expert.conflict)).toBe(false)
 })
 it('rejects embedded personas, duplicate members and unknown document fields', () => {

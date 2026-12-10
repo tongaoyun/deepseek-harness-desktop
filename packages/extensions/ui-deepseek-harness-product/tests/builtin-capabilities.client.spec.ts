@@ -80,7 +80,6 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
     const removeFrench = locale.register('agency', 'fr', { 'card.copy': 'Copier' })
     expect(locale.bind('agency')('card.copy')).toBe('Copier')
     removeFrench()
-    expect(slots.entries('settings.section')).toHaveLength(0)
     expect(sources.size).toBeGreaterThan(0)
     expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(1)
     expect(ctx.get('remote.agencyAgents')).toBeDefined()

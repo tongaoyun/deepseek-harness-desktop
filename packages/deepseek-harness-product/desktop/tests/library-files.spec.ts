@@ -6,7 +6,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import type { LibraryFileChunk, LibraryFileTransfer } from '@deepseek-harness/product/protocol'
 import { LibraryFiles } from '../src/library-files.ts'
-import { resolveLibraryFilePolicy } from '../src/library-file-policy.ts'
+import { libraryFilePolicySchema } from '../src/library-file-policy.ts'
 const libraryId = '11111111-1111-4111-8111-111111111111'
 const entryId = '22222222-2222-4222-8222-222222222222'
 const bytes = Buffer.from('中文资料 {{literal}}')
@@ -27,7 +27,7 @@ async function fixture() {
     return Response.json({ success: true, data: metadata })
   } })
   onTestFinished(() =>{  api.close() })
-  const files = new LibraryFiles({ directory, policy: resolveLibraryFilePolicy({ previewMaxBytes: 4, downloadMaxBytes: 1024 }),
+  const files = new LibraryFiles({ directory, policy: libraryFilePolicySchema.parse({ previewMaxBytes: 4, downloadMaxBytes: 1024 }),
     getEmployeeId: () => employee, renderOffice: async () => { throw new Error('Not Office') },
     saveDialog: async () => destination })
   onTestFinished(() => files.close())

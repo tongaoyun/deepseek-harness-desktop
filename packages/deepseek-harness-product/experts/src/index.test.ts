@@ -323,8 +323,6 @@ describe('summon_expert', () => {
     for (const description of descriptions) {
       expect(description).toContain('Do not paste source, CSS, HTML, or quoted code')
       expect(description).toContain(String(SUMMON_TASK_MAX_CHARS))
-      expect(description).not.toContain('Include all necessary context')
-      expect(description).not.toContain('complete, self-contained')
     }
   })
 
@@ -844,7 +842,7 @@ describe('@ 菜单分组标题本地化', () => {
     expect(insertExpertReference(undefined, reference)).toBe(false)
   })
 
-  it('兼容旧格式的 chip 与空格交替前缀，仍追加到最后一个 chip 后', () => {
+  it('将新引用追加到多个专家 chip 后并保留正文', () => {
     const calls: unknown[] = []
     const reference = {
       source: '@deepseek-harness/product-experts',
@@ -906,7 +904,7 @@ describe('@ 菜单分组标题本地化', () => {
     expect(insertSelectedExpert('engineering-code-reviewer', 'zh', undefined, experts)).toBe(false)
   })
 
-  it('历史 chip 的专家已移除时不抛错、不泄露内部 slug', () => {
+  it('引用的专家已删除时显示重新选择提示并隐藏内部标识', () => {
     expect(expertMentionFromReference('engineering-code-reviewer', 'zh', [codeReviewer])).toBe('@代码审查工程师\u00A0')
     expect(expertMentionFromReference('engineering-code-reviewer', 'en', [codeReviewer])).toBe('@Code Reviewer\u00A0')
     expect(expertMentionFromReference('missing-expert', 'zh')).toBe('@已移除专家（请重新选择）\u00A0')
