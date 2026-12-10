@@ -67,7 +67,7 @@ MinIO 保存不可变文件和显式归档的 AI 产物，PostgreSQL 保存资�
 | `library.entries.list / get` | 分页读取文件目录、最近文件或文件夹候选，或按标识读取条目 |
 | `library.folders.create` | 使用幂等键在指定父目录创建文件夹 |
 | `library.entries.update / delete` | 重命名、移动、删除；修改和删除携带期望版本 |
-| 其余 `library.files.*` | 主进程处理文件选择、上传、预览、下载及系统打开；传输规则见[桌面文件接口](../../packages/deepseek-harness-product/desktop/README.md) |
+| 其余 `library.files.*` | 主进程处理文件选择、上传、预览与下载。见[桌面文件接口](../../packages/deepseek-harness-product/desktop/README.md) |
 
 条目搜索可返回库内其他目录的结果；无搜索词的文件夹视图只返回当前父目录。分页回执必须匹配请求页码和页大小，条目标识不得重复，条目归属必须匹配目标库；更新回执的版本必须递增一。校验失败拒绝整份结果，不将失败显示为空目录。
 

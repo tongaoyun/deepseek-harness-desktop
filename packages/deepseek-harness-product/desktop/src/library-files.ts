@@ -46,7 +46,6 @@ export interface LibraryFilesOptions {
   readonly getEmployeeId: () => string | undefined
   readonly renderOffice: (identity: Identity, signal: AbortSignal) => Promise<unknown>
   readonly saveDialog: (filename: string) => Promise<string | undefined>
-  readonly openPath: (path: string) => Promise<string>
 }
 
 /** Own file transfers; originals match metadata and disk reads assemble complete ranges or fail on early EOF. */
@@ -106,12 +105,7 @@ export class LibraryFiles {
   private async dispatch(method: LibraryFileMethod, input: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     employeeId: string, signal: AbortSignal): Promise<unknown> {
     signal.throwIfAborted()
-    if (method === 'runtime.library.preview.policy') {
-      only(input, [])
-      this.currentEmployee(employeeId)
-      return { fileRequestTimeoutMs: this.options.policy.fileRequestTimeoutMs }
-    }
-    if (method === 'library.files.preview.close' || method === 'runtime.library.preview.write.close') {
+    if (method === 'library.files.preview.close') {
       only(input, ['transferId'])
       const id = transferId(input.transferId)
       const entry = this.entries.get(id)
@@ -147,37 +141,23 @@ export class LibraryFiles {
       }
       return descriptor(await this.original(api, source, employeeId, input.attachment === true, signal))
     }
-    if (method === 'library.files.download' || method === 'library.files.openExternal') {
+    if (method === 'library.files.download') {
       only(input, ['libraryId', 'entryId', 'sha256'])
       const source = await this.authorize(api, ids(input), employeeId, signal)
       if (input.sha256 !== undefined && input.sha256 !== source.contentVersion) {
         throw new ProductError('LIBRARY_PREVIEW_SOURCE_CHANGED', 'Selected file changed', true)
       }
       const entry = await this.original(api, source, employeeId, true, signal)
-      let keepForExternalApplication = false
       try {
-        if (method === 'library.files.download') {
-          const destination = await waitForNativeDialog(() => this.options.saveDialog(entry.source.exportFilename), signal)
-          signal.throwIfAborted()
-          if (destination === undefined) return { cancelled: true }
-          await this.reauthorize(entry, api, employeeId, signal)
-          await this.recordAccess(api, source, employeeId, signal)
-          await copyFile(entry.path, destination)
-          return { cancelled: false }
-        }
-        const documentFormat = /\.(?:pdf|docx?|xlsx?|pptx?|odt|ods|odp|txt|md|markdown|csv|json|png|jpe?g|gif|webp|bmp)$/iu
-        if (!documentFormat.test(entry.source.exportFilename)) {
-          throw new ProductError('LIBRARY_EXTERNAL_OPEN_UNSUPPORTED', 'This file type cannot be opened automatically', false)
-        }
+        const destination = await waitForNativeDialog(() => this.options.saveDialog(entry.source.exportFilename), signal)
+        signal.throwIfAborted()
+        if (destination === undefined) return { cancelled: true }
         await this.reauthorize(entry, api, employeeId, signal)
         await this.recordAccess(api, source, employeeId, signal)
-        const error = await this.options.openPath(entry.path)
-        signal.throwIfAborted()
-        if (error !== '') throw new ProductError('LIBRARY_EXTERNAL_OPEN_FAILED', 'The system could not open this file', true)
-        keepForExternalApplication = true
-        return { opened: true }
+        await copyFile(entry.path, destination)
+        return { cancelled: false }
       } finally {
-        if (!keepForExternalApplication) await this.remove(entry)
+        await this.remove(entry)
       }
     }
     if (method === 'runtime.library.preview.write.open') {

@@ -12,16 +12,21 @@ import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.t
 /** Authorize before admission and again before returning any cached or new PDF.
  * @param ctx - Host services, including the optional official converter.
  * @param product - Main-owned authenticated product transport.
- * @param payload - IDs-only IPC request.
+ * @param payload - Resource IDs and the main process file-request timeout.
  * @param signal - Preview lifetime, including cancellation and plugin disposal.
  * @returns Main-owned PDF handle and official missing-font notices.
  * @throws ProductError when authorization, conversion, transfer, or private-file cleanup fails.
  */
 export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHarnessProductIpc, 'invoke'>,
   payload: Readonly<Record<string, unknown>>, signal: AbortSignal): Promise<LibraryFileTransfer> {
-  if (Object.keys(payload).some(key => !['libraryId', 'entryId'].includes(key))
+  if (Object.keys(payload).some(key => !['libraryId', 'entryId', 'fileRequestTimeoutMs'].includes(key))
     || !isLibraryResourceId(payload.libraryId) || !isLibraryResourceId(payload.entryId)) {
     throw new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid original file identity', false)
+  }
+  const { fileRequestTimeoutMs } = payload
+  if (typeof fileRequestTimeoutMs !== 'number' || !Number.isSafeInteger(fileRequestTimeoutMs)
+    || fileRequestTimeoutMs < 1 || fileRequestTimeoutMs > 1_800_000) {
+    throw new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid file transport timeout', false)
   }
   const identity = { libraryId: payload.libraryId, entryId: payload.entryId }
   const files = ctx.get('officeKit')
@@ -39,13 +44,6 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
     return { ...entry, sha256: entry.sha256 }
   }
   const source = await readEntry(signal)
-  const policy = await product.invoke('runtime.library.preview.policy', {}, signal)
-  if (typeof policy !== 'object' || policy === null || !('fileRequestTimeoutMs' in policy)
-    || typeof policy.fileRequestTimeoutMs !== 'number' || !Number.isSafeInteger(policy.fileRequestTimeoutMs)
-    || policy.fileRequestTimeoutMs < 1 || policy.fileRequestTimeoutMs > 1_800_000) {
-    throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file transport policy', false)
-  }
-  const fileRequestTimeoutMs = policy.fileRequestTimeoutMs
   const extension = extname(source.name).slice(1).toLowerCase()
   if (!isOfficePreviewExtension(extension)) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'This file cannot use Office preview', false)
   const checkSource = async (lifetime: AbortSignal): Promise<void> => {
@@ -94,7 +92,7 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
       }
       return transfer
     } catch (cause) {
-      try { await product.invoke('runtime.library.preview.write.close', { transferId }) }
+      try { await product.invoke('library.files.preview.close', { transferId }) }
       catch (cleanup) { throw libraryTransferCleanupError(cleanup, { cause }) }
       throw cause
     }

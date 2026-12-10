@@ -29,7 +29,7 @@ async function fixture() {
   onTestFinished(() =>{  api.close() })
   const files = new LibraryFiles({ directory, policy: resolveLibraryFilePolicy({ previewMaxBytes: 4, downloadMaxBytes: 1024 }),
     getEmployeeId: () => employee, renderOffice: async () => { throw new Error('Not Office') },
-    saveDialog: async () => destination, openPath: async () => '' })
+    saveDialog: async () => destination })
   onTestFinished(() => files.close())
   const invoke = (method: Parameters<LibraryFiles['invoke']>[0], input = {}) => files.invoke(method, input, api,
     { authenticated: true, employeeId: 'alice' })
@@ -68,17 +68,12 @@ it('revokes an open transfer when the employee changes or its exact source chang
   expect(await readdir(f.directory)).toEqual([])
 })
 
-it('downloads the exact selected version and retains cancellation as a separate result', async () => {
+it('checks the selected version, clears cancelled downloads, and records access only for an accepted save', async () => {
   const f = await fixture()
   await expect(f.invoke('library.files.download', { libraryId, entryId, sha256: 'b'.repeat(64) }))
     .rejects.toMatchObject({ code: 'LIBRARY_PREVIEW_SOURCE_CHANGED' })
   await expect(f.invoke('library.files.download', { libraryId, entryId, sha256 })).resolves.toEqual({ cancelled: true })
   expect(await readdir(f.directory)).toEqual([])
-})
-
-it('records successful employee access before saving exact download bytes, without counting cancellations', async () => {
-  const f = await fixture()
-  await f.invoke('library.files.download', { libraryId, entryId, sha256 })
   expect(f.accessed).toBe(0)
   const destination = join(f.directory, 'saved.md')
   f.downloadTo(destination)

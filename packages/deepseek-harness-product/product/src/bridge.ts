@@ -42,7 +42,7 @@ function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
 
 /** Main-process dependencies used to construct the product bridge. */
 export interface ProductBridgeOptions {
-  /** Main-owned original streaming, file handles, native download and system opening. */
+  /** Main-owned original streaming, file handles, and native download. */
   readonly libraryFiles?: (method: LibraryFileMethod, payload: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     session: ProductSession, signal?: AbortSignal) => Promise<unknown>
   readonly serverUrl?: string | undefined
@@ -286,7 +286,7 @@ export class DeepSeekHarnessProductBridge {
       if (!this.session.authenticated || !this.session.employeeId) throw new ProductError('EMPLOYEE_UNAUTHORIZED', 'Employee sign-in is required')
       return invokeContentSubmission(method, input, this.api, signal)
     }
-    if (method.startsWith('library.files.') && !['library.files.policy', 'library.files.list'].includes(method)) {
+    if (method.startsWith('library.files.') && method !== 'library.files.list') {
       if (this.libraryFiles === undefined) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'File transport is unavailable', true)
       return this.libraryFiles(method as LibraryFileMethod, input, this.api, this.session, signal)
     }

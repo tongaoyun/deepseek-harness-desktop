@@ -190,7 +190,6 @@ export async function invokeLibraryRequest(
   const timeoutMs = [
     'library.files.preview.open',
     'library.files.download',
-    'library.files.openExternal',
     'library.files.upload',
     'library.files.upload.select',
     'library.files.archive.select',

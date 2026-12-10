@@ -91,31 +91,37 @@ export function isLibraryResourceId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u.test(value)
 }
 
-/** File operations owned by Electron main, including private Host conversion transport. */
-export type LibraryFileMethod =
-  | 'library.files.preview.open'
-  | 'library.files.preview.read'
-  | 'library.files.preview.close'
-  | 'library.files.download'
-  | 'library.files.openExternal'
-  | 'runtime.library.preview.readChunk'
-  | 'runtime.library.preview.policy'
-  | 'runtime.library.preview.write.open'
-  | 'runtime.library.preview.write.append'
-  | 'runtime.library.preview.write.commit'
-  | 'runtime.library.preview.write.close'
-  | 'library.files.archive.select'
-  | 'library.files.upload.select'
-  | 'library.files.upload'
-  | 'library.files.upload.discard'
+const PREVIEW_HANDLES = ['library.files.preview.open', 'library.files.preview.close'] as const
+const DESKTOP_FILE_METHODS = [
+  ...PREVIEW_HANDLES, 'library.files.preview.read', 'library.files.download', 'library.files.archive.select',
+  'library.files.upload.select', 'library.files.upload', 'library.files.upload.discard',
+] as const
+const HOST_CONVERSION_METHODS = [
+  'runtime.library.preview.readChunk', 'runtime.library.preview.write.open',
+  'runtime.library.preview.write.append', 'runtime.library.preview.write.commit',
+] as const
+
+/** File operations owned by Electron main. */
+export type LibraryFileMethod = typeof DESKTOP_FILE_METHODS[number] | typeof HOST_CONVERSION_METHODS[number]
 
 /** Allowlisted product desktop operations. */
 export type ProductMethod = typeof PRODUCT_METHODS[number]
-const PRODUCT_METHODS = ['support.device.report', 'support.feedback.submit', 'content.submissions.inspect', 'content.submissions.submit', 'auth.getSession', 'auth.signOut', 'auth.ensureDingTalk', 'auth.beginDingTalk', 'auth.pollDingTalk', 'auth.refresh', 'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create', 'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer', 'library.memberOptions.employees', 'library.memberOptions.departments', 'library.get', 'library.update', 'library.delete', 'library.entries.list', 'library.entries.get', 'library.entries.update', 'library.entries.delete', 'library.folders.create', 'library.files.policy', 'library.files.archive.select', 'library.files.upload.select', 'library.files.upload', 'library.files.upload.discard', 'library.files.preview.open', 'library.files.preview.read', 'library.files.preview.close', 'library.files.download', 'library.files.openExternal'] as const
+const PRODUCT_METHODS = [
+  'support.device.report', 'support.feedback.submit', 'content.submissions.inspect', 'content.submissions.submit',
+  'auth.getSession', 'auth.signOut', 'auth.ensureDingTalk', 'auth.beginDingTalk', 'auth.pollDingTalk', 'auth.refresh',
+  'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create',
+  'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer',
+  'library.memberOptions.employees', 'library.memberOptions.departments', 'library.get', 'library.update', 'library.delete',
+  'library.entries.list', 'library.entries.get', 'library.entries.update', 'library.entries.delete', 'library.folders.create',
+  ...DESKTOP_FILE_METHODS,
+] as const
 
-/** Operations available only to the trusted Host. */
+/** Operations available to the trusted Host. */
 export type ProductRuntimeMethod = typeof PRODUCT_RUNTIME_METHODS[number]
-const PRODUCT_RUNTIME_METHODS = ['auth.getSession', 'library.entries.get', 'library.files.preview.open', 'library.files.preview.close', 'runtime.library.preview.readChunk', 'runtime.library.preview.policy', 'runtime.library.preview.write.open', 'runtime.library.preview.write.append', 'runtime.library.preview.write.commit', 'runtime.library.preview.write.close', 'runtime.companyContent.read', 'runtime.companyContent.refresh', 'runtime.companyContent.pin', 'runtime.companyContent.expertVersion'] as const
+const PRODUCT_RUNTIME_METHODS = [
+  'auth.getSession', 'library.entries.get', ...PREVIEW_HANDLES, ...HOST_CONVERSION_METHODS,
+  'runtime.companyContent.read', 'runtime.companyContent.refresh', 'runtime.companyContent.pin', 'runtime.companyContent.expertVersion',
+] as const
 
 /** Return whether a method is available to the Harness Host product adapter.
  * @param value - Candidate operation name received over private IPC.

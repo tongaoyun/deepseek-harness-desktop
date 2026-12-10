@@ -2,12 +2,6 @@ import { expect, it, vi } from 'vitest'
 import { DeepSeekHarnessProductBridge } from '../src/bridge.ts'
 import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '../src/dingtalk-auth.ts'
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => { resolve = done })
-  return { promise, resolve }
-}
-
 function sessionReceipt(employeeId: string, sessionToken: string, refreshToken = 'remembered-a') {
   return { sessionToken, refreshToken, expiresAt: Math.floor(Date.now() / 1000) + 1800,
     refreshExpiresAt: Math.floor(Date.now() / 1000) + 2592000,
@@ -40,7 +34,7 @@ it('continues browser sign-in after the shared refresh rejects a stored session'
       }
       if (url.endsWith('/authorization-requests')) return authorization()
       if (url.includes('/authorization-requests/')) return authorized()
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   try {
     await expect(ensureDingTalkSession(bridge, opened, { pollMs: 0 })).resolves.toMatchObject({ authenticated: true, employeeId: 'employee-a' })
@@ -50,14 +44,14 @@ it('continues browser sign-in after the shared refresh rejects a stored session'
 })
 
 it.each(['employee-changed', 'superseded', 'cancelled'] as const)('rejects an obsolete OAuth poll after %s', async (reason) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   let begins = 0
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch: async (input) => {
     const url = new Request(input).url
     if (url.endsWith('/authorization-requests')) return authorization(++begins === 1 ? 'state-1234567890' : 'state-2222222222')
     if (url.includes('/authorization-requests/')) { started.resolve(true); return response.promise }
-    return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+    return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
   } })
   const controller = new AbortController()
   try {
@@ -77,8 +71,8 @@ it.each(['employee-changed', 'superseded', 'cancelled'] as const)('rejects an ob
 })
 
 it.each(['refresh', 'begin', 'poll'] as const)('propagates cancelled sign-in through the %s request', async (stage) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
     ...stage === 'refresh' ? { sessionToken: 'old-token', refreshToken: 'remembered-a', initialSession: { authenticated: true, employeeId: 'employee-a' } } : {},
     fetch: async (input) => {
@@ -115,8 +109,8 @@ it('times out a sign-in while waiting for an authorization response', async () =
 })
 
 it.each(['success', 'unauthorized'] as const)('discards a previous employee refresh %s after another employee signs in', async (outcome) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
     sessionToken: 'token-a', refreshToken: 'remembered-a', initialSession: { authenticated: true, employeeId: 'employee-a' },
     fetch: async (input, init) => {
@@ -125,7 +119,7 @@ it.each(['success', 'unauthorized'] as const)('discards a previous employee refr
         if (request.headers.get('authorization') === 'Bearer token-b') return refreshed('employee-b', 'new-b', 'remembered-b')
         started.resolve(true); return response.promise
       }
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   try {
     const pending = bridge.invoke('auth.refresh')
@@ -141,16 +135,16 @@ it.each(['success', 'unauthorized'] as const)('discards a previous employee refr
   } finally { await bridge.dispose() }
 })
 
-it.each(['library.files.policy', 'bootstrap'] as const)('cancels an old %s failure without signing out the new employee', async (method) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+it.each(['library.list', 'bootstrap'] as const)('cancels an old %s failure without signing out the new employee', async (method) => {
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
     sessionToken: 'token-a', refreshToken: 'remembered-a', initialSession: { authenticated: true, employeeId: 'employee-a' },
     fetch: async (input) => {
-      if (new Request(input).url.endsWith(method === 'bootstrap' ? '/bootstrap' : '/libraries/file-policy')) {
+      if (new URL(new Request(input).url).pathname.endsWith(method === 'bootstrap' ? '/bootstrap' : '/libraries')) {
         started.resolve(true); return response.promise
       }
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   try {
     const pending = method === 'bootstrap' ? bridge.loadRuntimeBootstrap() : bridge.invoke(method)
@@ -164,18 +158,18 @@ it.each(['library.files.policy', 'bootstrap'] as const)('cancels an old %s failu
 })
 
 it('does not sign out a renewed session when an older token returns unauthorized', async () => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
     sessionToken: 'old-token', refreshToken: 'remembered-a', initialSession: { authenticated: true, employeeId: 'employee-a' },
     fetch: async (input) => {
       const url = new Request(input).url
-      if (url.endsWith('/libraries/file-policy')) { started.resolve(true); return response.promise }
+      if (new URL(url).pathname === '/api/v1/libraries') { started.resolve(true); return response.promise }
       if (url.endsWith('/session/refresh')) return refreshed('employee-a', 'new-token')
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   try {
-    const pending = bridge.invoke('library.files.policy')
+    const pending = bridge.invoke('library.list')
     const rejected = expect(pending).rejects.toMatchObject({ code: 'EMPLOYEE_UNAUTHORIZED' })
     await started.promise
     await bridge.invoke('auth.refresh')
@@ -186,8 +180,8 @@ it('does not sign out a renewed session when an older token returns unauthorized
 })
 
 it.each(['success', 'failure'] as const)('cancels one waiter without cancelling a shared session refresh that ends in %s', async (outcome) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   let refreshes = 0
   let refreshSignal: AbortSignal | null | undefined
   let requests = 0
@@ -202,21 +196,21 @@ it.each(['success', 'failure'] as const)('cancels one waiter without cancelling 
         started.resolve(true)
         return response.promise
       }
-      if (url.endsWith('/libraries/file-policy')) {
+      if (new URL(url).pathname === '/api/v1/libraries') {
         requests++
-        return Response.json({ success: true, data: 52428800 })
+        return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
       }
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   const controller = new AbortController()
   const reason = new Error('Cancel only this employee request')
   let cancelledReason: unknown
   let liveSettled = false
-  const cancelled = bridge.invoke('library.files.policy', {}, controller.signal).catch((error: unknown) => {
+  const cancelled = bridge.invoke('library.list', {}, controller.signal).catch((error: unknown) => {
     cancelledReason = error
   })
-  const live = bridge.invoke('library.files.policy', {}).finally(() => { liveSettled = true })
-  const liveResult = outcome === 'success' ? expect(live).resolves.toEqual(52428800)
+  const live = bridge.invoke('library.list', {}).finally(() => { liveSettled = true })
+  const liveResult = outcome === 'success' ? expect(live).resolves.toMatchObject({ data: [], totalCount: 0 })
     : expect(live).rejects.toMatchObject({ code: 'ORGANIZATION_UNAVAILABLE' })
   try {
     await started.promise
@@ -239,8 +233,8 @@ it.each(['success', 'failure'] as const)('cancels one waiter without cancelling 
 })
 
 it.each(['employee-change', 'disposal'] as const)('releases session refresh waiters on %s while draining the owned refresh', async (event) => {
-  const started = deferred<boolean>()
-  const response = deferred<Response>()
+  const started = Promise.withResolvers<boolean>()
+  const response = Promise.withResolvers<Response>()
   let refreshSignal: AbortSignal | null | undefined
   let requests = 0
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
@@ -253,13 +247,13 @@ it.each(['employee-change', 'disposal'] as const)('releases session refresh wait
         started.resolve(true)
         return response.promise
       }
-      if (url.endsWith('/libraries/file-policy')) requests++
-      return Response.json({ success: true, data: 52428800, pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
+      if (new URL(url).pathname === '/api/v1/libraries') requests++
+      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     } })
   let reason: unknown
   let disposed = false
   let disposal: Promise<void> | undefined
-  const pending = bridge.invoke('library.files.policy', {}).catch((error: unknown) => { reason = error })
+  const pending = bridge.invoke('library.list', {}).catch((error: unknown) => { reason = error })
   try {
     await started.promise
     if (event === 'employee-change') bridge.setSession({ authenticated: true, employeeId: 'employee-b' }, 'token-b', 'remembered-b')

@@ -116,7 +116,6 @@ export async function invokeLibrary(
     pageReply(result, query.page, query.size)
     return result
   }
-  if (method === 'library.files.policy') return readLibraryUploadLimit(api, signal)
   if (method === 'library.get') {
     const value = libraryIdentity.parse(input)
     const result = LibrarySchema.parse(await api.request(`/api/v1/libraries/${value.libraryId}`, { signal }))

@@ -334,13 +334,13 @@ it('keeps a Host bound to its startup employee while allowing the same employee 
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     fixture.session = { authenticated: false }
     await persist(fixture.session, undefined)
-    await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'EMPLOYEE_UNAUTHORIZED' })
+    await expect(extension.invokeRuntime('library.entries.get', { libraryId: 'library-1', entryId: 'entry-1' })).rejects.toMatchObject({ code: 'EMPLOYEE_UNAUTHORIZED' })
     fixture.session = { authenticated: true, employeeId: 'fixture' }
     await persist(fixture.session, 'new-token')
-    await expect(extension.invokeRuntime('runtime.library.preview.policy')).resolves.toEqual([])
+    await expect(extension.invokeRuntime('library.entries.get', { libraryId: 'library-1', entryId: 'entry-1' })).resolves.toEqual([])
     fixture.session = { authenticated: true, employeeId: 'second' }
     await persist(fixture.session, 'other-token')
-    await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
+    await expect(extension.invokeRuntime('library.entries.get', { libraryId: 'library-1', entryId: 'entry-1' })).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     await expect(extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' }))
       .rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     expect(fixture.invokeRuntime).toHaveBeenCalledOnce()
@@ -360,7 +360,7 @@ it('rejects a late Host result after its employee changes', async () => {
       await release.promise
       return []
     })
-    pending = extension.invokeRuntime('runtime.library.preview.policy').catch((error: unknown) => error)
+    pending = extension.invokeRuntime('library.entries.get', { libraryId: 'library-1', entryId: 'entry-1' }).catch((error: unknown) => error)
     const signal = await entered.promise
     fixture.session = { authenticated: true, employeeId: 'second' }
     await fixture.bridgeOptions.mock.calls[0]![0].persistSession!(fixture.session, 'other-token')
@@ -520,7 +520,7 @@ it.each(['bootstrap', 'company'] as const)('does not publish another employee\'s
     release.resolve(undefined)
     expect(await pending).toBeInstanceOf(Error)
     expect(fixture.writeFile).not.toHaveBeenCalled()
-    await expect(extension.invokeRuntime('runtime.library.preview.policy')).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
+    await expect(extension.invokeRuntime('library.entries.get', { libraryId: 'library-1', entryId: 'entry-1' })).rejects.toMatchObject({ code: 'PRODUCT_HOST_IDENTITY_CHANGED' })
     expect(fixture.invokeRuntime).not.toHaveBeenCalled()
   } finally { release.resolve(undefined); await pending; await extension.close() }
 })

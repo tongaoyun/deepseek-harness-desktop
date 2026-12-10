@@ -90,7 +90,8 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     directory: join(app.getPath('userData'), 'library-files'),
     policy: libraryFilePolicy,
     getEmployeeId: () => productBridge.getSession().employeeId,
-    renderOffice: (payload, signal) => context.requestHost('product', 'library.files.renderOffice', payload, signal,
+    renderOffice: (payload, signal) => context.requestHost('product', 'library.files.renderOffice',
+      { ...payload, fileRequestTimeoutMs: libraryFilePolicy.fileRequestTimeoutMs }, signal,
       libraryFilePolicy.fileRequestTimeoutMs),
     saveDialog: async (filename) => {
       const window = context.getWindow()
@@ -98,7 +99,6 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
       return result.canceled ? undefined : result.filePath
     },
-    openPath: path => shell.openPath(path),
   })
   let libraryFileEmployeeId = storedDeepSeekHarnessSession?.session.employeeId
   let employeeLifecycle = new AbortController()
