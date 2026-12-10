@@ -1,4 +1,5 @@
 import { localizedExpertName, localizedExpertDescription } from '../names.ts';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
 import { expertSearchKeys } from './catalog-search.ts';
 import { useTeamLocale } from './team-locale.ts';
@@ -9,10 +10,10 @@ import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
 import { TextArea } from './plugin-ui.ts'
-import { Button, Input, SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Input, Modal, SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { CategorySelect } from './category-select.ts';
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories';
-import { TeamDialog, TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx';
+import { TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx';
 import { TeamDetails } from './team-ui.tsx';
 import { filterTeamMemberCandidates, type TeamMemberPickerStatus } from './team-member-picker.ts';
 
@@ -49,36 +50,30 @@ function MemberPicker(props: {
         query: props.query,
     })
     const scroller = React.useRef<HTMLDivElement>(null)
-    const [top, setTop] = React.useState(0)
-    const [height, setHeight] = React.useState(360)
     const [focused, setFocused] = React.useState<string | null>(null)
     const search = React.useRef<HTMLInputElement>(null)
     const candidateFocus = useLibraryRemovalFocus(() => search.current)
-    React.useLayoutEffect(() => {
-        const node = scroller.current
-        if (node === null) return
-        const measure = () => {
-            setHeight(node.clientHeight)
-            const maximum = Math.max(0, matches.length * PICKER_ROW - node.clientHeight)
-            if (node.scrollTop > maximum) node.scrollTop = maximum
-            setTop(node.scrollTop)
-        }
-        measure()
-        const observer = new ResizeObserver(measure)
-        observer.observe(node)
-        return () => observer.disconnect()
-    }, [matches.length])
+    const focusedIndex = focused === null ? -1 : matches.findIndex(expert => expert.slug === focused)
+    const rows = useVirtualizer({
+        count: matches.length,
+        getScrollElement: () => scroller.current,
+        getItemKey: index => matches[index].slug,
+        estimateSize: () => PICKER_ROW,
+        overscan: 4,
+        rangeExtractor: range => {
+            const visible = defaultRangeExtractor(range)
+            if (focusedIndex >= 0 && !visible.includes(focusedIndex)) {
+                visible.push(focusedIndex)
+                visible.sort((a, b) => a - b)
+            }
+            return visible
+        },
+    })
     React.useEffect(() => {
         scroller.current?.scrollTo({ top: 0 })
-        setTop(0)
     }, [props.query, props.source, props.division, props.status])
-    const start = Math.max(0, Math.floor(top / PICKER_ROW) - 4)
-    const count = Math.ceil(height / PICKER_ROW) + 8
-    const shown = new Set<number>()
-    for (let index = start; index < Math.min(start + count, matches.length); index++) shown.add(index)
-    const focusedIndex = focused === null ? -1 : matches.findIndex(expert => expert.slug === focused)
-    if (focusedIndex >= 0) shown.add(focusedIndex)
-    return (<TeamDialog title={props.tx("选择团队成员")} close={props.close} className="agt-picker">
+    return (<Modal open title={props.tx("选择团队成员")} closeLabel={props.tx("关闭")} onClose={props.close} className="aag-theme aag-host-modal agt-picker">
+      <div className="agt-dialog agt-picker">
       <div className="aag-filters aag-card-filters agt-picker-tools">
         <div className="aag-field aag-field-source">
           <CategorySelect id="agt-picker-source" value={props.source} label={props.tx("来源")} onChange={(value) => props.onSource(value === 'company' || value === 'custom' ? value : 'all')} options={[
@@ -104,17 +99,17 @@ function MemberPicker(props: {
         </div>
       </div>
       <p className="agt-help agt-picker-note" role="note">{props.tx("停用的专家也可以加入专家团。不想单独使用专家、只想用专家团时，把状态改为「全部」或「已停用」。")}</p>
-      <div className="agt-picker-list" ref={scroller} onScroll={(event) => setTop(event.currentTarget.scrollTop)}
+      <div className="agt-picker-list" ref={scroller}
         onFocusCapture={(event) => {
             const row = event.target.closest<HTMLElement>('[data-expert-slug]')
             setFocused(row?.dataset.expertSlug ?? null)
         }} onBlurCapture={(event) => {
             if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(null)
         }}>
-        {matches.length === 0 ? <p className="agt-help">{props.tx("没有匹配的专家")}</p> : <div style={{ height: matches.length * PICKER_ROW, position: 'relative' }}>
-          {[...shown].sort((left, right) => left - right).map((index) => {
-            const expert = matches[index]!
-            return <button ref={expert.slug === focused ? candidateFocus : undefined} type="button" className="agt-picker-row" key={expert.slug} data-expert-slug={expert.slug} style={{ position: 'absolute', top: index * PICKER_ROW, left: 0, right: 0, height: PICKER_ROW }} onClick={() => props.onPick(expert)}>
+        {matches.length === 0 ? <p className="agt-help">{props.tx("没有匹配的专家")}</p> : <div style={{ height: rows.getTotalSize(), position: 'relative' }}>
+          {rows.getVirtualItems().map(row => {
+            const expert = matches[row.index]!
+            return <button ref={expert.slug === focused ? candidateFocus : undefined} type="button" className="agt-picker-row" key={expert.slug} data-expert-slug={expert.slug} style={{ position: 'absolute', top: row.start, left: 0, right: 0, height: row.size }} onClick={() => props.onPick(expert)}>
             <Avatar expert={expert} size={40}/>
             <span>
               <strong>{localizedExpertName(expert, props.locale)}</strong>
@@ -123,7 +118,8 @@ function MemberPicker(props: {
           </button>})}
         </div>}
       </div>
-    </TeamDialog>)
+      </div>
+    </Modal>)
 }
 
 const fresh = (tx: (key: string) => string): TeamInput => ({
@@ -317,7 +313,8 @@ export function TeamEditor(props: {
       <span>{label}{key !== 'constraints' && <small>{tx("必填")}</small>}</span>
       {multi ? (<TextArea aria-label={label} name={key} value={draft[key]} maxLength={max} onChange={(e) => patch({ [key]: e.target.value })} rows={key === 'description' ? 2 : 3} required={key !== 'constraints'}/>) : (<Input aria-label={label} name={key} value={draft[key]} maxLength={max} required={key !== 'constraints'} onChange={(e) => patch({ [key]: e.target.value })}/>)}
     </label>);
-    return (<TeamDialog title={props.initial?.id ? tx("编辑专家团") : tx("新建专家团")} close={close} className="agt-editor" footer={<LibraryEditorFooter editing={!!draft.id} busy={busy} saving={activity === 'save' || activity === 'primary' ? activity : false} blocked={needsReview} error={error} help={tx("保存配置不会发送任务。")} cancelLabel={tx("取消")} saveLabel={tx("保存")} primaryLabel={draft.id ? tx("保存修改") : tx("保存并启用")} pendingLabel={tx("正在保存…")} close={close} save={() => void submit(false)} primary={() => void submit(draft.id ? currentEnabled : true)}/>}>
+    return (<Modal open closeLabel={tx("关闭")} title={props.initial?.id ? tx("编辑专家团") : tx("新建专家团")} onClose={close} className="aag-theme aag-host-modal agt-editor-modal" contentClassName="agt-editor-content" footer={<LibraryEditorFooter editing={!!draft.id} busy={busy} saving={activity === 'save' || activity === 'primary' ? activity : false} blocked={needsReview} error={error} help={tx("保存配置不会发送任务。")} cancelLabel={tx("取消")} saveLabel={tx("保存")} primaryLabel={draft.id ? tx("保存修改") : tx("保存并启用")} pendingLabel={tx("正在保存…")} close={close} save={() => void submit(false)} primary={() => void submit(draft.id ? currentEnabled : true)}/>}>
+      <div className="agt-dialog agt-editor">
       <form ref={form} onSubmit={(e) => {
             e.preventDefault();
             void submit(currentEnabled);
@@ -521,5 +518,6 @@ export function TeamEditor(props: {
             setPicker(null);
         }}/>)}
       {preview && (<TeamDetails team={{ ...draft, tags, id: draft.id ?? 'team-preview' }} experts={props.experts} close={() => setPreview(false)}/>)}
-    </TeamDialog>);
+      </div>
+    </Modal>);
 }

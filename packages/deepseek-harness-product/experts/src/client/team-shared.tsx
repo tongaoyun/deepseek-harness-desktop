@@ -1,4 +1,3 @@
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { localizedExpertName } from '../names.ts';
 import { useTeamLocale } from './team-locale.ts';
 import { teamText, type TeamLocale } from '../team-i18n.ts';
@@ -27,36 +26,6 @@ export function TeamAvatars({ team, experts, large = false, }: {
     return (<div className={`agt-stack ${large ? 'agt-stack-large' : ''}`} aria-hidden="true">
       {team.members.slice(0, 3).map((member) => (<Avatar key={member.expertSlug} expert={experts.find((e) => e.slug === member.expertSlug)} size={large ? 80 : 54}/>))}
     </div>);
-}
-/** 专家团弹窗的键盘层级和焦点恢复由原生 Modal 管理。 */
-export function TeamDialog({ title, children, close, footer, className = '', }: {
-    title: string;
-    children: React.ReactNode;
-    close(): void;
-    footer?: React.ReactNode;
-    className?: string;
-}) {
-    const { tx } = useTeamLocale();
-    const editor = className === 'agt-editor';
-    const modalClass = [
-        'aag-theme aag-host-modal',
-        editor ? 'agt-editor-modal' : '',
-        className === 'agt-picker' ? 'agt-picker' : '',
-        className === 'agt-detail' ? 'agt-detail' : '',
-    ].filter(Boolean).join(' ');
-    return (
-        <Modal
-            className={modalClass}
-            contentClassName={className === 'agt-detail' ? 'agt-detail-content' : className === 'agt-editor' ? 'agt-editor-content' : undefined}
-            title={title}
-            open
-            closeLabel={tx("关闭")}
-            onClose={close}
-            footer={footer}
-        >
-            <div className={`agt-dialog ${className}`}>{children}</div>
-        </Modal>
-    );
 }
 export function TeamConfirm({ title, description, children, label, onCancel, onConfirm, busy = false, cancelLabel, error, danger = false, }: {
     cancelLabel?: string;

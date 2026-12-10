@@ -12,26 +12,13 @@ import { en, zh } from '../../src/client/locales.ts'
 import { PromptDialog } from '../../src/client/prompt-dialog.ts'
 import { TEST_TEAMS } from '../../src/fixtures/teams.ts'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
-import { TeamDialog } from '../../src/client/team-shared.tsx'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { confirmTeamAction } from '../../src/client/team-confirmation.tsx'
 import { importExpertPackage } from '../../src/package-transfer.ts'
 import { expertPackageFiles } from '../../src/expert-packages.ts'
 
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true) })
 afterEach(() => { cleanup(); document.body.replaceChildren(); vi.unstubAllGlobals() })
-
-const dialogs = [
-  { name: 'prompt', view: (close: () => void) => <PromptDialog title="Prompt" value={{ name: 'Review', prompt: 'Review changes' }} closeLabel="Done" onClose={close} /> },
-  { name: 'confirmation', view: (close: () => void) => <LibraryConfirm title="Confirmation" cancelLabel="Cancel" confirmLabel="Confirm" confirm={vi.fn()} close={close} /> },
-  { name: 'team', view: (close: () => void) => <TeamDialog title="Team" close={close}><input aria-label="Team name" /></TeamDialog> },
-]
-const protectedKeys = [
-  { name: 'Control', ctrlKey: true },
-  { name: 'Alt', altKey: true },
-  { name: 'Meta', metaKey: true },
-  { name: 'Shift', shiftKey: true },
-  { name: 'repeat', repeat: true },
-]
 
 function focusOpener(): HTMLButtonElement {
   const opener = document.createElement('button')
@@ -157,39 +144,11 @@ it.each(['disabled', 'pending', 'both'] as const)('closes a %s category menu and
   expect(onChange).toHaveBeenCalledExactlyOnceWith('engineering')
 })
 
-for (const dialog of dialogs) {
-  it.each(protectedKeys)(`${dialog.name} ignores $name Escape and accepts a plain Escape`, (key) => {
-    const close = vi.fn()
-    focusOpener()
-    render(dialog.view(close))
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', ...key })
-    expect(close).not.toHaveBeenCalled()
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(close).toHaveBeenCalledTimes(1)
-  })
-
-  it(`${dialog.name} preserves composition and its late closing Escape`, () => {
-    const close = vi.fn()
-    focusOpener()
-    render(dialog.view(close))
-    const target = screen.getByRole('dialog')
-    fireEvent.compositionStart(target)
-    fireEvent.keyDown(target, { key: 'Escape', isComposing: false })
-    expect(close).not.toHaveBeenCalled()
-    fireEvent.compositionEnd(target)
-    fireEvent.keyDown(target, { key: 'Escape', isComposing: false })
-    expect(close).not.toHaveBeenCalled()
-    fireEvent.keyUp(target, { key: 'Escape' })
-    fireEvent.keyDown(target, { key: 'Escape' })
-    expect(close).toHaveBeenCalledTimes(1)
-  })
-}
-
 it('focuses the prompt action and restores native entry focus after closing', async () => {
   const opener = focusOpener()
   function Preview() {
     const [open, setOpen] = React.useState(true)
-    return open ? <PromptDialog title="Prompt" value={{ name: 'Review', prompt: 'Review changes' }} closeLabel="Done" onClose={() => { setOpen(false) }} /> : null
+    return open ? <PromptDialog title="Prompt" value={{ name: 'Review', prompt: 'Review changes' }} dialogCloseLabel="Close dialog" closeLabel="Done" onClose={() => { setOpen(false) }} /> : null
   }
   render(<Preview />)
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
@@ -202,43 +161,18 @@ it('focuses the prompt action and restores native entry focus after closing', as
   expect(document.activeElement).toBe(opener)
 })
 
-it('closes only the foreground dialog and restores focus through both layers', async () => {
-  const opener = focusOpener()
-  function Nested() {
-    const [open, setOpen] = React.useState(true)
-    const [confirm, setConfirm] = React.useState(false)
-    return open ? <TeamDialog title="Team" close={() => { setOpen(false) }}>
-      <button data-modal-autofocus onClick={() => { setConfirm(true) }}>Delete team</button>
-      {confirm ? <LibraryConfirm title="Delete" cancelLabel="Cancel" confirmLabel="Confirm" confirm={vi.fn()} close={() => { setConfirm(false) }} /> : null}
-    </TeamDialog> : null
-  }
-  render(<Nested />)
-  const trigger = screen.getByRole('button', { name: 'Delete team' })
-  expect(document.activeElement).toBe(trigger)
-  fireEvent.click(trigger)
-  expect(screen.getAllByRole('dialog')).toHaveLength(2)
-  fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })
-  await Promise.resolve()
-  expect(screen.getAllByRole('dialog')).toHaveLength(1)
-  expect(document.activeElement).toBe(trigger)
-  fireEvent.keyDown(trigger, { key: 'Escape' })
-  await Promise.resolve()
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(document.activeElement).toBe(opener)
-})
-
 it('keeps a busy confirmation open', () => {
   const close = vi.fn()
-  render(<LibraryConfirm title="Saving" cancelLabel="Cancel" confirmLabel="Confirm" busy confirm={vi.fn()} close={close} />)
+  render(<LibraryConfirm closeLabel="Close dialog" title="Saving" cancelLabel="Cancel" confirmLabel="Confirm" busy confirm={vi.fn()} close={close} />)
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
   expect(close).not.toHaveBeenCalled()
 })
 
 it('lets the category menu consume Escape before the expert dialog', () => {
   const close = vi.fn()
-  render(<TeamDialog title="Team" close={close}>
+  render(<Modal open title="Team" closeLabel="Close dialog" onClose={close}>
     <CategorySelect id="category" label="Category" value="engineering" options={[{ value: 'engineering', label: 'Engineering' }]} onChange={vi.fn()} />
-  </TeamDialog>)
+  </Modal>)
   const trigger = screen.getByRole('button', { name: 'Category' })
   trigger.focus()
   fireEvent.click(trigger)

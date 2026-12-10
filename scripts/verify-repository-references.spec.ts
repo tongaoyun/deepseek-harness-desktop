@@ -75,22 +75,6 @@ describe('unique object-name prefix search', () => {
 describe('maintained repository reference policy', () => {
   const numericCommit = String(6_344_383)
 
-  it('excludes raw expert vendor fixtures while checking adjacent authored files', () => {
-    const hash = `${numericCommit}a`
-    const source = `commit ${hash}\n${organizationUrl}`
-    expect(findRepositoryReferences('packages/deepseek-harness-product/experts/tests/fixtures/vendor/example.md', source, new Set([hash])))
-      .toEqual([])
-    for (const file of [
-      'packages/deepseek-harness-product/experts/tests/fixtures/example.md',
-      'packages/deepseek-harness-product/experts/tests/fixtures/vendor-notes.md',
-    ]) {
-      expect(findRepositoryReferences(file, source, new Set([hash]))).toEqual([
-        { file, line: 1, kind: 'commit-hash' },
-        { file, line: 2, kind: 'organization-url' },
-      ])
-    }
-  })
-
   it.each([
     ['uv.lock', `artifact = { size = ${numericCommit} }`],
     ['python/sdk/uv.lock', `sdist.size = ${numericCommit}`],

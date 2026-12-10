@@ -16,7 +16,7 @@ beforeEach(() => {
     if (original) Object.defineProperty(HTMLElement.prototype, 'scrollTo', original)
     else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
   })
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360)
 })
 
 it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction => [false, true].map(elsewhere => ({

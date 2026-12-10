@@ -11320,7 +11320,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6e64d94ee 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..64c97fab2d58928613d13e69d819b7bcb2742d72 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -11555,7 +11555,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6
        '@deepseek-ai/dsh-llm':
          specifier: workspace:*
          version: link:../../llm/llm
-@@ -10125,62 +10131,80 @@ importers:
+@@ -10125,62 +10131,83 @@ importers:
        '@deepseek-ai/dsh-session-data-persisted':
          specifier: workspace:*
          version: link:../../session/session-data-persisted
@@ -11653,6 +11653,9 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6
 +      '@deepseek-harness/product':
 +        specifier: workspace:*
 +        version: link:../product
++      '@tanstack/react-virtual':
++        specifier: 3.14.10
++        version: 3.14.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 +      fflate:
 +        specifier: ^0.8.3
 +        version: 0.8.3
@@ -11662,7 +11665,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6
          version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
-@@ -10192,56 +10216,577 @@ importers:
+@@ -10192,53 +10219,574 @@ importers:
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
@@ -11701,35 +11704,34 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
 -      '@deepseek-ai/dsh-attachment':
-+      '@deepseek-ai/dsh-agent-preset':
-         specifier: workspace:*
+-        specifier: workspace:*
 -        version: link:../../attachment/attachment
 -      '@deepseek-ai/dsh-attachment-local':
-+        version: link:../../preset/agent-preset
-+      '@deepseek-ai/dsh-agent-preset-registry':
++      '@deepseek-ai/dsh-agent-preset':
          specifier: workspace:*
 -        version: link:../../attachment/attachment-local
 -      '@deepseek-ai/dsh-error':
-+        version: link:../../preset/agent-preset-registry
-+      '@deepseek-ai/dsh-agent-team':
++        version: link:../../preset/agent-preset
++      '@deepseek-ai/dsh-agent-preset-registry':
          specifier: workspace:*
 -        version: link:../../util/error
 -      '@deepseek-ai/dsh-fs':
-+        version: link:../../team/agent-team
-+      '@deepseek-ai/dsh-api-gateway':
++        version: link:../../preset/agent-preset-registry
++      '@deepseek-ai/dsh-agent-team':
          specifier: workspace:*
 -        version: link:../../fs/fs
 -      '@deepseek-ai/dsh-fs-local':
-+        version: link:../../api/gateway
-+      '@deepseek-ai/dsh-api-remote-access':
++        version: link:../../team/agent-team
++      '@deepseek-ai/dsh-api-gateway':
          specifier: workspace:*
 -        version: link:../../fs/fs-local
 -      '@deepseek-ai/dsh-llm':
++        version: link:../../api/gateway
++      '@deepseek-ai/dsh-api-remote-access':
++        specifier: workspace:*
 +        version: link:../../api/remote-access
 +      '@deepseek-ai/dsh-api-remotes':
-         specifier: workspace:*
--        version: link:../../llm/llm
--      '@deepseek-ai/dsh-office-kit':
++        specifier: workspace:*
 +        version: link:../../api/remotes
 +      '@deepseek-ai/dsh-api-session-controller':
 +        specifier: workspace:*
@@ -12272,13 +12274,10 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..1a207f4f4f58f2c304bd87f4cb72c2c6
 +        specifier: workspace:*
 +        version: link:../../fs/fs-local
 +      '@deepseek-ai/dsh-llm':
-+        specifier: workspace:*
-+        version: link:../../llm/llm
-+      '@deepseek-ai/dsh-office-kit':
          specifier: workspace:*
-         version: link:../office-kit
-       '@deepseek-ai/dsh-scope':
-@@ -16152,6 +16697,96 @@ importers:
+         version: link:../../llm/llm
+       '@deepseek-ai/dsh-office-kit':
+@@ -16152,6 +16700,96 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -13380,36 +13379,6 @@ index f9bb1549a2395e139e66d2f7e51f1c5df482c97e..cdb7f222516ab5d3536a0fd5952db43e
 +    "packages/extensions/ui-deepseek-harness-product/README.md"
    ]
  }
-diff --git a/scripts/verify-concrete-terms.spec.ts b/scripts/verify-concrete-terms.spec.ts
-index 8e43525e532014d0cf9e054264062b124b1eb40e..c5cc6bb450ea3da4e8936a0113f658af65b30431 100644
---- a/scripts/verify-concrete-terms.spec.ts
-+++ b/scripts/verify-concrete-terms.spec.ts
-@@ -54,6 +54,12 @@ describe('concrete terminology policy', () => {
- 
-   it('excludes vendored sources and frozen Agent Notes', () => {
-     expect(findConcreteTermViolations(`vendor/example/${blockedTerm}.ts`, blockedTerm)).toEqual([])
-+    expect(findConcreteTermViolations(
-+      'packages/deepseek-harness-product/experts/tests/fixtures/vendor/example.md',
-+      blockedTerm,
-+    )).toEqual([])
-+    const authored = 'packages/deepseek-harness-product/experts/tests/fixtures/vendor-notes.md'
-+    expect(findConcreteTermViolations(authored, blockedTerm)).toEqual([{ file: authored, line: 1 }])
-     expect(findConcreteTermViolations(
-       `.agents/notes/archived/process/${blockedTerm}.md`,
-       blockedTerm,
-diff --git a/scripts/verify-concrete-terms.ts b/scripts/verify-concrete-terms.ts
-index 342bcb6854c090a0a86bc2c420a24232655f8edc..a5f25e55f24f55f0a416ad4f40f0a0d02b72dbce 100644
---- a/scripts/verify-concrete-terms.ts
-+++ b/scripts/verify-concrete-terms.ts
-@@ -8,7 +8,7 @@ import { historicalSchemaRegion } from './historical-schema-region.ts'
- 
- const root = resolve(import.meta.dirname, '..')
- const blockedTerm = 'prove' + 'nance'
--const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
-+const excludedPrefixes = ['vendor/', 'packages/deepseek-harness-product/experts/tests/fixtures/vendor/', '.agents/notes/archived/'] as const
- 
- /** One blocked term occurrence in a tracked path or text line. */
- export interface ConcreteTermViolation {
 diff --git a/scripts/verify-package-readme-limitations.ts b/scripts/verify-package-readme-limitations.ts
 index 153557d62501033ed73c5575301d8c3eab5d4a2d..f4d63ef622c96828bb5e39405404aa5e1707a13e 100644
 --- a/scripts/verify-package-readme-limitations.ts
@@ -13667,33 +13636,10 @@ index f0ca5f915243dc43c7cdaa257f193dffed3c4382..e4b8d64ad595ae2089765fbad19f6859
    }
  }
 diff --git a/scripts/verify-repository-references.spec.ts b/scripts/verify-repository-references.spec.ts
-index 2c53c1d526cfe5a5ebdc1eaca29f4160ad0145c2..12e5dd2c0ffb026cdbbf7584133aa61955640a49 100644
+index 2c53c1d526cfe5a5ebdc1eaca29f4160ad0145c2..1c902ca19069e0160397725b7a1864ac4611e83d 100644
 --- a/scripts/verify-repository-references.spec.ts
 +++ b/scripts/verify-repository-references.spec.ts
-@@ -75,6 +75,22 @@ describe('unique object-name prefix search', () => {
- describe('maintained repository reference policy', () => {
-   const numericCommit = String(6_344_383)
- 
-+  it('excludes raw expert vendor fixtures while checking adjacent authored files', () => {
-+    const hash = `${numericCommit}a`
-+    const source = `commit ${hash}\n${organizationUrl}`
-+    expect(findRepositoryReferences('packages/deepseek-harness-product/experts/tests/fixtures/vendor/example.md', source, new Set([hash])))
-+      .toEqual([])
-+    for (const file of [
-+      'packages/deepseek-harness-product/experts/tests/fixtures/example.md',
-+      'packages/deepseek-harness-product/experts/tests/fixtures/vendor-notes.md',
-+    ]) {
-+      expect(findRepositoryReferences(file, source, new Set([hash]))).toEqual([
-+        { file, line: 1, kind: 'commit-hash' },
-+        { file, line: 2, kind: 'organization-url' },
-+      ])
-+    }
-+  })
-+
-   it.each([
-     ['uv.lock', `artifact = { size = ${numericCommit} }`],
-     ['python/sdk/uv.lock', `sdist.size = ${numericCommit}`],
-@@ -232,12 +248,14 @@ describe('maintained repository reference policy', () => {
+@@ -232,12 +232,14 @@ describe('maintained repository reference policy', () => {
      expect(scanRepositoryReferences(fixture.root)).toEqual([])
    })
  
@@ -13709,7 +13655,7 @@ index 2c53c1d526cfe5a5ebdc1eaca29f4160ad0145c2..12e5dd2c0ffb026cdbbf7584133aa619
      fixture.write('tracked-ignore.md', fixture.commit)
      fixture.git(['add', '--force', 'tracked-ignore.md'])
      unlinkSync(join(fixture.root, 'tracked.md'))
-@@ -247,6 +265,14 @@ describe('maintained repository reference policy', () => {
+@@ -247,6 +249,14 @@ describe('maintained repository reference policy', () => {
      ])
    })
  
@@ -13725,15 +13671,13 @@ index 2c53c1d526cfe5a5ebdc1eaca29f4160ad0145c2..12e5dd2c0ffb026cdbbf7584133aa619
      const fixture = repository(test)
      symlinkSync(`../${fixture.commit}`, join(fixture.root, 'reference-link'))
 diff --git a/scripts/verify-repository-references.ts b/scripts/verify-repository-references.ts
-index 2781c5e0a1b90c23e2753817c7d20edc8424ee31..f1595dad1d4b8a95f0fae05559560c9b4f3e3528 100644
+index 2781c5e0a1b90c23e2753817c7d20edc8424ee31..aae4a2ec464a115c97a584fe3e38ffee279a981e 100644
 --- a/scripts/verify-repository-references.ts
 +++ b/scripts/verify-repository-references.ts
-@@ -13,7 +13,8 @@ const organizationUrl = new RegExp(`\\bgithub\\.com/${organization}(?![a-z0-9-])
- const kitRepositoryUrl = new RegExp(`\\bgithub\\.com/${organization}/libreoffice-kit(?:\\.git)?(?=/|[^a-zA-Z0-9_.-]|$)`, 'g')
+@@ -14,6 +14,7 @@ const kitRepositoryUrl = new RegExp(`\\bgithub\\.com/${organization}/libreoffice
  // Decimal-only tokens collide with sizes, counts, and version components; see docs/AGENTS.md#repository-references.
  const commitCandidate = /(?<![a-z0-9])(?=[\da-f]{0,39}[a-f])[\da-f]{7,40}(?![a-z0-9])/gi
--const excludedPrefixes = ['vendor/', '.agents/notes/archived/']
-+const excludedPrefixes = ['vendor/', 'packages/deepseek-harness-product/experts/tests/fixtures/vendor/', '.agents/notes/archived/']
+ const excludedPrefixes = ['vendor/', '.agents/notes/archived/']
 +const excludedFiles = new Set(['UPSTREAM_COMMIT', 'scripts/upstream-patches/manifest.json'])
  const gitOutputLimit = 64 * 1024 * 1024
  // One 41-byte line per object; 1.2 million objects produce about 49 MiB.

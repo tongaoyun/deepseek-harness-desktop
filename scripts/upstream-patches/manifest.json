@@ -33,7 +33,6 @@
         "packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts",
         "scripts/compile-referenced-projects.spec.ts",
         "scripts/locale-dictionary-parity.spec.ts",
-        "scripts/verify-concrete-terms.spec.ts",
         "packages/deepseek-harness-product/experts/tests/team-delegation-loader.test.ts",
         "apps/web/tests/deepseek-harness-expert-retry.e2e.ts",
         "packages/deepseek-harness-product/desktop/tests/native-capabilities.spec.ts",
@@ -1233,7 +1232,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "32329bb58177132116acbc3becb99389c95c9e61f9d905b10232e9adb6c0b1b3"
+          "after": "5330955e66c1366b2ec8c9b194478b2fd6df342a46e108b7660dc1a7dbb8561a"
         },
         {
           "path": "scripts/build.spec.ts",
@@ -1366,16 +1365,6 @@
           "after": "5c0c3554e67ab9c5b0cadfb1b762cac019ec6d1695f7614cd06edf6783ae7613"
         },
         {
-          "path": "scripts/verify-concrete-terms.spec.ts",
-          "before": "fa79fd4c9cef4b8362e86c6b57dea47abc45d7d523df7e3940d7d87d60dcf9d6",
-          "after": "9418f2e8fcf2389443fbe636aba3a73a99d661aa8bad2c3f8bbb3602e34a1bdc"
-        },
-        {
-          "path": "scripts/verify-concrete-terms.ts",
-          "before": "103482489c122cc615ec09fc4067fe9c3ccb00f81ff7e201dc72172ce2af1284",
-          "after": "198bb448dac92b883ac5f817234e30b603d475df820bcad081a243549d661d24"
-        },
-        {
           "path": "scripts/verify-package-readme-limitations.ts",
           "before": "29feabf3287170a48f14c6def5181a9f0acfc441fc4fc9e3feda3841293dc03a",
           "after": "16f6e3af9ef1ee8a83120e7a57d8fced2490b598e30343fbae80c3c36ebcdb5f"
@@ -1398,12 +1387,12 @@
         {
           "path": "scripts/verify-repository-references.spec.ts",
           "before": "e09660afd101664f993276a86d7588d33de1c8a305764ec5b85560b43c0e49fe",
-          "after": "563f50dbeca186d91f251a8902bcf577978043c2a0e61f96ce43d1712c4251e5"
+          "after": "3464c7a9f07d127afa44c4a42c3791711971e0a71f3b76b97b0edbeae2b60640"
         },
         {
           "path": "scripts/verify-repository-references.ts",
           "before": "ced69ac149d679e85e27f5e14ffc87d3d6638f154bd2f562b64c23ec9bbcb67f",
-          "after": "d44cc8b59ee07c70937791731907a11bd7d5086ac3241937496cc9f57b4e5213"
+          "after": "310628c5137b71363ee7bfdfac4715dadb8e3e985656b8a852ba08fd3d4599ee"
         },
         {
           "path": "snapshots/session/cua-native/consent-fixture.mjs",

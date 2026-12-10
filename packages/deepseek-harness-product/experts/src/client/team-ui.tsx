@@ -3,7 +3,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
-import { Button, Input, StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Input, Modal, StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { LibraryCard, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx';
@@ -14,7 +14,7 @@ import { effectiveCoordinator, teamHasPinnedMembers, type ExpertTeam, type TeamI
 import type { ExpertSummary } from '../expert-contract.ts';
 import type { AgencyCatalogRemote, AgencyTeamsRemote } from './remote.ts';
 import { TeamEditor } from './team-editor.tsx';
-import { TeamDialog, TeamConfirm, TeamAvatars, MemberList, teamMemberName, teamIssue } from './team-shared.tsx';
+import { TeamConfirm, TeamAvatars, MemberList, teamMemberName, teamIssue } from './team-shared.tsx';
 export { TEAM_CSS } from './team-style.ts';
 export type TeamRemote = AgencyCatalogRemote & AgencyTeamsRemote;
 /** Read a native Remote result without discarding its structured failure.
@@ -58,10 +58,12 @@ export function TeamDetails(props: {
     const retry = useLibraryRemovalFocus(() => title.current);
     const [focusedExample, setFocusedExample] = React.useState<string | null>(null);
     const exampleFocus = useLibraryRemovalFocus(() => title.current);
-    return (<TeamDialog title={tx("{0}详情", [props.team.name])} close={props.close} className="agt-detail"
+    return (<Modal open title={tx("{0}详情", [props.team.name])} closeLabel={tx("关闭")} onClose={props.close}
+      className="aag-theme aag-host-modal agt-detail" contentClassName="agt-detail-content"
       footer={props.onRefresh || props.error ? <LibraryReadFeedback error={props.error} busy={props.refreshing ?? false}
         locked={props.busy ?? false} retryLabel={props.refreshLabel ?? tx("刷新重试")} retryRef={retry}
         focusTarget={() => title.current} onRetry={props.onRefresh} /> : undefined}>
+      <div className="agt-dialog agt-detail">
       <header className="agt-detail-head">
         <TeamAvatars team={props.team} experts={props.experts} large/>
         <div>
@@ -126,7 +128,8 @@ export function TeamDetails(props: {
       </section>
       {props.onDelete && (<Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'is-danger product-control-pending' : 'is-danger'}
         style={{ margin: '0 16px 16px', alignSelf: 'flex-start' }} onClick={() => { if (!props.busy) props.onDelete?.() }}>{tx("删除专家团")}</Button>)}
-    </TeamDialog>);
+      </div>
+    </Modal>);
 }
 export function TeamsPanel(props: {
     cache: ExpertClientState;

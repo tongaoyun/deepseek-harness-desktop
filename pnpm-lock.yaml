@@ -10200,6 +10200,9 @@ importers:
       '@deepseek-harness/product':
         specifier: workspace:*
         version: link:../product
+      '@tanstack/react-virtual':
+        specifier: 3.14.10
+        version: 3.14.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fflate:
         specifier: ^0.8.3
         version: 0.8.3

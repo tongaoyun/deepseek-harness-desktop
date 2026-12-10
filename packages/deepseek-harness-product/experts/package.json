@@ -82,6 +82,7 @@
     }
   },
   "dependencies": {
+    "@tanstack/react-virtual": "3.14.10",
     "@deepseek-harness/product": "workspace:*",
     "fflate": "^0.8.3",
     "zod": "^4.6.6"
