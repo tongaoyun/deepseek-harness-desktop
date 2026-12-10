@@ -314,7 +314,7 @@ it.each((['light', 'dark'] as const).map(theme => ({ theme, catalog: 'library' }
     await page.screenshot({ path: join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus',
       `employee-sign-in-return-${catalog}-${theme}.png`) })
     const destination = theme === 'light' ? employee : page.getByRole('region', {
-      name: catalog === 'connectors' ? 'Connectors' : 'Libraries', exact: true,
+      name: 'Libraries', exact: true,
     }).filter({ has: page.getByRole('heading', { level: 1 }) })
     await destination.waitFor()
     await expect.poll(() => destination.evaluate(node =>
@@ -772,6 +772,8 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
   let fileReads = 0
   const page = await boot(async (method, payload) => {
     switch (method) {
+      case 'library.files.list': return { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 }
+      case 'library.personal.ensure': return library
       case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
       case 'library.get': return library
       case 'library.entries.list': {
@@ -797,102 +799,45 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
   await page.getByRole('button', { name: 'Add files or run commands', exact: true }).click()
   await page.getByRole('option', { name: /Choose library files/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Choose library files', exact: true })
-  await dialog.getByRole('button', { name: /Selection library Limit fixtures/ }).click()
-  const row = (index: number) => dialog.getByRole('button', {
-    name: `${files[index]!.name} ${Math.ceil(files[index]!.sizeBytes / 1024)} KB`, exact: true,
-  }).locator('..')
+  await dialog.getByRole('tab', { name: 'My files', exact: true }).click()
+  const checkbox = (index: number) => dialog.getByRole('checkbox', { name: files[index]!.name, exact: true })
   const chosen = files.length - 1
-  for (let index = 0; index < chosen; index++) await row(index).getByRole('button', { name: 'Choose', exact: true }).click()
+  for (let index = 0; index < chosen; index++) await checkbox(index).check()
   const search = dialog.getByRole('searchbox')
   await search.fill('Selection')
-  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
-  await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
   if (limit === 'count') await dialog.getByRole('button', { name: 'Next', exact: true }).click()
-  const toggle = row(chosen).getByRole('button', { name: 'Choose', exact: true })
+  const toggle = checkbox(chosen)
   await toggle.waitFor()
   await page.setViewportSize({ width: 390, height: 560 })
-  await search.focus()
-  await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-  const scroller = dialog.locator('[class*="detailModalContent"] > div:last-child')
-  await scroller.evaluate((node) => { node.scrollTop = 40 })
   await toggle.focus()
-  const scroll = await scroller.evaluate(node => node.scrollTop)
-  expect(scroll).toBeGreaterThan(0)
-  const searchNode = await search.elementHandle(), toggleNode = await toggle.elementHandle()
-  const add = dialog.getByRole('button', { name: `Add ${chosen} files`, exact: true })
-  const addNode = await add.elementHandle(), dialogBounds = await dialog.boundingBox(), addBounds = await add.boundingBox()
-  await toggle.press('Enter')
+  const toggleNode = await toggle.elementHandle()
+  const add = dialog.getByRole('button', { name: 'Confirm', exact: true })
+  const addNode = await add.elementHandle()
+  const reads = fileReads
+  await toggle.press('Space')
   const notice = dialog.getByRole('alert')
   await notice.waitFor()
   expect(await notice.textContent()).toBe(limit === 'count' ? 'Select up to 20 files at a time.' : 'Selected files must total 100 MB or less.')
-  expect(await toggle.getAttribute('aria-pressed')).toBe('false')
-  expect(await toggle.evaluate((node, original) => node === original && node === document.activeElement, toggleNode)).toBe(true)
-  expect(await dialog.boundingBox()).toEqual(dialogBounds)
-  expect(await add.boundingBox()).toEqual(addBounds)
-  expect(await scroller.evaluate(node => node.scrollTop)).toBe(scroll)
-  const noticeNode = await notice.elementHandle(), reads = fileReads
-  await toggle.press('Enter')
+  expect(await toggle.isChecked()).toBe(false)
+  expect(await toggle.evaluate((node, previous) => node === previous && node === document.activeElement, toggleNode)).toBe(true)
+  const noticeNode = await notice.elementHandle()
+  const addBounds = await add.boundingBox()
+  await toggle.press('Space')
   expect(fileReads).toBe(reads)
-  expect(await notice.evaluate((node, original) => node === original, noticeNode)).toBe(true)
-  expect(await scroller.evaluate(node => node.scrollTop)).toBe(scroll)
-  await refresh.click()
-  await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-  expect(await notice.evaluate((node, original) => node === original, noticeNode)).toBe(true)
-  expect(await search.evaluate((node, original) => ({ same: node === original,
-    value: node instanceof HTMLInputElement ? node.value : null,
-    selection: node instanceof HTMLInputElement ? [node.selectionStart, node.selectionEnd] : null,
-  }), searchNode)).toEqual({ same: true, value: 'Selection', selection: [1, 4] })
-  expect(await add.evaluate((node, original) => node === original, addNode)).toBe(true)
-  await toggle.focus()
+  expect(await add.boundingBox()).toEqual(addBounds)
+  expect(await notice.evaluate((node, previous) => node === previous, noticeNode)).toBe(true)
   await capture(page, `library-selection-${limit}`, dialog, toggle)
   if (limit === 'count') await dialog.getByRole('button', { name: 'Previous', exact: true }).click()
-  await row(0).getByRole('button', { name: 'Selected', exact: true }).click()
+  await checkbox(0).uncheck()
   await expect.poll(() => notice.count()).toBe(0)
   if (limit === 'count') await dialog.getByRole('button', { name: 'Next', exact: true }).click()
-  await row(chosen).getByRole('button', { name: 'Choose', exact: true }).click()
-  expect(await row(chosen).getByRole('button', { name: 'Selected', exact: true }).getAttribute('aria-pressed')).toBe('true')
-  expect(await add.evaluate((node, original) => node === original, addNode)).toBe(true)
+  await checkbox(chosen).check()
+  expect(await add.evaluate((node, previous) => node === previous, addNode)).toBe(true)
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   expect(await composer.evaluate((node, original) => node === original && node.textContent === 'Keep the selection draft.', composerNode)).toBe(true)
 })
 
-it.each((['light', 'dark'] as const).flatMap(theme => (['button', 'escape'] as const).map(dismissal => ({ theme, dismissal }))))(
-  'retains the connector draft viewport and selection after keeping a long edit ($theme, $dismissal)', async ({ theme, dismissal }) => {
-    const page = await boot(async (method) => {
-      throw new Error(`Unexpected draft viewport method: ${method}`)
-    })
-    await page.emulateMedia({ colorScheme: theme })
-    await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await page.setViewportSize({ width: theme === 'dark' ? 390 : 1440, height: theme === 'dark' ? 560 : 900 })
-    for (let index = 1; index < 8; index++) await dialog.getByRole('button', { name: 'Add variable', exact: true }).click()
-    const field = dialog.getByRole('textbox', { name: 'Key 8', exact: true })
-    await field.fill('RETAIN_SELECTION')
-    await field.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(2, 8) })
-    const original = await field.elementHandle()
-    const viewport = await field.evaluateHandle((node) => {
-      for (let element = node.parentElement; element; element = element.parentElement) {
-        if (['auto', 'scroll'].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight) return element
-      }
-      throw new Error('Missing scrollable connector editor')
-    })
-    const scroll = await viewport.evaluate(node => node.scrollTop)
-    const bounds = await field.boundingBox()
-    expect(scroll).toBeGreaterThan(0)
-    await page.keyboard.press('Escape')
-    if (dismissal === 'button') await dialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
-    else await page.keyboard.press('Escape')
-    expect(await field.evaluate((node, previous) => node === previous && node === document.activeElement, original)).toBe(true)
-    expect(await field.evaluate(node => node instanceof HTMLInputElement ? [node.selectionStart, node.selectionEnd] : [])).toEqual([2, 8])
-    expect(await viewport.evaluate(node => node.scrollTop)).toBe(scroll)
-    expect(await field.boundingBox()).toEqual(bounds)
-    const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus')
-    await mkdir(screenshots, { recursive: true })
-    await page.screenshot({ path: join(screenshots, `connector-draft-${theme}-${dismissal}.png`), animations: 'disabled' })
-  },
-)
 
 it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, true].map(elsewhere => ({ stage, elsewhere }))))(
   'hands off submission focus after $stage completes (elsewhere=$elsewhere)', async ({ stage, elsewhere }) => {
@@ -916,7 +861,7 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
       }
       throw new Error(`Unexpected submission focus method: ${method}`)
     })
-    await page.getByRole('button', { name: 'Skills', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Expert kits', exact: true }).waitFor()
     await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
     await page.evaluate((failPreparation) => {
       let preparations = 0
@@ -1262,7 +1207,7 @@ it.each([
     expect(await dialog.boundingBox()).toEqual(dialogBounds)
     expect(await retained.evaluate((node, original) => node === original, retainedNode)).toBe(true)
     expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('Retained reader line 20')
-  } else await dialog.getByText('Selected template.md · 1 KB', { exact: true }).waitFor()
+  } else await dialog.getByText('Selected template.md · 12B', { exact: true }).waitFor()
   expect(attempts).toBe(3)
   await close.click()
   await dialog.waitFor({ state: 'detached' })

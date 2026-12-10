@@ -1706,10 +1706,10 @@ it('keeps library files, drafts and focus stable through reads, retry and deleti
 }, 120_000)
 
 it('keeps signed-out product pages behind one global authorization dialog', async () => {
-  const en = { library: 'Libraries', connectors: 'Connectors', skills: 'Skills', expertKits: 'Expert kits',
+  const en = { library: 'Libraries', expertKits: 'Expert kits',
     authTitle: 'Sign in to DeepSeek Harness', signIn: 'Sign in with DingTalk', cancel: 'Cancel',
     employeeSignedOut: 'Not signed in', authRequired: 'Sign in with your organization DingTalk account to access authorized resources.',
-    librarySearch: 'Search names', addExtension: 'Add' }
+    librarySearch: 'Search names' }
   const scaffold = await launchWebScaffold({ firstUse: true,
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
     extraOverlayPath: [join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),

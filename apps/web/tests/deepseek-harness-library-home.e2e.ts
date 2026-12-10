@@ -413,7 +413,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
       selectionCount = 0; failUpload = true
       const writesBefore = uploadWrites.length
       await chooseFiles.click()
-      const selectedFile = uploadDialog.getByText('中文参考资料.md · 1 KB', { exact: true })
+      const selectedFile = uploadDialog.getByText('中文参考资料.md · 12B', { exact: true })
       await selectedFile.waitFor()
       const selectedNode = await selectedFile.elementHandle()
       await submitUpload.click()
@@ -521,7 +521,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   expect(await page.getByRole('dialog', { name: 'Choose upload destination', exact: true }).count()).toBe(0)
   selectionCount = 0; failUpload = true
   await nestedUpload.getByRole('button', { name: 'Choose files', exact: true }).click()
-  await nestedUpload.getByText('中文参考资料.md · 1 KB', { exact: true }).waitFor()
+  await nestedUpload.getByText('中文参考资料.md · 12B', { exact: true }).waitFor()
   const nestedSubmit = nestedUpload.getByRole('button', { name: 'Upload files', exact: true })
   await nestedSubmit.click()
   await nestedUpload.getByRole('alert').waitFor()
@@ -811,8 +811,6 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
   for (const creation of [
-    { page: 'Skills', button: 'Create skill', prompt: 'Help me create a skill that […]. Clarify my needs in chat, '
-      + 'generate the complete skill, choose a short reusable category and save it to my skills after confirmation.' },
     { page: 'Expert kits', button: 'Create expert', prompt: 'Help me create an expert in […]. My background and experience: […]. '
       + 'Clarify my needs in chat, generate the instructions and reference files, then save to Mine after confirmation.' },
     { page: 'Expert kits', tab: 'teams', button: 'Create team in chat', prompt: 'Help me create an expert team for […]. '
