@@ -3,9 +3,9 @@ import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Immutable personal AgentSpec files; Settings references are updated separately. */
 import { join } from 'node:path'
 import { agentSpecPrompt, contentDigest, validateContentFiles } from '@deepseek-harness/product/company-content'
-import { contentDirectory, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
+import { contentDirectory, installContentTree } from '@deepseek-harness/product/content-files'
 import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
-import { expertPackageFields } from './package-transfer.ts'
+import { expertPackageFields, readExpertPackage } from './package-transfer.ts'
 import { assembleExpertPackage } from './package-manifest.ts'
 
 /** Encode an editable AgentSpec package without dropping resource files.
@@ -37,8 +37,7 @@ export class ExpertPackageStore {
     await contentDirectory(parent, true)
     const prefix = `experts/${slug}/`
     const relativeFiles = Object.fromEntries(Object.entries(files).map(([path, encoded]) => [path.slice(prefix.length), encoded]))
-    await installContentTree(join(parent, hash), { metadata: '.package-index.json', files: relativeFiles,
-      document: JSON.stringify(Object.keys(files)) }, () => this.readFiles(slug, hash))
+    await installContentTree(join(parent, hash), { files: relativeFiles }, () => this.readFiles(slug, hash))
     return { packageVersion: contentPackageVersion(hash), packageSha256: hash }
   }
   /** Read and validate a saved package for editing.
@@ -58,7 +57,7 @@ export class ExpertPackageStore {
     const value = await this.read(expert)
     return agentSpecPrompt(value.prompt, value.agents ?? '', join(await this.root(), expert.slug, expert.packageSha256))
   }
-  /** Verify the complete saved directory and read every indexed file without following symbolic links.
+  /** Verify the complete saved directory and read its files without following symbolic links.
    * @param slug - Package identifier.
    * @param hash - Expected full SHA-256.
    * @param signal - Optional cancellation for directory checks and bounded file reads.
@@ -70,13 +69,6 @@ export class ExpertPackageStore {
     const employeeRoot = await this.root(), parent = join(employeeRoot, slug), root = join(parent, hash)
     await contentDirectory(employeeRoot)
     await contentDirectory(parent)
-    const stored = await readContentTree(root, { metadata: '.package-index.json' }, signal)
-    const files = Object.fromEntries(Object.entries(stored.files).map(([path, encoded]) => [`experts/${slug}/${path}`, encoded]))
-    const index = stored.metadata
-    if (!Array.isArray(index) || index.length !== Object.keys(files).length
-      || new Set(index).size !== index.length || index.some(path => typeof path !== 'string' || !Object.hasOwn(files, path))) {
-      throw new Error('个人专家文件目录与保存版本不一致，请重新导入或编辑后保存')
-    }
-    return validateContentFiles(files, hash)
+    return readExpertPackage(root, slug, signal, hash)
   }
 }

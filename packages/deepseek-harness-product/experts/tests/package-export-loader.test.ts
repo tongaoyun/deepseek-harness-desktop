@@ -191,8 +191,8 @@ it('blocks personal export and model instructions when the fixed package contain
   await expect(prompt()).resolves.toHaveProperty('prompt', expect.stringContaining('Personal instructions {{literal}}'))
   const path = join(personalRoot, 'assets/unrecorded.md')
   await writeFile(path, 'Unrecorded content')
-  await expect(invoke('personal-expert')).rejects.toThrowErrorMatchingInlineSnapshot('[Error: 个人专家文件目录与保存版本不一致，请重新导入或编辑后保存]')
-  await expect(prompt()).rejects.toThrowErrorMatchingInlineSnapshot('[Error: 个人专家文件目录与保存版本不一致，请重新导入或编辑后保存]')
+  await expect(invoke('personal-expert')).rejects.toThrow('公司内容校验失败')
+  await expect(prompt()).rejects.toThrow('公司内容校验失败')
   expect(await readFile(path, 'utf8')).toBe('Unrecorded content')
 })
 

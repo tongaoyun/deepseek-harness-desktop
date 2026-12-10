@@ -1,7 +1,7 @@
 /** Immutable, employee-isolated files consumed by the preinstalled native plugins. */
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { companyContentRelease, contentDigest, companyContentIndex, validateContentFiles, type CompanyContentRelease, type CompanyResourceVersion } from '@deepseek-harness/product/company-content'
+import { companyContentRelease, contentDigest, companyContentIndex, filesBelongToResource, validateContentFiles, type CompanyContentRelease, type CompanyResourceVersion } from '@deepseek-harness/product/company-content'
 import type { CompanyContentRoots } from '@deepseek-harness/product/protocol'
 
 import { contentDirectory, contentExists, installContentTree, readContentTree } from '@deepseek-harness/product/content-files'
@@ -90,8 +90,7 @@ export async function installCompanyResource(root: string, employeeId: string,
     files = companyContentRelease({ version: ref.version, sha256: ref.sha256, files: payload.files }).files
   }
   const paths = Object.keys(files)
-  if (!paths.length || ref.fileCount !== undefined && paths.length !== ref.fileCount || paths.some(path =>
-    ref.resourceKey.startsWith('teams/') ? path !== ref.resourceKey + '.json' : !path.startsWith(ref.resourceKey + '/'))) {
+  if (!filesBelongToResource(ref.resourceKey, paths) || ref.fileCount !== undefined && paths.length !== ref.fileCount) {
     throw new Error('资源内容与版本索引不符')
   }
   signal.throwIfAborted()

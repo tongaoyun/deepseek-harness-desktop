@@ -83,6 +83,12 @@ export function validateContentFiles(input: object, expectedSha256?: string): Re
   return files
 }
 
+/** Check that a nonempty file list belongs to the exact expert or team named by a validated resource key. */
+export function filesBelongToResource(resourceKey: string, paths: readonly string[]): boolean {
+  if (resourceKey.startsWith('teams/')) return paths.length === 1 && paths[0] === resourceKey + '.json'
+  return paths.length > 0 && paths.every(path => path.startsWith(resourceKey + '/'))
+}
+
 /** Canonical file digest shared with the company's publication service.
  * @param files - Safe relative paths and canonical base64 contents.
  * @returns SHA-256 of sorted path, NUL, content hash and LF records.

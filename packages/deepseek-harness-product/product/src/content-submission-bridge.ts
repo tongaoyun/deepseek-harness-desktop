@@ -1,7 +1,7 @@
 /** Native company-content submission access; credentials remain in the authenticated API client. */
 import { z } from 'zod'
 import { fitsEncodedContentLimits } from './content-paths.ts'
-import { companyContentRelease, companyResourceRevision, companyResourceVersionSchema, contentDigest } from './company-content.ts'
+import { companyResourceRevision, companyResourceVersionSchema, contentDigest, filesBelongToResource, validateContentFiles } from './company-content.ts'
 
 /** Validate one resource and either read its review status or submit it idempotently.
  * @param method - Product-owned submission operation.
@@ -12,20 +12,18 @@ import { companyContentRelease, companyResourceRevision, companyResourceVersionS
  */
 export async function invokeContentSubmission(method: string, input: Readonly<Record<string, unknown>>,
   api: { request(path: string, init?: RequestInit): Promise<unknown> }, lifetime: AbortSignal): Promise<unknown> {
-  const candidate = z.object({ resourceKey: z.string().regex(/^(?:experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+  const candidate = z.object({ resourceKey: companyResourceVersionSchema.shape.resourceKey,
     files: z.record(z.string(), z.string()), catalog: companyResourceVersionSchema.shape.catalog.optional() }).strict().parse(input)
   if (!fitsEncodedContentLimits(candidate.files)) throw new Error('提交内容超过大小限制')
-  const sha256 = contentDigest(candidate.files)
-  const release = companyContentRelease({ version: '1.0.0', sha256, files: candidate.files })
-  const team = candidate.resourceKey.startsWith('teams/')
-  if (!Object.keys(release.files).length || Object.keys(release.files).some(path => team ? path !== candidate.resourceKey + '.json'
-    : !path.startsWith(candidate.resourceKey + '/')) || team && Object.keys(release.files).length !== 1) throw new Error('一次只能提交一个专家或专家团')
-  const payload = { ...candidate, sha256 }
+  const files = validateContentFiles(candidate.files)
+  const paths = Object.keys(files)
+  if (!filesBelongToResource(candidate.resourceKey, paths)) throw new Error('一次只能提交一个专家或专家团')
+  const sha256 = contentDigest(files)
   if (method === 'content.submissions.inspect') {
     const revision = companyResourceRevision(sha256, candidate.catalog ?? {})
     const status = await api.request('/api/v1/company-content/submission-status?' + new URLSearchParams({ resourceKey: candidate.resourceKey, sha256, revision }).toString(), { signal: lifetime })
-    return { sha256, fileCount: Object.keys(release.files).length, status }
+    return { sha256, fileCount: paths.length, status }
   }
   return api.request('/api/v1/company-content/submissions', { method: 'POST',
-    headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: lifetime })
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...candidate, files, sha256 }), signal: lifetime })
 }

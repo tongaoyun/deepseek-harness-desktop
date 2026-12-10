@@ -29,7 +29,7 @@ function packagePaths(entries: Record<string, Uint8Array>): Record<string, strin
     if (!path.startsWith(prefix)) throw new PackageTransferError('custom.packageInvalid')
     files[`experts/${slug}/${path.slice(prefix.length)}`] = bytesToBase64(entries[path])
   }
-  portableFilePaths([...Object.keys(files), `experts/${slug}/.package-index.json`])
+  portableFilePaths(Object.keys(files))
   return files
 }
 function packagePathValidator() {

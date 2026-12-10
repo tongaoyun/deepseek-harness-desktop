@@ -81,9 +81,8 @@ it.each(['instructions', 'unrecorded resource'] as const)('loads the fixed perso
         ],
       }
     `)
-  const corruptionError = corruption === 'instructions' ? '公司内容校验失败' : '个人专家文件目录与保存版本不一致'
-  await expect(prompt()).rejects.toThrow(corruptionError)
-  await expect(prompt(latest.packageSha256)).rejects.toThrow(corruptionError)
+  await expect(prompt()).rejects.toThrow('公司内容校验失败')
+  await expect(prompt(latest.packageSha256)).rejects.toThrow('公司内容校验失败')
   await expect(prompt('f'.repeat(64))).rejects.toThrow()
   await expect(prompt(old.packageSha256, 'engineering')).rejects.toThrow('没有匹配')
   await writeFile(join(oldRoot, 'references/中文资料.md'), 'Damaged pinned package')

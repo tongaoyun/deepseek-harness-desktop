@@ -99,21 +99,22 @@ export async function contentExists(path: string): Promise<boolean> {
 
 /** Describe files and metadata relative to a content version directory. */
 interface ContentTree {
-  readonly metadata: string
+  readonly metadata?: string
   readonly directories?: readonly string[]
 }
 
 /**
  * Publish one complete immutable directory and verify any existing winner.
  * @param target Destination under an owned directory.
- * @param input Validated relative file paths and encoded data, plus a separate metadata document.
+ * @param input Validated relative file paths and encoded data, with optional cache metadata.
  * @param verify Validates the existing version before reuse.
  * @param signal Optional cancellation of staging operations.
  */
-export async function installContentTree(target: string, input: ContentTree & {
+export async function installContentTree(target: string, input: {
   readonly files: Readonly<Record<string, string>>
-  readonly document: string
-}, verify: () => Promise<unknown>, signal?: AbortSignal): Promise<void> {
+  readonly directories?: readonly string[]
+} & ({ metadata: string; document: string } | { metadata?: never; document?: never }),
+verify: () => Promise<unknown>, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
   if (await contentExists(target)) { await verify(); return }
   const staging = join(dirname(target), `.staging-${randomUUID()}`)
@@ -126,7 +127,7 @@ export async function installContentTree(target: string, input: ContentTree & {
       await treeFs.mkdir(dirname(path), { recursive: true, mode: 0o700 })
       await treeFs.writeFile(path, Buffer.from(encoded, 'base64'), { flag: 'wx', mode: 0o600, signal })
     }
-    await treeFs.writeFile(join(staging, input.metadata), input.document, { flag: 'wx', mode: 0o600, signal })
+    if (input.metadata !== undefined) await treeFs.writeFile(join(staging, input.metadata), input.document, { flag: 'wx', mode: 0o600, signal })
     signal?.throwIfAborted()
     try {
       await treeFs.rename(staging, target)

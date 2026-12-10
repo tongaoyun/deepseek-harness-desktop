@@ -38,7 +38,7 @@ export function assembleExpertPackage(input: CustomExpertInput, expectedSlug?: s
   const files: Record<string, string> = { [root + 'manifest.json']: encode(manifest), [root + 'config/SOUL.md']: encode(input.prompt) }
   if (input.agents !== undefined) files[root + 'config/AGENTS.md'] = encode(input.agents)
   for (const [path, value] of Object.entries(input.resources ?? {})) {
-    if (Object.hasOwn(files, root + path) || path === 'config/AGENTS.md' || path.split('/')[0].toLowerCase() === '.package-index.json') {
+    if (Object.hasOwn(files, root + path) || path === 'config/AGENTS.md') {
       throw new Error('附件路径与专家说明冲突')
     }
     files[root + path] = value

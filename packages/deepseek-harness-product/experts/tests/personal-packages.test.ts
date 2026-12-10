@@ -242,17 +242,6 @@ it.each(['订单 模板.xlsx', 'caf\u00e9.xlsx', 'cafe\u0301.xlsx'])('round trip
   expect(await packages.readFiles('order-expert', ref.packageSha256)).toEqual(expertPackageFiles('order-expert', input))
 })
 
-it.each(['.package-index.json', '.PACKAGE-INDEX.JSON', '.package-index.json/one.txt', '.PACKAGE-INDEX.JSON/one.txt'])(
-  'rejects attachments shadowing private package metadata before creating a version: %s', async (path) => {
-    const { root, packages } = await fixture()
-    const input = { ...draft, resources: { ...draft.resources, [path]: 'AA==' } }
-    expect(() => draftPackageFiles(input)).toThrow('custom.packageInvalid')
-    await expect(packages.save(draft.slug, input))
-      .rejects.toThrow('附件路径与专家说明冲突')
-    expect(await readdir(root)).toEqual([])
-  },
-)
-
 it.each(['same-name', 'case-alias', 'oversized-shadowed'] as const)(
   'rejects ambiguous attachment selections before reading either file: %s', async (kind) => {
     const first = new File(['first'], 'template.bin')
@@ -294,8 +283,6 @@ it.each(['file-directory', 'directory-case'] as const)('rejects conflicting dire
 
 const conflictingPackages: readonly { name: string; resources: Record<string, string>; beforeRead: boolean }[] = [
   { name: 'Unicode directory aliases', resources: { 'assets/caf\u00e9/one.txt': 'AA==', 'assets/cafe\u0301/two.txt': 'AQ==' }, beforeRead: true },
-  { name: 'private index file alias', resources: { '.PACKAGE-INDEX.JSON': 'AA==' }, beforeRead: false },
-  { name: 'private index directory alias', resources: { '.PACKAGE-INDEX.JSON/one.txt': 'AA==' }, beforeRead: false },
 ]
 it.each(conflictingPackages.flatMap(value => (['zip', 'directory'] as const).map(kind => ({ ...value, kind }))))(
   'rejects $name before importing or saving an expert package via $kind', async ({ kind, resources, beforeRead }) => {
@@ -375,31 +362,21 @@ it('rejects symbolic links while reading a fixed personal resource version', asy
   await expect(packages.readFiles('order-expert', ref.packageSha256)).rejects.toThrow()
 })
 
-it.each(['file', 'directory', 'link', 'duplicate-index'] as const)(
+it.each(['file', 'directory', 'link'] as const)(
   'rejects an unrecorded personal package change without altering the saved version: %s', async (change) => {
     const { root, packages } = await fixture()
     const ref = await packages.save('order-expert', draft)
     const directory = join(root, 'order-expert', ref.packageSha256)
-    const index = join(directory, '.package-index.json')
     if (change === 'file') await writeFile(join(directory, 'references/unrecorded.md'), 'Unrecorded instructions')
     else if (change === 'directory') await mkdir(join(directory, 'references/unrecorded'))
-    else if (change === 'link') await symlink(root, join(directory, 'references/unrecorded'), 'dir')
-    else {
-      const entries: unknown = JSON.parse(await readFile(index, 'utf8'))
-      if (!Array.isArray(entries) || !entries.every((entry: unknown): entry is string => typeof entry === 'string')) {
-        throw new Error('Saved package index must contain file paths')
-      }
-      await writeFile(index, JSON.stringify([...entries, entries[0]]))
-    }
-    const savedIndex = await readFile(index, 'utf8')
+    else await symlink(root, join(directory, 'references/unrecorded'), 'dir')
     await expect(packages.readFiles('order-expert', ref.packageSha256)).rejects.toThrow()
     await expect(packages.prompt({ ...draft, ...ref, emoji: '🧩', avatar: 0 })).rejects.toThrow()
-    expect(await readFile(index, 'utf8')).toBe(savedIndex)
     expect(await readFile(join(directory, 'config/SOUL.md'), 'utf8')).toBe(draft.prompt)
   },
 )
 
-it('rejects a linked expert directory even when all indexed bytes match the fixed version', async () => {
+it('rejects a linked expert directory even when all package bytes match the fixed version', async () => {
   const { root, packages } = await fixture()
   const ref = await packages.save('order-expert', draft)
   const original = join(root, 'order-expert'), moved = join(root, 'moved')
