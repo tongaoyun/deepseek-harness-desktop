@@ -39,12 +39,11 @@ it('reports true main metadata, reuses stable installation identity and sends on
   const calls: { path: string; init?: RequestInit }[] = []
   const transport: typeof fetch = async (url, init) => {
     calls.push({ path: requestUrl(url), ...init ? { init } : {} })
-    return requestUrl(url).endsWith('/presence') ? new Response(null, { status: 204 })
-      : Response.json({ success: true, data: { createdAt: '2026-10-13T00:00:00Z' } })
+    return new Response(null, { status: 204 })
   }
   const f = fixture(transport)
   try {
-    const state = await f.bridge.invoke('support.device.report', { employeeId: 'forged', desktopVersion: '999.0.0', capabilities: [] })
+    await f.bridge.invoke('support.device.report', { employeeId: 'forged', desktopVersion: '999.0.0', capabilities: [] })
     await f.bridge.invoke('support.device.report')
     expect(calls.map(call => new URL(call.path).pathname)).toEqual(['/api/v1/device-capabilities', '/api/v1/device-capabilities/presence'])
     const report = JSON.parse(requestBody(calls[0]!.init)) as Record<string, unknown>
@@ -57,8 +56,7 @@ it('reports true main metadata, reuses stable installation identity and sends on
     ])
     expect(report).not.toHaveProperty('employeeId')
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer fixture-private-token')
-    expect(state).toMatchObject({ status: 'READY', capabilitiesReportedAt: '2026-10-13T00:00:00Z' })
-    expect(JSON.stringify([state, report])).not.toMatch(/private-token|private-installation|userData/)
+    expect(JSON.stringify([report, presence])).not.toMatch(/private-token|private-installation|userData/)
     expect(isProductRuntimeMethod('support.feedback.submit')).toBe(false)
   } finally { await f.close() }
 })
@@ -70,31 +68,27 @@ it.each(['backward', 'forward'] as const)('keeps device-report intervals indepen
   const paths: string[] = []
   const f = fixture(async (url) => {
     paths.push(new URL(requestUrl(url)).pathname)
-    return paths.at(-1)?.endsWith('/presence') ? new Response(null, { status: 204 })
-      : Response.json({ success: true, data: { createdAt: '2026-10-27T08:00:00Z' } })
+    return Response.json({ success: true })
   })
   try {
     await f.bridge.invoke('support.device.report')
     wall.mockReturnValue(originalTime + (direction === 'forward' ? 2 : -2) * policy.reportIntervalMs)
     elapsed.mockReturnValue(100_000 + (direction === 'forward' ? policy.heartbeatIntervalMs : policy.reportIntervalMs))
-    const state = await f.bridge.invoke('support.device.report')
+    await f.bridge.invoke('support.device.report')
     expect(paths).toEqual(['/api/v1/device-capabilities', direction === 'forward'
       ? '/api/v1/device-capabilities/presence' : '/api/v1/device-capabilities'])
-    if (direction === 'forward') expect(state).toMatchObject({
-      lastSeenAt: new Date(originalTime + 2 * policy.reportIntervalMs).toISOString(),
-      capabilitiesReportedAt: '2026-10-27T08:00:00Z',
-    })
   } finally { await f.close() }
 })
 
-it('retains degraded state after an outage, retries a full report and aborts and drains in-flight operations', async () => {
+it('retries failed full reports and aborts and drains in-flight operations', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   let active = 0
   let fail = true
   let waiting = false
   const transport: typeof fetch = async (_url, init) => {
-    if (fail) throw new Error('private upstream diagnostic')
-    if (!waiting) return Response.json({ success: true, data: { createdAt: '2026-10-13T00:00:00Z' } })
+    if (fail) return Response.json({ success: false, errCode: 'SERVICE_UNAVAILABLE',
+      errMessage: 'private upstream diagnostic' }, { status: 503 })
+    if (!waiting) return new Response(null, { status: 204 })
     active++
     try {
       return await new Promise<Response>((_resolve, reject) => {
@@ -106,7 +100,7 @@ it('retains degraded state after an outage, retries a full report and aborts and
   try {
     await expect(f.bridge.invoke('support.device.report')).rejects.toThrow()
     fail = false
-    expect(await f.bridge.invoke('support.device.report')).toMatchObject({ status: 'READY' })
+    await f.bridge.invoke('support.device.report')
     waiting = true
     const request = f.bridge.invoke('support.device.report')
     const settled = expect(request).rejects.toThrow()
@@ -147,32 +141,18 @@ it.each(['', '   ', null, 42])('rejects an empty or invalid feedback receipt %j'
   } finally { await f.close() }
 })
 
-it('rejects malformed device receipts and retries rather than caching a successful report', async () => {
+it('retries presence after a failed heartbeat', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  const transport = vi.fn<typeof fetch>(async () => Response.json({ success: true, data: {} }))
-  const f = fixture(transport)
-  try {
-    await expect(f.bridge.invoke('support.device.report')).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
-    transport.mockResolvedValueOnce(Response.json({ success: true, data: { createdAt: '2026-10-13T00:00:00Z' } }))
-    await f.bridge.invoke('support.device.report')
-    expect(transport.mock.calls.map(call => requestUrl(call[0]))).toEqual([
-      'https://product.test/api/v1/device-capabilities', 'https://product.test/api/v1/device-capabilities',
-    ])
-  } finally { await f.close() }
-})
-
-it('clears an earlier presence failure after a successful heartbeat', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  const transport = vi.fn<typeof fetch>(async () => Response.json({ success: true, data: { createdAt: '2026-10-13T00:00:00Z' } }))
+  const transport = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
   const f = fixture(transport)
   try {
     await f.bridge.invoke('support.device.report')
     transport.mockRejectedValueOnce(new Error('offline'))
     await expect(f.bridge.invoke('support.device.report')).rejects.toThrow()
-    transport.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    const state = await f.bridge.invoke('support.device.report')
-    expect(state).toMatchObject({ status: 'READY', capabilitiesReportedAt: '2026-10-13T00:00:00Z' })
-    expect(state).not.toHaveProperty('failureCode')
+    await f.bridge.invoke('support.device.report')
+    expect(transport.mock.calls.map(call => new URL(requestUrl(call[0])).pathname)).toEqual([
+      '/api/v1/device-capabilities', '/api/v1/device-capabilities/presence', '/api/v1/device-capabilities/presence',
+    ])
   } finally { await f.close() }
 })
 
@@ -192,7 +172,7 @@ it('uses one home-scoped identity across reports and feedback without exposing t
     const body = requestBody(init)
     expect(body).not.toContain(firstId)
     reports.push((JSON.parse(body) as { deviceId: string }).deviceId)
-    return Response.json({ success: true, data: { createdAt: '2026-11-03T00:00:00Z' } })
+    return Response.json({ success: true })
   }
   const fixtures = [fixture(transport, firstId), fixture(transport, sameId), fixture(transport)]
   try {

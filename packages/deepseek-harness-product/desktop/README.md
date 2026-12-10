@@ -84,7 +84,11 @@ AI 浏览器操作使用原生 Playwright MCP，以有窗口的独立 Chromium �
 <a id="device-and-feedback"></a>
 ## 设备与反馈
 
-`DesktopSupport` 在员工认证后上报主进程采集的 Electron 应用版本、平台、架构、显示缩放及操作系统凭据加密状态。设备标识复用 Harness 原生 `getOrCreateAnonymousUserId`，将当前 `$DSH_HOME`（默认 `~/.dsh`）的匿名 UUID 哈希为公司上报用 UUIDv8；原始匿名 ID 不发送到服务端或页面。同一 home 跨重启共用设备，切换或重置 home 创建新设备。匿名 ID 持久化沿用原生尽力写入语义；home 不可写时仅保证本次进程稳定。打包的 `product.json` 必须提供 `support.heartbeatIntervalMs`（60,000–3,600,000）及 `support.reportIntervalMs`（不小于心跳间隔，不超过 86,400,000）。完整能力上报之间发送在线心跳，元信息变更触发完整上报。失败保留可见的异常状态，在窗口聚焦或下一周期重试，不阻塞对话；恢复成功清除失败码，保留最近完整上报时间。账号切换取消请求并重置员工状态；关闭时取消并等待在途操作。
+`DesktopSupport` 在员工认证后上报主进程采集的 Electron 版本、平台、架构、显示缩放和操作系统凭据加密能力。设备标识由 DSH 原生匿名 ID 派生为公司 UUIDv8，原始 ID 不进入产品请求或页面。同一 `$DSH_HOME` 跨重启共用标识，切换或重置 home 后创建新标识；home 不可写时仅保证本次进程稳定。
+
+`product.json` 必须提供 `support.heartbeatIntervalMs`（60,000–3,600,000）及 `support.reportIntervalMs`（不小于心跳间隔，不超过 86,400,000）。完整报告之间发送在线心跳，元信息变更触发完整报告。
+
+失败写入日志，在窗口聚焦或下一周期重试，不阻塞对话。账号切换取消请求并重置上报节流；关闭时取消并等待在途操作。
 
 产品设置入口提供员工主动反馈，包含正文、分类及最多四张主动选择的 PNG/JPEG/WebP 截图，每张不超过 5 MiB。主进程校验内容、补充真实版本和设备 ID，并使用员工范围内的 UUID 幂等键提交；渲染进程仅收到非空回执 ID。失败、取消或回执无效时保留草稿及重试键，修改内容生成新键。设备上报和反馈不收集对话历史、本地路径、员工令牌或运行 Bootstrap 密钥。
 

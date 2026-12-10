@@ -15,12 +15,6 @@ interface DeviceMetadata {
   readonly displayScalePercents: readonly number[]
   readonly encryptedStorage: boolean
 }
-interface SupportState {
-  readonly status: 'PENDING' | 'READY' | 'DEGRADED'
-  readonly lastSeenAt?: string
-  readonly capabilitiesReportedAt?: string
-  readonly failureCode?: string
-}
 
 /** Main-owned reports contain metadata only; feedback images are selected explicitly by the employee. */
 export class DesktopSupport {
@@ -28,10 +22,9 @@ export class DesktopSupport {
   private readonly lifecycle = new AbortController()
   private readonly operations = new Set<Promise<unknown>>()
   private employeeId: string | undefined
-  private pendingReport: Promise<unknown> | undefined
+  private pendingReport: Promise<void> | undefined
   private reportSignature: string | undefined
   private lastFullReport = 0
-  private state: SupportState = { status: 'PENDING' }
 
   constructor(private readonly options: {
     readonly policy: DesktopSupportPolicy
@@ -50,7 +43,7 @@ export class DesktopSupport {
    * @param api - Authenticated main-owned server client.
    * @param session - Current employee identity.
    * @param signal - Identity and caller lifetime.
-   * @returns Credential-free feedback receipt or device-report state.
+   * @returns Credential-free feedback receipt; device reports resolve after acknowledgement.
    */
   invoke(method: string, input: Readonly<Record<string, unknown>>, api: DeepSeekHarnessApiClient,
     session: ProductSession, signal: AbortSignal): Promise<unknown> {
@@ -68,13 +61,13 @@ export class DesktopSupport {
       await this.pendingReport?.catch(() => undefined)
       signal.throwIfAborted()
       this.employeeId = session.employeeId
-      this.state = { status: 'PENDING' }; this.reportSignature = undefined; this.lastFullReport = 0
+      this.reportSignature = undefined; this.lastFullReport = 0
     }
     if (method === 'support.device.report') {
       this.pendingReport ??= this.report(api, signal).finally(() => { this.pendingReport = undefined })
       await this.pendingReport
       signal.throwIfAborted()
-      return this.state
+      return
     }
     if (method !== 'support.feedback.submit') throw new ProductError('FEATURE_UNAVAILABLE', 'Unsupported support operation')
     const { message, category, operationId, images = [] } = input
@@ -114,29 +107,20 @@ export class DesktopSupport {
           detail: metadata.encryptedStorage ? 'OS credential encryption available' : 'OS credential encryption unavailable' },
       ]
       const signature = JSON.stringify({ payload, capabilities })
-      const now = Date.now()
       const elapsed = performance.now()
       if (signature !== this.reportSignature || elapsed - this.lastFullReport >= this.options.policy.reportIntervalMs) {
-        const result: unknown = await api.request('/api/v1/device-capabilities', { method: 'POST',
+        await api.requestNoContent('/api/v1/device-capabilities', { method: 'POST',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, capabilities }), signal })
         signal.throwIfAborted()
-        if (typeof result !== 'object' || result === null || !('createdAt' in result)
-          || typeof result.createdAt !== 'string' || !Number.isFinite(Date.parse(result.createdAt))) {
-          throw new ProductError('INVALID_SERVER_RESPONSE', 'Device report receipt is missing', true)
-        }
         this.reportSignature = signature; this.lastFullReport = elapsed
-        this.state = { status: 'READY', lastSeenAt: result.createdAt, capabilitiesReportedAt: result.createdAt }
       } else {
         await api.requestNoContent('/api/v1/device-capabilities/presence', { method: 'POST',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal })
         signal.throwIfAborted()
-        this.state = { status: 'READY', lastSeenAt: new Date(now).toISOString(),
-          ...(this.state.capabilitiesReportedAt === undefined ? {} : { capabilitiesReportedAt: this.state.capabilitiesReportedAt }) }
       }
     } catch (error) {
       if (!signal.aborted) {
-        this.state = { ...this.state, status: 'DEGRADED', failureCode: productFailure(error).code }
-        console.warn('Desktop device report failed; support status is degraded; next heartbeat retries', { code: this.state.failureCode })
+        console.warn('Desktop device report failed; next heartbeat retries', { code: productFailure(error).code })
       }
       throw error
     }

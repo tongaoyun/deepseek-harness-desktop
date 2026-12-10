@@ -332,7 +332,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   }
   const reportDevice = (): void => {
     void track(undefined, signal => productBridge.invoke('support.device.report', {}, signal)).catch(() => {
-      // DesktopSupport retains a visible degraded status; reporting must not block conversations.
+      // DesktopSupport logs the failure; reporting must not block conversations.
     })
   }
   return {

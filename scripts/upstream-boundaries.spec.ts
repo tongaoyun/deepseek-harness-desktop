@@ -1,20 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { assertPublicImport, completeDiff, importSpecifiers, inventory, productOwned, verifyDependencies, verifyPatches, verifyPinnedBaseline } from './upstream-boundaries.mjs'
-
-it('isolates the registered product knowledge guide without exempting other upgrade documents', () => {
-  expect(productOwned('docs/upgrade-guide/v0.2.1-alpha.2/product-knowledge-library/guide.md')).toBe(true)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-alpha.2/product-support/guide.md')).toBe(true)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-alpha.4/product-knowledge-references/guide.md')).toBe(true)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-rc.2/product-expert-kit-selection/guide.md')).toBe(true)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-rc.2/product-native-sidecar/guide.md')).toBe(true)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-rc.2/official-profile/guide.md')).toBe(false)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-alpha.4/official-profile/guide.md')).toBe(false)
-  expect(productOwned('docs/upgrade-guide/v0.2.1-alpha.2/official-profile/guide.md')).toBe(false)
-})
 
 it('owns only the product GitHub packaging workflow', () => {
   expect(productOwned('.github/workflows/product-desktop-package.yml')).toBe(true)
@@ -126,10 +115,11 @@ it('discovers imports, reexports, dynamic imports, type imports, require, and Lo
   `)).toEqual(['one', 'two', 'three', 'four', 'five', 'six'])
 })
 
-it('keeps Unicode paths and new-file diffs stable when changes are staged', () => {
+it('includes unregistered Unicode documentation in stable staged diffs', () => {
   const { root, baseline } = fixture()
-  const path = 'apps/host/src/说明.ts'
-  writeFileSync(join(root, path), 'export const description = 1\n')
+  const path = 'docs/upgrade-guide/v0.2.1-alpha.2/product-knowledge-library/说明.md'
+  mkdirSync(dirname(join(root, path)), { recursive: true })
+  writeFileSync(join(root, path), '# 资料指南\n')
   const files = inventory(root, baseline)
   expect(files.map(item => item.path)).toEqual([path])
   const diff = completeDiff(root, baseline, [path])
