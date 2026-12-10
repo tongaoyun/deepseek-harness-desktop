@@ -5,7 +5,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { OfficeKitError, isOfficePreviewExtension, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, type LibraryFileTransfer } from '@deepseek-harness/product/protocol'
-import { decodeLibraryBytes } from '@deepseek-harness/product'
+import { decodeCanonicalBase64 } from '@deepseek-harness/product'
 import { LibraryEntrySchema, libraryTransferCleanupError, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
@@ -115,7 +115,7 @@ async function readOriginal(product: Pick<DeepSeekHarnessProductIpc, 'invoke'>, 
   const descriptor = await product.invoke('library.files.preview.open', identity, signal, timeoutMs)
   const { data } = await readLibraryTransfer(descriptor, {
     read: (transferId, offset, lifetime) => product.invoke('runtime.library.preview.readChunk', { transferId, offset }, lifetime),
-    decode: ({ dataBase64 }, chunkSize) => decodeLibraryBytes(dataBase64, chunkSize),
+    decode: ({ dataBase64 }, chunkSize) => decodeCanonicalBase64(dataBase64, chunkSize),
     close: transferId => product.invoke('library.files.preview.close', { transferId }),
   }, signal, maxBytes)
   return data

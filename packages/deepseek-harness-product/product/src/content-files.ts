@@ -3,7 +3,7 @@ import { constants, promises as fs, type Stats } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import * as treeFs from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './company-content.ts'
+import { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './content-paths.ts'
 
 /** Resource read failures whose codes are localized by the receiving content module. */
 export class ContentFileReadError extends Error {

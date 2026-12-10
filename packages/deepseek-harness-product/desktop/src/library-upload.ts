@@ -4,7 +4,7 @@ import { lstat, readdir } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { LIBRARY_UPLOAD_LIMITS, LibraryArchiveSelectionSchema, LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
-import { decodeLibraryBytes, readLibraryUploadLimit, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { decodeCanonicalBase64, readLibraryUploadLimit, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { readContentFile, ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { ProductError } from '@deepseek-harness/product/errors'
 interface Selection {
@@ -81,8 +81,8 @@ export class LibraryUploads {
             .strict()
             .parse(await this.readArchive({ ...value, maxBytes: limit }, signal))
           check()
-          const bytes = decodeLibraryBytes(result.dataBase64, limit)
-          if (!bytes) throw new Error('Invalid native file snapshot')
+          const bytes = decodeCanonicalBase64(result.dataBase64, limit)
+          if (!bytes?.length) throw new Error('Invalid native file snapshot')
           prepared.push({
             kind: 'FILE',
             name: basename(result.name),

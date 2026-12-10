@@ -1,7 +1,8 @@
 /** AgentSpec persona adapter; package installation declarations are never executed. */
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { COMPANY_CONTENT_MAX_BYTES, companyResourceVersionSchema } from '@deepseek-harness/product/company-content'
+import { COMPANY_CONTENT_MAX_BYTES } from '@deepseek-harness/product/content-paths'
+import { companyResourceVersionSchema } from '@deepseek-harness/product/company-content'
 import { agentSpecSlugSchema, AGENT_SPEC_TEXT_MAX_BYTES, agentSpecManifest, agentSpecPrompt } from '@deepseek-harness/product/agent-spec'
 import { hasFileCode, readContentFile } from '@deepseek-harness/product/content-files'
 import type { ExpertSummary } from './expert-contract.ts'

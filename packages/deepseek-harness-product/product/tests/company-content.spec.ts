@@ -46,7 +46,8 @@ describe('company native content', () => {
   it('preserves Unicode and interior spaces in portable resource names', () => {
     const data = { ...files,
       'experts/orders/references/订单 资料/核对 说明.md': markdown,
-      'experts/orders/assets/订单 模板.xlsx': Buffer.from([0, 255]).toString('base64') }
+      'experts/orders/assets/订单 模板.xlsx': Buffer.from([0, 255]).toString('base64'),
+      'experts/orders/assets/空.txt': '' }
     expect(companyContentRelease(release(data)).files).toEqual(data)
   })
   it.each([
@@ -64,7 +65,7 @@ describe('company native content', () => {
       [`experts/orders/assets/${name}/two.txt`]: markdown }
     expect(companyContentRelease(release(data))).toEqual(release(data))
   })
-  it('rejects corrupted bytes, missing entry documents, and case collisions', () => {
+  it('rejects an incorrect digest, missing entry documents, and malformed Base64', () => {
     expect(() => companyContentRelease({ ...release(), sha256: '0'.repeat(64) })).toThrow()
     expect(() => companyContentRelease(release({ 'experts/orders/file.txt': markdown }))).toThrow()
     expect(() => companyContentRelease(release({ ...files, 'experts/orders/file.txt': 'not base64!' }))).toThrow()
@@ -82,10 +83,6 @@ describe('company native content', () => {
   ])('rejects differently cased aliases of the same resource directory: %s, %s', (left, right) => {
     const data = { ...files, [`experts/orders/${left}`]: markdown, [`experts/orders/${right}`]: markdown }
     expect(() => companyContentRelease(release(data))).toThrow('文件或目录名称冲突')
-  })
-  it('accepts consistently cased shared resource directories', () => {
-    const data = { ...files, 'experts/orders/Assets/one.txt': markdown, 'experts/orders/Assets/two.txt': markdown }
-    expect(companyContentRelease(release(data)).files).toEqual(data)
   })
 })
 

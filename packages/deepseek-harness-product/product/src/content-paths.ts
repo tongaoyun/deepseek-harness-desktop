@@ -1,4 +1,4 @@
-/** Collision checks for normalized skill and AgentSpec package paths, usable in Host and Client. */
+/** Portable paths and limits for expert and team content packages. */
 
 /** Maximum decoded bytes, ordinary files and relative path length in a content package. */
 export const COMPANY_CONTENT_MAX_BYTES = 32 * 1024 * 1024
@@ -29,7 +29,7 @@ export function fitsEncodedContentLimits(files: Readonly<Record<string, string>>
  * @param path Candidate package entry.
  * @returns Whether every component can be stored portably.
  */
-export function isPortableContentPath(path: string): boolean {
+function isPortableContentPath(path: string): boolean {
   return path.length <= COMPANY_CONTENT_MAX_PATH_LENGTH && !/[\\\u0000-\u001f:"<>|?*]/u.test(path)
     && path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[. ]$/u.test(part)
       && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu.test(part))
@@ -37,16 +37,16 @@ export function isPortableContentPath(path: string): boolean {
 
 /** Check explicit entries and their implied directories without relying on filesystem case rules.
  * @param fail Operation-owned failure constructor; every conflict must throw.
- * Paths must be normalized and validated by the caller before checking collisions.
  * @returns Validator rejecting duplicates, case and Unicode normalization aliases, and file/directory conflicts without rewriting names.
  */
 export function createArchivePathValidator(
-  fail: (kind: 'duplicate' | 'conflict', path: string) => never,
+  fail: (kind: 'invalid' | 'duplicate' | 'conflict', path: string) => never,
 ): (entry: { readonly path: string; readonly directory: boolean }) => void {
   const entries = new Set<string>()
   const nodes = new Map<string, { path: string; directory: boolean }>()
   const keyOf = (path: string) => path.normalize('NFC').toLowerCase()
   return (entry): void => {
+    if (!isPortableContentPath(entry.path)) fail('invalid', entry.path)
     const key = keyOf(entry.path)
     if (entries.has(key)) fail('duplicate', entry.path)
     entries.add(key)

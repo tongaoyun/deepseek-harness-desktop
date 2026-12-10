@@ -3,7 +3,7 @@ import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client
 import { unzipSync, zipSync } from 'fflate/browser'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { base64ToBytes, bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
-import { COMPANY_CONTENT_MAX_BYTES as MAX_BYTES, COMPANY_CONTENT_MAX_FILES as MAX_FILES, createArchivePathValidator, isPortableContentPath } from '@deepseek-harness/product/content-paths'
+import { COMPANY_CONTENT_MAX_BYTES as MAX_BYTES, COMPANY_CONTENT_MAX_FILES as MAX_FILES, createArchivePathValidator } from '@deepseek-harness/product/content-paths'
 import { customExpertInputSchema, type CustomExpertInput } from '../expert-contract.ts'
 import { assembleExpertPackage } from '../package-manifest.ts'
 
@@ -32,15 +32,9 @@ function packagePaths(entries: Record<string, Uint8Array>): Record<string, strin
   portableFilePaths(Object.keys(files))
   return files
 }
-function packagePathValidator() {
-  const validate = createArchivePathValidator(() => { throw new PackageTransferError('custom.packageInvalid') })
-  return (entry: { path: string; directory: boolean }): void => {
-    if (!isPortableContentPath(entry.path)) throw new PackageTransferError('custom.packageInvalid')
-    validate(entry)
-  }
-}
+function invalidPackagePath(): never { throw new PackageTransferError('custom.packageInvalid') }
 function portableFilePaths(paths: readonly string[]): void {
-  const validate = packagePathValidator()
+  const validate = createArchivePathValidator(invalidPackagePath)
   for (const path of paths) validate({ path, directory: false })
 }
 /** Read one ZIP or selected directory with portable filenames, file-count and decompression bounds.
@@ -57,7 +51,7 @@ export async function importPackageFiles(selection: readonly File[], signal: Abo
   if (selection.length === 1 && selection[0].name.toLowerCase().endsWith('.zip')) {
     if (selection[0].size > MAX_BYTES) throw new PackageTransferError('custom.packageTooLarge')
     let count = 0, fileCount = 0
-    const validatePath = packagePathValidator()
+    const validatePath = createArchivePathValidator(invalidPackagePath)
     const bytes = new Uint8Array(await selection[0].arrayBuffer())
     signal.throwIfAborted()
     let unpacked: Record<string, Uint8Array>

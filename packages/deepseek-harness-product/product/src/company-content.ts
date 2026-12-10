@@ -1,8 +1,8 @@
-export { agentSpecManifest, agentSpecManifestSchema, agentSpecPrompt, type AgentSpecManifest } from './agent-spec.ts'
+import { decodeCanonicalBase64 } from './base64.ts'
 import { AGENT_SPEC_TEXT_MAX_BYTES, agentSpecManifest, agentSpecSoulSchema, agentSpecTextSchema } from './agent-spec.ts'
 /** Company releases contain data for native plugins, never plugin executables or credentials. */
 import { publishedTeamDocument } from './company-team.ts'
-import { contentPackageVersion, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, createArchivePathValidator, isPortableContentPath } from './content-paths.ts'
+import { contentPackageVersion, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, createArchivePathValidator } from './content-paths.ts'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 
@@ -12,8 +12,6 @@ export interface CompanyContentRelease {
   readonly sha256: string
   readonly files: Readonly<Record<string, string>>
 }
-
-export { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './content-paths.ts'
 
 /** Validate portable filenames and the canonical digest before any filesystem write.
  * @param value - Authenticated server response, or null before the first publication.
@@ -42,18 +40,17 @@ export function validateContentFiles(input: object, expectedSha256?: string): Re
     /^(?:experts\/[a-z0-9]+(?:-[a-z0-9]+)*|expert-versions\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9]{64})\/.+$/su
   const files: Record<string, string> = {}
   const validatePath = createArchivePathValidator((kind) => {
-    throw new Error(kind === 'duplicate' ? '公司内容包含非法路径或文件' : '公司内容存在文件或目录名称冲突')
+    throw new Error(kind === 'conflict' ? '公司内容存在文件或目录名称冲突' : '公司内容包含非法路径或文件')
   })
   let bytes = 0
   if (Object.keys(input).length > COMPANY_CONTENT_MAX_FILES) throw new Error('公司内容文件过多')
   for (const [path, encoded] of Object.entries(input)) {
-    if (typeof encoded !== 'string' || encoded.length > Math.ceil(COMPANY_CONTENT_MAX_BYTES / 3) * 4
-      || !isPortableContentPath(path)
-      || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new Error('公司内容包含非法路径或文件')
     validatePath({ path, directory: false })
-    const data = Buffer.from(encoded, 'base64')
+    if (typeof encoded !== 'string'
+      || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new Error('公司内容包含非法路径或文件')
+    const data = decodeCanonicalBase64(encoded, COMPANY_CONTENT_MAX_BYTES - bytes)
+    if (!data) throw new Error('公司内容大小或编码无效')
     bytes += data.byteLength
-    if (bytes > COMPANY_CONTENT_MAX_BYTES || data.toString('base64') !== encoded) throw new Error('公司内容大小或编码无效')
     if (path.startsWith('teams/') && path.length > 91) throw new Error('专家团标识最多 80 个字符')
     if (path.startsWith('teams/')) {
       const team = publishedTeamDocument(new TextDecoder('utf-8', { fatal: true }).decode(data))

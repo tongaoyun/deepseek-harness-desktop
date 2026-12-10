@@ -1,6 +1,6 @@
 export * from './protocol.ts'
 export { waitForProductOperation } from './operation.ts'
-export { decodeLibraryBytes } from './library-chunk.ts'
+export { decodeCanonicalBase64 } from './base64.ts'
 export { readLibraryEntry, readLibraryUploadLimit, recordLibraryAccess } from './library-bridge.ts'
 export * from './http-client.ts'
 export * from './bridge.ts'

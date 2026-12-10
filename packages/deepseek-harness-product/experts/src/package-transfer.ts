@@ -1,6 +1,6 @@
 /** AgentSpec package import and export over native Remote. */
-import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
-import { agentSpecManifest, validateContentFiles } from '@deepseek-harness/product/company-content'
+import { agentSpecManifest, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
+import { validateContentFiles } from '@deepseek-harness/product/company-content'
 import { readContentTree } from '@deepseek-harness/product/content-files'
 import { customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
 import { expertDescriptionSummary } from './package-manifest.ts'

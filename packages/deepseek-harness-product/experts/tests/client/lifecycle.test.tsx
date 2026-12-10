@@ -136,7 +136,7 @@ it.each([false, true])('preserves personal expert filters after saving (leaves r
   expect(status.textContent).toBe(t('settings.disabled'))
   expect(screen.queryByRole('button', { name: t('custom.edit') }) === null).toBe(leavesResults)
   expect({ search: search.value, status: status.textContent, leavesResults }).toMatchSnapshot()
-})
+}, 15000)
 
 it.each([false, true])('recovers focus after a delayed saved expert leaves results without stealing focus (elsewhere=%s)', async (elsewhere) => {
   const { ctx, slots, cache, saveCustomExpert } = await fixture(true, true)

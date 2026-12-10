@@ -1,7 +1,7 @@
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
-import { agentSpecManifest } from '@deepseek-harness/product/company-content'
+import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { ExpertPackageStore } from './expert-packages.ts'
 import { newExpertSlug } from './package-manifest.ts'
 import { teamText } from './team-i18n.ts'

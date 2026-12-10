@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { decodeLibraryBytes, readLibraryEntry, recordLibraryAccess, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { decodeCanonicalBase64, readLibraryEntry, recordLibraryAccess, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
 import type { LibraryFilePolicy } from './library-file-policy.ts'
@@ -174,8 +174,8 @@ export class LibraryFiles {
       await this.reauthorize(entry, api, employeeId, lifetime)
       if (method === 'runtime.library.preview.write.append') {
         const offset = position(input.offset)
-        const data = decodeLibraryBytes(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
-        if (!data) invalid()
+        const data = decodeCanonicalBase64(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
+        if (!data?.length) invalid()
         if (entry.ready || entry.mediaType !== 'application/pdf' || entry.writing || offset !== entry.byteLength) invalid()
         if (entry.byteLength + data.length > entry.limit) tooLarge()
         entry.writing = true

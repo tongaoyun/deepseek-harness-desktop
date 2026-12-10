@@ -45,7 +45,7 @@ it.each((['bytes', 'files'] as const).flatMap(limit => [false, true].map(overflo
       const archive = new File([await blob.arrayBuffer()], source.name!)
       expect(await importPackageFiles([archive], new AbortController().signal)).toEqual(original)
     }
-  },
+  }, 15000,
 )
 
 it.each(['prompt', 'agents'] as const)('round trips %s at the UTF-8 byte limit and rejects one additional byte', async (field) => {

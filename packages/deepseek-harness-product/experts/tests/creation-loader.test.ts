@@ -23,7 +23,7 @@ import { ExpertPackageStore } from '../src/expert-packages.ts'
 import { MemorySettings } from './settings.ts'
 import { createExpertLibrary } from '../src/expert-library.ts'
 import { registerCreationTools } from '../src/creation-tools.ts'
-import { agentSpecManifest } from '@deepseek-harness/product/company-content'
+import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { CONTENT_CATEGORIES } from '@deepseek-harness/product/content-categories'
 import { z } from 'zod'
 

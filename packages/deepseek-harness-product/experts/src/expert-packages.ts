@@ -1,8 +1,8 @@
-import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
+import { agentSpecPrompt, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Immutable personal AgentSpec files; Settings references are updated separately. */
 import { join } from 'node:path'
-import { agentSpecPrompt, contentDigest, validateContentFiles } from '@deepseek-harness/product/company-content'
+import { contentDigest, validateContentFiles } from '@deepseek-harness/product/company-content'
 import { contentDirectory, installContentTree } from '@deepseek-harness/product/content-files'
 import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
 import { expertPackageFields, readExpertPackage } from './package-transfer.ts'
