@@ -1,5 +1,6 @@
 /** Product desktop authentication, resource lifecycle, and credential-owning dispatch. */
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, dialog, safeStorage, screen, shell } from 'electron'
@@ -61,18 +62,14 @@ function readStoredDeepSeekHarnessSession(serverUrl: string): { session: Product
 }
 
 /** Atomically replace OS-encrypted credentials; a failed write preserves the last complete login. */
-function persistDeepSeekHarnessSession(serverUrl: string, session: ProductSession, token: string | undefined,
-  refreshToken: string | undefined): void {
+async function persistDeepSeekHarnessSession(serverUrl: string, session: ProductSession, token: string | undefined,
+  refreshToken: string | undefined): Promise<void> {
   const path = join(app.getPath('userData'), 'deepseek-harness-session.json')
   if (!session.authenticated || !token || !refreshToken) { rmSync(path, { force: true }); return }
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Operating-system credential encryption is unavailable')
   const encryptedCredentials = safeStorage.encryptString(JSON.stringify({ token, refreshToken })).toString('base64')
   const stored = StoredDeepSeekHarnessSessionSchema.parse({ version: 2, serverUrl, session, encryptedCredentials })
-  const temporary = path + '.tmp'
-  try {
-    writeFileSync(temporary, JSON.stringify(stored), { mode: 0o600 })
-    renameSync(temporary, path)
-  } finally { rmSync(temporary, { force: true }) }
+  await writeFileAtomic(path, JSON.stringify(stored), { mode: 0o600, dirMode: 0o700 })
 }
 
 /** Create credential-owning desktop lifecycle hooks.
@@ -131,6 +128,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       displayScalePercents: screen.getAllDisplays().map(display => Math.round(display.scaleFactor * 100)),
       encryptedStorage: safeStorage.isEncryptionAvailable() }),
   })
+  let sessionWrite: Promise<void> = Promise.resolve()
   const productBridgeOptions: ProductBridgeOptions = {
     support: (method, input, api, session, signal) => support.invoke(method, input, api, session, signal),
     libraryFiles: (method, input, api, session, signal) => {
@@ -153,7 +151,9 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         libraryUploads.resetIdentity()
         pending.push(libraryFiles.resetIdentity())
       }
-      pending.push(Promise.resolve().then(() => { persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken) }))
+      const write = sessionWrite.then(() => persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken))
+      sessionWrite = write.catch(() => {}) // A failed save must still allow the next logout to clear credentials.
+      pending.push(write)
       const operation = Promise.allSettled(pending).then((results) => {
         const errors: unknown[] = []
         for (const result of results) if (result.status === 'rejected') errors.push(result.reason)
@@ -362,8 +362,8 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           supportTimer.unref()
         }
         const modelProfile = join(app.getPath('userData'), 'product-inference.patch.json')
-        writeFileSync(modelProfile, JSON.stringify(inferenceProfile(bootstrap,
-          fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/inference-default')))), { mode: 0o600 })
+        await writeFileAtomic(modelProfile, JSON.stringify(inferenceProfile(bootstrap,
+          fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/inference-default')))), { mode: 0o600, signal: identitySignal })
         identitySignal.throwIfAborted()
         hostEmployeeId = employeeId
         return {

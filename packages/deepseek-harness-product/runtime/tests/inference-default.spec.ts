@@ -10,7 +10,8 @@ import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import DefaultModel from '@deepseek-ai/dsh-agent-default-model'
 import Settings from '@deepseek-ai/dsh-settings'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentLayerInput } from '@deepseek-ai/dsh-launch-environment'
-import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
+import { inferenceProfile } from '../../desktop/src/inference-profile.ts'
+import * as GatewayProvider from '@deepseek-ai/dsh-llm-pi-ai/provider'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import ProductCredentials from '../src/credentials.ts'
 import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
@@ -35,8 +36,11 @@ const nativeRows = [
   { id: 'llm-pi-ai', name: 'cordis:test-pi',
     config: { providers: { personal: originalRoute } } },
 ]
-const company = (models = ['deepseek-v4-flash', 'gpt-example']) => ({ id: 'product-inference-default',
-  name: 'cordis:product-inference', config: { baseURL, models } })
+function company(models = ['deepseek-v4-flash', 'gpt-example'], endpoint = baseURL) {
+  const patches = inferenceProfile({ endpoints: { litellm: endpoint }, models, modelApiKey: 'fixture-key' }, 'cordis:product-inference')
+  return patches.flatMap(row => row.insert ?? []).map(entry => entry.name === '@deepseek-ai/dsh-llm-pi-ai/provider'
+    ? { ...entry, name: 'cordis:gateway-provider' } : entry)
+}
 
 async function fixture(initial = { provider: 'test', model: 'original' }, environment: Record<string, string> = { DSH_PRODUCT_MODEL_API_KEY: 'company-model-key' }, fallbacks: readonly LaunchEnvironmentLayerInput[] = []) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'product-inference-')))
@@ -72,7 +76,7 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
       ctx.provide('appReady', { onReady: (listener: () => void) => { listener(); return () => {} } })
       ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: environment }, ...fallbacks]))
       Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, model: DefaultModel,
-        credentials: ProductCredentials, 'deepseek-auth': DeepSeekAuth, 'test-llm': Llm, 'test-pi': PiAi, 'native-deepseek': DeepSeekApiKey, 'product-inference': ProductInference })
+        credentials: ProductCredentials, 'deepseek-auth': DeepSeekAuth, 'test-llm': Llm, 'test-pi': PiAi, 'gateway-provider': GatewayProvider, 'native-deepseek': DeepSeekApiKey, 'product-inference': ProductInference })
     })
     started.push(ctx)
     const edit = ctx.configEditor.edit.bind(ctx.configEditor)
@@ -106,13 +110,14 @@ async function createAgent(ctx: Awaited<ReturnType<typeof fixture>>['ctx'], id: 
 
 it('adds company providers through native Loader and Settings while retaining personal routes after reload', async () => {
   const { ctx, configure, start } = await fixture()
-  await configure([company()])
+  await configure(company())
   await expect.poll(() => ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'product-deepseek', model: 'deepseek-v4-flash' })
   expect(ctx.llm.listProviders().map(row => row.id).sort()).toEqual(['deepseek-official', 'personal', 'product-deepseek', 'product-gateway'])
   expect(await ctx.llm.resolveModelInfo('personal', 'personal-model')).toMatchObject({ provider: 'personal', id: 'personal-model' })
   expect(await ctx.llm.resolveModelInfo('product-gateway', 'gpt-example')).toMatchObject({ provider: 'product-gateway', id: 'gpt-example' })
-  expect(ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')?.value).toMatchObject({ providers: { personal: originalRoute,
-    'product-gateway': { apiKeyEnv: 'DSH_PRODUCT_MODEL_API_KEY', baseURL } } })
+  expect(ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')?.value).toMatchObject({ providers: { personal: originalRoute } })
+  expect(ctx.llm.listConfigurableProviders().find(row => row.provider === 'product-gateway'))
+    .toMatchObject({ settingsNs: 'llm-pi-ai-product-gateway', settingsPath: [] })
   await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
   await ctx.fiber.dispose()
   const restarted = await start()
@@ -124,7 +129,7 @@ it.each([true, false])('uses native provider credential detection for a DeepSeek
   const { ctx, configure, profile } = await fixture({ provider: 'personal', model: 'personal-model' }, present ? { DSH_PRODUCT_MODEL_API_KEY: 'company-model-key' } : {})
   const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
   const credentials = { id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } }
-  await configure([credentials, company(['deepseek-v4-flash'])])
+  await configure([credentials, ...company(['deepseek-v4-flash'])])
   expect([...ctx.loader.entries()].find(entry => entry.options.id === 'product-inference-default')?.fiber?.state).toBe(FiberState.ACTIVE)
   expect(errors).not.toHaveBeenCalled()
   expect(ctx.llm.listConfigurableProviders()).toContainEqual({ provider: 'product-deepseek', displayName: 'Enterprise DeepSeek',
@@ -140,37 +145,19 @@ it.each([true, false])('uses native provider credential detection for a DeepSeek
   expect(ctx.settings.describe().map(row => row.ns)).not.toContain('product-inference-default')
 })
 
-it('advertises company credentials before a generic-only route completes its native configuration write', async () => {
+it('loads a generic-only company route without writing personal model settings', async () => {
   const { ctx, configure, profile } = await fixture({ provider: 'personal', model: 'personal-model' })
-  const locked = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  const lock = withFileLock(join(profile.dir, 'package.json'), async () => {
-    locked.resolve(undefined)
-    await release.promise
-  })
-  onTestFinished(() => { release.resolve(undefined); return lock })
-  await locked.promise
-  const nativeEdit = ctx.configEditor.edit.bind(ctx.configEditor)
-  const entered = Promise.withResolvers<Promise<void>>()
-  vi.spyOn(ctx.configEditor, 'edit').mockImplementationOnce((entry, change) => {
-    const writing = nativeEdit(entry, change)
-    entered.resolve(writing)
-    return writing
-  })
-  await configure([{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } }, company(['gpt-example'])])
-  expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-deepseek')
-  expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-gateway')
-  expect(ctx.llm.listConfigurableProviders()).toContainEqual({ provider: 'product-deepseek', displayName: 'Enterprise DeepSeek',
-    settingsNs: 'product-inference-default', settingsPath: [] })
-  expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: true })
-  release.resolve(undefined)
-  await entered.promise
+  const edit = vi.spyOn(ctx.configEditor, 'edit')
+  await configure([{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } }, ...company(['gpt-example'])])
   expect(ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
+  expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-deepseek')
+  expect(await ctx.credentials.describe(credentialRef('DSH_PRODUCT_MODEL_API_KEY'))).toMatchObject({ configured: true })
+  expect(edit).not.toHaveBeenCalled()
 })
 
 it('rejects a company credential reference that differs from its process-only authentication key', async () => {
   const { ctx, configure } = await fixture()
-  await configure([company(['deepseek-v4-flash'])])
+  await configure(company(['deepseek-v4-flash']))
   await expect(ctx.settings.mutate('product-inference-default', [{ op: 'set', path: ['apiKeyEnv'], value: 'DEEPSEEK_API_KEY' }])).rejects.toThrow()
   expect(ctx.settings.describe().find(row => row.ns === 'product-inference-default')?.value)
     .toEqual({ apiKeyEnv: 'DSH_PRODUCT_MODEL_API_KEY' })
@@ -205,7 +192,7 @@ it.each(['current-employee-key', '', undefined])('uses only the signed-in employ
   if (!address || typeof address === 'string') throw new Error('Fixture listener did not bind TCP')
   const url = `http://127.0.0.1:${address.port}/v1`
   await configure([{ id: 'credentials', name: 'cordis:credentials', config: { dshHome: profile.home, watch: false } },
-    { ...company(['gpt-example']), config: { baseURL: url, models: ['gpt-example'] } }])
+    ...company(['gpt-example'], url)])
   await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
   const companyKey = credentialRef('DSH_PRODUCT_MODEL_API_KEY')
   expect(await ctx.credentials.resolve(companyKey)).toEqual(present ? { value: 'current-employee-key', source: 'env' } : undefined)
@@ -243,7 +230,7 @@ it('preserves a valid native default and reasoning effort even when the model is
   const { ctx, configure } = await fixture()
   await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
   const edit = vi.spyOn(ctx.configEditor, 'edit')
-  await configure([company()])
+  await configure(company())
   const handle = await createAgent(ctx, 'native-default', 'personal', 'personal-model')
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'personal', model: 'personal-model', reasoningEffort: 'high' })
   expect(handle.agent.options).toMatchObject({ provider: 'personal', model: 'personal-model' })
@@ -278,7 +265,7 @@ it('keeps a user selection already being saved when company default repair start
     if (++reads === 2) checked.resolve(undefined)
     return selection
   })
-  await configure([company(['deepseek-v4-flash'])])
+  await configure(company(['deepseek-v4-flash']))
   await checked.promise
   const creating = createAgent(ctx, 'pending-personal-default', 'test', 'original')
   release.resolve(undefined)
@@ -293,7 +280,7 @@ it('keeps a user selection already being saved when company default repair start
 it('selects company inference on first launch when the native default has no API-key credential', async () => {
   const { ctx, configure } = await fixture({ provider: 'deepseek-official', model: 'deepseek-flash' })
   expect(await ctx.llm.listModels('deepseek-official')).toEqual([])
-  await configure([company()])
+  await configure(company())
   const handle = await createAgent(ctx, 'first-company-task', 'deepseek-official', 'deepseek-flash')
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'product-deepseek', model: 'deepseek-v4-flash' })
   expect(handle.agent.options).toMatchObject({ provider: 'product-deepseek', model: 'deepseek-v4-flash' })
@@ -303,7 +290,7 @@ it('selects company inference on first launch when the native default has no API
 it('keeps an explicitly saved native selection even when its credential is currently missing', async () => {
   const { ctx, configure } = await fixture({ provider: 'deepseek-official', model: 'deepseek-flash' })
   await ctx.agentDefaultModel.saveSelection({ provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: ReasoningEffortId('high') })
-  await configure([company()])
+  await configure(company())
   const handle = await createAgent(ctx, 'saved-native-task', 'deepseek-official', 'deepseek-flash')
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high' })
   await handle.dispose()
@@ -312,50 +299,10 @@ it('keeps an explicitly saved native selection even when its credential is curre
 it('removes an obsolete company generic route while retaining personal routes and the saved default', async () => {
   const { ctx, configure } = await fixture()
   await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
-  await configure([company()])
+  await configure(company())
   await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
-  await configure([company(['deepseek-v4-flash'])])
+  await configure(company(['deepseek-v4-flash']))
   await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).not.toContain('product-gateway')
-  expect(await ctx.llm.resolveModelInfo('personal', 'personal-model')).toMatchObject({ id: 'personal-model' })
-  expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'personal', model: 'personal-model', reasoningEffort: 'high' })
-})
-
-it('finishes a native configuration reload that unloads the caller of an in-flight company route write', async () => {
-  const { ctx, profile, configure } = await fixture()
-  const nativeEdit = ctx.configEditor.edit.bind(ctx.configEditor)
-  const writes: Promise<void>[] = []
-  vi.spyOn(ctx.configEditor, 'edit').mockImplementation((entry, change) => {
-    const result = nativeEdit(entry, change)
-    if (entry.options.id === 'llm-pi-ai') writes.push(result)
-    return result
-  })
-  await configure([company()])
-  await expect.poll(() => writes.length).toBe(1)
-  await writes[0]
-  await expect.poll(() => ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'product-deepseek', model: 'deepseek-v4-flash' })
-  await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
-  const locked = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  const lock = withFileLock(join(profile.dir, 'package.json'), async () => {
-    locked.resolve(undefined)
-    await release.promise
-  })
-  onTestFinished(() => { release.resolve(undefined); return lock })
-  await locked.promise
-  await configure([company(['deepseek-v4-flash', 'gpt-new'])])
-  await expect.poll(() => writes.length).toBe(2)
-  const fiber = [...ctx.loader.entries()].find(entry => entry.options.id === 'product-inference-default')?.fiber
-  if (fiber === undefined) throw new Error('Company inference did not activate')
-  const unloading = Promise.withResolvers<undefined>()
-  fiber.ctx.effect(() => () => { unloading.resolve(undefined) })
-  const saved = loadOptionalPatches('test', profile.patchPath)?.filter(row => row.insert === undefined) ?? []
-  await writeFile(profile.patchPath, JSON.stringify([{ insert: [company(['deepseek-v4-flash'])] }, ...saved]))
-  release.resolve(undefined)
-  await unloading.promise
-  // The successor must reach its own native unset while the previous write holds the profile lock.
-  await expect.poll(() => writes.length).toBe(3)
-  await Promise.all(writes)
-  expect(ctx.llm.listProviders().map(row => row.id)).not.toContain('product-gateway')
   expect(await ctx.llm.resolveModelInfo('personal', 'personal-model')).toMatchObject({ id: 'personal-model' })
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'personal', model: 'personal-model', reasoningEffort: 'high' })
 })
@@ -370,7 +317,7 @@ it('cancels native model lookup on unload and never saves a late default', async
     queried.resolve(signal)
     return lookup.promise
   })
-  await configure([company(['deepseek-v4-flash'])])
+  await configure(company(['deepseek-v4-flash']))
   const signal = await queried.promise
   expect(signal?.aborted).toBe(false)
   await configure([])
@@ -392,7 +339,7 @@ it('reports a native configuration write failure after unload without continuing
     entered.resolve(undefined)
     return writing.promise
   })
-  await configure([company()])
+  await configure(company())
   await entered.promise
   await configure([])
   const failure = new Error('Profile write failed after reload')
@@ -405,7 +352,7 @@ it('reports a native configuration write failure after unload without continuing
 it('repairs a model explicitly rejected by its native adapter without replacing other provider configuration', async () => {
   const { ctx, configure } = await fixture()
   await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'removed-model' })
-  await configure([company(['gpt-example'])])
+  await configure(company(['gpt-example']))
   await expect.poll(() => ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'product-gateway', model: 'gpt-example' })
   expect(await ctx.llm.resolveModelInfo('personal', 'personal-model')).toMatchObject({ id: 'personal-model' })
 })
@@ -418,7 +365,7 @@ it('retains an unlisted but valid native model and leaves transient lookup failu
   const adapter = new ExternalAdapter()
   ctx.llm.registerAdapter(['external'], adapter)
   await ctx.agentDefaultModel.saveSelection({ provider: 'external', model: 'unlisted-model', reasoningEffort: ReasoningEffortId('high') })
-  await configure([company()])
+  await configure(company())
   const handle = await createAgent(ctx, 'unlisted-native-default', 'external', 'unlisted-model')
   expect(ctx.agentDefaultModel.currentSelection()).toMatchObject({ provider: 'external', model: 'unlisted-model', reasoningEffort: 'high' })
   await handle.dispose()
@@ -433,7 +380,7 @@ it('retries failed native configuration persistence before later tasks', async (
   const failure = new Error('Profile temporarily unavailable')
   const report = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
   const edit = vi.spyOn(ctx.configEditor, 'edit').mockRejectedValueOnce(failure)
-  await configure([company()])
+  await configure(company())
   await expect.poll(() => report.mock.calls).toEqual([['Company model preparation failed', failure]])
   expect(edit.mock.calls).toHaveLength(1)
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'test', model: 'original' })

@@ -1233,7 +1233,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "0e277c824a3a807f7ca1412deaaaf3939e0df486ddd42bd2dc23f31c5841b717"
+          "after": "3ed9bbd1fb200fcc123ff1071fbb6136095c7f7a97bc5d2d11d0dd0ea4943dd5"
         },
         {
           "path": "scripts/build.spec.ts",

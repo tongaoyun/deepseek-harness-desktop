@@ -7,11 +7,18 @@ import type { ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
  * @returns Loader patch rows containing only model and endpoint metadata.
  */
 export function inferenceProfile(bootstrap: ProductRuntimeBootstrap, defaultPlugin: string) {
+  const generic = bootstrap.models.filter(model => !model.startsWith('deepseek-'))
+  const gateway = generic.length > 0 ? [{
+    id: 'llm-pi-ai-product-gateway', name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+    config: { provider: 'product-gateway', displayName: 'Enterprise models', api: 'openai-completions',
+      apiKeyEnv: 'DSH_PRODUCT_MODEL_API_KEY', baseURL: bootstrap.endpoints.litellm,
+      models: generic.map(id => ({ id, name: id })) },
+  }] : []
   return [
     { id: 'llm-deepseek-account', disabled: true },
     { id: 'ui-settings-account', disabled: true },
     { id: 'ui-account-notifications', disabled: true },
-    { insert: [{ id: 'product-inference-default', name: defaultPlugin,
+    { insert: [...gateway, { id: 'product-inference-default', name: defaultPlugin,
       config: { baseURL: bootstrap.endpoints.litellm, models: bootstrap.models } }] },
   ]
 }

@@ -1,5 +1,4 @@
 /** Add company model routes and repair defaults rejected by the native LLM registry. */
-import { isDeepStrictEqual } from 'node:util'
 import { waitForProductOperation } from '@deepseek-harness/product'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
@@ -45,7 +44,6 @@ export function apply(ctx: Context, config: Options): void {
     }
   }
   const deepseek = config.models.filter(model => model.startsWith('deepseek-'))
-  const generic = config.models.filter(model => !model.startsWith('deepseek-'))
   ctx.llm.registerConfigurableProviders([
     { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
   ])
@@ -65,21 +63,6 @@ export function apply(ctx: Context, config: Options): void {
   } else ctx.effect(() => ctx.settings.configure({ auto: false }), 'product-inference.settings')
   const first = config.models[0]
   const fallback = { provider: first.startsWith('deepseek-') ? 'product-deepseek' : 'product-gateway', model: first }
-  const companyGateway = generic.length === 0 ? undefined : {
-    displayName: 'Enterprise models', apiKeyEnv: COMPANY_KEY, api: 'openai-completions', baseURL: config.baseURL,
-    models: generic.map(id => ({ id, name: id })),
-  }
-  let gateway: Promise<void> | undefined
-  const prepareGateway = () => gateway ??= (async () => {
-    signal.throwIfAborted()
-    const value = ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')?.user
-    const providers = value !== null && typeof value === 'object' && 'providers' in value ? value.providers : undefined
-    const route = providers !== null && typeof providers === 'object' && 'product-gateway' in providers ? providers['product-gateway'] : undefined
-    if (isDeepStrictEqual(route, companyGateway)) return
-    await wait(() => ctx.settings.mutate('llm-pi-ai', companyGateway === undefined
-      ? [{ op: 'unset', path: ['providers', 'product-gateway'] }]
-      : [{ op: 'set', path: ['providers', 'product-gateway'], value: companyGateway }]))
-  })().catch((error: unknown) => { gateway = undefined; throw error })
   const available = async (selection: { provider: string; model: string }): Promise<boolean> => {
     signal.throwIfAborted()
     if (!ctx.llm.listProviders().some(provider => provider.id === selection.provider)) return false
@@ -99,7 +82,6 @@ export function apply(ctx: Context, config: Options): void {
   }
   let pending: Promise<void> | undefined
   const repair = () => pending ??= (async () => {
-    await prepareGateway()
     signal.throwIfAborted()
     const defaults = ctx.settings.describe().find(row => row.ns === 'agent-default-model')
     if (defaults === undefined) throw new Error('Default model settings are unavailable')

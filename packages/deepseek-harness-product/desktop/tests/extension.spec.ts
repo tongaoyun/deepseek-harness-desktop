@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek
   bootstrap: vi.fn(async () => ({ modelApiKey: 'model-key', endpoints: { litellm: 'https://example.test/v1' }, models: ['deepseek-v4-flash', 'gpt-example'] })),
   dispose: vi.fn(),
   libraryPrepare: vi.fn(async () => {}), libraryClose: vi.fn(async () => {}), writeFile: vi.fn(), removeFile: vi.fn(),
-  readFile: vi.fn(), renameFile: vi.fn(),
+  readFile: vi.fn(),
   encryptionAvailable: vi.fn(() => false),
   libraryReset: vi.fn(async () => {}),
   companyPrepare: vi.fn(async () => {}), companyClose: vi.fn(async () => {}),
@@ -36,8 +36,9 @@ vi.mock('../src/company-content-sync.ts', async original => ({
   } }))
 vi.mock('../src/native-capabilities.ts', () => ({ prepareNativeCapabilities: async () => {} }))
 
-vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(), writeFileSync: fixture.writeFile,
-  rmSync: fixture.removeFile, readFileSync: fixture.readFile, renameSync: fixture.renameFile }))
+vi.mock('@deepseek-ai/dsh-atomic-write', async original => ({ ...await original<typeof import('@deepseek-ai/dsh-atomic-write')>(), writeFileAtomic: fixture.writeFile }))
+vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(),
+  rmSync: fixture.removeFile, readFileSync: fixture.readFile }))
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '/unused-fixture', getAppPath: () => '/unused-fixture', getVersion: () => '0.1.0', quit: fixture.quit },
   dialog: { showMessageBox: fixture.dialog }, shell: { openExternal: vi.fn(async () => {}) },
@@ -79,7 +80,7 @@ beforeEach(() => {
   fixture.companyPrepare.mockReset().mockResolvedValue(); fixture.companyClose.mockReset().mockResolvedValue()
   fixture.expertVersion.mockReset().mockResolvedValue('/company/resources/orders')
   fixture.libraryReset.mockReset().mockResolvedValue()
-  fixture.readFile.mockReset().mockImplementation(() => { throw new Error('Missing stored login') }); fixture.renameFile.mockReset()
+  fixture.readFile.mockReset().mockImplementation(() => { throw new Error('Missing stored login') })
   fixture.writeFile.mockReset(); fixture.removeFile.mockReset(); fixture.encryptionAvailable.mockReset().mockReturnValue(false)
 })
 
@@ -644,6 +645,24 @@ it('shows the shared startup page and never navigates away from an existing work
   } finally { await extension.close() }
 })
 
+it('clears credentials after an earlier pending save settles', async () => {
+  fixture.encryptionAvailable.mockReturnValue(true)
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  const release = Promise.withResolvers<undefined>()
+  try {
+    fixture.writeFile.mockImplementationOnce(() => release.promise)
+    const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession!
+    const save = persist({ authenticated: true, employeeId: 'fixture', expiresAt: '2000000000', loginExpiresAt: '2002592000' }, 'access', 'remembered')
+    const logout = persist({ authenticated: false }, undefined)
+    await setImmediate()
+    expect(fixture.writeFile).toHaveBeenCalledOnce()
+    expect(fixture.removeFile).not.toHaveBeenCalled()
+    release.resolve(undefined)
+    await Promise.all([save, logout])
+    expect(fixture.removeFile).toHaveBeenCalledWith('/unused-fixture/deepseek-harness-session.json', { force: true })
+  } finally { release.resolve(undefined); await extension.close() }
+})
+
 it('atomically saves OS-encrypted login credentials and restores them after weeks for the issuing server only', async () => {
   fixture.encryptionAvailable.mockReturnValue(true)
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
@@ -652,13 +671,12 @@ it('atomically saves OS-encrypted login credentials and restores them after week
     loginExpiresAt: String(Math.floor(Date.now() / 1000) + 9 * 86400) }
   try {
     await fixture.bridgeOptions.mock.calls[0]![0].persistSession!(session, 'private-access', 'private-remembered')
-    const stored = fixture.writeFile.mock.calls.find(([path]) => String(path).endsWith('deepseek-harness-session.json.tmp'))
+    const stored = fixture.writeFile.mock.calls.find(([path]) => String(path).endsWith('deepseek-harness-session.json'))
     expect(stored).toBeDefined()
-    expect(stored?.[2]).toEqual({ mode: 0o600 })
+    expect(stored?.[2]).toEqual({ mode: 0o600, dirMode: 0o700 })
     const saved = String(stored?.[1])
     expect(saved).not.toContain('private-access')
     expect(saved).not.toContain('private-remembered')
-    expect(fixture.renameFile).toHaveBeenCalledWith('/unused-fixture/deepseek-harness-session.json.tmp', '/unused-fixture/deepseek-harness-session.json')
     fixture.readFile.mockReturnValue(saved)
     const restored = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
     try {
