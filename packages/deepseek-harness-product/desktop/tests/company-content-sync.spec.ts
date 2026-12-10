@@ -139,11 +139,10 @@ it('new tasks use the new version while old tasks and child tasks keep their con
   const restored = await restarted.pin({ sessionId: 'old', started: true })
   expect(restored).toEqual(old)
   expect(await readFile(join(restored.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('Expert 1.0.0')
-  expect(await readFile(join(restored.expertsRoot, 'orders/config/SOUL.md'), 'utf8')).toContain('Expert 1.0.0')
 })
 
 // Thousands of real cache entries need an I/O budget that accommodates concurrent CI workers.
-it('restores a valid release with deeply nested skill resources after restart', async () => {
+it('restores a valid release with deeply nested expert resources after restart', async () => {
   const { create, load } = await fixture()
   const extra = Object.fromEntries(Array.from({ length: 420 }, (_, index) =>
     [`experts/orders/assets/item-${index}/a/b/c/d/e/f/g/h/policy.txt`, encoded('Policy')]))

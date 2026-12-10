@@ -1,7 +1,4 @@
-/** Public product bridge contract. Harness execution never crosses this boundary. */
-
-/** Protocol identifier for the product desktop bridge. */
-export const PRODUCT_PROTOCOL = 'deepseek-harness.native.v1' as const
+/** Product operations carried by the desktop namespace transport. */
 
 /** Credential reference shared by the desktop launcher and company model providers. */
 export const COMPANY_MODEL_KEY = 'DSH_PRODUCT_MODEL_API_KEY'
@@ -139,12 +136,6 @@ export function isProductRuntimeMethod(value: unknown): value is ProductRuntimeM
   return typeof value === 'string' && PRODUCT_RUNTIME_METHODS.includes(value as ProductRuntimeMethod)
 }
 
-/** Opaque employee session token kept outside the Renderer. */
-export interface SessionToken {
-  readonly value: string
-  readonly expiresAt?: string
-}
-
 /** UI-safe employee session snapshot. */
 export interface ProductSession {
   readonly authenticated: boolean
@@ -152,21 +143,6 @@ export interface ProductSession {
   readonly displayName?: string
   readonly loginExpiresAt?: string
   readonly expiresAt?: string
-}
-
-/** Versioned request sent across the product bridge. */
-export interface ProductInvokeRequest {
-  readonly protocol: typeof PRODUCT_PROTOCOL
-  readonly method: ProductMethod
-  readonly payload?: unknown
-  readonly requestId: string
-}
-
-/** Versioned response sent across the product bridge. */
-export interface ProductInvokeResponse {
-  readonly protocol: typeof PRODUCT_PROTOCOL
-  readonly requestId: string
-  readonly result: unknown
 }
 
 /** Product event delivered to subscribed Renderer listeners. */

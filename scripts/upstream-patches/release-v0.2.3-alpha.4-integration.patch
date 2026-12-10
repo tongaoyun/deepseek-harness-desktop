@@ -3705,7 +3705,7 @@ index 3819237ac1006c62e1ecccb5d6db2be44dca6ec7..e30324cd9a6a01f537276f6fff84303f
  
  维护模式：混合模式。服务从 Cordis 声明中发现；接口、实现和消费方角色在 `scripts/gen-doc-graphs.ts` 中分类，并设有完整性守卫。
 diff --git a/docs/config-catalog.md b/docs/config-catalog.md
-index 6a9e548f5ff36168a7f2570f8c12453e7b6f2910..36cb19bb57cbbc4a1623a8445f56ac56f2ebbbd1 100644
+index 6a9e548f5ff36168a7f2570f8c12453e7b6f2910..08951cd6eec0f5b8402ce24cb28d607079c5abb5 100644
 --- a/docs/config-catalog.md
 +++ b/docs/config-catalog.md
 @@ -165,7 +165,7 @@ export type Config = PresetDefinition
@@ -3746,7 +3746,7 @@ index 6a9e548f5ff36168a7f2570f8c12453e7b6f2910..36cb19bb57cbbc4a1623a8445f56ac56
 +
 +- `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
 +- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-+- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:133`](../packages/deepseek-harness-product/experts/src/index.ts)
++- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:135`](../packages/deepseek-harness-product/experts/src/index.ts)
 +
 +```ts config-catalog
 +/** Plugin config: the persona root, the subagent provider, and the divisions to scan. */
@@ -3785,7 +3785,7 @@ index 6a9e548f5ff36168a7f2570f8c12453e7b6f2910..36cb19bb57cbbc4a1623a8445f56ac56
 +| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
  <!-- END GENERATED config-catalog:library -->
 diff --git a/docs/config-catalog.zh.md b/docs/config-catalog.zh.md
-index be19e39bfd69e6a7098c4c93314ecbd0558cfc67..2197d13a54cb1d1f27fe429aac4938e4afa0ab6c 100644
+index be19e39bfd69e6a7098c4c93314ecbd0558cfc67..c9728024a5d9879c45c19bc48f27ff135c18c175 100644
 --- a/docs/config-catalog.zh.md
 +++ b/docs/config-catalog.zh.md
 @@ -167,7 +167,7 @@ export type Config = PresetDefinition
@@ -3826,7 +3826,7 @@ index be19e39bfd69e6a7098c4c93314ecbd0558cfc67..2197d13a54cb1d1f27fe429aac4938e4
 +
 +- `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
 +- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-+- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:133`](../packages/deepseek-harness-product/experts/src/index.ts)
++- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:135`](../packages/deepseek-harness-product/experts/src/index.ts)
 +
 +```ts config-catalog
 +/** Plugin config: the persona root, the subagent provider, and the divisions to scan. */
@@ -3864,6 +3864,63 @@ index be19e39bfd69e6a7098c4c93314ecbd0558cfc67..2197d13a54cb1d1f27fe429aac4938e4
 +| `@deepseek-harness/product` | — | [`packages/deepseek-harness-product/product/src/index.ts`](../packages/deepseek-harness-product/product/src/index.ts) |
 +| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
  <!-- END GENERATED config-catalog:library -->
+diff --git a/docs/development.i18n.yaml b/docs/development.i18n.yaml
+index a159eeb11ffa14b4112e978076de02d38129e587..544f36ec04ac61e686b7d32411ca33c68a5b5e9b 100644
+--- a/docs/development.i18n.yaml
++++ b/docs/development.i18n.yaml
+@@ -21,8 +21,8 @@
+   en: 3221d1076554001f
+   zh: 29f166be6a5c04d9
+ /development-guide/contributor-reference/typescript-project-layout:
+-  en: a8b5008007d790b9
+-  zh: 0a6731ba03f1496e
++  en: ad1e09df0302858b
++  zh: c7421b85803ce151
+ /development-guide/contributor-reference/environment-variables:
+   en: 9a0b2f1a520cfc68
+   zh: 62c9ec565909f605
+diff --git a/docs/development.md b/docs/development.md
+index e02ffefb0b4ed74b44ebe87e1632ba9541f13ea6..da1e11382bb12d327fe74441a2595fed69048279 100644
+--- a/docs/development.md
++++ b/docs/development.md
+@@ -96,6 +96,7 @@ Seven packages split Host and Client tsconfigs: `api/remotes`, `api/gateway`, `a
+ pnpm run build:native-system
+ pnpm exec tsx scripts/generate-typert.ts
+ tsc -b <tsconfig.host.json references>
++pnpm --filter @deepseek-ai/dsh-typert-generator run build
+ tsdown --env.DSH_BUILD_FACE host
+ pnpm --filter @deepseek-ai/dsh-desktop run bundle
+ tsc -b <tsconfig.client.json references>
+@@ -103,7 +104,7 @@ tsdown --env.DSH_BUILD_FACE client
+ pnpm run build:web
+ ```
+ 
+-`pnpm run build:check` runs only `tsc -p tsconfig.host.json` and `tsc -p tsconfig.client.json` concurrently. Project mode checks each aggregate's repository-wide test and script program against the package declarations already on disk and never compiles a reference, so `build:check` neither detects nor rebuilds missing or stale `build:artifacts` output; missing output surfaces as compiler errors. `pnpm run build` runs both step sets as one [scheduled](../scripts/run-gates.ts) dependency graph: each aggregate check starts once its own face's package compilation finishes and overlaps the remaining artifact steps. In all three commands `DSH_GATE_CONCURRENCY` bounds concurrent steps (`1` runs them in dependency order) and `DSH_GATE_FAIL_FAST=1` stops the remaining steps at the first failure; otherwise a failure skips only its dependents, so independent errors are all reported. A failed step prints its own output, and any failure exits non-zero without writing the client build record.
++`pnpm run build:check` checks both aggregate programs against existing package declarations using `tsc -p`. Run it after `build:artifacts` to refresh those declarations. `pnpm run build` combines artifacts and checks in one dependency graph. The Host aggregate waits for the Host bundle and its public declarations. The Client aggregate waits for Client compilation. `DSH_GATE_CONCURRENCY` bounds concurrent steps, and `DSH_GATE_FAIL_FAST=1` stops pending steps after a failure. Otherwise, independent steps continue. Failed steps print their output and exit non-zero before the client build record is written. [Build scheduler](../scripts/run-gates.ts)
+ 
+ Choose the command by what the change needs:
+ 
+diff --git a/docs/development.zh.md b/docs/development.zh.md
+index 6cf5991b440595633efae22e9e131953b213f87d..7f68207e9a15b14e49f57ea6a238e49f56e2bdcc 100644
+--- a/docs/development.zh.md
++++ b/docs/development.zh.md
+@@ -100,6 +100,7 @@ Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下
+ pnpm run build:native-system
+ pnpm exec tsx scripts/generate-typert.ts
+ tsc -b <tsconfig.host.json references>
++pnpm --filter @deepseek-ai/dsh-typert-generator run build
+ tsdown --env.DSH_BUILD_FACE host
+ pnpm --filter @deepseek-ai/dsh-desktop run bundle
+ tsc -b <tsconfig.client.json references>
+@@ -107,7 +108,7 @@ tsdown --env.DSH_BUILD_FACE client
+ pnpm run build:web
+ ```
+ 
+-`pnpm run build:check` 只并发运行 `tsc -p tsconfig.host.json` 与 `tsc -p tsconfig.client.json`。project mode 依据磁盘上已有的包声明检查各 aggregate 的仓库级测试和脚本 program，从不编译 reference，因此 `build:check` 既不检测也不重建缺失或过期的 `build:artifacts` 产物；产物缺失时表现为编译器错误。`pnpm run build` 把两组步骤作为一张[调度](../scripts/run-gates.ts)依赖图运行：每个 aggregate 检查在本 face 的包编译完成后立即开始，与其余产物步骤重叠执行。三个命令中，`DSH_GATE_CONCURRENCY` 限制并发步骤数（`1` 按依赖顺序执行），`DSH_GATE_FAIL_FAST=1` 在第一个失败时停止其余步骤；否则失败只跳过其依赖方，因此会报告所有相互独立的错误。失败步骤打印自身输出，任一失败都以非零状态退出且不写 client build record。
++`pnpm run build:check` 通过 `tsc -p` 根据已有包声明检查两个 aggregate program。在 `build:artifacts` 更新声明后运行该命令。`pnpm run build` 将产物和检查组合到同一依赖图中。Host aggregate 等待 Host bundle 及其公共声明，Client aggregate 等待 Client 编译。`DSH_GATE_CONCURRENCY` 限制并发步骤数，`DSH_GATE_FAIL_FAST=1` 在失败后停止待执行步骤，否则独立步骤继续运行。失败步骤打印输出，并在写入 client build record 前以非零状态退出。[构建调度器](../scripts/run-gates.ts)
+ 
+ 按改动需要选择命令：
+ 
 diff --git a/docs/event-producer-consumer.md b/docs/event-producer-consumer.md
 index e47f9c9b4f66917eeb72ae1b15a18de2645180fe..0a818be510623dae90a0e7c2ac1f733fa6f7323c 100644
 --- a/docs/event-producer-consumer.md
@@ -11317,7 +11374,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..d126edf7c652214648b792eaf6c44c1a6ed92500 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..51c0c3b4a4763ee9edaf62e57a7e36cf6352c25a 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -11662,7 +11719,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..d126edf7c652214648b792eaf6c44c1a
          version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
-@@ -10192,53 +10219,571 @@ importers:
+@@ -10192,53 +10219,574 @@ importers:
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
@@ -11790,6 +11847,9 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..d126edf7c652214648b792eaf6c44c1a
 +      '@deepseek-ai/dsh-config-editor':
 +        specifier: workspace:*
 +        version: link:../../boot/config-editor
++      '@deepseek-ai/dsh-error':
++        specifier: workspace:*
++        version: link:../../util/error
 +      '@deepseek-ai/dsh-fs-local':
 +        specifier: workspace:*
 +        version: link:../../fs/fs-local
@@ -12271,7 +12331,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..d126edf7c652214648b792eaf6c44c1a
          specifier: workspace:*
          version: link:../../llm/llm
        '@deepseek-ai/dsh-office-kit':
-@@ -16152,6 +16697,96 @@ importers:
+@@ -16152,6 +16700,96 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -12392,7 +12452,7 @@ index a4d9c856f19bd62c3b0ce2914cb3e3102ff5afbe..e334940bd510ee17306d407d8f6d4ba5
      })
    })
 diff --git a/scripts/build.ts b/scripts/build.ts
-index acbf8fbfb4e1bae95ac45ced782c241b3f6e9e96..5003a4a2a640480f4d4ecf8bb33a8ccba7897751 100644
+index acbf8fbfb4e1bae95ac45ced782c241b3f6e9e96..a0dd15671f302ea6ccd7b5f9d6cfa78d9c803a9a 100644
 --- a/scripts/build.ts
 +++ b/scripts/build.ts
 @@ -116,8 +116,8 @@ export function parseBuildArguments(args: readonly string[]): BuildArguments {
@@ -12406,6 +12466,22 @@ index acbf8fbfb4e1bae95ac45ced782c241b3f6e9e96..5003a4a2a640480f4d4ecf8bb33a8ccb
   * checks have no predecessors and read whatever declarations already exist. The typecheck scope
   * checks aggregates in build mode, which skips a program whose tsbuildinfo is current; the other
   * scopes use project mode, which compiles no reference.
+@@ -150,13 +150,14 @@ export function buildGates(
+   }
+   if (scope !== 'artifacts') {
+     for (const face of ['host', 'client'] as const) {
++      const predecessor = scope === 'complete' && face === 'host' ? 'host-bundle' : `${face}-src`
+       gates.push({
+         id: `${face}-check`,
+         label: `${face} aggregate check`,
+         displayCommand: compilerDisplayCommand(compiler, `${scope === 'typecheck' ? '-b' : '-p'} tsconfig.${face}.json`),
+         command: process.execPath,
+         args: implementationArgs(compiler, scope === 'typecheck' ? aggregateBuildArgs(face) : aggregateCheckArgs(face)),
+-        needs: scope === 'check' ? [] : [`${face}-src`],
++        needs: scope === 'check' ? [] : [predecessor],
+         env,
+       })
+     }
 diff --git a/scripts/check-workspace-constraints.spec.ts b/scripts/check-workspace-constraints.spec.ts
 index b02f5c0db3fbc922b48a8554449f49a262da5e89..a7e18f784e4761395d5a321cc5a16333c5498054 100644
 --- a/scripts/check-workspace-constraints.spec.ts
@@ -12526,7 +12602,7 @@ index 694a947202e4999ac82d6e278fa5e6277721d6f0..378ef442ffaafe93b5f796aabb7bc84e
 +  }
 +})
 diff --git a/scripts/compile-referenced-projects.spec.ts b/scripts/compile-referenced-projects.spec.ts
-index 4063357722c3056f5d00d84ec6a48184007f496d..f4cf008f86e3f8eea09235b139e4472d3446e2bc 100644
+index 4063357722c3056f5d00d84ec6a48184007f496d..2a968c6837f7a74814f9f5ce5751ecbe39c51697 100644
 --- a/scripts/compile-referenced-projects.spec.ts
 +++ b/scripts/compile-referenced-projects.spec.ts
 @@ -112,6 +112,7 @@ describe('internal artifact build order', () => {
@@ -12545,7 +12621,19 @@ index 4063357722c3056f5d00d84ec6a48184007f496d..f4cf008f86e3f8eea09235b139e4472d
        ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
      ])
    })
-@@ -163,6 +165,7 @@ describe('internal artifact build order', () => {
+@@ -151,7 +153,10 @@ describe('internal artifact build order', () => {
+     const commands = recordedCommands(root, true)
+ 
+     expect(() => { buildLibraryArtifacts(root, compiler, false) }).toThrow('exited with 7')
+-    expect(commands()).toHaveLength(1)
++    expect(commands().map(command => command.args)).toEqual([
++      ['--filter', '@deepseek-ai/dsh-typert-generator', 'run', 'build'],
++      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
++    ])
+   })
+ 
+   it('defers benchmark diagnostics while normal artifact builds reject the same source', () => {
+@@ -163,6 +168,7 @@ describe('internal artifact build order', () => {
  
      expect(commands()).toEqual([
        ['run', 'build:native-system'],
@@ -12553,6 +12641,15 @@ index 4063357722c3056f5d00d84ec6a48184007f496d..f4cf008f86e3f8eea09235b139e4472d
        ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
        ['--filter', '@deepseek-ai/dsh-desktop', 'run', 'bundle'],
        ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'client'],
+@@ -172,7 +178,7 @@ describe('internal artifact build order', () => {
+     ].map(args => ({ args, title: 'Inherited Build Title' })))
+ 
+     expect(() => { buildLibraryArtifacts(root, compiler, false) }).toThrow('host compiler exited with')
+-    expect(commands()).toHaveLength(7)
++    expect(commands()).toHaveLength(8)
+   })
+ })
+ 
 diff --git a/scripts/cua-helper/smoke.py b/scripts/cua-helper/smoke.py
 index 62de2606cfee72515fc59ea7c2ce423c443c52f5..eda40a3e0fd738390be55418842b98efaa8109b1 100644
 --- a/scripts/cua-helper/smoke.py

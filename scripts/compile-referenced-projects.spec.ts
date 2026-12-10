@@ -153,7 +153,10 @@ describe('internal artifact build order', () => {
     const commands = recordedCommands(root, true)
 
     expect(() => { buildLibraryArtifacts(root, compiler, false) }).toThrow('exited with 7')
-    expect(commands()).toHaveLength(1)
+    expect(commands().map(command => command.args)).toEqual([
+      ['--filter', '@deepseek-ai/dsh-typert-generator', 'run', 'build'],
+      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
+    ])
   })
 
   it('defers benchmark diagnostics while normal artifact builds reject the same source', () => {
@@ -175,7 +178,7 @@ describe('internal artifact build order', () => {
     ].map(args => ({ args, title: 'Inherited Build Title' })))
 
     expect(() => { buildLibraryArtifacts(root, compiler, false) }).toThrow('host compiler exited with')
-    expect(commands()).toHaveLength(7)
+    expect(commands()).toHaveLength(8)
   })
 })
 

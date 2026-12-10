@@ -100,6 +100,7 @@ Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下�
 pnpm run build:native-system
 pnpm exec tsx scripts/generate-typert.ts
 tsc -b <tsconfig.host.json references>
+pnpm --filter @deepseek-ai/dsh-typert-generator run build
 tsdown --env.DSH_BUILD_FACE host
 pnpm --filter @deepseek-ai/dsh-desktop run bundle
 tsc -b <tsconfig.client.json references>
@@ -107,7 +108,7 @@ tsdown --env.DSH_BUILD_FACE client
 pnpm run build:web
 ```
 
-`pnpm run build:check` 只并发运行 `tsc -p tsconfig.host.json` 与 `tsc -p tsconfig.client.json`。project mode 依据磁盘上已有的包声明检查各 aggregate 的仓库级测试和脚本 program，从不编译 reference，因此 `build:check` 既不检测也不重建缺失或过期的 `build:artifacts` 产物；产物缺失时表现为编译器错误。`pnpm run build` 把两组步骤作为一张[调度](../scripts/run-gates.ts)依赖图运行：每个 aggregate 检查在本 face 的包编译完成后立即开始，与其余产物步骤重叠执行。三个命令中，`DSH_GATE_CONCURRENCY` 限制并发步骤数（`1` 按依赖顺序执行），`DSH_GATE_FAIL_FAST=1` 在第一个失败时停止其余步骤；否则失败只跳过其依赖方，因此会报告所有相互独立的错误。失败步骤打印自身输出，任一失败都以非零状态退出且不写 client build record。
+`pnpm run build:check` 通过 `tsc -p` 根据已有包声明检查两个 aggregate program。在 `build:artifacts` 更新声明后运行该命令。`pnpm run build` 将产物和检查组合到同一依赖图中。Host aggregate 等待 Host bundle 及其公共声明，Client aggregate 等待 Client 编译。`DSH_GATE_CONCURRENCY` 限制并发步骤数，`DSH_GATE_FAIL_FAST=1` 在失败后停止待执行步骤，否则独立步骤继续运行。失败步骤打印输出，并在写入 client build record 前以非零状态退出。[构建调度器](../scripts/run-gates.ts)
 
 按改动需要选择命令：
 

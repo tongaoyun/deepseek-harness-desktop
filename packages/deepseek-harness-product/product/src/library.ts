@@ -60,8 +60,6 @@ export const LibraryPageSchema = z.object({
 })
 /** Bounded server page of files and folders. */
 export const LibraryEntryPageSchema = LibraryPageSchema.extend({ data: z.array(LibraryEntrySchema).readonly() })
-/** A validated entry page. */
-export type LibraryEntryPage = z.infer<typeof LibraryEntryPageSchema>
 const folderSegment = z.string().min(1).max(180).refine(name => name.trim().length > 0
   && name.trim() !== '.' && name.trim() !== '..' && !/[\\/\x00-\x1f\x7f-\x9f]/u.test(name))
 /** Issued upload handle, including empty directories and paths below the chosen destination. */

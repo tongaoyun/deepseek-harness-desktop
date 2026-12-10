@@ -96,6 +96,7 @@ Seven packages split Host and Client tsconfigs: `api/remotes`, `api/gateway`, `a
 pnpm run build:native-system
 pnpm exec tsx scripts/generate-typert.ts
 tsc -b <tsconfig.host.json references>
+pnpm --filter @deepseek-ai/dsh-typert-generator run build
 tsdown --env.DSH_BUILD_FACE host
 pnpm --filter @deepseek-ai/dsh-desktop run bundle
 tsc -b <tsconfig.client.json references>
@@ -103,7 +104,7 @@ tsdown --env.DSH_BUILD_FACE client
 pnpm run build:web
 ```
 
-`pnpm run build:check` runs only `tsc -p tsconfig.host.json` and `tsc -p tsconfig.client.json` concurrently. Project mode checks each aggregate's repository-wide test and script program against the package declarations already on disk and never compiles a reference, so `build:check` neither detects nor rebuilds missing or stale `build:artifacts` output; missing output surfaces as compiler errors. `pnpm run build` runs both step sets as one [scheduled](../scripts/run-gates.ts) dependency graph: each aggregate check starts once its own face's package compilation finishes and overlaps the remaining artifact steps. In all three commands `DSH_GATE_CONCURRENCY` bounds concurrent steps (`1` runs them in dependency order) and `DSH_GATE_FAIL_FAST=1` stops the remaining steps at the first failure; otherwise a failure skips only its dependents, so independent errors are all reported. A failed step prints its own output, and any failure exits non-zero without writing the client build record.
+`pnpm run build:check` checks both aggregate programs against existing package declarations using `tsc -p`. Run it after `build:artifacts` to refresh those declarations. `pnpm run build` combines artifacts and checks in one dependency graph. The Host aggregate waits for the Host bundle and its public declarations. The Client aggregate waits for Client compilation. `DSH_GATE_CONCURRENCY` bounds concurrent steps, and `DSH_GATE_FAIL_FAST=1` stops pending steps after a failure. Otherwise, independent steps continue. Failed steps print their output and exit non-zero before the client build record is written. [Build scheduler](../scripts/run-gates.ts)
 
 Choose the command by what the change needs:
 

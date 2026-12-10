@@ -472,12 +472,27 @@
         {
           "path": "docs/config-catalog.md",
           "before": "47b99f0def3279de28ad108f4de8f6fffeaee601047ffe6ac550f3994e2f50a4",
-          "after": "7a96fd6ebdf251c0ef3a450288bad3bea041422cc628896eb821aa2dc3a0c787"
+          "after": "a39b204dfd8326d5586c69fb9ec3a6f55fc320129df5956d81acd6c3351a0182"
         },
         {
           "path": "docs/config-catalog.zh.md",
           "before": "6929d224dd6a2f39985a31ce58398485ef057412d1503f6b781c2488718199ee",
-          "after": "3e9ea4a09582bb4a5cacf2440b9e0907b1f2dbd8e4ead40f226ed1277698de17"
+          "after": "be6d836801584b61bcd946d4170818a5af6b0e8c47630702351955244709148d"
+        },
+        {
+          "path": "docs/development.i18n.yaml",
+          "before": "7c9413f5c826ab4666757584ac41357d0c1452b9720516ca43c988c1acc8f848",
+          "after": "5a3410b5b0e76957c37781f5aa40caa1bf2d0244cac7b4d31c1d21c03668b479"
+        },
+        {
+          "path": "docs/development.md",
+          "before": "bbaace67c223bbd8fce9b86bc9197a68600ccc82f130484fc0f017bb5a06d5d7",
+          "after": "2afd75df6988ca90dd4437df1a71e4e466aa3f82cfe88591d0e4047b7e22396a"
+        },
+        {
+          "path": "docs/development.zh.md",
+          "before": "0eb5ce53889453acbb10e4afd25ac8f4cbfe72b4bccade5e807f7cb104c6c3cb",
+          "after": "5e705195f32f433b1576b597862a479e85975cde18eea631f1e877bffd031b58"
         },
         {
           "path": "docs/event-producer-consumer.md",
@@ -1232,7 +1247,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "fee6eaa17718b7f7ef402d4dfc5ef62393fc09a14485de058abae0e226a62fd4"
+          "after": "6e586c262ae9775d1c7f8610d629d5e9b2b8cfef6ca97f8d8bbd02a618b6d7f8"
         },
         {
           "path": "scripts/build.spec.ts",
@@ -1242,7 +1257,7 @@
         {
           "path": "scripts/build.ts",
           "before": "ec49a88ffdf8a113ce6b8c9b4b1a3f50a8d479293bc1b264c93b5c993e89681e",
-          "after": "1f86443ab848a1f0c4b5b3745d8935d603b3b486ca17444b716c199b564c0553"
+          "after": "bcb412eb490937091d1bf22230179ee7d8e2e2d11ff35e5c13a4049be96652cc"
         },
         {
           "path": "scripts/check-workspace-constraints.spec.ts",
@@ -1267,7 +1282,7 @@
         {
           "path": "scripts/compile-referenced-projects.spec.ts",
           "before": "838cfdc40e20f225c68a68b4ee88385d90f7dc4daa7366bb90fa928881109268",
-          "after": "70a702fe06f6c3085f472dafae739ac5ee4445d5227816f7e817296f91ec356b"
+          "after": "6f315f2bdb0695cada40b10f7ab7d65da1740fae88583a72ef397a90fa9084ac"
         },
         {
           "path": "scripts/cua-helper/smoke.py",
@@ -1581,7 +1596,7 @@
         {
           "path": "scripts/compile-referenced-projects.ts",
           "before": "e06df0d09419fbf8ed8abb805a72a9e66ff64a80751628a200340d6c8d1a4601",
-          "after": "bfcfd97edfb975d38e0948c6d459bbd674a755aebc9edf1b39490a7fd4d02eee"
+          "after": "4f55ea7e8f610c269a51827f08ffb17b1c49001beeb2197aae7e048e23824b56"
         }
       ]
     },

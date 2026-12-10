@@ -150,13 +150,14 @@ export function buildGates(
   }
   if (scope !== 'artifacts') {
     for (const face of ['host', 'client'] as const) {
+      const predecessor = scope === 'complete' && face === 'host' ? 'host-bundle' : `${face}-src`
       gates.push({
         id: `${face}-check`,
         label: `${face} aggregate check`,
         displayCommand: compilerDisplayCommand(compiler, `${scope === 'typecheck' ? '-b' : '-p'} tsconfig.${face}.json`),
         command: process.execPath,
         args: implementationArgs(compiler, scope === 'typecheck' ? aggregateBuildArgs(face) : aggregateCheckArgs(face)),
-        needs: scope === 'check' ? [] : [`${face}-src`],
+        needs: scope === 'check' ? [] : [predecessor],
         env,
       })
     }

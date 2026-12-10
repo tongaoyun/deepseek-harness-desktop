@@ -3,7 +3,6 @@
  * 完全一致（缺 key 或多余 key 均为编译错误）。模板占位符使用平台约定的
  * {word} 形式（locale 服务 translate 以 /\{(\w+)\}/g 替换）。
  */
-import { EN_DIVISION, ZH_DIVISION } from '../names.ts'
 import { customEn, customZh } from './custom-locales.ts'
 
 /** 简体中文词条（key 集真相源）。 */
@@ -15,7 +14,6 @@ export const zh = {
   'custom.importHint': '选择 AgentSpec 目录或 ZIP，导入后核对并保存。创建新专家请使用对话创建。',
   'custom.importPackage': '导入专家包',
   'creation.expert': '创建专家',
-  'creation.team': '创建专家团',
   'creation.expertPrompt': '帮我创建一个「……」专家，擅长「……」。我的行业背景和相关经验是：\n\n请通过对话了解需求，生成专家说明及所需参考资料，确认后直接保存到我的专家。',
   'creation.teamPrompt': '帮我创建一个专家团，用于「……」。请通过对话了解目标，从现有专家中选择成员并设计分工、交付要求和主理人规则，确认后直接保存到我的专家团。',
   'bulk.enable': '启用当前列表',
@@ -50,11 +48,9 @@ export const zh = {
   'settings.filter.category': '分类',
   'settings.filter.status': '状态',
   'settings.filter.allStatuses': '全部状态',
-  'settings.filter.allSources': '全部来源',
   'settings.filter.allCategories': '全部分类',
   'settings.search': '搜索',
   'settings.search.placeholder': '搜索专家、职责或领域',
-  'settings.search.clear': '清除搜索',
   'settings.viewPrompt': '查看',
   'settings.viewPromptTitle': '查看提示词',
   'settings.promptTitle': '{name} 的提示词',
@@ -69,21 +65,6 @@ export const zh = {
   'btn.refresh': '刷新',
   'summary.enabledPrefix': '已启用',
   'button.title': '召唤专家',
-  'division.orders': ZH_DIVISION['orders'],
-  'division.catalog': ZH_DIVISION['catalog'],
-  'division.supply-chain': ZH_DIVISION['supply-chain'],
-  'division.warehouse': ZH_DIVISION['warehouse'],
-  'division.logistics': ZH_DIVISION['logistics'],
-  'division.finance': ZH_DIVISION['finance'],
-  'division.marketplace': ZH_DIVISION['marketplace'],
-  'division.marketing': ZH_DIVISION['marketing'],
-  'division.analytics': ZH_DIVISION['analytics'],
-  'division.product': ZH_DIVISION['product'],
-  'division.engineering': ZH_DIVISION['engineering'],
-  'division.testing': ZH_DIVISION['testing'],
-  'division.support': ZH_DIVISION['support'],
-  'division.company': ZH_DIVISION['company'],
-  'division.specialized': ZH_DIVISION['specialized'],
 } satisfies Record<string, string>
 
 /** agency 命名空间词条 key 联合。 */
@@ -98,7 +79,6 @@ export const en = {
   'custom.importHint': 'Choose an AgentSpec directory or ZIP, then review and save. Use chat to create a new expert.',
   'custom.importPackage': 'Import expert package',
   'creation.expert': 'Create expert',
-  'creation.team': 'Create team',
   'creation.expertPrompt': 'Help me create an expert in […]. My background and experience: […]. Clarify my needs in chat, generate the instructions and reference files, then save to Mine after confirmation.',
   'creation.teamPrompt': 'Help me create an expert team for […]. Clarify the goal in chat, select existing experts and design duties, deliverables and coordinator rules, then save to Mine after confirmation.',
   'bulk.enable': 'Enable current list',
@@ -133,11 +113,9 @@ export const en = {
   'settings.filter.category': 'Category',
   'settings.filter.status': 'Status',
   'settings.filter.allStatuses': 'All statuses',
-  'settings.filter.allSources': 'All sources',
   'settings.filter.allCategories': 'All categories',
   'settings.search': 'Search',
   'settings.search.placeholder': 'Search experts, roles, or domains',
-  'settings.search.clear': 'Clear search',
   'settings.viewPrompt': 'View',
   'settings.viewPromptTitle': 'View prompt',
   'settings.promptTitle': 'Prompt for {name}',
@@ -152,19 +130,4 @@ export const en = {
   'btn.refresh': 'Refresh',
   'summary.enabledPrefix': 'Enabled',
   'button.title': 'Summon expert',
-  'division.orders': EN_DIVISION['orders'],
-  'division.catalog': EN_DIVISION['catalog'],
-  'division.supply-chain': EN_DIVISION['supply-chain'],
-  'division.warehouse': EN_DIVISION['warehouse'],
-  'division.logistics': EN_DIVISION['logistics'],
-  'division.finance': EN_DIVISION['finance'],
-  'division.marketplace': EN_DIVISION['marketplace'],
-  'division.marketing': EN_DIVISION['marketing'],
-  'division.analytics': EN_DIVISION['analytics'],
-  'division.product': EN_DIVISION['product'],
-  'division.engineering': EN_DIVISION['engineering'],
-  'division.testing': EN_DIVISION['testing'],
-  'division.support': EN_DIVISION['support'],
-  'division.company': EN_DIVISION['company'],
-  'division.specialized': EN_DIVISION['specialized'],
 } satisfies Record<AgencyKey, string>
