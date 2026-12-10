@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { app, dialog, safeStorage, screen, shell } from 'electron'
 import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
-import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
+import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_COPY, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
 import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
@@ -20,7 +20,6 @@ import { inferenceProfile } from './inference-profile.ts'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
-import { waitForNativeDialog } from './native-dialog.ts'
 function deepseekHarnessAuthenticationPage(): string {
   const copy = EMPLOYEE_AUTH_COPY.zh
   const html = `<!doctype html>
@@ -117,7 +116,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   const libraryUploads = new LibraryUploads(() => productBridge.getSession().employeeId, async (signal, mode) => {
     const window = context.getWindow()
     const options: import('electron').OpenDialogOptions = { properties: mode === 'folder' ? ['openDirectory'] : ['openFile', 'multiSelections'] }
-    const selected = await waitForNativeDialog(() => window
+    const selected = await waitForProductOperation(() => window
       ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options), signal)
     return selected.canceled ? undefined : selected.filePaths
   }, libraryFilePolicy.uploadMaxBytes, libraryFilePolicy.transferLifetimeMs, (payload, signal) => context.requestHost('product', 'library.files.archive.read', payload, signal, libraryFilePolicy.fileRequestTimeoutMs))
@@ -260,7 +259,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           window.show()
           window.focus()
         }
-        const result = await waitForNativeDialog(() => window && !window.isDestroyed()
+        const result = await waitForProductOperation(() => window && !window.isDestroyed()
           ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options), lifecycle.signal).catch((error: unknown) => {
           if (!lifecycle.signal.aborted) throw error
           return { response: 1 }

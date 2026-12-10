@@ -2,11 +2,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { decodeCanonicalBase64, readLibraryEntry, recordLibraryAccess, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
+import { decodeCanonicalBase64, readLibraryEntry, recordLibraryAccess, waitForProductOperation, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
 import type { LibraryFilePolicy } from './library-file-policy.ts'
-import { waitForNativeDialog } from './native-dialog.ts'
 import { resolveDragFileName } from '@deepseek-ai/dsh-util-file-drag'
 import { isOfficePreviewExtension } from '@deepseek-ai/dsh-office-kit/types'
 
@@ -145,7 +144,7 @@ export class LibraryFiles {
       }
       const entry = await this.original(api, source, employeeId, true, signal)
       try {
-        const destination = await waitForNativeDialog(() => this.options.saveDialog(entry.source.exportFilename), signal)
+        const destination = await waitForProductOperation(() => this.options.saveDialog(entry.source.exportFilename), signal)
         signal.throwIfAborted()
         if (destination === undefined) return { cancelled: true }
         await this.reauthorize(entry, api, employeeId, signal)
