@@ -1,5 +1,5 @@
 /** Credential-free, additive company model composition. */
-import { COMPANY_MODEL_KEY } from '@deepseek-harness/product/protocol'
+import { COMPANY_MODEL_KEY, companyModelProvider } from '@deepseek-harness/product/protocol'
 import type { ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 
 /** Add company routes without replacing native providers or user configuration.
@@ -8,7 +8,7 @@ import type { ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
  * @returns Loader patch rows containing only model and endpoint metadata.
  */
 export function inferenceProfile(bootstrap: ProductRuntimeBootstrap, defaultPlugin: string) {
-  const generic = bootstrap.models.filter(model => !model.startsWith('deepseek-'))
+  const generic = bootstrap.models.filter(model => companyModelProvider(model) === 'product-gateway')
   const gateway = generic.length > 0 ? [{
     id: 'llm-pi-ai-product-gateway', name: '@deepseek-ai/dsh-llm-pi-ai/provider',
     config: { provider: 'product-gateway', displayName: 'Enterprise models', api: 'openai-completions',

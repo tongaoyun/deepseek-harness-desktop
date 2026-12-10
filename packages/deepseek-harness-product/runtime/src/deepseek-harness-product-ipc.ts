@@ -19,7 +19,7 @@ interface PendingRequest {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: Error) => void
   readonly timer: ReturnType<typeof setTimeout>
-  readonly removeAbort?: () => void
+  readonly abortListener: Disposable | undefined
 }
 
 /** Private product RPC client over the Electron parent IPC channel. */
@@ -50,11 +50,10 @@ export class DeepSeekHarnessProductIpc {
         this.failRequest(requestId, new Error(`deepseek-harness product: ${method} timed out`), true)
       }, timeoutMs ?? PRODUCT_REQUEST_TIMEOUT_MS)
       timer.unref()
-      let listener: Disposable | undefined
-      this.pending.set(requestId, { resolve, reject, timer, removeAbort: () => { listener?.[Symbol.dispose]() } })
-      if (signal !== undefined) listener = addAbortListener(signal, () => {
+      const abortListener = signal === undefined ? undefined : addAbortListener(signal, () => {
         this.failRequest(requestId, signal.reason instanceof Error ? signal.reason : new Error('deepseek-harness product: request cancelled'), true)
       })
+      this.pending.set(requestId, { resolve, reject, timer, abortListener })
       try {
         process.send?.({ type: 'extension-invoke', namespace: 'product', requestId, method, payload }, (error) => {
           if (error != null) this.failRequest(requestId, error)
@@ -69,11 +68,8 @@ export class DeepSeekHarnessProductIpc {
    */
   handle(message: unknown): boolean {
     if (!isProductResultMessage(message)) return false
-    const pending = this.pending.get(message.requestId)
+    const pending = this.takeRequest(message.requestId)
     if (pending === undefined) return true
-    clearTimeout(pending.timer)
-    pending.removeAbort?.()
-    this.pending.delete(message.requestId)
     if (message.error === undefined) pending.resolve(message.result)
     else pending.reject(message.failure === undefined ? new Error(message.error)
       : new ProductError(message.failure.code, message.failure.message, message.failure.retryable, message.failure.resources))
@@ -91,12 +87,19 @@ export class DeepSeekHarnessProductIpc {
     }
   }
 
-  private failRequest(requestId: string, error: Error, cancel = false): void {
+  private takeRequest(requestId: string): PendingRequest | undefined {
     const pending = this.pending.get(requestId)
+    if (pending !== undefined) {
+      this.pending.delete(requestId)
+      clearTimeout(pending.timer)
+      pending.abortListener?.[Symbol.dispose]()
+    }
+    return pending
+  }
+
+  private failRequest(requestId: string, error: Error, cancel = false): void {
+    const pending = this.takeRequest(requestId)
     if (pending === undefined) return
-    clearTimeout(pending.timer)
-    pending.removeAbort?.()
-    this.pending.delete(requestId)
     pending.reject(error)
     if (cancel) this.cancel(requestId)
   }

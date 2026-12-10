@@ -9,7 +9,7 @@ import { SettingsConflictError } from '@deepseek-ai/dsh-settings'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { credentialRef, normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { catalogModelInfo, registerDeepSeekProvider, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
-import { COMPANY_MODEL_KEY } from '@deepseek-harness/product/protocol'
+import { COMPANY_MODEL_KEY, companyModelProvider } from '@deepseek-harness/product/protocol'
 import z from '@deepseek-ai/schemastery'
 
 interface Options { baseURL: string; models: [string, ...string[]] }
@@ -43,7 +43,7 @@ export function apply(ctx: Context, config: Options): void {
       throw error
     }
   }
-  const deepseek = config.models.filter(model => model.startsWith('deepseek-'))
+  const deepseek = config.models.filter(model => companyModelProvider(model) === 'product-deepseek')
   ctx.llm.registerConfigurableProviders([
     { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
   ])
@@ -62,18 +62,17 @@ export function apply(ctx: Context, config: Options): void {
     })
   } else ctx.effect(() => ctx.settings.configure({ auto: false }), 'product-inference.settings')
   const first = config.models[0]
-  const fallback = { provider: first.startsWith('deepseek-') ? 'product-deepseek' : 'product-gateway', model: first }
-  const available = async (selection: { provider: string; model: string }): Promise<boolean> => {
+  const fallback = { provider: companyModelProvider(first), model: first }
+  const available = async (selection: { provider: string; model: string }, saved: unknown): Promise<boolean> => {
     signal.throwIfAborted()
-    if (!ctx.llm.listProviders().some(provider => provider.id === selection.provider)) return false
-    const defaults = ctx.settings.describe().find(row => row.ns === 'agent-default-model')
-    const saved = defaults?.user
     const nativePlaceholder = selection.provider === 'deepseek-official' && saved !== undefined
       && typeof saved === 'object' && saved !== null && !('provider' in saved) && !('model' in saved)
     // Native discovery hides the API-key route's catalog until its credential exists.
-    if (nativePlaceholder && (await wait(() => ctx.llm.listModels(selection.provider))).length === 0) return false
-    try { await wait(() => ctx.llm.resolveModelInfo(selection.provider, selection.model, signal)); return true }
-    catch (error) {
+    try {
+      if (nativePlaceholder && (await wait(() => ctx.llm.listModels(selection.provider))).length === 0) return false
+      await wait(() => ctx.llm.resolveModelInfo(selection.provider, selection.model, signal))
+      return true
+    } catch (error) {
       if (signal.aborted) throw error
       if (error instanceof LlmError && ['NO_ADAPTER', 'UNKNOWN_MODEL'].includes(error.code)) return false
       if (nativePlaceholder && error instanceof LlmError && error.code === 'MISSING_CREDENTIAL') return false
@@ -86,7 +85,7 @@ export function apply(ctx: Context, config: Options): void {
     const defaults = ctx.settings.describe().find(row => row.ns === 'agent-default-model')
     if (defaults === undefined) throw new Error('Default model settings are unavailable')
     const previous = ctx.agentDefaultModel.currentSelection()
-    if (await available(previous)) return
+    if (await available(previous, defaults.user)) return
     signal.throwIfAborted()
     const current = ctx.agentDefaultModel.currentSelection()
     if (current.provider !== previous.provider || current.model !== previous.model

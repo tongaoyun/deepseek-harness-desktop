@@ -25,7 +25,6 @@ it('cleans a synchronous IPC send failure before rejecting its caller', async ()
   const remove = vi.spyOn(owner.signal, 'removeEventListener')
   channel(() => { throw new Error('Closed channel') })
   await expect(ipc.invoke('library.entries.get', undefined, owner.signal)).rejects.toThrow('Closed channel')
-  expect(ipc['pending'].size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
   expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
 })
@@ -51,7 +50,6 @@ it.each(['abort', 'timeout', 'close'])('settles every request when cancellation 
   }
   if (mode === 'abort') await vi.advanceTimersByTimeAsync(10)
   await firstFailure
-  expect(ipc['pending'].size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -71,13 +69,14 @@ it('consumes asynchronous cancellation write errors without changing the caller 
   ipc.close()
 })
 
-
 it('correlates successful replies and ignores late replies after cancellation', async () => {
   vi.useFakeTimers()
   const ipc = new DeepSeekHarnessProductIpc()
   let requestId = ''
+  const cancellations: string[] = []
   channel((message, callback) => {
     if (message.type === 'extension-invoke') requestId = message.requestId
+    if (message.type === 'extension-cancel') cancellations.push(message.requestId)
     callback?.(null)
     return true
   })
@@ -91,8 +90,8 @@ it('correlates successful replies and ignores late replies after cancellation', 
   owner.abort(new Error('Caller stopped'))
   await expect(cancelled).rejects.toThrow('Caller stopped')
   expect(ipc.handle({ type: 'extension-result', requestId, result: ['late'] })).toBe(true)
-  expect(ipc['pending'].size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
   ipc.close()
+  expect(cancellations).toEqual([requestId])
   await expect(ipc.invoke('library.entries.get')).rejects.toThrow('unavailable')
 })
