@@ -1,6 +1,7 @@
 import { teamText } from './team-i18n.ts';
 import type { ExpertSummary } from './expert-contract.ts';
-import { localizedExpertName, type LocaleId } from './i18n.ts';
+import type { LocaleId } from './i18n.ts';
+import { localizedExpertName } from './names.ts';
 import { teamCollaboration } from './team-collaboration.ts';
 import { effectiveCoordinator, executableTeamSchema, teamHasPinnedMembers, type ExpertTeam, } from './team-contract.ts';
 interface PreparedMember {

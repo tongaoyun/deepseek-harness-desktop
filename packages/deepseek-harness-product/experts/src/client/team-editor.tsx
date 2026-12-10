@@ -1,6 +1,7 @@
+import { localizedExpertName, localizedExpertDescription } from '../names.ts';
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
 import { expertSearchKeys } from './catalog-search.ts';
-import { useTeamLocale, localizedExpert, localizedExperts } from './team-locale.ts';
+import { useTeamLocale } from './team-locale.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto';
 import { LibraryEditorFooter, useLibraryUnloadGuard, useLibraryRemovalFocus } from './library-ui.tsx';
@@ -8,10 +9,10 @@ import React from 'react';
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot, } from '../team-contract.ts';
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts';
 import { Button, Input } from './plugin-ui.ts';
-import { SegmentedControl, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { SegmentedControl, focusWithoutRing, IconPlusOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { CategorySelect } from './category-select.ts';
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories';
-import { TeamDialog, TeamConfirm, Avatar, IconPlus, IconTrash, IconRefresh, IconSearch, } from './team-shared.tsx';
+import { TeamDialog, TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx';
 import { TeamDetails } from './team-ui.tsx';
 import { filterTeamMemberCandidates, type TeamMemberPickerStatus } from './team-member-picker.ts';
 
@@ -98,7 +99,7 @@ function MemberPicker(props: {
         </div>
         <div className="aag-field aag-field-search">
           <div className="aag-search-wrap">
-            <Input ref={search} className="aag-search" aria-label={props.tx("搜索团队成员")} data-modal-autofocus autoComplete="off" spellCheck={false} placeholder={props.tx("搜索专家、职责或领域")} icon={<IconSearch size={16}/>} value={props.query} onFocus={() => setFocused(null)} onChange={(event) => props.onQuery(event.target.value)}/>
+            <Input ref={search} className="aag-search" aria-label={props.tx("搜索团队成员")} data-modal-autofocus autoComplete="off" spellCheck={false} placeholder={props.tx("搜索专家、职责或领域")} icon={<IconSearchOutlineMedium size={16}/>} value={props.query} onFocus={() => setFocused(null)} onChange={(event) => props.onQuery(event.target.value)}/>
           </div>
         </div>
       </div>
@@ -112,12 +113,12 @@ function MemberPicker(props: {
         }}>
         {matches.length === 0 ? <p className="agt-help">{props.tx("没有匹配的专家")}</p> : <div style={{ height: matches.length * PICKER_ROW, position: 'relative' }}>
           {[...shown].sort((left, right) => left - right).map((index) => {
-            const expert = localizedExpert(matches[index]!, props.locale)
+            const expert = matches[index]!
             return <button ref={expert.slug === focused ? candidateFocus : undefined} type="button" className="agt-picker-row" key={expert.slug} data-expert-slug={expert.slug} style={{ position: 'absolute', top: index * PICKER_ROW, left: 0, right: 0, height: PICKER_ROW }} onClick={() => props.onPick(expert)}>
             <Avatar expert={expert} size={40}/>
             <span>
-              <strong>{expert.name}</strong>
-              <small>{resolveContentCategory(expert.division)[props.locale]} · {expert.description}</small>
+              <strong>{localizedExpertName(expert, props.locale)}</strong>
+              <small>{resolveContentCategory(expert.division)[props.locale]} · {localizedExpertDescription(expert, props.locale)}</small>
             </span>
           </button>})}
         </div>}
@@ -152,8 +153,6 @@ export function TeamEditor(props: {
 }) {
     const { locale, tx } = useTeamLocale();
 
-    const catalogExperts = props.experts;
-    props = { ...props, experts: localizedExperts(catalogExperts, locale) };
     const [draft, setDraft] = React.useState<TeamInput>(() => structuredClone(props.initial ?? fresh(tx)));
     const [exampleKeys, setExampleKeys] = React.useState(() => draft.examples.map(() => randomUUID()));
     const memberButtons = React.useRef(new Map<string, HTMLButtonElement>());
@@ -347,11 +346,11 @@ export function TeamEditor(props: {
                 setPickerStatus('enabled');
                 setPicker(-1);
             }}>
-                      <IconPlus />{tx("添加成员")}</Button>
+                      <IconPlusOutlineMedium />{tx("添加成员")}</Button>
                   </div>
                   {draft.members.map((m, i) => {
                 const member = props.experts.find((e) => e.slug === m.expertSlug)
-                const memberName = member?.name ?? tx("成员已失效")
+                const memberName = member ? localizedExpertName(member, locale) : tx("成员已失效")
                 return (<div className="agt-edit-member" key={m.expertSlug}>
                       <div className="agt-row">
                         <Avatar expert={member}/>
@@ -363,7 +362,7 @@ export function TeamEditor(props: {
                     setPickerStatus('enabled');
                     setPicker(i);
                 }}>
-                          <IconRefresh />
+                          <IconRefreshOutlineMedium />
                         </Button>
                         <Button ref={(node) => { if (node) memberButtons.current.set(m.expertSlug, node); else memberButtons.current.delete(m.expertSlug) }}
                           className="aag-icon-btn" danger title={tx("删除成员 {0}", [memberName])} aria-label={tx("删除成员 {0}", [memberName])} onClick={() => {
@@ -372,7 +371,7 @@ export function TeamEditor(props: {
                     if (target) focusWithoutRing(target, { preventScroll: true });
                     patch({ members: draft.members.filter((_, n) => n !== i) });
                 }}>
-                          <IconTrash />
+                          <IconTrashOutlineMedium />
                         </Button>
                       </div>
                       <label className="aag-custom-field">
@@ -426,7 +425,7 @@ export function TeamEditor(props: {
                       }}
                     />
                     <Button onClick={() => setConfirm('restore')}>
-                      <IconRefresh />{tx("恢复团队模板")}</Button>
+                      <IconRefreshOutlineMedium />{tx("恢复团队模板")}</Button>
                   </div>
                   <Input.TextArea name="coordinatorPrompt" className="agt-prompt" aria-label={tx("主理人提示词正文")} readOnly={draft.coordinatorMode === 'template'} value={effectiveCoordinator(draft, locale)} onChange={(e) => patch({ coordinatorPrompt: e.target.value })}/>
                   <p className="agt-help">{tx("目标、约束、成员分工和交付要求会自动加入，无需重复填写。")}<span className="agt-count">
@@ -455,7 +454,7 @@ export function TeamEditor(props: {
                     setExampleKeys(keys => [...keys, key]);
                     patch({ examples: [...draft.examples, ''] });
                 }}>
-                    <IconPlus />{tx("添加示例")}</Button>
+                    <IconPlusOutlineMedium />{tx("添加示例")}</Button>
                 </>)}
             </fieldset>
             {needsReview && (<section ref={reviewArea} className="aag-custom-review">
@@ -474,7 +473,7 @@ export function TeamEditor(props: {
                         <p>{tx("共同约束：")}{latestTeam.constraints || tx("未设置")}</p>
                         <p>{tx("交付要求：")}{latestTeam.deliveryRequirements}</p>
                         {latestTeam.members.map((member) => (<p key={member.expertSlug}>
-                            {props.experts.find((expert) => expert.slug === member.expertSlug)?.name ?? tx("成员已失效")}
+                            {teamMemberName(props.experts, member.expertSlug, locale) ?? tx("成员已失效")}
                             ：{member.duty}。{member.instructions}
                           </p>))}
                         <Input.TextArea aria-label={tx("最新主理人提示词")} readOnly value={effectiveCoordinator(latestTeam, locale)} rows={8}/>
@@ -492,7 +491,7 @@ export function TeamEditor(props: {
       {confirm && (<TeamConfirm busy={busy} error={error} cancelLabel={confirm === 'discard' ? tx("继续编辑") : tx("取消")} title={confirm === 'discard'
                 ? tx("放弃未保存修改？") : confirm === 'restore'
                 ? tx("恢复团队模板？") : tx("启用团队成员")} description={confirm === 'enable'
-                ? tx("同时启用：{0}。停用团队时不会停用这些专家。", [missing.map((e) => e.name).join(locale === 'en' ? ', ' : '、')]) : confirm === 'restore'
+                ? tx("同时启用：{0}。停用团队时不会停用这些专家。", [missing.map((e) => localizedExpertName(e, locale)).join(locale === 'en' ? ', ' : '、')]) : confirm === 'restore'
                 ? tx("只恢复主理人规则，不修改成员分工、目标或交付要求。") : tx("未保存的表单改动将丢弃。")} label={confirm === 'discard'
                 ? tx("放弃修改") : confirm === 'restore'
                 ? tx("确认恢复") : tx("启用团队及所需成员")} danger={confirm !== 'enable'} onCancel={() => setConfirm(null)} onConfirm={() => {
@@ -506,12 +505,13 @@ export function TeamEditor(props: {
                 else
                     void submit(true, true);
             }} />)}
-      {picker !== null && (<MemberPicker experts={catalogExperts} locale={locale} query={query} source={pickerSource} division={pickerDivision} status={pickerStatus} enabled={props.enabledExperts} taken={draft.members} replacing={picker} tx={tx} onQuery={setQuery} onSource={setPickerSource} onDivision={setPickerDivision} onStatus={setPickerStatus} close={() => setPicker(null)} onPick={(expert) => {
+      {picker !== null && (<MemberPicker experts={props.experts} locale={locale} query={query} source={pickerSource} division={pickerDivision} status={pickerStatus} enabled={props.enabledExperts} taken={draft.members} replacing={picker} tx={tx} onQuery={setQuery} onSource={setPickerSource} onDivision={setPickerDivision} onStatus={setPickerStatus} close={() => setPicker(null)} onPick={(expert) => {
             selectedMember.current = expert.slug;
+            const description = localizedExpertDescription(expert, locale);
             const member = {
                 expertSlug: expert.slug,
-                duty: expert.description.slice(0, 100) || tx("提供本专业分析"),
-                instructions: expert.description || tx("从自身专业角度分析任务，给出结论、依据和建议。"),
+                duty: description.slice(0, 100) || tx("提供本专业分析"),
+                instructions: description || tx("从自身专业角度分析任务，给出结论、依据和建议。"),
             };
             patch({
                 members: picker === -1

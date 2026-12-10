@@ -9,9 +9,8 @@ import { LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibrary
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Button, Input } from './plugin-ui.ts'
 import { SegmentedControl, SegmentedTabs, StateDot, focusWithoutRing, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium, IconPlusOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard } from './library-ui.tsx'
-import { IconPlus } from './team-shared.tsx'
 import type { AgencyTeamsRemote } from './remote.ts'
 import { TeamsPanel, type TeamRemote } from './team-ui.tsx'
 import { TEAM_CSS } from './team-style.ts'
@@ -21,7 +20,7 @@ import { confirmTeamAction } from './team-confirmation.tsx'
 import { TeamLocaleContext } from './team-locale.ts'
 import { teamText } from '../team-i18n.ts'
 import type { ExpertTeam, TeamSnapshot } from '../team-contract.ts'
-import type { CatalogState } from './catalog.ts'
+import type { CatalogState, ExpertView } from './catalog.ts'
 import { PromptDialog } from "./prompt-dialog.ts";
 import React from 'react'
 import { CategorySelect } from './category-select.ts'
@@ -39,7 +38,7 @@ import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-ty
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import { EXPERT_DIVISION_ORDER } from '../names.ts'
+import { EXPERT_DIVISION_ORDER, localizedExpertName, localizedExpertDescription } from '../names.ts'
 import { expertAvatarIndexForDivision, expertAvatarUrl } from './expert-avatar.ts'
 import { zh, en, type AgencyKey } from './locales.ts'
 import { TYPERT_REMOTE } from './remote.ts'
@@ -63,25 +62,6 @@ const NS = 'agency'
 type ClientContext = CordisClientContext
 
 
-const DIVISION_ORDER = EXPERT_DIVISION_ORDER
-
-interface ExpertView {
-  readonly slug: string
-  readonly name: string
-  readonly nameEn: string
-  readonly emoji: string
-  readonly division: string
-  readonly divisionZh: string
-  readonly divisionEn: string
-  readonly description: string
-  readonly descriptionEn: string
-  readonly conflict?: boolean
-  readonly company?: boolean
-  readonly teamMember?: boolean
-  readonly custom?: boolean
-  readonly avatar?: number
-}
-
 interface ExpertGroup<T extends ExpertView> {
   readonly division: string
   readonly divisionZh: string
@@ -95,9 +75,7 @@ export function compareExpertName(
   b: { readonly name: string; readonly nameEn: string },
   active: 'zh' | 'en',
 ): number {
-  const left = active === 'en' ? a.nameEn : a.name
-  const right = active === 'en' ? b.nameEn : b.name
-  return left.localeCompare(right, active === 'en' ? 'en' : 'zh')
+  return localizedExpertName(a, active).localeCompare(localizedExpertName(b, active), active)
 }
 
 function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, active: 'zh' | 'en'): ExpertGroup<T>[] {
@@ -108,7 +86,7 @@ function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, active: '
     arr.push(e)
     groups.set(division, arr)
   }
-  return DIVISION_ORDER.filter((d) => groups.has(d)).map((d) => ({
+  return EXPERT_DIVISION_ORDER.filter((d) => groups.has(d)).map((d) => ({
     division: d,
     divisionZh: resolveContentCategory(d).zh,
     experts: (groups.get(d) ?? []).slice().sort((a, b) => compareExpertName(a, b, active)),
@@ -117,7 +95,7 @@ function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, active: '
 
 /** 目录分类筛选值：空值表示全部，企业分类按业务流程排列。 */
 export function expertDivisionFilterValues(): string[] {
-  return ['', ...DIVISION_ORDER]
+  return ['', ...EXPERT_DIVISION_ORDER]
 }
 
 /** 将已启用专家稳定地移到前面，两组内部顺序不变且不修改输入数组。 */
@@ -147,19 +125,6 @@ export function sortExpertsByOrder<T extends { readonly slug: string }>(
   })
 }
 
-/** 按当前 locale 取专家显示名：en 用花名册英文名，其余用中文名。 */
-function displayName(e: ExpertView, active: 'zh' | 'en'): string {
-  return active === 'en' ? e.nameEn : e.name
-}
-
-/** 候选名称只保留专家名。选择菜单使用头像，不再把 emoji 写进可见文字。 */
-export function inputTriggerCandidateName(
-  expert: Pick<ExpertView, 'name' | 'nameEn'>,
-  active: 'zh' | 'en',
-): string {
-  return active === 'en' ? expert.nameEn : expert.name
-}
-
 /** 统一生成宿主可识别的专家提及文本，避免重复 @ 或将展示 emoji 写入草稿。 */
 export function formatExpertMention(name: string): string {
   return `@${name.trim().replace(/^@+/, '')}`
@@ -178,7 +143,7 @@ export function buildExpertMentionLexicon(
 ): string[] {
   return experts
     .filter((expert) => enabled.has(expert.slug))
-    .map((expert) => active === 'en' ? expert.nameEn : expert.name)
+    .map((expert) => localizedExpertName(expert, active))
 }
 
 /** 按当前语言显示预设分类，其他分区归入“其他”。 */
@@ -201,7 +166,7 @@ export function buildExpertReference(
   expert: Pick<ExpertView, 'slug' | 'name' | 'nameEn'>,
   active: 'zh' | 'en',
 ): ExpertReference {
-  const name = active === 'en' ? expert.nameEn : expert.name
+  const name = localizedExpertName(expert, active)
   return {
     source: PLUGIN_ID,
     ref: expert.slug,
@@ -212,23 +177,18 @@ export function buildExpertReference(
 }
 
 /** 名册更新后仍可发送旧草稿，但不向用户或模型泄露已失效的内部标识。 */
-export function expertMentionFromReference(slug: string, active: 'zh' | 'en', experts: readonly ExpertView[] = []): string {
+export function expertMentionFromReference(slug: string, active: 'zh' | 'en', experts: readonly Pick<ExpertView, 'slug' | 'name' | 'nameEn'>[] = []): string {
   const expert = experts.find((item) => item.slug === slug)
   if (expert === undefined) {
     return active === 'en'
       ? '@Removed expert (please reselect)\u00A0'
       : '@已移除专家（请重新选择）\u00A0'
   }
-  return formatExpertMentionInsertion(displayName(expert, active))
-}
-
-/** 按当前 locale 取专家简介：en 用原始英文描述（缺失时回退中文），其余用中文描述。 */
-function displayDescription(e: ExpertView, active: 'zh' | 'en'): string {
-  return active === 'en' && e.descriptionEn !== '' ? e.descriptionEn : e.description
+  return formatExpertMentionInsertion(localizedExpertName(expert, active))
 }
 
 // @ 菜单里使用稳定分区 ID；这里放开名称列，让带图标的专家名称整行显示。
-const EXPERT_MENU_ITEM_SELECTORS = DIVISION_ORDER
+const EXPERT_MENU_ITEM_SELECTORS = EXPERT_DIVISION_ORDER
   .map((division) => inputTriggerSourceId(division))
   .map((name) => `[role="listbox"] div[data-source=${JSON.stringify(name)}] ~ button`)
 const MENU_NAME_OVERRIDE = EXPERT_MENU_ITEM_SELECTORS
@@ -330,11 +290,6 @@ export const CSS = PLUGIN_UI_CSS + TEAM_CSS + COMPOSER_CSS + SETTINGS_CSS + CARD
 type AgencyAgentsRemoteApi = AgencyCatalogRemote & Partial<AgencyTeamsRemote>
   & Pick<TypertRemoteNamespaceMap['agencyAgents'], 'setEnabled' | 'getPrompt'>
 
-interface EnabledState {
-  readonly enabled: ReadonlySet<string>
-  readonly revision: number
-  readonly experts: readonly ExpertView[]
-}
 
 class ExpertUnavailableError extends Error {}
 
@@ -375,7 +330,7 @@ export function writeErrorMessage(
  * @param signal Optional cancellation for the initiating operation.
  * @returns Accepted selection in the current catalog.
  */
-export async function writeEnabled(remote: AgencyAgentsRemoteApi, cache: ExpertClientState, enabled: ReadonlySet<string>, expectedRevision: number, signal?: AbortSignal): Promise<EnabledState> {
+export async function writeEnabled(remote: AgencyAgentsRemoteApi, cache: ExpertClientState, enabled: ReadonlySet<string>, expectedRevision: number, signal?: AbortSignal): Promise<CatalogState> {
   const lifetime = signal ? AbortSignal.any([signal, cache.catalog.signal]) : cache.catalog.signal
   lifetime.throwIfAborted()
   const result = await remote.setEnabled([...enabled], expectedRevision, lifetime)
@@ -500,7 +455,7 @@ export function insertSelectedExpert(
   slug: string,
   active: 'zh' | 'en',
   insertReference: ((reference: ReferenceInsert) => boolean) | undefined,
-  experts: readonly ExpertView[] = [],
+  experts: readonly Pick<ExpertView, 'slug' | 'name' | 'nameEn'>[] = [],
 ): boolean {
   const expert = experts.find((item) => item.slug === slug)
   return expert !== undefined && insertReference?.(buildExpertReference(expert, active)) === true
@@ -615,7 +570,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       await catalogRead.current?.promise
       if (request !== epoch.current || signal.aborted) return
       // 使用当前快照的修订号写入；冲突后刷新并交还用户重试，不静默覆盖。
-      let current: EnabledState = props.cache.catalog.getSnapshot()
+      let current: CatalogState = props.cache.catalog.getSnapshot()
       const expert = current.experts.find(item => item.slug === slug)
       if (expert === undefined || expert.conflict) throw new ExpertUnavailableError()
       if (!current.enabled.has(slug)) {
@@ -796,7 +751,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     setReloading(false)
     return () => { reloadEpoch.current++ }
   }, [props.remote, props.cache])
-  const [state, setState] = React.useState<EnabledState | null>(cached.revision < 0 ? null : cached)
+  const [state, setState] = React.useState<CatalogState | null>(cached.revision < 0 ? null : cached)
   const [initialOrder, setInitialOrder] = React.useState<ReadonlyArray<string> | null>(cached.revision < 0 ? null : sortExpertsByEnabled(cached.experts, cached.enabled).map(expert => expert.slug))
   const [error, setError] = React.useState<ExpertMessage | null>(null)
   const [query, setQuery] = React.useState('')
@@ -843,7 +798,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       if (!signal?.aborted) setError({ failure: cause })
     }
   }
-  const fresh = (): EnabledState | null => {
+  const fresh = (): CatalogState | null => {
     if (state === null) return null
     const latest = props.cache.catalog.getSnapshot()
     return latest.revision < 0 ? null : latest.revision >= state.revision ? latest : state
@@ -862,11 +817,11 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         if (!source.ok) return source
         return props.remote.importExpert(source.value.files, signal)
       }, value => {
-        const original = displayName(expert, props.getActive())
+        const original = localizedExpertName(expert, props.getActive())
         const name = customCopyName(original, ` ${props.getActive() === 'zh' ? '副本' : 'copy'}`, current.experts.flatMap(item => [item.name, item.nameEn]))
         const manifest = value.manifest ? JSON.parse(value.manifest) as Record<string, unknown> : {}
         manifest.worker = { ...(typeof manifest.worker === 'object' && manifest.worker !== null ? manifest.worker : {}), suggested_name: `custom-${crypto.randomUUID()}` }
-        setEditor({ expert: { ...value, slug: undefined, manifest: JSON.stringify(manifest), name, description: displayDescription(expert, props.getActive()).slice(0, 160), division: expert.division,
+        setEditor({ expert: { ...value, slug: undefined, manifest: JSON.stringify(manifest), name, description: localizedExpertDescription(expert, props.getActive()).slice(0, 160), division: expert.division,
           emoji: expert.emoji || DEFAULT_EXPERT_EMOJI, avatar: expertAvatarIndexForDivision(expert.slug, expert.division) }, enabled: false, revision })
       })
     }
@@ -903,7 +858,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   React.useEffect(() => {
     let alive = true
     const signal = props.cache.catalog.signal
-    const applySnapshot = (current: EnabledState): void => {
+    const applySnapshot = (current: CatalogState): void => {
       setState(current)
       setInitialOrder((order) => order ?? sortExpertsByEnabled(current.experts, current.enabled).map((expert) => expert.slug))
     }
@@ -986,7 +941,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   }
 
   const viewPrompt = (expert: ExpertView): void => {
-    withPrompt(expert, (prompt) => { setOpenPrompt({ name: displayName(expert, props.getActive()), prompt }) })
+    withPrompt(expert, (prompt) => { setOpenPrompt({ name: localizedExpertName(expert, props.getActive()), prompt }) })
   }
 
   const nodes: React.ReactNode[] = []
@@ -1045,7 +1000,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     const filterActions = React.createElement('div', { className: 'aag-filter-actions' }, bulkActions,
       source === 'custom' ? React.createElement(Button, { disabled: isSaving || state === null, className: isSaving && state !== null ? 'product-control-pending' : undefined, onClick: () => openEditor() }, props.t('custom.importPackage')) : null,
       props.startCreation ? React.createElement(Button, { variant: 'primary', size: 'sm',
-        icon: React.createElement(IconPlus, { size: 16, 'aria-hidden': true }),
+        icon: React.createElement(IconPlusOutlineMedium, { size: 16, 'aria-hidden': true }),
         onClick: () => props.startCreation?.('expert'),
       }, props.t('creation.expert')) : null)
     if (notice !== null) nodes.push(React.createElement('div', { key: 'notice', className: 'aag-custom-notice', role: 'status' }, props.t(notice)))
@@ -1088,14 +1043,14 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         const avatar = expertAvatarUrl(expert)
         return React.createElement(LibraryCard, {
           key: expert.slug,
-          name: displayName(expert, props.getActive()),
+          name: localizedExpertName(expert, props.getActive()),
           avatar: React.createElement('img', { className: 'aag-expert-avatar', src: avatar, width: 44, height: 44, loading: 'lazy', decoding: 'async', alt: '' }),
           metadata: React.createElement(React.Fragment, null,
             React.createElement('span', { className: 'aag-division-pill' }, inputTriggerSourceName(expert.division, props.getActive())),
             expert.conflict ? React.createElement('span', { className: 'aag-custom-badge', title: props.t('custom.nameConflictHint') }, props.t('custom.nameConflict')) : null,
             expert.company ? React.createElement('span', { className: 'aag-custom-badge' }, props.t('settings.source.company')) : expert.custom ? React.createElement('span', { className: 'aag-custom-badge' }, props.t('custom.source')) : null
           ),
-          description: displayDescription(expert, props.getActive()),
+          description: localizedExpertDescription(expert, props.getActive()),
           enabled: isEnabled, disabled: expert.conflict === true, locked: isSaving,
           pending: savingAction?.kind === 'toggle' && savingAction.slug === expert.slug,
           enabledLabel: props.t('settings.enabled'), disabledLabel: props.t('settings.disabled'),
@@ -1104,7 +1059,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
             { id: 'edit', label: props.t(expert.custom ? 'custom.edit' : 'custom.copy'), shortLabel: props.t(expert.custom ? 'card.edit' : 'card.copy'), icon: React.createElement(expert.custom ? IconEditOutlineMedium : IconCopyOutlineMedium, { size: 16 }), disabled: state === null, onSelect: () => openEditor(expert) },
             ...(expert.custom && 'dshDesktop' in globalThis ? [{ id: 'submit-company', label: props.t('custom.submitCompany'), shortLabel: props.t('card.submit'), disabled: state === null, onSelect: () => {
               document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-                kind: 'expert', name: expert.name, prepare: async (signal: AbortSignal) => {
+                kind: 'expert', name: localizedExpertName(expert, props.getActive()), prepare: async (signal: AbortSignal) => {
                   signal.throwIfAborted()
                   const result = await props.remote.exportExpert(expert.slug, signal)
                   signal.throwIfAborted()
@@ -1153,7 +1108,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       },
     }),
     deleting === null ? null : React.createElement(CustomDeleteDialog, {
-      name: deleting.expert.name, busy: isSaving, error: deleteError === null ? null : expertMessage(deleteError, props.t), t: props.t, close: () => { if (!saving.current) setDeleting(null) }, confirm: () => removeExpert(deleting),
+      name: localizedExpertName(deleting.expert, props.getActive()), busy: isSaving, error: deleteError === null ? null : expertMessage(deleteError, props.t), t: props.t, close: () => { if (!saving.current) setDeleting(null) }, confirm: () => removeExpert(deleting),
     }),
     openPrompt === null ? null : React.createElement(PromptDialog, {
       value: openPrompt, dialogCloseLabel: props.t('dialog.close'), title: props.t('settings.promptTitle', { name: openPrompt.name }), closeLabel: props.t('settings.promptClose'), onClose: () => { preserveActionFocus(); setOpenPrompt(null) },
@@ -1337,7 +1292,7 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
     (props) => React.createElement(AgentsButton, { ...props, remote, cache, getActive }),
   ))
 
-  const expertDivisions = (): string[] => [...new Set([...DIVISION_ORDER, ...cache.catalog.getSnapshot().experts.map(expert => expert.division)])]
+  const expertDivisions = (): string[] => [...new Set([...EXPERT_DIVISION_ORDER, ...cache.catalog.getSnapshot().experts.map(expert => expert.division)])]
   ctx.effect(() => ctx.inputTriggers.registerSource({
     trigger: '@', name: PLUGIN_ID, showGroupTitle: false,
     candidates: async () => [],
@@ -1395,7 +1350,7 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
             return new TextSearchIndex(current.experts.filter(e => e.division === div && enabled.has(e.slug)), expertSearchKeys)
               .search(String(req.query ?? ''))
               .map((e) => ({
-                name: inputTriggerCandidateName(e, getActive()),
+                name: localizedExpertName(e, getActive()),
                 hint: e.slug,
                 section: inputTriggerSourceName(div, getActive()),
               }))

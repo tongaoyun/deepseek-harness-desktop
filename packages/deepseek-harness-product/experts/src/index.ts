@@ -36,8 +36,8 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { EXPERT_DIVISION_ORDER } from './names.ts'
-import { createHostLocaleReader, formatHost, localizedExpertDescription, localizedExpertName, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
+import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from './names.ts'
+import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
 import { isLiveValue, readAgencySettings, readPersonalLibraries, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
 
@@ -271,7 +271,7 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
   if (matches.length === 1) return matches[0]
   if (matches.length > 1) {
     const preview = [...new Set(matches
-      .map((expert) => locale === 'en' ? expert.nameEn ?? expert.name : expert.name))]
+      .map((expert) => localizedExpertName(expert, locale)))]
       .slice(0, 12)
       .join(', ')
     throw new Error(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }))

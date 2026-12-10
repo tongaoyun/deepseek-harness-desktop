@@ -48,17 +48,17 @@
         {
           "path": ".agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml",
           "before": "cf81404a4731fac99ab0f98dd69563049c893e010bf78d7ad7148fe29a9223d0",
-          "after": "01cfc7355f20ba40b095d15019316444af31d358dad1719d31cb9250d4f5d0ca"
+          "after": "ba0f76e83440d79dcd842e66ca1772b782c39f1e8ee235603c84ade0dcb8b1ae"
         },
         {
           "path": ".agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md",
           "before": "4ca5b47633d762d347108d8d4c84a5d2b3060da92a4fb989b5233b0a21f3fc12",
-          "after": "99d1ecbd896defce186c61d87e62be048e6363c481cc5cb2d5f40333b80359e0"
+          "after": "7f64f048ea8c755fa6150aef68b4f9fa6dc81c116bca454dd845abe427ce078a"
         },
         {
           "path": ".agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md",
           "before": "832384e33c92df354cc8be735b811990520853ae4957f7e968596b3dc460db4b",
-          "after": "d7a35aa5b10df1555a5ae2c10dd0335bd7005c02fd53fd7a872c8867ddd1f508"
+          "after": "8a3c1f23f631dbaaf31f4910c51e367b657dce291ff4a53caa43fd166058ba7f"
         },
         {
           "path": ".agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml",
@@ -1233,7 +1233,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "4c56c222f1069b0451fe7b09f726ae3bcf146fc3b2cdd28f89925287daaceace",
-          "after": "78677570428f5daa2e3ce3c7c212ea4bb2eb753c8e845a9e8c8144fb512dcc1d"
+          "after": "4f16162b75363241ec57f6f3189533e5b5f6b97391d705fea3d621f397d719f4"
         },
         {
           "path": "scripts/build.spec.ts",

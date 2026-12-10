@@ -3,8 +3,8 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { customCopyName } from './copy-name.ts'
 import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
-import { StateDot, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
-import { localizedExperts, useTeamLocale } from './team-locale.ts';
+import { StateDot, focusWithoutRing, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconFlatListOutlineMedium, IconPlusOutlineMedium, IconSearchOutlineMedium, IconSendOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium, IconUsersOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { useTeamLocale } from './team-locale.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { LibraryCard, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus } from './library-ui.tsx';
 import { Button, Input } from './plugin-ui.ts';
@@ -14,7 +14,7 @@ import { effectiveCoordinator, teamHasPinnedMembers, type ExpertTeam, type TeamI
 import type { ExpertSummary } from '../expert-contract.ts';
 import type { AgencyCatalogRemote, AgencyTeamsRemote } from './remote.ts';
 import { TeamEditor } from './team-editor.tsx';
-import { TeamDialog, TeamConfirm, TeamAvatars, MemberList, teamIssue, IconUsers, IconFileText, IconPlus,  IconBulb, IconCopy, IconSend, IconSearch, IconEye, IconTrash, } from './team-shared.tsx';
+import { TeamDialog, TeamConfirm, TeamAvatars, MemberList, teamMemberName, teamIssue } from './team-shared.tsx';
 export { TEAM_CSS } from './team-style.ts';
 export type TeamRemote = AgencyCatalogRemote & AgencyTeamsRemote;
 /** Read a native Remote result without discarding its structured failure.
@@ -47,7 +47,6 @@ export function TeamDetails(props: {
 }) {
     const { locale, tx } = useTeamLocale();
 
-    props = { ...props, team: props.team, experts: localizedExperts(props.experts, locale) };
     const [prompt, setPrompt] = React.useState(false);
     const title = React.useRef<HTMLHeadingElement>(null);
     const captureCloseFocus = React.useRef(props.captureCloseFocus);
@@ -80,9 +79,9 @@ export function TeamDetails(props: {
           <div className="agt-row">
             {props.onSelect && (<Button variant="primary" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
               aria-busy={props.selecting !== undefined && props.selecting.example === undefined} onClick={() => { if (!props.busy) props.onSelect?.() }}>
-                <IconSend size={16}/>{tx("召唤专家团")}</Button>)}
+                <IconSendOutlineMedium size={16}/>{tx("召唤专家团")}</Button>)}
             {props.onCopy && (<Button aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onCopy?.() }}>
-                <IconCopy size={16}/>{tx("复制并自定义")}</Button>)}
+                <IconCopyOutlineMedium size={16}/>{tx("复制并自定义")}</Button>)}
             {props.onEdit && (<Button aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined} onClick={() => { if (!props.busy) props.onEdit?.() }}>{tx("编辑专家团")}</Button>)}
           </div>
         </div>
@@ -90,29 +89,28 @@ export function TeamDetails(props: {
       <p className="agt-description">{props.team.description}</p>
       <section>
         <h3>
-          <IconBulb />{tx("团队帮你做")}</h3>
+          <IconSparkleMedium />{tx("团队帮你做")}</h3>
         <div className="agt-examples">
           {[...new Set(props.team.examples)].map((example) => (<Button key={example} ref={example === focusedExample ? exampleFocus : undefined}
             onFocus={() => setFocusedExample(example)} disabled={!props.onSelect} aria-disabled={props.busy || !props.onSelect}
             className={props.busy && props.onSelect ? 'product-control-pending' : undefined} aria-busy={props.selecting?.example === example}
             style={{ display: 'flex', width: '100%', height: 'auto', whiteSpace: 'normal', justifyContent: 'space-between' }} onClick={() => { if (!props.busy) props.onSelect?.(example) }}>
               <span>“{example}”</span>
-              <IconSend size={16}/>
+              <IconSendOutlineMedium size={16}/>
             </Button>))}
         </div>
         <p className="agt-help">{tx("选择后填入聊天草稿，由你确认发送。")}</p>
       </section>
       <section>
         <h3>
-          <IconUsers />{tx("团队成员")}</h3>
+          <IconUsersOutlineMedium />{tx("团队成员")}</h3>
         <MemberList team={props.team} experts={props.experts}/>
         <p className="agt-help">{tx("由当前会话协调，成员分别分析后统一汇总。")}</p>
         <details>
           <summary>{tx("查看成员完整分工")}</summary>
           {props.team.members.map((member) => (<p key={member.expertSlug}>
               <strong>
-                {props.experts.find((e) => e.slug === member.expertSlug)
-                ?.name ?? tx("成员失效")}
+                {teamMemberName(props.experts, member.expertSlug, locale) ?? tx("成员失效")}
                 ：
               </strong>
               {member.instructions}
@@ -121,7 +119,7 @@ export function TeamDetails(props: {
       </section>
       <section>
         <h3>
-          <IconFileText />{tx("你将获得")}</h3>
+          <IconFlatListOutlineMedium />{tx("你将获得")}</h3>
         <p>{props.team.deliveryRequirements}</p>
         <Button style={{ marginTop: 8 }} onClick={() => setPrompt(!prompt)} aria-expanded={prompt}>{tx("查看主理人提示词")}</Button>
         {prompt && (<Input.TextArea className="agt-read-prompt" readOnly aria-label={tx("主理人提示词正文")} value={effectiveCoordinator(props.team, locale)} style={{ height: 280, resize: 'none', overflow: 'auto' }}/>)}
@@ -314,11 +312,11 @@ export function TeamsPanel(props: {
         </div>
         <div className="aag-field aag-field-search">
           <div ref={searchField} className="aag-search-wrap">
-            <Input id="aag-team-search" className="aag-search" aria-label={tx("搜索专家团")} placeholder={tx("搜索团队、用途或成员")} value={query} autoComplete="off" spellCheck={false} icon={<IconSearch size={16}/>} onChange={(event) => setQuery(event.target.value)}/>
+            <Input id="aag-team-search" className="aag-search" aria-label={tx("搜索专家团")} placeholder={tx("搜索团队、用途或成员")} value={query} autoComplete="off" spellCheck={false} icon={<IconSearchOutlineMedium size={16}/>} onChange={(event) => setQuery(event.target.value)}/>
           </div>
         </div>
         {props.startCreation && <div className="aag-filter-actions">
-          <Button variant="primary" size="sm" icon={<IconPlus size={16} aria-hidden="true" />} onClick={props.startCreation}>{tx('通过对话创建专家团')}</Button>
+          <Button variant="primary" size="sm" icon={<IconPlusOutlineMedium size={16} aria-hidden="true" />} onClick={props.startCreation}>{tx('通过对话创建专家团')}</Button>
         </div>}
       </div>
       <LibraryReadFeedback error={!details && !confirm ? error : undefined} busy={directory.refreshing}
@@ -338,7 +336,7 @@ export function TeamsPanel(props: {
                     ? `${team.description} ${tx(issue)}`
                     : team.description} enabled={enabled} locked={busy} pending={busy && pending.teamId === team.id && pending.action === 'enable'} enabledLabel={tx("已启用")} disabledLabel={tx("已停用")} toggle={() => void change(team, 'enable')} moreItems={[
                     ...(team.company ? [{ id: 'copy', label: tx("复制并自定义"), shortLabel: tx("复制"), onSelect: () => copy(team) }] : [
-                      { id: 'edit', label: tx("编辑专家团"), shortLabel: tx("编辑"), icon: <IconCopy size={16} />, onSelect: () => edit(team) },
+                      { id: 'edit', label: tx("编辑专家团"), shortLabel: tx("编辑"), icon: <IconEditOutlineMedium size={16} />, onSelect: () => edit(team) },
                       ...('dshDesktop' in globalThis ? [{ id: 'submit', label: tx("提交发布"), shortLabel: tx("提交"), onSelect: () => {
                         document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
                           name: team.name, prepare: async (signal: AbortSignal) => {
@@ -348,16 +346,16 @@ export function TeamsPanel(props: {
                           },
                         } }));
                       } }] : []),
-                      { id: 'delete', label: tx("删除专家团"), shortLabel: tx("删除"), icon: <IconTrash size={16} />, danger: true, pending: busy && pending.teamId === team.id && pending.action === 'delete', onSelect: () => void change(team, 'delete') },
+                      { id: 'delete', label: tx("删除专家团"), shortLabel: tx("删除"), icon: <IconTrashOutlineMedium size={16} />, danger: true, pending: busy && pending.teamId === team.id && pending.action === 'delete', onSelect: () => void change(team, 'delete') },
                     ]),
                 ]} actions={<>
                   <button type="button" className="aag-card-action" title={tx("查看详情")} aria-label={tx("查看详情")} aria-haspopup="dialog" onClick={() => setDetailsId(team.id)}>
-                    <IconEye size={18}/><span className="aag-card-action-text">{tx("详情")}</span></button>
+                    <IconEyeOutlineMedium size={18}/><span className="aag-card-action-text">{tx("详情")}</span></button>
                 </>}/>);
         })}
       </div>{' '}
       {snapshot && !filtered.length && (<div className="product-capability-empty">
-          <IconUsers size={40}/>
+          <IconUsersOutlineMedium size={40}/>
           <h3>{tx("没有找到专家团")}</h3>
           <p>{tx(props.source === 'company' ? "审核发布后的专家团会展示在这里。" : "换个关键词，或创建自己的专家团。")}</p>
           {(query || status) && <Button onClick={() => {
@@ -410,7 +408,7 @@ export function TeamsPanel(props: {
       {confirm && (<TeamConfirm title={confirm.action === 'delete' ? tx("删除专家团？") : tx("启用团队成员")} description={confirm.action === 'delete'
                 ? tx("删除“{0}”的配置，保留成员专家和历史会话。", [confirm.team.name]) : tx("同时启用：{0}。停用团队时不会停用成员。", [confirm.team.members
                     .filter((m) => !snapshot!.enabledExperts.includes(m.expertSlug))
-                    .map((m) => experts.find((e) => e.slug === m.expertSlug)?.name ?? tx("失效成员"))
+                    .map((m) => teamMemberName(experts, m.expertSlug, locale) ?? tx("失效成员"))
                     .join(locale === 'en' ? ', ' : '、')])} label={confirm.action === 'delete' ? tx("确认删除") : tx("启用团队及所需成员")} danger={confirm.action === 'delete'} busy={busy} error={error}
         onCancel={() => { if (!operation.current || operation.current.aborted) setConfirm(null) }} onConfirm={() => {
                 const current = confirm;

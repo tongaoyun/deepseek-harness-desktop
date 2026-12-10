@@ -3,7 +3,7 @@ import type { ExpertClientState } from './client-state.ts'
 import type { ExpertSummary } from '../expert-contract.ts'
 import type { TeamSnapshot } from '../team-contract.ts'
 import type { AgencyTeamsRemote } from './remote.ts'
-import { useTeamLocale, localizedExperts } from './team-locale.ts'
+import { useTeamLocale } from './team-locale.ts'
 
 interface TeamDirectoryFeedback {
   onError?(cause: unknown): void
@@ -27,7 +27,7 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
   onStart?(): TeamDirectoryFeedback
 }): {
   snapshot: TeamSnapshot | null
-  experts: ExpertSummary[]
+  experts: readonly ExpertSummary[]
   refreshing: boolean
   /** A preceding member read can supply feedback captured before that read. */
   refresh(feedback?: TeamDirectoryFeedback): Promise<void>
@@ -36,7 +36,7 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
   const { cache, remote } = options
   const snapshot = React.useSyncExternalStore(cache.teams.subscribe, cache.teams.getSnapshot)
   const catalog = React.useSyncExternalStore(cache.catalog.subscribe, cache.catalog.getSnapshot)
-  const experts = React.useMemo(() => catalog.revision < 0 ? [] : [...catalog.experts], [catalog])
+  const experts = catalog.experts
   const lifetime = React.useRef<AbortController | undefined>(undefined)
   const refreshRequest = React.useRef<{ signal: AbortSignal; promise: Promise<void> } | undefined>(undefined)
   const [pending, setPending] = React.useState<AbortSignal>()
@@ -108,7 +108,7 @@ export function useTeamDirectoryView(options: {
   captureFeedback(): TeamDirectoryFeedback
   directory: ReturnType<typeof useTeamDirectory>
   snapshot: TeamSnapshot | null
-  experts: ExpertSummary[]
+  experts: readonly ExpertSummary[]
 } {
   const { locale, tx } = useTeamLocale()
   const [error, updateError] = React.useState({ message: '', cache: options.cache, remote: options.remote })
@@ -144,6 +144,6 @@ export function useTeamDirectoryView(options: {
     captureFeedback,
     directory,
     snapshot: directory.snapshot,
-    experts: localizedExperts(directory.experts, locale),
+    experts: directory.experts,
   }
 }

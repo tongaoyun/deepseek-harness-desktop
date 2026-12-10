@@ -1,3 +1,4 @@
+import { localizedExpertDescription, localizedExpertName } from './names.ts'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory } from './client/catalog-search.ts'
 import { writeExpertFixture as writeFile, writeTestExpert } from '../tests/packages.ts'
@@ -16,7 +17,7 @@ import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadC
 import AgencyAgentsRemote from './remote.ts'
 import { AGENCY_AGENTS_DESCRIPTORS } from './remote-contract.ts'
 import { expertConflict } from './expert-contract.ts'
-import { buildExpertMentionLexicon, buildExpertReference, CARD_SETTINGS_CSS, compareExpertName, COMPOSER_CSS, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerCandidateName, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
+import { buildExpertMentionLexicon, buildExpertReference, CARD_SETTINGS_CSS, compareExpertName, COMPOSER_CSS, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
 import { EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision } from './client/expert-avatar.ts'
 import { en, zh, type AgencyKey } from './client/locales.ts'
 import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, resolveHostLocale, zhHost } from './i18n.ts'
@@ -905,8 +906,9 @@ describe('@ 菜单分组标题本地化', () => {
 
   it('候选名称只保留专家名，选中时也不带回 emoji', () => {
     const expert = { name: '代码审查工程师', nameEn: 'Code Reviewer', emoji: '🔍' }
-    expect(inputTriggerCandidateName(expert, 'zh')).toBe('代码审查工程师')
-    expect(inputTriggerCandidateName(expert, 'en')).toBe('Code Reviewer')
+    expect(localizedExpertName(expert, 'zh')).toBe('代码审查工程师')
+    expect(localizedExpertName(expert, 'en')).toBe('Code Reviewer')
+    expect(localizedExpertDescription({ description: '审查代码', descriptionEn: '' }, 'en')).toBe('审查代码')
   })
 
   it('将专家名称格式化为 @ 提及，并只把已启用专家加入输入框词典', () => {

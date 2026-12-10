@@ -1,3 +1,4 @@
+import { localizedExpertName, localizedExpertDescription } from '../names.ts'
 import React from 'react'
 import type { ExpertView } from './catalog.ts'
 import type { AgencyKey } from './locales.ts'
@@ -35,7 +36,6 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
     group.push(expert)
     groups.set(expert.division, group)
   }
-  const name = (expert: ExpertView): string => props.locale === 'en' ? expert.nameEn : expert.name
   const emptyMessage = discoveryEmptyMessage(props)
   return React.createElement(React.Fragment, null,
     React.createElement('div', { className: 'aag-discovery-tools' },
@@ -50,18 +50,19 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
       [...groups.entries()].flatMap(([division, experts]) => [
         React.createElement('div', { key: `division:${division}`, className: 'aag-menu-title' }, props.locale === 'en' ? experts[0].divisionEn : experts[0].divisionZh),
         ...experts.map(expert => {
+          const name = localizedExpertName(expert, props.locale)
           const action = expert.conflict ? props.t('discovery.conflict') : props.enabled.has(expert.slug) ? '' : props.t('discovery.enableSelect')
           return React.createElement('button', {
             key: `expert:${expert.slug}`, ref: expert.slug === focused ? choiceFocus : undefined,
             onFocus: () => setFocused(expert.slug), type: 'button', className: 'aag-menu-item aag-discovery-row',
-            'aria-label': action === '' ? name(expert) : `${name(expert)} · ${action}`,
-            title: props.locale === 'en' ? expert.descriptionEn || expert.description : expert.description,
+            'aria-label': action === '' ? name : `${name} · ${action}`,
+            title: localizedExpertDescription(expert, props.locale),
             disabled: expert.conflict === true, 'aria-disabled': props.busy || expert.conflict === true,
             onClick: () => { if (!props.busy && !expert.conflict) props.onPick(expert.slug) },
           }, React.createElement('img', {
             className: 'aag-discovery-avatar', src: props.avatarSrc(expert), alt: '', width: 22, height: 22, loading: 'lazy', decoding: 'async',
           }),
-          React.createElement('span', { className: 'aag-discovery-name' }, name(expert)),
+          React.createElement('span', { className: 'aag-discovery-name' }, name),
           action === '' ? null : React.createElement('span', { className: 'aag-discovery-action' }, action))
         })])))
 }

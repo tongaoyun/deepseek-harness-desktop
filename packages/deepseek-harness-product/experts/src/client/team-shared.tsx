@@ -1,15 +1,18 @@
+import { localizedExpertName } from '../names.ts';
 import { useTeamLocale } from './team-locale.ts';
 import { teamText, type TeamLocale } from '../team-i18n.ts';
 import { LibraryConfirm } from './library-ui.tsx';
 import { Modal } from './plugin-ui.ts';
 import React from 'react';
-import { IconUsers, IconUser, IconFileText, IconChevronDown, IconPlus, IconArrowRight, IconBulb, IconCopy, IconSend, IconSearch, IconEye, IconCheck, IconTrash, IconRefresh, IconGripVertical, } from '@tabler/icons-react/dist/esm/tabler-icons-react.mjs';
-export { IconUsers, IconUser, IconFileText, IconChevronDown, IconPlus, IconArrowRight, IconBulb, IconCopy, IconSend, IconSearch, IconEye, IconCheck, IconTrash, IconRefresh, IconGripVertical, };
 import type { ExpertSummary } from '../expert-contract.ts';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
 import type { ExpertClientState } from './client-state.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { expertAvatarUrl } from './expert-avatar.ts';
+export function teamMemberName(experts: readonly ExpertSummary[], slug: string, locale: TeamLocale): string | undefined {
+    const expert = experts.find(member => member.slug === slug);
+    return expert && localizedExpertName(expert, locale);
+}
 export function Avatar({ expert, size = 40, }: {
     expert?: ExpertSummary;
     size?: number;
@@ -83,7 +86,7 @@ export function MemberList({ team, experts, }: {
         return (<li key={member.expertSlug}>
           <Avatar expert={expert} size={40}/>
           <span>
-            <strong>{(locale === 'en' ? expert?.nameEn : expert?.name) ?? tx("成员已失效")}</strong>
+            <strong>{expert ? localizedExpertName(expert, locale) : tx("成员已失效")}</strong>
             <small>{member.duty}</small>
           </span>
         </li>);

@@ -170,18 +170,6 @@ export function localizedDivision(division: string, locale: LocaleId): string {
   return ZH_DIVISION[division] ?? division
 }
 
-/** 按当前语言取专家显示名。 */
-export function localizedExpertName(expert: { readonly name: string; readonly nameEn: string }, locale: LocaleId): string {
-  return locale === 'en' ? expert.nameEn : expert.name
-}
-
-/** 按当前语言取专家简介；英文缺失时回退中文。 */
-export function localizedExpertDescription(expert: { readonly description: string; readonly descriptionEn?: string }, locale: LocaleId): string {
-  return locale === 'en' && expert.descriptionEn !== undefined && expert.descriptionEn !== ''
-    ? expert.descriptionEn
-    : expert.description
-}
-
 export interface ExpertListGroup {
   readonly division: string
   readonly count: number

@@ -97,6 +97,18 @@ it.each(['add', 'eighth', 'replace'] as const)('continues editing the selected m
   expect({ focused: document.activeElement?.getAttribute('aria-label'), duty: field.value, members: fields.length }).toMatchSnapshot()
 })
 
+it('finds a bilingual member by Chinese name in English and uses the available description for the new duty', () => {
+  const expert: ExpertSummary = { slug: 'reviewer', name: '资料审查员', nameEn: 'Reviewer', description: '核对资料',
+    descriptionEn: '', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true }
+  render(<TeamLocaleContext.Provider value="en"><TeamEditor experts={[expert]} enabled={false}
+    enabledExperts={[expert.slug]} save={vi.fn()} refresh={vi.fn()} close={vi.fn()} /></TeamLocaleContext.Provider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Add member' }))
+  const picker = within(screen.getByRole('dialog', { name: 'Choose team members' }))
+  fireEvent.change(picker.getByRole('textbox', { name: 'Search team members' }), { target: { value: '审查员' } })
+  fireEvent.click(picker.getByRole('button', { name: /Reviewer.*核对资料/ }))
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Responsibility' }).value).toBe('核对资料')
+})
+
 it('keeps remaining members visible when an open scrolled directory shrinks', () => {
   const experts: ExpertSummary[] = Array.from({ length: 40 }, (_, index) => ({
     slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,

@@ -1,13 +1,13 @@
 import { teamSearchIndex } from './catalog-search.ts';
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
-import { teamForDraft, teamReviewIsCurrent } from './team-shared.tsx'
+import { teamForDraft, teamReviewIsCurrent, teamMemberName } from './team-shared.tsx'
 import React from 'react';
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts';
 import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx';
-import { TeamAvatars, TeamConfirm, teamIssue, IconEye } from './team-shared.tsx';
+import { TeamAvatars, TeamConfirm, teamIssue } from './team-shared.tsx';
 import { Button, Input } from './plugin-ui.ts';
 import { useTeamDirectoryView } from './team-directory.ts';
-import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useLibraryRemovalFocus } from './library-ui.tsx';
 /** 对话中的专家团选择；后台移除聚焦条目时返回搜索，不抢占其他控件。 */
 export function TeamMenu(props: {
@@ -125,7 +125,7 @@ export function TeamMenu(props: {
             <button ref={focused?.id === team.id && focused.action === 'details' ? choiceFocus : undefined}
               onFocus={() => setFocused({ id: team.id, action: 'details' })}
               type="button" aria-label={tx("查看{0}详情", [team.name])} onClick={() => setDetailId(team.id)}>
-              <IconEye size={16}/>
+              <IconEyeOutlineMedium size={16}/>
             </button>
           </div>))}
         {!teams.length && (<p className="aag-note" aria-hidden={snapshot === null && Boolean(error) || undefined}>
@@ -145,7 +145,7 @@ export function TeamMenu(props: {
         close={() => { if (!operation.current || operation.current.aborted) setDetailId(null) }} onSelect={(example) => void pick(detail, example)}/>)}
       {confirm && (<TeamConfirm title={tx("启用专家团")} label={tx("启用团队及所需成员")} busy={busy} error={error}
         description={tx("启用“{0}”及所需成员：{1}", [confirm.team.name, confirm.team.members
-            .map((m) => experts.find((e) => e.slug === m.expertSlug)?.name ?? tx("失效成员"))
+            .map((m) => teamMemberName(experts, m.expertSlug, locale) ?? tx("失效成员"))
             .join(locale === 'en' ? ', ' : '、')])}
         onCancel={() => { if (!operation.current || operation.current.aborted) setConfirm(null) }} onConfirm={() => {
                 const value = confirm;

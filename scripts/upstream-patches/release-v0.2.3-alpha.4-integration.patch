@@ -1,5 +1,5 @@
 diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
-index 8b9c2ebf42ab7555c5829aca662e486921382aef..4cd2ce16eeace7c7810c25cd7110c7f0f6d9629d 100644
+index 8b9c2ebf42ab7555c5829aca662e486921382aef..22620b7dda6f8cb2ea9502cccf760fe7fc99f82b 100644
 --- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
 +++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
 @@ -21,8 +21,8 @@
@@ -8,13 +8,13 @@ index 8b9c2ebf42ab7555c5829aca662e486921382aef..4cd2ce16eeace7c7810c25cd7110c7f0
  /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/build-pipeline-and-artifacts:
 -  en: 4a55602284b462e8
 -  zh: 762c4f8b719f179c
-+  en: 6870c01087052869
-+  zh: 282c641fabe4e559
++  en: f8d3891de66024cc
++  zh: 1d3cd427e5510d1e
  /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/python-sdk-distribution-two-carriers-exe-for-production-node-for-development:
    en: ea49431552a3f35d
    zh: 355a26743e2e9a2d
 diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
-index a10c55ff849c0a2c1c6f054cba624d381f2d8acf..f6fdf9d5399c97bbad602a25a362310c21ae1d0b 100644
+index a10c55ff849c0a2c1c6f054cba624d381f2d8acf..4bf2c6db083617e803fff551065618f658587bf1 100644
 --- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
 +++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
 @@ -52,7 +52,7 @@ The [Office kit](2026-09-14-independent-libreoffice-kit.md) and its installed de
@@ -22,12 +22,12 @@ index a10c55ff849c0a2c1c6f054cba624d381f2d8acf..f6fdf9d5399c97bbad602a25a362310c
  [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts): runtime closure verification → `pnpm run build` → (after clearing) `pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **directly into** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`, including [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) as the carrier-root `runtime-bootstrap.mjs` → replace staged dependency symlinks with their target bytes, remove package-manager `.bin` links, and fail if any symlink remains → reject missing direct dependency directories, verify the deployed bootstrap, and inject pkg configuration with that bin plus assets covering dynamic profile, bundle, frontend, preset, native-library, and configuration reads → stage the target `node-pty` addon → invoke `pkg --sea --compress Brotli` once per target, where the vendored pkg patch pins Brotli's quality to 6: pkg passes no options, so its default quality 11 measured 132.8 s against 3.2 s at quality 6 for an archive 12% larger → write `deepseek-harness-sdk-runtime-<platform>-<arch>` under `dist-exe/` and copy it with its lightweight resource manifest and Office skill assets into the runtime directory. The Python runtime owns that bootstrap. It calls the public CLI export for ordinary launches and dispatches a provider-private selection to the same `@deepseek-ai/dsh-subprocess-local/runner` core without changing CLI grammar or adding another executable; the [native-containment reference](../../../../packages/subprocess/subprocess-local/README.md) owns that private path. Linux CI rebuilds `pty.node` inside the matching manylinux 2.28 container and copies the resulting addon into the deployed tree. Every target copies its native `@vscode/ripgrep` binary beside the executable as the required `-rg` sidecar; pkg runtimes select that sidecar through `process.pkg`, while ordinary Node execution uses `@vscode/ripgrep` directly. macOS uses its target prebuild and also emits the required `-spawn-helper`. The deploy flags preserve the measured runtime layout: the dedicated deploy lockfile retains the source lockfile’s versions and peer settings; [`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) preserves exact local build approvals; the [locked deployment decision](../bug-fix/2026-11-01-locked-python-runtime-deploy.md) supersedes the legacy deployment requirement and disabled-peer rationale; hoisted supplies package directories that staging makes symlink-free; staging removes nested workspace copies only when pnpm records the same dependency identity at the payload root, preserving singleton services; disabling workspace hoisting excludes unrelated workspace source packages; link-workspace-packages selects direct workspace dependencies. [`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) overrides the transitive `@deepseek-ai/cosmokit` and `@deepseek-ai/schemastery` semver requests to the pinned vendor sources so deploy never resolves those unpublished names from a registry. Production deployment permits unused workspace patches because development-only tools can be absent from its closure; included-package patch failures still fail deployment. Workspace installs retain strict unused-patch validation.
  
 -CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
-+CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
++CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
  
  ### Python SDK distribution: two carriers, exe for production, node for development
  
 diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
-index f4e83707aa1262f35d7245fadb546203b1dec475..85c03dad34aa793c9067f6e41c5d0a64bcc4009e 100644
+index f4e83707aa1262f35d7245fadb546203b1dec475..367c4c5cef777b5fda134d055b73272fadfc00f9 100644
 --- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
 +++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
 @@ -52,7 +52,7 @@ exe 的 VFS 内是**构建产物形态的真实包树**（各包的 `lib/` + 真
@@ -35,7 +35,7 @@ index f4e83707aa1262f35d7245fadb546203b1dec475..85c03dad34aa793c9067f6e41c5d0a64
  [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts)：运行时闭包校验 → `pnpm run build` →（清空后）`pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **直接写入** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`，其中包含作为载体根目录 `runtime-bootstrap.mjs` 的 [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) → 将暂存依赖中的符号链接替换为目标文件内容，删除包管理器的 `.bin` 链接，并在仍有任何符号链接时失败 → 拒绝缺失的直接依赖目录，验证已部署的 bootstrap，并注入以该文件为 bin 的 pkg 配置及覆盖动态读取 profile、bundle、前端、preset、原生库与配置文件的 assets → 暂存目标平台的 `node-pty` addon → 每个构建目标调用一次 `pkg --sea --compress Brotli`，其中 vendor 的 pkg 补丁把 Brotli 质量固定为 6：pkg 不传参数时默认质量 11，同一载荷实测 132.8 s，质量 6 为 3.2 s，产物大 12% → 将 `deepseek-harness-sdk-runtime-<platform>-<arch>` 写入 `dist-exe/`，并将它与轻量资源清单及 Office skill 资源一同拷回运行时目录。该 bootstrap 由 Python runtime 拥有；普通启动时它调用公开 CLI export，而提供方私有选择会分派到同一个 `@deepseek-ai/dsh-subprocess-local/runner` 核心，不改变 CLI 语法，也不增加另一个可执行文件；[原生 containment 参考](../../../../packages/subprocess/subprocess-local/README.zh.md)负责这条私有路径。Linux CI 会在匹配的 manylinux 2.28 容器中重新构建 `pty.node`，并将生成的 addon 复制到部署树中。每个目标都会把对应的原生 `@vscode/ripgrep` 二进制复制到可执行文件旁，作为必需的 `-rg` 伴随文件；pkg 运行时通过 `process.pkg` 选择该伴随文件，普通 Node 执行则直接使用 `@vscode/ripgrep`。macOS 使用对应目标的预构建产物，并额外生成所需的 `-spawn-helper`。部署标志都有实测依据：独立部署锁文件保留源锁文件的版本及对等依赖设置；[`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) 保留精确的本地构建审批；[按锁文件部署的决策](../bug-fix/2026-11-01-locked-python-runtime-deploy.zh.md)替代 legacy 部署要求及关闭对等依赖的理由；`hoisted` 提供包目录，再由暂存步骤消除符号链接；只有 pnpm 在载荷根目录记录了相同依赖标识时，暂存步骤才删除对应的嵌套工作区副本，以保留服务单例；关闭工作区提升可排除无关的工作区源码包；`link-workspace-packages` 选择直接工作区依赖。[`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) 将传递的 `@deepseek-ai/cosmokit` 与 `@deepseek-ai/schemastery` semver 请求覆盖到固定的 vendor 源码，使 deploy 不会从注册表解析这些未发布名称。 生产部署允许未使用的工作区补丁，因为开发工具可能不属于运行时闭包；闭包内包的补丁应用失败仍会中止部署。工作区安装继续严格校验未使用的补丁。
  
 -CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
-+CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
++CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
  
  ### Python SDK 分发：双载体，exe 用于生产，`node` 用于开发
  
@@ -11320,7 +11320,7 @@ index 5f740eb9963194ef1a8838e0a99fc4682214771c..d546b099089db86602687ce395f05914
 +  expect(limited.isWellFormed()).toBe(true)
  })
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3cd807ea9 100644
+index 2e32b0124e71f32939341f78b2681ba2265d303e..7388b3d86d453aeb363b3c630e603e88857cc38b 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -914,6 +914,9 @@ importers:
@@ -11379,10 +11379,128 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
      devDependencies:
        '@deepseek-ai/cordis':
          specifier: workspace:~
-@@ -10004,6 +10032,619 @@ importers:
+@@ -9888,121 +9916,731 @@ importers:
+         version: link:../../test-support/tool-testkit
+       '@deepseek-ai/dsh-tools':
          specifier: workspace:*
-         version: link:../../util/launch-environment
- 
+-        version: link:../tools
+-      '@deepseek-ai/dsh-user-approval':
++        version: link:../tools
++      '@deepseek-ai/dsh-user-approval':
++        specifier: workspace:*
++        version: link:../../interaction/user-approval
++      '@deepseek-ai/dsh-working-directory':
++        specifier: workspace:*
++        version: link:../../session/working-directory
++
++  packages/core/tools:
++    dependencies:
++      '@deepseek-ai/dsh-util-values':
++        specifier: workspace:*
++        version: link:../../util/values
++      '@deepseek-ai/schemastery':
++        specifier: link:../../../vendor/schemastery
++        version: link:../../../vendor/schemastery
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/dsh-agent':
++        specifier: workspace:*
++        version: link:../agent
++      '@deepseek-ai/dsh-agent-loop-testkit':
++        specifier: workspace:*
++        version: link:../../test-support/agent-loop-testkit
++      '@deepseek-ai/dsh-brand':
++        specifier: workspace:*
++        version: link:../../util/brand
++      '@deepseek-ai/dsh-error':
++        specifier: workspace:*
++        version: link:../../util/error
++      '@deepseek-ai/dsh-llm':
++        specifier: workspace:*
++        version: link:../../llm/llm
++      '@deepseek-ai/dsh-scope':
++        specifier: workspace:*
++        version: link:../scope
++      '@deepseek-ai/dsh-session':
++        specifier: workspace:*
++        version: link:../session
++      '@deepseek-ai/dsh-session-data-persisted':
++        specifier: workspace:*
++        version: link:../../session/session-data-persisted
++      '@deepseek-ai/dsh-session-projection':
++        specifier: workspace:*
++        version: link:../../session/session-projection
++      '@deepseek-ai/dsh-session-store':
++        specifier: workspace:*
++        version: link:../session-store
++      '@deepseek-ai/dsh-system-prompt':
++        specifier: workspace:*
++        version: link:../system-prompt
++      '@deepseek-ai/dsh-tool-registry-native':
++        specifier: workspace:*
++        version: link:../tool-registry-native
++      '@deepseek-ai/dsh-tool-testkit':
++        specifier: workspace:*
++        version: link:../../test-support/tool-testkit
++      '@deepseek-ai/dsh-user-approval':
++        specifier: workspace:*
++        version: link:../../interaction/user-approval
++
++  packages/credentials/authorization:
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/dsh-credentials':
++        specifier: workspace:*
++        version: link:../credentials
++      '@deepseek-ai/dsh-error':
++        specifier: workspace:*
++        version: link:../../util/error
++
++  packages/credentials/credentials:
++    dependencies:
++      '@deepseek-ai/dsh-brand':
++        specifier: workspace:*
++        version: link:../../util/brand
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/dsh-launch-environment':
++        specifier: workspace:*
++        version: link:../../util/launch-environment
++
++  packages/credentials/credentials-local:
++    dependencies:
++      '@deepseek-ai/schemastery':
++        specifier: link:../../../vendor/schemastery
++        version: link:../../../vendor/schemastery
++      chokidar:
++        specifier: 5.0.0
++        version: 5.0.0
++      yaml:
++        specifier: ^2.9.0
++        version: 2.9.0
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/dsh-atomic-write':
++        specifier: workspace:*
++        version: link:../../util/atomic-write
++      '@deepseek-ai/dsh-credentials':
++        specifier: workspace:*
++        version: link:../credentials
++      '@deepseek-ai/dsh-home-paths':
++        specifier: workspace:*
++        version: link:../../util/home-paths
++      '@deepseek-ai/dsh-launch-environment':
++        specifier: workspace:*
++        version: link:../../util/launch-environment
++
 +  packages/deepseek-harness-product/desktop:
 +    dependencies:
 +      '@deepseek-ai/cordis':
@@ -11783,9 +11901,6 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
 +      '@deepseek-ai/dsh-working-directory':
 +        specifier: workspace:*
 +        version: link:../../session/working-directory
-+      '@tabler/icons-react':
-+        specifier: 3.47.0
-+        version: 3.47.0(react@19.3.1)
 +      '@types/node':
 +        specifier: ^22.20.1
 +        version: 22.20.1
@@ -11923,19 +12038,33 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
 +        specifier: workspace:*
 +        version: link:../../core/tool-registry-ptc
 +      '@deepseek-ai/dsh-tool-workspace-dependencies':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../interaction/user-approval
+-      '@deepseek-ai/dsh-working-directory':
 +        version: link:../../skill/tool-workspace-dependencies
 +      '@deepseek-ai/dsh-tools':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../session/working-directory
+-
+-  packages/core/tools:
+-    dependencies:
+-      '@deepseek-ai/dsh-util-values':
 +        version: link:../../core/tools
 +      '@deepseek-ai/dsh-workspace':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../util/values
 +        version: link:../../workspace/workspace
-+      '@deepseek-ai/schemastery':
-+        specifier: link:../../../vendor/schemastery
-+        version: link:../../../vendor/schemastery
+       '@deepseek-ai/schemastery':
+         specifier: link:../../../vendor/schemastery
+         version: link:../../../vendor/schemastery
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+-      '@deepseek-ai/dsh-agent':
 +      '@deepseek-harness/product':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../agent
 +        version: link:../product
 +      koffi:
 +        specifier: ^3.1.0
@@ -11944,23 +12073,33 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
 +        specifier: ^4.6.6
 +        version: 4.6.6
 +    devDependencies:
-+      '@deepseek-ai/dsh-agent-loop-testkit':
-+        specifier: workspace:*
-+        version: link:../../test-support/agent-loop-testkit
+       '@deepseek-ai/dsh-agent-loop-testkit':
+         specifier: workspace:*
+         version: link:../../test-support/agent-loop-testkit
+-      '@deepseek-ai/dsh-brand':
 +      '@deepseek-ai/dsh-api-session-controller':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../util/brand
+-      '@deepseek-ai/dsh-error':
 +        version: link:../../api/session-controller
 +      '@deepseek-ai/dsh-config-editor':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../util/error
+-      '@deepseek-ai/dsh-llm':
 +        version: link:../../boot/config-editor
 +      '@deepseek-ai/dsh-deepseek-auth':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../llm/llm
+-      '@deepseek-ai/dsh-scope':
 +        version: link:../../account/deepseek-auth
 +      '@deepseek-ai/dsh-fs-local':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../scope
+-      '@deepseek-ai/dsh-session':
 +        version: link:../../fs/fs-local
 +      '@deepseek-ai/dsh-llm-pi-ai':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../session
 +        version: link:../../llm/llm-pi-ai
 +      '@deepseek-ai/dsh-ptc-runtime-node':
 +        specifier: workspace:*
@@ -11971,23 +12110,86 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
 +      '@deepseek-ai/dsh-sandbox-policy':
 +        specifier: workspace:*
 +        version: link:../../sandbox/sandbox-policy
-+      '@deepseek-ai/dsh-session-data-persisted':
-+        specifier: workspace:*
-+        version: link:../../session/session-data-persisted
-+      '@deepseek-ai/dsh-session-store':
-+        specifier: workspace:*
+       '@deepseek-ai/dsh-session-data-persisted':
+         specifier: workspace:*
+         version: link:../../session/session-data-persisted
+-      '@deepseek-ai/dsh-session-projection':
+-        specifier: workspace:*
+-        version: link:../../session/session-projection
+       '@deepseek-ai/dsh-session-store':
+         specifier: workspace:*
+-        version: link:../session-store
+-      '@deepseek-ai/dsh-system-prompt':
+-        specifier: workspace:*
+-        version: link:../system-prompt
+-      '@deepseek-ai/dsh-tool-registry-native':
 +        version: link:../../core/session-store
 +      '@deepseek-ai/dsh-subprocess-local':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../tool-registry-native
+-      '@deepseek-ai/dsh-tool-testkit':
 +        version: link:../../subprocess/subprocess-local
 +      '@deepseek-ai/dsh-tool-skill':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../test-support/tool-testkit
 +        version: link:../../skill/tool-skill
-+      '@deepseek-ai/dsh-user-approval':
-+        specifier: workspace:*
-+        version: link:../../interaction/user-approval
+       '@deepseek-ai/dsh-user-approval':
+         specifier: workspace:*
+         version: link:../../interaction/user-approval
+-
+-  packages/credentials/authorization:
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+-      '@deepseek-ai/dsh-credentials':
+-        specifier: workspace:*
+-        version: link:../credentials
+-      '@deepseek-ai/dsh-error':
+-        specifier: workspace:*
+-        version: link:../../util/error
+-
+-  packages/credentials/credentials:
+-    dependencies:
+-      '@deepseek-ai/dsh-brand':
+-        specifier: workspace:*
+-        version: link:../../util/brand
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+-      '@deepseek-ai/dsh-launch-environment':
+-        specifier: workspace:*
+-        version: link:../../util/launch-environment
+-
+-  packages/credentials/credentials-local:
+-    dependencies:
+-      '@deepseek-ai/schemastery':
+-        specifier: link:../../../vendor/schemastery
+-        version: link:../../../vendor/schemastery
+-      chokidar:
+-        specifier: 5.0.0
+-        version: 5.0.0
+-      yaml:
+-        specifier: ^2.9.0
+-        version: 2.9.0
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+-      '@deepseek-ai/dsh-atomic-write':
+-        specifier: workspace:*
+-        version: link:../../util/atomic-write
+-      '@deepseek-ai/dsh-credentials':
+-        specifier: workspace:*
+-        version: link:../credentials
+-      '@deepseek-ai/dsh-home-paths':
+-        specifier: workspace:*
+-        version: link:../../util/home-paths
+-      '@deepseek-ai/dsh-launch-environment':
 +      '@deepseek-ai/dsh-working-directory':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../util/launch-environment
 +        version: link:../../session/working-directory
 +      '@deepseek-ai/libreoffice-kit':
 +        specifier: 0.2.3
@@ -11995,11 +12197,10 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
 +      '@types/node':
 +        specifier: ^22.20.0
 +        version: 22.20.1
-+
+ 
    packages/deliverables/deliverable-file-references:
      devDependencies:
-       '@deepseek-ai/cordis':
-@@ -16152,6 +16793,99 @@ importers:
+@@ -16152,6 +16790,99 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -12099,7 +12300,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
    packages/feedback/command-feedback:
      dependencies:
        '@deepseek-ai/dsh-brand':
-@@ -25062,12 +25796,24 @@ packages:
+@@ -25062,12 +25793,24 @@ packages:
      resolution: {integrity: sha512-QxULHAm7cNu72w97JUNCBFODFaXpbDg+dP8b/oWFAZ2MTRppA3U00Y2L1HqaS4J6yBqxwa/Y3nMBaxVKbB/NsA==}
      engines: {node: '>=20.19.0'}
  
@@ -12124,7 +12325,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
    '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.4':
      resolution: {integrity: sha512-MR82Kj/1Pb8C98kDRM8CX+5aHvdo07ocupQV1rWlNA/b7UdO97nEy03wc267dCnLoH2G4lNmw5O6hRzphQ7kzw==}
      engines: {node: '>=22.19.0'}
-@@ -25088,18 +25834,39 @@ packages:
+@@ -25088,18 +25831,39 @@ packages:
      os: [linux]
      libc: [glibc]
  
@@ -12164,22 +12365,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
    '@deepseek-ai/libreoffice-kit@0.2.4':
      resolution: {integrity: sha512-M2K0fTAKcyM8rGW9iMnZsbuQoHeVtAEwKhrDN1TppOlAufBO9BJte8egddEKHEir4CjwN7Cakpy8p7zSov3dlQ==}
      engines: {node: '>=22.19.0'}
-@@ -27398,6 +28165,14 @@ packages:
-     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
-     engines: {node: '>=10'}
- 
-+  '@tabler/icons-react@3.47.0':
-+    resolution: {integrity: sha512-lQkDkYwqTzRNt+MYNinu+fkcIZLKjYBcI37RWkcY72doOgE/vMVFvrFrGZ2cVo2ueB3zH1dWMIhnGgi8Y5mFJA==}
-+    peerDependencies:
-+      react: '>= 16'
-+
-+  '@tabler/icons@3.47.0':
-+    resolution: {integrity: sha512-aCbSemVrGvSA3w0sJi8mka6QrnQCN8wCD1jKNXXIR/h6Q4ffov/yFPyzjTULDM8ETtK4DABUZhWdYlygqy3npA==}
-+
-   '@tanstack/react-virtual@3.14.10':
-     resolution: {integrity: sha512-SRyoUbdFMRHuYXMijV5H4ZarQWpXkj3iANq8OFre+pybeVap8ZJjZ3Nz9bVjx4d8PfobVUQUdKyyyHYk3E+djw==}
-     peerDependencies:
-@@ -33241,9 +34016,15 @@ snapshots:
+@@ -33241,9 +34005,15 @@ snapshots:
  
    '@csstools/css-tokenizer@4.0.0': {}
  
@@ -12195,7 +12381,7 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
    '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.4':
      optional: true
  
-@@ -33253,12 +34034,34 @@ snapshots:
+@@ -33253,12 +34023,34 @@ snapshots:
    '@deepseek-ai/libreoffice-kit-linux-x64-glibc@0.2.4':
      optional: true
  
@@ -12230,20 +12416,6 @@ index 2e32b0124e71f32939341f78b2681ba2265d303e..49d5ea3738d3ee2866d52ce4689a0fe3
    '@deepseek-ai/libreoffice-kit@0.2.4':
      dependencies:
        fflate: 0.8.2
-@@ -35117,6 +35920,13 @@ snapshots:
-     dependencies:
-       defer-to-connect: 2.0.1
- 
-+  '@tabler/icons-react@3.47.0(react@19.3.1)':
-+    dependencies:
-+      '@tabler/icons': 3.47.0
-+      react: 19.3.1
-+
-+  '@tabler/icons@3.47.0': {}
-+
-   '@tanstack/react-virtual@3.14.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-     dependencies:
-       '@tanstack/virtual-core': 3.17.8
 diff --git a/scripts/build.spec.ts b/scripts/build.spec.ts
 index a4d9c856f19bd62c3b0ce2914cb3e3102ff5afbe..e334940bd510ee17306d407d8f6d4ba5c2f00a19 100644
 --- a/scripts/build.spec.ts
