@@ -304,7 +304,7 @@ it('keeps an explicitly saved native selection even when its credential is curre
   await handle.dispose()
 })
 
-it('removes an obsolete company generic route while retaining personal routes and the saved default', async () => {
+it('removes a company generic route while retaining personal routes and the saved default', async () => {
   const { ctx, configure } = await fixture()
   await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
   await configure(company())

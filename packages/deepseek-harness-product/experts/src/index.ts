@@ -30,6 +30,7 @@ import { TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
 
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { requireAgentTeam, dispatchNativeTeam, blocksNativeDelegation } from './team-engine.ts'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -274,7 +275,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const companyCatalogs = new Map<string, Promise<{ experts: Map<string, Expert>; teams: Awaited<ReturnType<typeof readCompanyTeams>> }>>()
   let loadError: string | null = null
   const ready = (catalogRoot === undefined ? Promise.resolve(new Map<string, Expert>()) : loadCatalog(catalogRoot, activeLocale())).then(base => { experts = base })
-    .catch((error: unknown) => { loadError = String(error) })
+    .catch((error: unknown) => { loadError = errorMessage(error) })
 
   async function ensureReady(): Promise<void> {
     await ready
@@ -572,7 +573,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         try {
           return { ...await runExpert(spec.expert, spec.task, exec), ok: true }
         } catch (error) {
-          return { expert: spec.expert, ok: false, error: error instanceof Error ? error.message : String(error) }
+          return { expert: spec.expert, ok: false, error: errorMessage(error) }
         }
       }))
       exec.signal.throwIfAborted()

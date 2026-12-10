@@ -5,7 +5,7 @@ import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_MESSAGE_LENGTH, 
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
-import { observeEmployeeSession, productApi } from './product-api.ts'
+import { invokeProduct, observeEmployeeSession, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
 
@@ -37,7 +37,7 @@ export function DesktopFeedback({ open, onClose, t }: {
     focusDraft.current = false
     if (messageInput.current) focusWithoutRing(messageInput.current, { preventScroll: true })
   }, [pending, receipt])
-  const operation = useRef<{ live: boolean; request?: string }>({ live: true })
+  const operation = useRef<AbortController>(undefined)
   const resetReceipt = useCallback(() => { operationId.current = randomUUID(); setReceipt(''); setError(undefined) }, [])
   const addImages = (selected: File[]) => {
     if (pending || !selected.length) return
@@ -48,54 +48,52 @@ export function DesktopFeedback({ open, onClose, t }: {
     setImages(current => [...current, ...attachments]); resetReceipt()
   }
   useEffect(() => {
-    operation.current.live = true
-    return () => {
-      operation.current.live = false
-      if (operation.current.request) productApi()?.cancel(operation.current.request)
-      delete operation.current.request
-    }
-  }, [])
-  useEffect(() => {
-    const api = productApi()
-    return observeEmployeeSession(api, (_session, changed) => {
+    const unsubscribe = observeEmployeeSession(productApi(), (_session, changed) => {
       if (!changed) return
-      if (operation.current.request) api?.cancel(operation.current.request)
-      delete operation.current.request
+      operation.current?.abort()
+      operation.current = undefined
       setPending(false)
       setMessage(''); setImages([]); setCategory('BUG'); resetReceipt()
     })
-  }, [])
+    return () => {
+      unsubscribe()
+      operation.current?.abort()
+      operation.current = undefined
+    }
+  }, [resetReceipt])
   const close = useCallback(() => {
-    if (operation.current.request) productApi()?.cancel(operation.current.request)
-    if (operation.current.request) setError({ failure: undefined, fallback: 'feedbackSendFailed' })
-    delete operation.current.request
+    if (operation.current) {
+      operation.current.abort()
+      operation.current = undefined
+      setError({ failure: undefined, fallback: 'feedbackSendFailed' })
+    }
     setPending(false)
     onClose()
   }, [onClose])
   const submit = useCallback(async (): Promise<void> => {
     const api = productApi()
-    if (!api || operation.current.request || !message.trim()) return
-    const request = randomUUID(); operation.current.request = request
+    if (!api || operation.current || !message.trim()) return
+    const controller = new AbortController()
+    operation.current = controller
     setPending(true); setReceipt('')
     try {
       const attachments = await Promise.all(images.map(async ({ file }) => ({ name: file.name, mediaType: file.type,
         data: new Uint8Array(await file.arrayBuffer()) })))
-      if (operation.current.request !== request) return
-      const value = await api.invoke('support.feedback.submit', { operationId: operationId.current,
-        message, category, images: attachments }, request)
-      if (!operation.current.live || operation.current.request !== request) return
+      const value = await invokeProduct(api, 'support.feedback.submit', { operationId: operationId.current,
+        message, category, images: attachments }, controller.signal)
+      controller.signal.throwIfAborted()
       if (typeof value !== 'object' || value === null || !('id' in value) || typeof value.id !== 'string' || !value.id.trim()) {
         throw new Error('Feedback receipt is missing')
       }
       focusDraft.current = sendButton.current !== null && sendButton.current.ownerDocument.activeElement === sendButton.current
       setError(undefined); setReceipt(value.id); setMessage(''); setImages([]); operationId.current = randomUUID()
     } catch (reason) {
-      if (operation.current.live && operation.current.request === request) setError({ failure: reason, fallback: 'feedbackSendFailed' })
+      if (!controller.signal.aborted) setError({ failure: reason, fallback: 'feedbackSendFailed' })
     }
     finally {
-      if (operation.current.request === request) {
-        delete operation.current.request
-        if (operation.current.live) setPending(false)
+      if (operation.current === controller) {
+        operation.current = undefined
+        setPending(false)
       }
     }
   }, [category, images, message])

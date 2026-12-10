@@ -1,4 +1,5 @@
 import { Button, Modal, Input, fileSizeText, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { AGENT_SPEC_TEXT_MAX_BYTES } from '@deepseek-harness/product/agent-spec'
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { PackageTransferError, importPackageFiles, draftPackageFiles, downloadPackage, addPackageResources, base64ByteLength } from './package-files.ts'
@@ -20,7 +21,7 @@ type EditorError = { key: 'custom.invalid' | 'custom.conflict' | PackageTransfer
 function editorError(cause: unknown): EditorError {
   if (isExpertConflict(cause)) return { key: 'custom.conflict' }
   if (cause instanceof PackageTransferError) return { key: cause.key }
-  return { message: cause instanceof Error ? cause.message : String(cause) }
+  return { message: errorMessage(cause) }
 }
 export interface CustomEditorProps {
   readonly fileActions: Pick<FileActions, 'save'>

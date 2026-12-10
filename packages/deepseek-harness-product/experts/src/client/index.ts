@@ -1,4 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory, teamSearchIndex } from './catalog-search.ts'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
@@ -309,7 +310,7 @@ export function writeErrorMessage(
 ): string {
   const key = writeErrorKey(error, options)
   if (key !== null) return (options?.t ?? ((item: AgencyKey) => zh[item]))(key)
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** Save a selection for the current Host; reset or disposal rejects the receipt with AbortError.
@@ -1054,7 +1055,7 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
   const [creationError, setCreationError] = React.useState<string | null>(null)
   const beginCreation = props.startCreation === undefined ? undefined : (kind: 'expert' | 'team'): void => {
     setCreationError(null)
-    try { props.startCreation?.(kind) } catch (cause: unknown) { setCreationError(cause instanceof Error ? cause.message : String(cause)) }
+    try { props.startCreation?.(kind) } catch (cause: unknown) { setCreationError(errorMessage(cause)) }
   }
   const tx = (key: string) => teamText(props.getActive(), key)
   const [source, setSource] = React.useState<'custom' | 'company'>('company')

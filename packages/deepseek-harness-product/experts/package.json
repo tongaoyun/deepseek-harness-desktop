@@ -74,7 +74,8 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "@deepseek-ai/dsh-client-ui-workspace": "workspace:*"
+    "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {
@@ -156,6 +157,7 @@
     "typescript": "^6.0.3",
     "vitest": "^4.1.11",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-client-ui-agent-team": "workspace:*",
     "@deepseek-ai/dsh-tool-agent-team": "workspace:*",
     "@deepseek-ai/dsh-tool-subagent-control": "workspace:*",

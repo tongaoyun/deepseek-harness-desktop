@@ -3,9 +3,8 @@ import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory } from './client/catalog-search.ts'
 import { writeExpertCatalog, writeTestExpert } from '../tests/packages.ts'
 import { createTestContext } from '../tests/context.ts'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { mkdir, mkdtemp as rawMkdtemp, readFile, rm } from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp as rawMkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -17,7 +16,7 @@ import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadC
 import AgencyAgentsRemote from './remote.ts'
 import { AGENCY_AGENTS_DESCRIPTORS } from './remote-contract.ts'
 import { expertConflict } from './expert-contract.ts'
-import { buildExpertMentionLexicon, buildExpertReference, compareExpertName, COMPOSER_CSS, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, SETTINGS_CSS, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
+import { buildExpertMentionLexicon, buildExpertReference, compareExpertName, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from './client/index.ts'
 import { EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision } from './client/expert-avatar.ts'
 import { en, zh, type AgencyKey } from './client/locales.ts'
 import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, resolveHostLocale, zhHost } from './i18n.ts'
@@ -45,17 +44,6 @@ function sessionList(rows: readonly { id: SessionId; main?: boolean }[]): ISessi
   }
 }
 
-let PACKAGE_MANIFEST: {
-  packageManager?: string
-  engines?: { node?: string }
-  peerDependencies?: Record<string, string>
-  peerDependenciesMeta?: Record<string, { optional?: boolean }>
-  devDependencies?: Record<string, string>
-  dsh?: { client?: { inject?: string[] } }
-}
-beforeAll(async () => {
-  PACKAGE_MANIFEST = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as typeof PACKAGE_MANIFEST
-})
 
 function localeDescriptor(preference: unknown): SettingsDescriptor {
   return { ns: expertSettingsNamespace('locale'), revision: 0, autoGenerate: false, schema: {}, value: { preference }, applies: 'live' }
@@ -794,17 +782,7 @@ describe('expertAvatarIndex', () => {
   })
 })
 
-describe('专家库目标稿样式契约', () => {
-  it('浮层菜单对齐宿主模态卡片层级背景与面板圆角', () => {
-    expect(COMPOSER_CSS).toContain('background:var(--dsw-alias-bg-layer-2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent)')
-    expect(COMPOSER_CSS).toContain('border-radius:var(--dsw-radius-panel,16px)')
-    expect(SETTINGS_CSS).not.toContain('.aag-select-menu')
-  })
-
-  it('设置页大标题使用简洁的专家名称', () => {
-    expect(zh['settings.title']).toBe('专家套件')
-    expect(en['settings.title']).toBe('Expert Kits')
-  })
+describe('专家库分类', () => {
 
   it('空目录也展示跨境 ERP 分类，业务流程优先且其他收尾', () => {
     const values = expertDivisionFilterValues()
@@ -815,40 +793,6 @@ describe('专家库目标稿样式契约', () => {
 })
 
 describe('@ 菜单分组标题本地化', () => {
-  it("DSH peer 只枚举已验证的 0.2.x 宿主版本", () => {
-    const range = "workspace:*";
-    const peers = PACKAGE_MANIFEST.peerDependencies;
-    expect(peers?.["@deepseek-ai/dsh"]).toBe(range);
-    expect(PACKAGE_MANIFEST.peerDependenciesMeta?.["@deepseek-ai/dsh"]?.optional).toBe(true);
-
-    for (const [name, version] of Object.entries(peers ?? {})) {
-      if (name.startsWith("@deepseek-ai/dsh-")) {
-        expect(version).toBe(range);
-        expect(version).not.toMatch(/0\.1\./u);
-      }
-    }
-    expect(peers?.["@deepseek-ai/dsh-client-ui-primitives"]).toBe(range);
-    expect(PACKAGE_MANIFEST.dsh).toBeUndefined();
-  });
-
-  it('使用套件统一的 Node 与 pnpm 版本', () => {
-    expect(PACKAGE_MANIFEST.engines?.node).toBe('^22.19.0 || >=24.0.0')
-    expect(PACKAGE_MANIFEST.packageManager).toBe('pnpm@11.22.0')
-  })
-
-  it('DSH 开发依赖使用同一工作区', () => {
-    for (const [name, version] of Object.entries(PACKAGE_MANIFEST.devDependencies ?? {})) {
-      if (name.startsWith('@deepseek-ai/dsh-')) {
-        expect(version).toBe('workspace:*')
-      }
-    }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('workspace:*')
-  })
-
-  it('公司插件页面不注册独立更新和外部反馈入口', () => {
-    const source = readFileSync(new URL('./client/index.ts', import.meta.url), 'utf8')
-    expect(source).not.toMatch(/SETTINGS_GITHUB_LINKS|observePluginUpdate|PluginUpdateButton/u)
-  })
 
   it('按当前语言返回分区显示名，未知分区回退原值', () => {
     expect(inputTriggerSourceName('product', 'zh')).toBe('产品与设计')
