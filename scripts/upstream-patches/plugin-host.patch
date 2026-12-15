@@ -157,10 +157,10 @@ index 46ad4a0f24967b19f210c2db01f1a325143cdf87..21af9da9a17ebee9abda09801e49a448
    ]
  }
 diff --git a/packages/boot/app-boot/package.json b/packages/boot/app-boot/package.json
-index 1a136fbd96fefd0b356ec67ec56667ca67c6d9d1..b034fd139d98f113aa052cd881dcef925d1defad 100644
+index b9be676376e38841b61f2c675d7019075acd3bfe..20fcbd8cc569be5492d37f3874fab8da02f94e52 100644
 --- a/packages/boot/app-boot/package.json
 +++ b/packages/boot/app-boot/package.json
-@@ -42,6 +42,7 @@
+@@ -43,6 +43,7 @@
      "ajv": "^8.20.0",
      "node-addon-require-builtin": "^0.1.10",
      "resolve.exports": "^2.0.3",

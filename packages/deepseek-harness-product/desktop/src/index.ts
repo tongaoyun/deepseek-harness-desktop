@@ -4,7 +4,7 @@ import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, dialog, safeStorage, screen, shell } from 'electron'
-import { createUpdates, currentBuild } from './updates.ts'
+import { createUpdates, currentBuild, supportsEnterpriseUpdates } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
@@ -336,7 +336,9 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   return {
     namespace: 'product',
     get ownsStartupDocument() { return deepseekHarnessAuthenticationVisible },
-    updateMenu: { label: `检查更新…（${currentBuild}）`, click: () => { void updates.manual() } },
+    ...supportsEnterpriseUpdates() ? {
+      updateMenu: { label: `检查更新…（${currentBuild}）`, click: () => { void updates.manual() } },
+    } : {},
     prepareHost(profile): Promise<NodeJS.ProcessEnv | undefined> {
       if (preparePromise !== undefined) return preparePromise
       const operation = track(undefined, async (signal) => {

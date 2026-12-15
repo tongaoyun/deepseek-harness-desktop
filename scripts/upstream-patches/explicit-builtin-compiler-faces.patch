@@ -1,5 +1,5 @@
 diff --git a/packages/typert/generator/README.i18n.yaml b/packages/typert/generator/README.i18n.yaml
-index 20ddf7dbd1baefaca61c67157e842620ff6e64cc..4b244859fc66b7871c021ae2b0af82c9382c645a 100644
+index 4855d1440ee9328b3a752a3fe8d916435448c2f9..305b0e3de0caf236dedb3e4207905b0f549ba15d 100644
 --- a/packages/typert/generator/README.i18n.yaml
 +++ b/packages/typert/generator/README.i18n.yaml
 @@ -42,8 +42,8 @@
@@ -14,7 +14,7 @@ index 20ddf7dbd1baefaca61c67157e842620ff6e64cc..4b244859fc66b7871c021ae2b0af82c9
    en: 0b8a7adb91f66d26
    zh: 09565b09a6de5310
 diff --git a/packages/typert/generator/README.md b/packages/typert/generator/README.md
-index 84288e450bd4a398dac47ca392149ff148e61ec4..a0d760442b8329387a0e5d00d52dce4bcb085e4c 100644
+index 54cc80d12e717d36bb7fe4f9c09d8eee6226e817..449926d89ea994096c30dcdab5be56766fae9ed5 100644
 --- a/packages/typert/generator/README.md
 +++ b/packages/typert/generator/README.md
 @@ -109,7 +109,7 @@ The generator is built on one separation: extraction and emission are decoupled
@@ -27,7 +27,7 @@ index 84288e450bd4a398dac47ca392149ff148e61ec4..a0d760442b8329387a0e5d00d52dce4b
  ### Emission and publication contract
  
 diff --git a/packages/typert/generator/README.zh.md b/packages/typert/generator/README.zh.md
-index bec2ccd9057858b012fd3bf683a8214d503c5815..89423443d0d9e1562a398e0c5500474eb6f1c785 100644
+index 022a43be77fc9f26ff655e2fc1a5fa812dbefc24..265b1cd75e746e9dafc5261242de5c9fc880ac64 100644
 --- a/packages/typert/generator/README.zh.md
 +++ b/packages/typert/generator/README.zh.md
 @@ -109,7 +109,7 @@ JSON、YAML、SVG、PNG、JPEG 和 WebP 资源导出不提供 TypeScript 声明
@@ -91,10 +91,10 @@ index b297faf103aa9db656f59ca424bd7e978232e46a..986ddc87f3a445592f5574d43bc01cc0
  {
    "crossFaceLinks": [
 diff --git a/packages/typert/generator/tests/type-model.spec.ts b/packages/typert/generator/tests/type-model.spec.ts
-index e5cd6473267130bb97c3c16846f44f47d5df84ed..3adbb9652e6f97700334dc692e15e350ff9e644f 100644
+index 0b918dce26e0dc1012befc026b628f7e3089ce73..4270fc3d7a31a69e3b08308177006e92068be6f5 100644
 --- a/packages/typert/generator/tests/type-model.spec.ts
 +++ b/packages/typert/generator/tests/type-model.spec.ts
-@@ -1241,6 +1241,18 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
+@@ -1243,6 +1243,18 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
      ])
    })
  

@@ -2,11 +2,15 @@ import { app, dialog, shell } from 'electron'
 
 export const currentBuild = 2026121506
 
+export function supportsEnterpriseUpdates() {
+  return process.platform === 'darwin' && process.arch === 'arm64' && app.isPackaged
+}
+
 export function createUpdates(closed: () => boolean, latest: () => Promise<number | undefined>) {
   let notifiedBuild = currentBuild
   let busy = false
   async function check(manual: boolean, build?: number): Promise<void> {
-    if (busy || closed() || process.platform !== 'darwin' || process.arch !== 'arm64' || !app.isPackaged) return
+    if (busy || closed() || !supportsEnterpriseUpdates()) return
     busy = true
     try {
       if (manual) build = await latest()

@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-fs'
 import { LibraryArchiveSelectionSchema } from '@deepseek-harness/product/library'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
-import { isPresentedData, isPresentedFile, basename } from '@deepseek-ai/dsh-client-ui-deliverables/src/presented.ts'
+import { isPresentedData, isPresentedFile, basename } from '@deepseek-ai/dsh-client-ui-deliverables/presented'
 /** Resolve trusted event coordinates, never a renderer-supplied local path.
  * @param ctx Native Session query and read authority.
  * @param input Exact presented event and file index with main-owned byte cap.

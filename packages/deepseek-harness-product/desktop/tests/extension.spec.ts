@@ -332,7 +332,7 @@ it('exits without writing inference configuration when startup retry is declined
 
 it('checks updates at startup and on demand without polling access', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  let extension: ReturnType<typeof createExtension> | undefined
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
   const packaged = app.isPackaged
@@ -340,6 +340,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     Object.defineProperty(process, 'arch', { value: 'arm64' })
     Object.assign(app, { isPackaged: true })
+    extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
     vi.mocked(shell.openExternal).mockClear()
     fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
     const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'], macArm64Build: currentBuild + 1 }
@@ -359,7 +360,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     Object.defineProperty(process, 'arch', arch)
     Object.assign(app, { isPackaged: packaged })
     vi.useRealTimers()
-    await extension.close()
+    await extension?.close()
   }
 })
 

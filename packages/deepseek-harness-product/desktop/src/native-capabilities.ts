@@ -31,8 +31,8 @@ export async function prepareNativeCapabilities(
     const homePatches = loadOptionalPatches('product', join(resolveDshHome(), PROFILE_PATCH_FILENAME)) ?? []
     const manifest = readProfileManifest('product', directory)
     const bundles = [...manifest.dsh?.profile?.bundles ?? []]
-    const additions = ['@deepseek-ai/dsh-experimental-voice-input-bundle']
-    for (const name of additions) if (!bundles.includes(name)) bundles.push(name)
+    const voice = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+    const initialCount = sequence.items.length
     const entries = flattenProfileEntries(composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches]))
     const browserProviders = ['playwright-mcp', 'chrome-devtools-mcp', 'stagehand-native']
       .map(provider => `@deepseek-ai/dsh-experimental-browser-use-${provider}`)
@@ -49,8 +49,8 @@ export async function prepareNativeCapabilities(
       sequence.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'chat' } }))
     }
     options.signal?.throwIfAborted()
-    await writeFileAtomic(path, String(document), { mode: 0o600 })
-    writeProfileBundles(directory, manifest, bundles)
+    if (sequence.items.length !== initialCount) await writeFileAtomic(path, String(document), { mode: 0o600 })
+    if (!bundles.includes(voice)) writeProfileBundles(directory, manifest, [...bundles, voice])
     await writeFileAtomic(marker, '1\n', { mode: 0o600 })
   }, options.signal === undefined ? undefined : { signal: options.signal })
 }

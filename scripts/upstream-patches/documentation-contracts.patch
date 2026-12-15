@@ -1,64 +1,8 @@
-diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
-index 8b9c2ebf42ab7555c5829aca662e486921382aef..22620b7dda6f8cb2ea9502cccf760fe7fc99f82b 100644
---- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
-+++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
-@@ -21,8 +21,8 @@
-   en: 985e0eb63f3d1fd6
-   zh: 337cc44fadc6227e
- /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/build-pipeline-and-artifacts:
--  en: 4a55602284b462e8
--  zh: 762c4f8b719f179c
-+  en: f8d3891de66024cc
-+  zh: 1d3cd427e5510d1e
- /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/python-sdk-distribution-two-carriers-exe-for-production-node-for-development:
-   en: ea49431552a3f35d
-   zh: 355a26743e2e9a2d
-diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
-index a10c55ff849c0a2c1c6f054cba624d381f2d8acf..4bf2c6db083617e803fff551065618f658587bf1 100644
---- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
-+++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
-@@ -52,7 +52,7 @@ The [Office kit](2026-09-14-independent-libreoffice-kit.md) and its installed de
- 
- [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts): runtime closure verification → `pnpm run build` → (after clearing) `pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **directly into** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`, including [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) as the carrier-root `runtime-bootstrap.mjs` → replace staged dependency symlinks with their target bytes, remove package-manager `.bin` links, and fail if any symlink remains → reject missing direct dependency directories, verify the deployed bootstrap, and inject pkg configuration with that bin plus assets covering dynamic profile, bundle, frontend, preset, native-library, and configuration reads → stage the target `node-pty` addon → invoke `pkg --sea --compress Brotli` once per target, where the vendored pkg patch pins Brotli's quality to 6: pkg passes no options, so its default quality 11 measured 132.8 s against 3.2 s at quality 6 for an archive 12% larger → write `deepseek-harness-sdk-runtime-<platform>-<arch>` under `dist-exe/` and copy it with its lightweight resource manifest and Office skill assets into the runtime directory. The Python runtime owns that bootstrap. It calls the public CLI export for ordinary launches and dispatches a provider-private selection to the same `@deepseek-ai/dsh-subprocess-local/runner` core without changing CLI grammar or adding another executable; the [native-containment reference](../../../../packages/subprocess/subprocess-local/README.md) owns that private path. Linux CI rebuilds `pty.node` inside the matching manylinux 2.28 container and copies the resulting addon into the deployed tree. Every target copies its native `@vscode/ripgrep` binary beside the executable as the required `-rg` sidecar; pkg runtimes select that sidecar through `process.pkg`, while ordinary Node execution uses `@vscode/ripgrep` directly. macOS uses its target prebuild and also emits the required `-spawn-helper`. The deploy flags preserve the measured runtime layout: the dedicated deploy lockfile retains the source lockfile’s versions and peer settings; [`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) preserves exact local build approvals; the [locked deployment decision](../bug-fix/2026-11-01-locked-python-runtime-deploy.md) supersedes the legacy deployment requirement and disabled-peer rationale; hoisted supplies package directories that staging makes symlink-free; staging removes nested workspace copies only when pnpm records the same dependency identity at the payload root, preserving singleton services; disabling workspace hoisting excludes unrelated workspace source packages; link-workspace-packages selects direct workspace dependencies. [`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) overrides the transitive `@deepseek-ai/cosmokit` and `@deepseek-ai/schemastery` semver requests to the pinned vendor sources so deploy never resolves those unpublished names from a registry. Production deployment permits unused workspace patches because development-only tools can be absent from its closure; included-package patch failures still fail deployment. Workspace installs retain strict unused-patch validation.
- 
--CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
-+CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
- 
- ### Python SDK distribution: two carriers, exe for production, node for development
- 
-diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
-index f4e83707aa1262f35d7245fadb546203b1dec475..367c4c5cef777b5fda134d055b73272fadfc00f9 100644
---- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
-+++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
-@@ -52,7 +52,7 @@ exe 的 VFS 内是**构建产物形态的真实包树**（各包的 `lib/` + 真
- 
- [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts)：运行时闭包校验 → `pnpm run build` →（清空后）`pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **直接写入** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`，其中包含作为载体根目录 `runtime-bootstrap.mjs` 的 [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) → 将暂存依赖中的符号链接替换为目标文件内容，删除包管理器的 `.bin` 链接，并在仍有任何符号链接时失败 → 拒绝缺失的直接依赖目录，验证已部署的 bootstrap，并注入以该文件为 bin 的 pkg 配置及覆盖动态读取 profile、bundle、前端、preset、原生库与配置文件的 assets → 暂存目标平台的 `node-pty` addon → 每个构建目标调用一次 `pkg --sea --compress Brotli`，其中 vendor 的 pkg 补丁把 Brotli 质量固定为 6：pkg 不传参数时默认质量 11，同一载荷实测 132.8 s，质量 6 为 3.2 s，产物大 12% → 将 `deepseek-harness-sdk-runtime-<platform>-<arch>` 写入 `dist-exe/`，并将它与轻量资源清单及 Office skill 资源一同拷回运行时目录。该 bootstrap 由 Python runtime 拥有；普通启动时它调用公开 CLI export，而提供方私有选择会分派到同一个 `@deepseek-ai/dsh-subprocess-local/runner` 核心，不改变 CLI 语法，也不增加另一个可执行文件；[原生 containment 参考](../../../../packages/subprocess/subprocess-local/README.zh.md)负责这条私有路径。Linux CI 会在匹配的 manylinux 2.28 容器中重新构建 `pty.node`，并将生成的 addon 复制到部署树中。每个目标都会把对应的原生 `@vscode/ripgrep` 二进制复制到可执行文件旁，作为必需的 `-rg` 伴随文件；pkg 运行时通过 `process.pkg` 选择该伴随文件，普通 Node 执行则直接使用 `@vscode/ripgrep`。macOS 使用对应目标的预构建产物，并额外生成所需的 `-spawn-helper`。部署标志都有实测依据：独立部署锁文件保留源锁文件的版本及对等依赖设置；[`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) 保留精确的本地构建审批；[按锁文件部署的决策](../bug-fix/2026-11-01-locked-python-runtime-deploy.zh.md)替代 legacy 部署要求及关闭对等依赖的理由；`hoisted` 提供包目录，再由暂存步骤消除符号链接；只有 pnpm 在载荷根目录记录了相同依赖标识时，暂存步骤才删除对应的嵌套工作区副本，以保留服务单例；关闭工作区提升可排除无关的工作区源码包；`link-workspace-packages` 选择直接工作区依赖。[`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) 将传递的 `@deepseek-ai/cosmokit` 与 `@deepseek-ai/schemastery` semver 请求覆盖到固定的 vendor 源码，使 deploy 不会从注册表解析这些未发布名称。 生产部署允许未使用的工作区补丁，因为开发工具可能不属于运行时闭包；闭包内包的补丁应用失败仍会中止部署。工作区安装继续严格校验未使用的补丁。
- 
--CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
-+CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
- 
- ### Python SDK 分发：双载体，exe 用于生产，`node` 用于开发
- 
-diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
-index 93432e3ee9e959eeba088742c72d03701079dbc6..e2d26bed899cfd00379c5c6ce8ea64255591974c 100644
---- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
-+++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
-@@ -15,8 +15,8 @@
-   en: 7f33895364a9f5cc
-   zh: f1c79ea15f5c151e
- /agent-note-initial-draft-content-and-structured-reference-restoration/decision/classes-and-methods:
--  en: 9039c6bf700da3cf
--  zh: 2808757aed8615b3
-+  en: d19540b061b45217
-+  zh: 5c56b7edaa2a562a
- /agent-note-initial-draft-content-and-structured-reference-restoration/decision/data-flow:
-   en: dd57e639e9328f1d
-   zh: 5e16cb2e3a73597c
-diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
-index 24355ccf3506ad53f9614289af3f3ae49fbb142d..29a0e364ee47c09273ff3b58684e2a3ae79d53aa 100644
---- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
-+++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
-@@ -41,7 +41,7 @@ The existing `dsh.conversation.<sessionId>` key remains. Readers accept both leg
+diff --git a/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.md b/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.md
+index ca6ca29c305bc5f4abd73836396ae7171a8340a2..fbeaec1de6c958ac061667834505e209818ce2b5 100644
+--- a/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.md
++++ b/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.md
+@@ -42,7 +42,7 @@ The existing `dsh.conversation.<sessionId>` key remains. Readers accept both leg
  
  There is no new draft service, storage key, general task framework, or Session creation entry point. SlotRenderer, Host Session logs, command execution, and file-discovery RPCs are unchanged. `InputActions` remains the shared input-action entry; components receive no separate content-initialization callback.
  
@@ -67,11 +11,11 @@ index 24355ccf3506ad53f9614289af3f3ae49fbb142d..29a0e364ee47c09273ff3b58684e2a3a
  
  ### Data flow
  
-diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
-index 8a3a964e9509d271433bcff48eb58d0782fc6e0e..355cdf12e36ecbb4f126fa41e234f7fec9b15cf9 100644
---- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
-+++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
-@@ -41,7 +41,7 @@ Status: implemented
+diff --git a/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.zh.md b/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.zh.md
+index 3a5d39c652f72fe969cae5126451694a6a4797a1..b0af69decb1c4d18e2753fd5704304a293a01b08 100644
+--- a/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.zh.md
++++ b/.agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.zh.md
+@@ -42,7 +42,7 @@ Archived: 2026-12-13
  
  不新增草稿服务、存储 key、通用任务框架或另一套 Session 创建入口；不改 SlotRenderer、Host Session 日志、命令执行和文件发现 RPC。`InputActions` 保留统一输入操作入口，组件不单独注入另一条内容初始化回调。
  
@@ -80,26 +24,11 @@ index 8a3a964e9509d271433bcff48eb58d0782fc6e0e..355cdf12e36ecbb4f126fa41e234f7fe
  
  ### 数据流
  
-diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
-index 4f12f75518b5cfb6a7dae412813232cff9974ff8..84aa69a912db22e109e3aa31e98b90980287f22c 100644
---- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
-+++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
-@@ -18,8 +18,8 @@
-   en: 86f7f90f4c573316
-   zh: d8008512145a89b4
- /agent-note-producer-declared-context-forms/testing:
--  en: 5910183c18c3341e
--  zh: 7c5d4e538a66533f
-+  en: 6c1f0a0c473c9806
-+  zh: 7eea6531dd112994
- /agent-note-producer-declared-context-forms/consequences:
-   en: 15d3d98980ea3919
-   zh: 4e14b65420de0df3
-diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
-index 6577371b6eb291b0319da778bc1eeda74cbb3b83..c1f339b8314628dbc0ccec93cbf313cf226b3e1f 100644
---- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
-+++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
-@@ -59,7 +59,7 @@ The tool presentation contract pairs its vocabulary with `presentCall(args)`, a
+diff --git a/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.md b/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.md
+index ae58023216c7652c6b96bf022eedbba96e7b1f92..ceb8fc23ca0f95fefbee08f033568df6e60f4248 100644
+--- a/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.md
++++ b/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.md
+@@ -60,7 +60,7 @@ The tool presentation contract pairs its vocabulary with `presentCall(args)`, a
  
  ## Testing
  
@@ -108,11 +37,11 @@ index 6577371b6eb291b0319da778bc1eeda74cbb3b83..c1f339b8314628dbc0ccec93cbf313cf
  - `packages/client/ui-conversation` pins each body: the opaque body's preserved line breaks and source fields, the instructions body's file list and verbatim framing, the catalog body's entry list, and a catalog with unusable entries falling back to opaque.
  - `packages/skill/tool-skill` pins the new source on first publication and replacement, republish behavior driven by the durable entries, and a malformed durable catalog leaving step observation intact.
  - The keyless assembled-Web seeded-history scenario expands a real `instructions` context in Chromium and asserts its file list, verbatim framing, and the unchanged disclosure geometry. `catalog` has no assembled coverage: the hermetic scaffold publishes no skills, so no catalog reaches a browser scenario.
-diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
-index d9cada03ce3542d82c347986805637ecd7591ad2..acc5ff726702aeaf56dfa1e81e04f86bf669c78b 100644
---- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
-+++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
-@@ -59,7 +59,7 @@ Status: implemented
+diff --git a/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.zh.md b/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.zh.md
+index f85cfce71fcc220b8cddcf5e6fb799aedd6aebcc..a082ada9571aefd6306ca20b0b93fef6fd0795f3 100644
+--- a/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.zh.md
++++ b/.agents/notes/archived/feature/2026-08-05-context-form-vocabulary.zh.md
+@@ -60,7 +60,7 @@ Archived: 2026-12-13
  
  ## 测试
  
@@ -121,6 +50,77 @@ index d9cada03ce3542d82c347986805637ecd7591ad2..acc5ff726702aeaf56dfa1e81e04f86b
  - `packages/client/ui-conversation` 逐个钉住内容区：opaque 的换行留存与来源字段、instructions 的文件列表与原样包装、catalog 的条目列表，以及条目不可用的 catalog 回落到 opaque。
  - `packages/skill/tool-skill` 钉住首次发布与替换时的新来源、由持久条目驱动的重新发布行为，以及畸形持久目录不打断步骤观察。
  - 无密钥的组装 Web seeded-history 场景在 Chromium 中展开一条真实的 `instructions` 上下文，断言其文件列表、原样包装与未改动的展开项几何。`catalog` 没有组装态覆盖：隔离脚手架不发布任何 skill，因此没有目录能进入浏览器场景。
+diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2d26bed899cfd00379c5c6ce8ea64255591974c
+--- /dev/null
++++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
+@@ -0,0 +1,34 @@
++# Bilingual-pair consistency record for 2026-09-30-structured-draft-initialization.md (docs/i18n/README.md): per heading
++# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
++# After editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
++/agent-note-initial-draft-content-and-structured-reference-restoration:
++  en: 88202480bcf49e10
++  zh: 3f2aff8ad2be0faa
++/agent-note-initial-draft-content-and-structured-reference-restoration/problem:
++  en: 6aa396e12264ee48
++  zh: 56849a18acaf830a
++/agent-note-initial-draft-content-and-structured-reference-restoration/decision:
++  en: 1a370f23ee32b6a4
++  zh: fb969ec929a6c7c9
++/agent-note-initial-draft-content-and-structured-reference-restoration/decision/data-model:
++  en: 7f33895364a9f5cc
++  zh: f1c79ea15f5c151e
++/agent-note-initial-draft-content-and-structured-reference-restoration/decision/classes-and-methods:
++  en: d19540b061b45217
++  zh: 5c56b7edaa2a562a
++/agent-note-initial-draft-content-and-structured-reference-restoration/decision/data-flow:
++  en: dd57e639e9328f1d
++  zh: 5e16cb2e3a73597c
++/agent-note-initial-draft-content-and-structured-reference-restoration/decision/asynchronous-skill-matching:
++  en: 3b6a99c417384470
++  zh: b62951995eda2fb0
++/agent-note-initial-draft-content-and-structured-reference-restoration/alternatives-considered:
++  en: eddaec471425fafc
++  zh: b206ecdb12e8c33d
++/agent-note-initial-draft-content-and-structured-reference-restoration/verification:
++  en: 341f4f36936f686a
++  zh: 479fbe04e810f640
++/agent-note-initial-draft-content-and-structured-reference-restoration/consequences:
++  en: ff4f9527db80f790
++  zh: f3e57093c058f643
+diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..84aa69a912db22e109e3aa31e98b90980287f22c
+--- /dev/null
++++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
+@@ -0,0 +1,25 @@
++# Bilingual-pair consistency record for 2026-08-05-context-form-vocabulary.md (docs/i18n/README.md): per heading
++# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
++# After editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
++/agent-note-producer-declared-context-forms:
++  en: a88151ac41197659
++  zh: 4aaffb71b4ae04ea
++/agent-note-producer-declared-context-forms/problem:
++  en: 74c06aa0b3e5337e
++  zh: c13364dbaebabba1
++/agent-note-producer-declared-context-forms/decision:
++  en: ed244fc93ee1a5bf
++  zh: f43dfcdd5bae39f2
++/agent-note-producer-declared-context-forms/why-not-a-presenter-registry:
++  en: feb1b16eeb312e0c
++  zh: 9eb3c5af2d510235
++/agent-note-producer-declared-context-forms/alternatives-considered:
++  en: 86f7f90f4c573316
++  zh: d8008512145a89b4
++/agent-note-producer-declared-context-forms/testing:
++  en: 6c1f0a0c473c9806
++  zh: 7eea6531dd112994
++/agent-note-producer-declared-context-forms/consequences:
++  en: 15d3d98980ea3919
++  zh: 4e14b65420de0df3
 diff --git a/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..40de44c9d4dad0fd7ba6e95fa387b52fdf14b3b7
@@ -213,12 +213,12 @@ index 0000000000000000000000000000000000000000..28f991a975bb1940f3ea97a30e30ad74
 +
 +第三方插件在启用前无法显示配图或其他介绍内容；组合包自身的 `plugins.bundle.config` 内容仅在其 Client 部分加载时显示。长期计划是提供一种方式，让第三方插件在插件管理中展示其 README。该设计将定义自己的格式和信任规则，届时内置功能配图可能迁移过去。
 diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml b/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
-index fbb5dea1398dde6f1bdca82ee6ce281011428240..be024cdc5dcaadf9bdb67d3b75d48e87110fd591 100644
+index dcf89c9cdb170aee622df4a244469046f8d8328a..e443f6a016c65a1a95bd2a7364072c48a0d097d6 100644
 --- a/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
 +++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
 @@ -24,8 +24,8 @@
-   en: 26beff219ebb0ce9
-   zh: 664d4c76adf56175
+   en: a64b4a0616086731
+   zh: af2660df16f3959d
  /agent-note-task-surface-for-structured-session-interaction/package-boundaries-and-dependencies:
 -  en: 02aad87dd24d822f
 -  zh: 9d49b5fa588e5e11
@@ -228,7 +228,7 @@ index fbb5dea1398dde6f1bdca82ee6ce281011428240..be024cdc5dcaadf9bdb67d3b75d48e87
    en: 25d0951356cf412d
    zh: 994619aaab7c2348
 diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.md b/.agents/notes/proposed/feature/2026-08-04-task-surface.md
-index bc8b0e9ae71223e3786c24d1522bb7b9a125af8d..05753da1adaaae88ebbcb4f5c52cee117e11b893 100644
+index c2aa533191ff3c8f7fb66150017c46b2384b977d..b519e12d89b8f73f0d32ccad1c42ee59b941ac6d 100644
 --- a/.agents/notes/proposed/feature/2026-08-04-task-surface.md
 +++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.md
 @@ -217,7 +217,7 @@ The capability is split where ownership changes:
@@ -241,7 +241,7 @@ index bc8b0e9ae71223e3786c24d1522bb7b9a125af8d..05753da1adaaae88ebbcb4f5c52cee11
  | `packages/client/ui-task-surface` | Static actionable `TaskSurfaceDock`, read-only keyed transcript row, declarative Web renderer that consumes the Task Surface model and `MarkdownText` in `alt-only` mode, per-Session draft store, and submit client |
  | `packages/host/apiproxy` | Typed active-read/submit/dismiss transport, user-source augmentation and carriage, queue-action restrictions, and routing of claim and terminal outcomes; delegates validation, pending coordination, and admission to the Task Surface service |
 diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md b/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
-index 3bb982f03257269e63a4282a69d75a13e8fb4da3..c84b599878eb3b081fb703e45bdf0e5640a1d7d6 100644
+index 908e80419099212c716c2455dabed8504c7a1bcc..42fa4defe200019c3364844640936928fd01eddf 100644
 --- a/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
 +++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
 @@ -217,7 +217,7 @@ Web 插件将未提交值保存在一个有界、按会话持久化的 slot stor
@@ -310,7 +310,7 @@ index 3adc57ce89b3c30e6a6dbaa14dc35df944d52926..74dab1f8bfe783e71015961d77ea99a6
  
  它构建于**一切皆插件**的架构之上，由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。
 diff --git a/docs/capability-seams.md b/docs/capability-seams.md
-index 7fff28897b43f88d4b3238c89fa18053af4c9086..1dada7476da5dae590080e4411b9583864c6b4b4 100644
+index fdbc3aef82cb9f0cb48b9ca2876d31260cf203a5..ae4ec595a356723117ee43ca259911582de55ea9 100644
 --- a/docs/capability-seams.md
 +++ b/docs/capability-seams.md
 @@ -385,6 +385,8 @@ flowchart LR
@@ -339,7 +339,7 @@ index 7fff28897b43f88d4b3238c89fa18053af4c9086..1dada7476da5dae590080e4411b95838
  
  Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.
 diff --git a/docs/capability-seams.zh.md b/docs/capability-seams.zh.md
-index b7971b9b5f87246fc9548e53510416d230531668..0b0c3f09b025093a63aabe9cd56a9040059bb4e4 100644
+index e7f03232415911242f1bfd616472166cb8d41479..04b5020a2ebfc2a39a906f33ff807aec9cb3762a 100644
 --- a/docs/capability-seams.zh.md
 +++ b/docs/capability-seams.zh.md
 @@ -387,6 +387,8 @@ flowchart LR
@@ -368,37 +368,10 @@ index b7971b9b5f87246fc9548e53510416d230531668..0b0c3f09b025093a63aabe9cd56a9040
  
  维护模式：混合模式。服务从 Cordis 声明中发现；接口、实现和消费方角色在 `scripts/gen-doc-graphs.ts` 中分类，并设有完整性守卫。
 diff --git a/docs/config-catalog.md b/docs/config-catalog.md
-index 48e70e4ee52c9a199789a23f2e99263d84e182fc..552397d522f11d171c8e5da3c8af725222399381 100644
+index 78c6fe3d382c40ee9a2952c42dccf7018e54ce35..cf8826cabf677f60e2fb64f0a4129bf41b8417c8 100644
 --- a/docs/config-catalog.md
 +++ b/docs/config-catalog.md
-@@ -159,7 +159,7 @@ export type Config = PresetDefinition
- 
- - `inject`: `loader` · `sessionProjections` · `agents`
- - `refs`: `Volatile` (`@deepseek-ai/cordis`)
--- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:13`](../packages/preset/agent-preset-registry/src/preset.ts)
-+- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:16`](../packages/preset/agent-preset-registry/src/preset.ts)
- 
- ```ts config-catalog
- /** Registry selection policy. */
-@@ -619,7 +619,7 @@ export interface ConnectionRecoveryConfig {
- ## `@deepseek-ai/dsh-client-hmr`
- 
- - `inject`: `clientModules`
--- `source`: [`packages/client/hmr/src/index.ts:26`](../packages/client/hmr/src/index.ts)
-+- `source`: [`packages/client/hmr/src/index.ts:27`](../packages/client/hmr/src/index.ts)
- 
- ```ts config-catalog
- /** Plugin config, validated by the same-named schemastery schema. */
-@@ -3659,7 +3659,7 @@ export interface Config {
- 
- ## `@deepseek-ai/dsh-office-kit`
- 
--- `source`: [`packages/document/office-kit/src/index.ts:54`](../packages/document/office-kit/src/index.ts)
-+- `source`: [`packages/document/office-kit/src/index.ts:55`](../packages/document/office-kit/src/index.ts)
- 
- ```ts config-catalog
- /** Provider concurrency and kit rendering/font configuration. */
-@@ -6598,6 +6598,32 @@ export interface Config {
+@@ -6600,6 +6600,32 @@ export interface Config {
  ```
  <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
  
@@ -431,7 +404,7 @@ index 48e70e4ee52c9a199789a23f2e99263d84e182fc..552397d522f11d171c8e5da3c8af7252
  ## Loadable plugins with no config
  
  These load from a `cordis.yml` entry with no `config:` block; they declare no configuration API.
-@@ -6746,6 +6772,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
+@@ -6748,6 +6774,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
  | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
  | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
  | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
@@ -440,7 +413,7 @@ index 48e70e4ee52c9a199789a23f2e99263d84e182fc..552397d522f11d171c8e5da3c8af7252
  <!-- END GENERATED config-catalog:no-config -->
  
  ## Seam packages (not directly loadable)
-@@ -6863,4 +6891,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
+@@ -6864,4 +6892,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
  | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
  | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
  | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
@@ -448,37 +421,10 @@ index 48e70e4ee52c9a199789a23f2e99263d84e182fc..552397d522f11d171c8e5da3c8af7252
 +| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
  <!-- END GENERATED config-catalog:library -->
 diff --git a/docs/config-catalog.zh.md b/docs/config-catalog.zh.md
-index 153db1a539047000f5892db87f48a0df3e6f53f2..93c0949980432659df9b6fd3617323bb08293f35 100644
+index 1f34e8a9a73b962b7786dfa7e70839985f076b96..9b79c0cf4da111df5b157be1e766890c41da6ef9 100644
 --- a/docs/config-catalog.zh.md
 +++ b/docs/config-catalog.zh.md
-@@ -161,7 +161,7 @@ export type Config = PresetDefinition
- 
- - `inject`: `loader` · `sessionProjections` · `agents`
- - `refs`: `Volatile` (`@deepseek-ai/cordis`)
--- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:13`](../packages/preset/agent-preset-registry/src/preset.ts)
-+- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:16`](../packages/preset/agent-preset-registry/src/preset.ts)
- 
- ```ts config-catalog
- /** Registry selection policy. */
-@@ -621,7 +621,7 @@ export interface ConnectionRecoveryConfig {
- ## `@deepseek-ai/dsh-client-hmr`
- 
- - `inject`: `clientModules`
--- `source`: [`packages/client/hmr/src/index.ts:26`](../packages/client/hmr/src/index.ts)
-+- `source`: [`packages/client/hmr/src/index.ts:27`](../packages/client/hmr/src/index.ts)
- 
- ```ts config-catalog
- /** Plugin config, validated by the same-named schemastery schema. */
-@@ -3661,7 +3661,7 @@ export interface Config {
- 
- ## `@deepseek-ai/dsh-office-kit`
- 
--- `source`: [`packages/document/office-kit/src/index.ts:54`](../packages/document/office-kit/src/index.ts)
-+- `source`: [`packages/document/office-kit/src/index.ts:55`](../packages/document/office-kit/src/index.ts)
- 
- ```ts config-catalog
- /** Provider concurrency and kit rendering/font configuration. */
-@@ -6600,6 +6600,32 @@ export interface Config {
+@@ -6602,6 +6602,32 @@ export interface Config {
  ```
  <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
  
@@ -511,7 +457,7 @@ index 153db1a539047000f5892db87f48a0df3e6f53f2..93c0949980432659df9b6fd3617323bb
  ## 无配置的可加载插件
  
  这些插件通过 `cordis.yml` 中不含 `config:` 块的条目加载；它们未声明任何配置接口。
-@@ -6748,6 +6774,8 @@ export interface Config {
+@@ -6750,6 +6776,8 @@ export interface Config {
  | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
  | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
  | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
@@ -520,7 +466,7 @@ index 153db1a539047000f5892db87f48a0df3e6f53f2..93c0949980432659df9b6fd3617323bb
  <!-- END GENERATED config-catalog:no-config -->
  
  ## Seam 包（不可直接加载）
-@@ -6865,4 +6893,6 @@ export interface Config {
+@@ -6866,4 +6894,6 @@ export interface Config {
  | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
  | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
  | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
@@ -528,10 +474,10 @@ index 153db1a539047000f5892db87f48a0df3e6f53f2..93c0949980432659df9b6fd3617323bb
 +| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
  <!-- END GENERATED config-catalog:library -->
 diff --git a/docs/development.md b/docs/development.md
-index f9c881f9a063f9bc46523f6aa0fdf89483a6f6f4..948110e49d9475708eb7329ce8bf1fc43c47ff1a 100644
+index a0e07aec038fbcdcba52e8c3b0932bec6bad8f52..80c2a70679ef6ad6139b2475d71bcf436be04dfe 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -96,6 +96,7 @@ Seven packages split Host and Client tsconfigs: `api/remotes`, `api/gateway`, `a
+@@ -96,6 +96,7 @@ Packages whose Host and Client sources require distinct compiler faces (for exam
  pnpm run build:native-system
  pnpm exec tsx scripts/generate-typert.ts
  tsc -b <tsconfig.host.json references>
@@ -540,10 +486,10 @@ index f9c881f9a063f9bc46523f6aa0fdf89483a6f6f4..948110e49d9475708eb7329ce8bf1fc4
  pnpm --filter @deepseek-ai/dsh-desktop run bundle
  tsc -b <tsconfig.client.json references>
 diff --git a/docs/development.zh.md b/docs/development.zh.md
-index 57d7efbe15651228f04e8ea756c91882bc131928..e48597135877d39ac472bfbd82f936857201f0ff 100644
+index 9c91af799820ae1b546fd119b7df11f0be4e9acb..36eec7fe947d11e6223322e3d5f98b0a9fadbf16 100644
 --- a/docs/development.zh.md
 +++ b/docs/development.zh.md
-@@ -100,6 +100,7 @@ Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下
+@@ -100,6 +100,7 @@ Host 与 Client 源码需要不同 compiler face 的包（例如 [`api/remotes`]
  pnpm run build:native-system
  pnpm exec tsx scripts/generate-typert.ts
  tsc -b <tsconfig.host.json references>
@@ -552,73 +498,335 @@ index 57d7efbe15651228f04e8ea756c91882bc131928..e48597135877d39ac472bfbd82f93685
  pnpm --filter @deepseek-ai/dsh-desktop run bundle
  tsc -b <tsconfig.client.json references>
 diff --git a/docs/event-producer-consumer.md b/docs/event-producer-consumer.md
-index 5bb2a0df8e50b8929bb600cc243211a12c860b95..d76fb5b02243e0c1ffefacb178700c16259411ee 100644
---- a/docs/event-producer-consumer.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d76fb5b02243e0c1ffefacb178700c16259411ee
+--- /dev/null
 +++ b/docs/event-producer-consumer.md
-@@ -10,15 +10,17 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
- <!-- BEGIN GENERATED event-producer-consumer:events -->
- | Event | Mode | Declared in | Dispatchers | Listeners |
- | --- | --- | --- | --- | --- |
--| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:95`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
+@@ -0,0 +1,158 @@
++<!-- Generated by scripts/gen-doc-graphs.ts - do not edit by hand.
++     Run `pnpm run gen-doc-graphs` to regenerate. -->
++
++# Event Producer And Consumer Matrix
++
++This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.
++
++Application listeners are outside this package matrix. Desktop Host subscribes to `plugin-manager/operation` through [`installOperationDiagnostics`](../apps/desktop-host/src/operation-diagnostics.ts) and forwards bounded records to the shell.
++
++<!-- BEGIN GENERATED event-producer-consumer:events -->
++| Event | Mode | Declared in | Dispatchers | Listeners |
++| --- | --- | --- | --- | --- |
 +| `agent-preset/resolve-selection` | `waterfall` | [`packages/preset/agent-preset-registry/src/index.ts:35`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`waterfall`) | - |
 +| `agent-preset/restore-definition` | `serial` | [`packages/preset/agent-preset-registry/src/index.ts:41`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`serial`) | - |
 +| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:101`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
- | `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
--| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
++| `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
 +| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), `runtime`, [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
- | `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
- | `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
- | `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
- | `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
- | `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
--| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
++| `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
++| `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
++| `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
++| `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
++| `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
 +| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), `runtime`, [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
- | `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
- | `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
- | `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
-@@ -27,7 +29,7 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
- | `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
- | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
- | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
--| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:58`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
++| `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
++| `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
++| `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `api-session/activity` | `emit` | [`packages/api/session-controller/src/types.ts:638`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/added` | `emit` | [`packages/api/session-controller/src/types.ts:618`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
 +| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:59`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
- | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
- | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
- | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
++| `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
++| `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
++| `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
++| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:106`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
++| `connection/request` | `waterfall` | [`packages/client/connection/src/index.ts:68`](../packages/client/connection/src/index.ts) | `connection` (`waterfall`) | - |
++| `cordis/dynamic-package` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:383`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/dynamic-retract` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:389`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/inspect-query` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:395`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/inspect-query-resolved` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:401`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/request-run` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:371`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/request-run-resolved` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:377`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `credentials/record-updated` | `emit` | [`packages/credentials/credentials/src/types.ts:100`](../packages/credentials/credentials/src/types.ts) | [`credentials`](../packages/credentials/credentials) (`events.dispatch`) | `authentication-token`, [`authorization`](../packages/credentials/authorization), [`deepseek-account`](../packages/account/deepseek-account), [`mcp-client`](../packages/mcp/mcp-client), `remote-connection`, `remotes`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek), [`tool-web`](../packages/web/tool-web) |
++| `credentials/reference-updated` | `emit` | [`packages/credentials/credentials/src/types.ts:88`](../packages/credentials/credentials/src/types.ts) | [`credentials`](../packages/credentials/credentials) (`events.dispatch`) | [`mcp-client`](../packages/mcp/mcp-client), `remotes`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek), [`tool-web`](../packages/web/tool-web) |
++| `cua/operation-prepare` | `parallel` | [`packages/experimental/cua/src/types.ts:104`](../packages/experimental/cua/src/types.ts) | [`cua`](../packages/experimental/cua) (`events.dispatch`, `parallel`) | [`cua-animations`](../packages/experimental/cua-animations) |
++| `cua/operation-submit` | `emit` | [`packages/experimental/cua/src/types.ts:92`](../packages/experimental/cua/src/types.ts) | [`cua`](../packages/experimental/cua) (`emit`) | [`app-cast`](../packages/experimental/app-cast), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations) |
++| `deepseek-account/model-sign-in-required` | `emit` | [`packages/account/deepseek-account/src/types.ts:110`](../packages/account/deepseek-account/src/types.ts) | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) (`emit`) | `remotes` |
++| `deepseek-account/session-expired` | `emit` | [`packages/account/deepseek-account/src/types.ts:106`](../packages/account/deepseek-account/src/types.ts) | [`deepseek-account`](../packages/account/deepseek-account) (`emit`) | [`deepseek-account`](../packages/account/deepseek-account), `remotes` |
++| `deepseek-account/signed-out` | `emit` | [`packages/account/deepseek-account/src/index.ts:31`](../packages/account/deepseek-account/src/index.ts) | [`deepseek-account`](../packages/account/deepseek-account) (`emit`) | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) |
++| `domain/changed` | `emit` | [`packages/storage/storage-domain/src/events.ts:46`](../packages/storage/storage-domain/src/events.ts) | [`storage-domain`](../packages/storage/storage-domain) (`emit`) | `workspace-controller` |
++| `exec-hosts/change` | `emit` | [`packages/experimental/exec-host/src/index.ts:208`](../packages/experimental/exec-host/src/index.ts) | [`exec-host`](../packages/experimental/exec-host) (`events.dispatch`) | [`tool-exec-host`](../packages/experimental/tool-exec-host) |
++| `forge/providers-changed` | `parallel` | [`packages/experimental/forge/src/index.ts:36`](../packages/experimental/forge/src/index.ts) | `forge` (`parallel`) | `client-ui-forge`, `forge-session` |
++| `forge/review-changed` | `parallel` | [`packages/experimental/forge/src/index.ts:45`](../packages/experimental/forge/src/index.ts) | `forge` (`parallel`) | `client-ui-forge` |
++| `fs/delete-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:92`](../packages/fs/fs/src/index.ts) | [`tool-fs`](../packages/fs/tool-fs) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `fs/edit-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:82`](../packages/fs/fs/src/index.ts) | `liveshare` (`waterfall`), [`tool-fs`](../packages/fs/tool-fs) (`waterfall`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `fs/observed` | `emit` | [`packages/fs/fs/src/index.ts:104`](../packages/fs/fs/src/index.ts) | `liveshare` (`emit`), [`tool-fs`](../packages/fs/tool-fs) (`emit`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`emit`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`skill-filesystem`](../packages/skill/skill-filesystem), `workspace-files` |
++| `fs/write-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:72`](../packages/fs/fs/src/index.ts) | `liveshare` (`waterfall`), [`tool-fs`](../packages/fs/tool-fs) (`waterfall`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `goal/activation-changed` | `emit` | [`packages/goal/goal/src/types.ts:147`](../packages/goal/goal/src/types.ts) | [`goal`](../packages/goal/goal) (`emit`) | `remotes`, `server` |
++| `goal/changed` | `emit` | [`packages/goal/goal/src/domain.ts:115`](../packages/goal/goal/src/domain.ts) | [`goal`](../packages/goal/goal) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver) |
++| `hmr/change` | `emit` | [`packages/boot/hmr/src/index.ts:35`](../packages/boot/hmr/src/index.ts) | [`hmr`](../packages/boot/hmr) (`emit`) | - |
++| `hmr/reload` | `emit` | [`packages/boot/hmr/src/index.ts:40`](../packages/boot/hmr/src/index.ts) | [`hmr`](../packages/boot/hmr) (`emit`) | - |
++| `im/activity` | `emit` | [`packages/experimental/im/src/api.ts:271`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | [`im`](../packages/experimental/im) |
++| `im/before-send` | `waterfall` | [`packages/experimental/im/src/api.ts:240`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`waterfall`) | - |
++| `im/button` | `emit` | [`packages/experimental/im/src/api.ts:246`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/check` | `emit` | [`packages/experimental/im/src/api.ts:258`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/message` | `waterfall` | [`packages/experimental/im/src/api.ts:226`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`waterfall`) | [`im-session-commands`](../packages/experimental/im-session-commands) |
++| `im/reaction` | `emit` | [`packages/experimental/im/src/api.ts:264`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/select` | `emit` | [`packages/experimental/im/src/api.ts:252`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/session/created` | `emit` | [`packages/experimental/im/src/api.ts:277`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/session/reset` | `emit` | [`packages/experimental/im/src/api.ts:284`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/stored` | `emit` | [`packages/experimental/im/src/api.ts:232`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `llm-pi-ai/request-headers` | `waterfall` | [`packages/llm/llm-pi-ai/src/index.ts:140`](../packages/llm/llm-pi-ai/src/index.ts) | [`llm-pi-ai`](../packages/llm/llm-pi-ai) (`waterfall`) | - |
++| `llm/adapters-updated` | `emit` | [`packages/llm/llm/src/types.ts:24`](../packages/llm/llm/src/types.ts) | [`llm`](../packages/llm/llm) (`events.dispatch`) | [`acp`](../packages/acp/acp), `remotes` |
++| `llm/models-updated` | `emit` | [`packages/llm/llm/src/types.ts:30`](../packages/llm/llm/src/types.ts) | [`llm-deepseek`](../packages/llm/llm-deepseek) (`emit`) | `remotes` |
++| `llm/stream` | `waterfall` | [`packages/llm/llm/src/index.ts:78`](../packages/llm/llm/src/index.ts) | [`llm`](../packages/llm/llm) (`waterfall`) | [`llm-replay`](../packages/test-support/llm-replay), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), [`session-title`](../packages/session/session-title), [`timeline`](../packages/experimental/timeline) |
++| `mcp-manager/status` | `parallel` | [`packages/mcp/mcp-manager/src/types.ts:49`](../packages/mcp/mcp-manager/src/types.ts) | [`mcp-manager`](../packages/mcp/mcp-manager) (`parallel`) | [`mcp-account`](../packages/mcp/mcp-account) |
++| `permission-presets/catalog-changed` | `emit` | [`packages/interaction/permission-presets/src/types.ts:62`](../packages/interaction/permission-presets/src/types.ts) | [`permission-presets`](../packages/interaction/permission-presets) (`events.dispatch`) | `remotes` |
++| `plugin-manager/changed` | `emit` | [`packages/boot/plugin-manager/src/types.ts:471`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`plugin-recommendations`](../packages/extensions/plugin-recommendations), `remotes` |
++| `plugin-manager/install-log` | `emit` | [`packages/boot/plugin-manager/src/types.ts:477`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-manager/install-state` | `emit` | [`packages/boot/plugin-manager/src/types.ts:484`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-manager/operation` | `parallel` | [`packages/boot/plugin-manager/src/types.ts:463`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`parallel`) | - |
++| `plugin-manager/update-state` | `emit` | [`packages/boot/plugin-manager/src/types.ts:491`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-market/changed` | `emit` | [`packages/boot/plugin-market/src/types.ts:174`](../packages/boot/plugin-market/src/types.ts) | [`plugin-market`](../packages/boot/plugin-market) (`emit`) | `remotes` |
++| `ptc-runtime/state-lost` | `emit` | [`packages/ptc-runtime/ptc-runtime/src/index.ts:54`](../packages/ptc-runtime/ptc-runtime/src/index.ts) | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) (`emit`) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) |
++| `schedule/changed` | `emit` | [`packages/schedule/schedule/src/types.ts:640`](../packages/schedule/schedule/src/types.ts) | [`schedule`](../packages/schedule/schedule) (`emit`) | `remotes` |
++| `schedule/resolve-agent` | `waterfall` | [`packages/schedule/schedule/src/index.ts:78`](../packages/schedule/schedule/src/index.ts) | [`schedule`](../packages/schedule/schedule) (`waterfall`) | `server` |
++| `session-telemetry/record` | `waterfall` | [`packages/session/session-telemetry/src/index.ts:44`](../packages/session/session-telemetry/src/index.ts) | [`session-telemetry`](../packages/session/session-telemetry) (`waterfall`) | - |
++| `session/created` | `emit` | [`packages/core/session/src/index.ts:52`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | `server`, `session-controller`, [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry) |
++| `session/disposed` | `emit` | [`packages/core/session/src/index.ts:61`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | `client-ui-forge`, `file-upload`, `forge-session`, [`office-kit`](../packages/document/office-kit), `session-controller`, [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry), [`session-telemetry-otel`](../packages/session/session-telemetry-otel), [`session-title`](../packages/session/session-title), `ui-trajectory`, [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `session/event` | `emit` | [`packages/core/session/src/index.ts:75`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | [`acp`](../packages/acp/acp), [`agent-instructions`](../packages/context/agent-instructions), [`agent-loop`](../packages/core/agent-loop), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, `client-ui-forge`, [`client-ui-sidechat`](../packages/experimental/client-ui-sidechat), [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), `file-upload`, `forge-session`, [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`loader-smoke`](../packages/test-support/loader-smoke), [`plan-mode`](../packages/plan/plan-mode), `product-analytics`, [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, [`session-auto-resume`](../packages/experimental/session-auto-resume), `session-controller`, [`session-data`](../packages/core/session-data), [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry), [`session-telemetry-otel`](../packages/session/session-telemetry-otel), [`session-title`](../packages/session/session-title), [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`token-meter`](../packages/llm/token-meter), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-web`](../packages/web/tool-web), `ui-session-status`, `ui-trajectory`, [`user-questions`](../packages/interaction/user-questions), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `session/flush` | `parallel` | [`packages/core/session/src/index.ts:83`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-telemetry`](../packages/session/session-telemetry) |
++| `settings/document-updated` | `emit` | [`packages/settings/settings/src/types.ts:75`](../packages/settings/settings/src/types.ts) | [`settings`](../packages/settings/settings) (`emit`) | `remotes` |
++| `skills/change` | `emit` | [`packages/skill/skill/src/index.ts:317`](../packages/skill/skill/src/index.ts) | [`skill`](../packages/skill/skill) (`events.dispatch`) | - |
++| `subagent/end` | `emit` | [`packages/subagent/subagent/src/index.ts:169`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), `server` |
++| `subagent/provider-added` | `emit` | [`packages/subagent/subagent/src/index.ts:145`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`emit`) | [`tool-subagent`](../packages/subagent/tool-subagent) |
++| `subagent/provider-removed` | `emit` | [`packages/subagent/subagent/src/index.ts:151`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`tool-subagent`](../packages/subagent/tool-subagent) |
++| `subagent/start` | `emit` | [`packages/subagent/subagent/src/index.ts:161`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`tool-agent-team`](../packages/team/tool-agent-team) |
++| `system-prompt/assemble` | `waterfall` | [`packages/core/system-prompt/src/index.ts:42`](../packages/core/system-prompt/src/index.ts) | [`system-prompt`](../packages/core/system-prompt) (`waterfall`) | `browser-use-runtime`, [`client-ui-sidechat`](../packages/experimental/client-ui-sidechat), [`working-directory-context`](../packages/context/working-directory-context) |
++| `system-prompt/change` | `emit` | [`packages/core/system-prompt/src/index.ts:48`](../packages/core/system-prompt/src/index.ts) | [`system-prompt`](../packages/core/system-prompt) (`emit`) | - |
++| `timeline/installation` | `emit` | [`packages/experimental/timeline/src/delegation.ts:36`](../packages/experimental/timeline/src/delegation.ts) | [`timeline`](../packages/experimental/timeline) (`emit`) | [`timeline`](../packages/experimental/timeline) |
++| `timeline/priority` | `emit` | [`packages/experimental/timeline/src/storage.ts:56`](../packages/experimental/timeline/src/storage.ts) | [`timeline`](../packages/experimental/timeline) (`emit`) | [`timeline`](../packages/experimental/timeline) |
++| `tools/change` | `emit` | [`packages/core/tools/src/events.ts:64`](../packages/core/tools/src/events.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`), [`tool-exec-host`](../packages/experimental/tool-exec-host) (`emit`), [`tools`](../packages/core/tools) (`emit`) | `browser-use-runtime`, [`timeline`](../packages/experimental/timeline) |
++| `tools/execute` | `waterfall` | [`packages/core/tools/src/events.ts:29`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `browser-use-runtime`, `browser-use-stagehand-native`, `claude-code-mods`, `computer-use-cua-driver-native`, [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `timeout-policy` |
++| `tools/post-execute` | `waterfall` | [`packages/core/tools/src/events.ts:41`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `claude-code-mods`, [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`spill-policy`](../packages/spill/spill-policy), [`tool-fs-search`](../packages/fs/tool-fs-search) |
++| `tools/pre-execute` | `waterfall` | [`packages/core/tools/src/events.ts:18`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `auto-review`, [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`tool-jobs`](../packages/jobs/tool-jobs), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `tools/ptc-dispatch-log` | `waterfall` | [`packages/core/tool-registry-ptc/src/runtime-types.ts:46`](../packages/core/tool-registry-ptc/src/runtime-types.ts) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) (`waterfall`) | [`spill-policy`](../packages/spill/spill-policy) |
++| `tools/result` | `emit` | [`packages/core/tools/src/events.ts:49`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`events.dispatch`) | [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, [`cua`](../packages/experimental/cua), `forge-session`, `liveshare`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-document`](../packages/document/tool-document), [`tool-present`](../packages/deliverables/tool-present), `ui-trajectory` |
++| `user-questions/request` | `waterfall` | [`packages/interaction/user-questions/src/types.ts:174`](../packages/interaction/user-questions/src/types.ts) | [`user-questions`](../packages/interaction/user-questions) (`waterfall`) | [`cua-mcp`](../packages/experimental/cua-mcp), `remotes`, `server` |
++| `web/providers-changed` | `emit` | [`packages/web/web/src/types.ts:21`](../packages/web/web/src/types.ts) | [`web`](../packages/web/web) (`events.dispatch`) | `remotes`, [`tool-web`](../packages/web/tool-web) |
++| `webserver/authorize` | `bail` | [`packages/host/webserver/src/index.ts:60`](../packages/host/webserver/src/index.ts) | `remote-connection` (`bail`), `webserver` (`bail`) | `connection` |
++| `webserver/entry-url` | `emit` | [`packages/host/webserver/src/index.ts:53`](../packages/host/webserver/src/index.ts) | `remote-connection` (`emit`), [`web-app`](../packages/bundle/web-app) (`emit`) | `authentication-token` |
++| `webserver/index-inject` | `emit` | [`packages/host/webserver/src/index.ts:90`](../packages/host/webserver/src/index.ts) | `webserver` (`emit`) | `directory-picker-auto`, `inspector`, `modules`, `remote-access`, `ui-theme` |
++| `webserver/request` | `waterfall` | [`packages/host/webserver/src/index.ts:68`](../packages/host/webserver/src/index.ts) | `webserver` (`waterfall`) | `authentication-token`, [`deepseek-account`](../packages/account/deepseek-account), [`mcp-client`](../packages/mcp/mcp-client), `remote-connection` |
++| `webserver/upgrade` | `waterfall` | [`packages/host/webserver/src/index.ts:78`](../packages/host/webserver/src/index.ts) | `webserver` (`waterfall`) | `authentication-token`, `remote-connection` |
++| `workflow/agent-end` | `emit` | [`packages/workflow/workflow/src/index.ts:79`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/agent-start` | `emit` | [`packages/workflow/workflow/src/index.ts:68`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/end` | `emit` | [`packages/workflow/workflow/src/index.ts:89`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | - |
++| `workflow/log` | `emit` | [`packages/workflow/workflow/src/index.ts:58`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/phase` | `emit` | [`packages/workflow/workflow/src/index.ts:51`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/start` | `emit` | [`packages/workflow/workflow/src/index.ts:43`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | - |
++| `working-directory/access` | `waterfall` | [`packages/session/working-directory/src/index.ts:32`](../packages/session/working-directory/src/index.ts) | [`working-directory`](../packages/session/working-directory) (`waterfall`) | [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `worktree` |
++| `workspace/session-activity` | `waterfall` | [`packages/workspace/workspace/src/index.ts:156`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`waterfall`) | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent) |
++| `workspace/session-archived` | `parallel` | [`packages/workspace/workspace/src/index.ts:183`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | `worktree` |
++| `workspace/session-stop` | `parallel` | [`packages/workspace/workspace/src/index.ts:174`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent) |
++| `workspace/session-unarchiving` | `parallel` | [`packages/workspace/workspace/src/index.ts:190`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | `worktree` |
++| `worktree/cleanup` | `emit` | [`packages/experimental/worktree/src/archive.ts:24`](../packages/experimental/worktree/src/archive.ts) | `worktree` (`emit`) | - |
++<!-- END GENERATED event-producer-consumer:events -->
++
++## Non-harness or undeclared event strings seen in package source
++
++<!-- BEGIN GENERATED event-producer-consumer:undeclared -->
++| Event string | Dispatchers | Listeners |
++| --- | --- | --- |
++| `agent/request` | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`timeline`](../packages/experimental/timeline) |
++| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-settings` |
++| `interaction/button` | - | [`im`](../packages/experimental/im) |
++| `interaction/check` | - | [`im`](../packages/experimental/im) |
++| `interaction/select` | - | [`im`](../packages/experimental/im) |
++| `internal/config` | - | `inspector`, [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`mcp-manager`](../packages/mcp/mcp-manager), `modules` |
++| `internal/dispatch` | - | [`terminal-bash`](../packages/terminal/terminal-bash) |
++| `internal/plugin` | - | `computer-use-cua-driver-native`, `inspector`, `loader`, [`lsp-stdio`](../packages/lsp/lsp-stdio), [`mcp-client`](../packages/mcp/mcp-client), [`mcp-manager`](../packages/mcp/mcp-manager), `modules` |
++| `internal/service` | - | `client-ui-forge`, `gateway`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek) |
++| `internal/status` | - | [`agent`](../packages/core/agent), `claude-code-mods`, `inspector`, `modules`, `server`, `translator`, [`web`](../packages/web/web) |
++| `loader/volatile-update` | - | [`action-cards`](../packages/interaction/action-cards), [`cua`](../packages/experimental/cua), `forge-github`, [`forge-gitlab`](../packages/experimental/forge-gitlab), `inspector`, [`llm-deepseek`](../packages/llm/llm-deepseek), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`mcp-manager`](../packages/mcp/mcp-manager), `modules`, [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text`, [`text-to-speech`](../packages/experimental/text-to-speech), [`timeline`](../packages/experimental/timeline) |
++| `locale/change` | `locale` (`emit`) | `locale` |
++| `login-added` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `login-removed` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `login-updated` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `reaction-added` | - | [`im`](../packages/experimental/im) |
++| `reaction-removed` | - | [`im`](../packages/experimental/im) |
++| `satori/receive` | - | [`im`](../packages/experimental/im) |
++| `send` | - | [`im`](../packages/experimental/im) |
++| `slots/changed` | `ui-renderer` (`emit`) | - |
++| `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
++<!-- END GENERATED event-producer-consumer:undeclared -->
++
++Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.
 diff --git a/docs/event-producer-consumer.zh.md b/docs/event-producer-consumer.zh.md
-index a407675c9b4bd17dbdf9e7313c7ea47ae48a34f8..a579bd49eeba4fddc0f43215ebb430ace501c58b 100644
---- a/docs/event-producer-consumer.zh.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a579bd49eeba4fddc0f43215ebb430ace501c58b
+--- /dev/null
 +++ b/docs/event-producer-consumer.zh.md
-@@ -12,15 +12,17 @@
- <!-- BEGIN GENERATED event-producer-consumer:events -->
- | Event | Mode | Declared in | Dispatchers | Listeners |
- | --- | --- | --- | --- | --- |
--| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:95`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
+@@ -0,0 +1,160 @@
++<!-- 英文源文件由 scripts/gen-doc-graphs.ts 生成；本中文文件是通过双语配对维护的经评审对侧。
++     更新时先运行 `pnpm run gen-doc-graphs` 更新英文，再更新本文件并运行 `pnpm run verify-translation-pairing --write docs/event-producer-consumer.md` 重新记录配对。 -->
++
++# 事件生产方与消费方矩阵
++
++[English](event-producer-consumer.md) | 中文
++
++本矩阵展示哪些包会派发各个 harness 自有事件，以及哪些包会监听这些事件。事件之间存在多对多关系，因此密集的关系数据以表格而非一张大型关系图呈现。接收方和事件名称类型还涵盖有意绕过 `ctx.emit` 的内含派发位置，例如 subagent 生命周期封装。
++
++应用级监听者不在本包矩阵范围内。Desktop Host 通过 [`installOperationDiagnostics`](../apps/desktop-host/src/operation-diagnostics.ts) 订阅 `plugin-manager/operation`，并向壳转发有界记录。
++
++<!-- BEGIN GENERATED event-producer-consumer:events -->
++| Event | Mode | Declared in | Dispatchers | Listeners |
++| --- | --- | --- | --- | --- |
 +| `agent-preset/resolve-selection` | `waterfall` | [`packages/preset/agent-preset-registry/src/index.ts:35`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`waterfall`) | - |
 +| `agent-preset/restore-definition` | `serial` | [`packages/preset/agent-preset-registry/src/index.ts:41`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`serial`) | - |
 +| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:101`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
- | `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
--| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
++| `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
 +| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), `runtime`, [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
- | `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
- | `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
- | `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
- | `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
- | `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
--| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
++| `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
++| `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
++| `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
++| `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
++| `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
 +| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), `runtime`, [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
- | `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
- | `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
- | `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
-@@ -29,7 +31,7 @@
- | `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
- | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
- | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
--| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:58`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
++| `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
++| `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
++| `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `api-session/activity` | `emit` | [`packages/api/session-controller/src/types.ts:638`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/added` | `emit` | [`packages/api/session-controller/src/types.ts:618`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
++| `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
 +| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:59`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
- | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
- | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
- | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
++| `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
++| `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
++| `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
++| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:106`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
++| `connection/request` | `waterfall` | [`packages/client/connection/src/index.ts:68`](../packages/client/connection/src/index.ts) | `connection` (`waterfall`) | - |
++| `cordis/dynamic-package` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:383`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/dynamic-retract` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:389`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/inspect-query` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:395`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/inspect-query-resolved` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:401`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/request-run` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:371`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `cordis/request-run-resolved` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:377`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
++| `credentials/record-updated` | `emit` | [`packages/credentials/credentials/src/types.ts:100`](../packages/credentials/credentials/src/types.ts) | [`credentials`](../packages/credentials/credentials) (`events.dispatch`) | `authentication-token`, [`authorization`](../packages/credentials/authorization), [`deepseek-account`](../packages/account/deepseek-account), [`mcp-client`](../packages/mcp/mcp-client), `remote-connection`, `remotes`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek), [`tool-web`](../packages/web/tool-web) |
++| `credentials/reference-updated` | `emit` | [`packages/credentials/credentials/src/types.ts:88`](../packages/credentials/credentials/src/types.ts) | [`credentials`](../packages/credentials/credentials) (`events.dispatch`) | [`mcp-client`](../packages/mcp/mcp-client), `remotes`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek), [`tool-web`](../packages/web/tool-web) |
++| `cua/operation-prepare` | `parallel` | [`packages/experimental/cua/src/types.ts:104`](../packages/experimental/cua/src/types.ts) | [`cua`](../packages/experimental/cua) (`events.dispatch`, `parallel`) | [`cua-animations`](../packages/experimental/cua-animations) |
++| `cua/operation-submit` | `emit` | [`packages/experimental/cua/src/types.ts:92`](../packages/experimental/cua/src/types.ts) | [`cua`](../packages/experimental/cua) (`emit`) | [`app-cast`](../packages/experimental/app-cast), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations) |
++| `deepseek-account/model-sign-in-required` | `emit` | [`packages/account/deepseek-account/src/types.ts:110`](../packages/account/deepseek-account/src/types.ts) | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) (`emit`) | `remotes` |
++| `deepseek-account/session-expired` | `emit` | [`packages/account/deepseek-account/src/types.ts:106`](../packages/account/deepseek-account/src/types.ts) | [`deepseek-account`](../packages/account/deepseek-account) (`emit`) | [`deepseek-account`](../packages/account/deepseek-account), `remotes` |
++| `deepseek-account/signed-out` | `emit` | [`packages/account/deepseek-account/src/index.ts:31`](../packages/account/deepseek-account/src/index.ts) | [`deepseek-account`](../packages/account/deepseek-account) (`emit`) | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) |
++| `domain/changed` | `emit` | [`packages/storage/storage-domain/src/events.ts:46`](../packages/storage/storage-domain/src/events.ts) | [`storage-domain`](../packages/storage/storage-domain) (`emit`) | `workspace-controller` |
++| `exec-hosts/change` | `emit` | [`packages/experimental/exec-host/src/index.ts:208`](../packages/experimental/exec-host/src/index.ts) | [`exec-host`](../packages/experimental/exec-host) (`events.dispatch`) | [`tool-exec-host`](../packages/experimental/tool-exec-host) |
++| `forge/providers-changed` | `parallel` | [`packages/experimental/forge/src/index.ts:36`](../packages/experimental/forge/src/index.ts) | `forge` (`parallel`) | `client-ui-forge`, `forge-session` |
++| `forge/review-changed` | `parallel` | [`packages/experimental/forge/src/index.ts:45`](../packages/experimental/forge/src/index.ts) | `forge` (`parallel`) | `client-ui-forge` |
++| `fs/delete-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:92`](../packages/fs/fs/src/index.ts) | [`tool-fs`](../packages/fs/tool-fs) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `fs/edit-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:82`](../packages/fs/fs/src/index.ts) | `liveshare` (`waterfall`), [`tool-fs`](../packages/fs/tool-fs) (`waterfall`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `fs/observed` | `emit` | [`packages/fs/fs/src/index.ts:104`](../packages/fs/fs/src/index.ts) | `liveshare` (`emit`), [`tool-fs`](../packages/fs/tool-fs) (`emit`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`emit`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`skill-filesystem`](../packages/skill/skill-filesystem), `workspace-files` |
++| `fs/write-intent` | `waterfall` | [`packages/fs/fs/src/index.ts:72`](../packages/fs/fs/src/index.ts) | `liveshare` (`waterfall`), [`tool-fs`](../packages/fs/tool-fs) (`waterfall`), [`tool-str-replace-editor`](../packages/fs/tool-str-replace-editor) (`waterfall`) | [`fs-observation-policy`](../packages/fs/fs-observation-policy), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `goal/activation-changed` | `emit` | [`packages/goal/goal/src/types.ts:147`](../packages/goal/goal/src/types.ts) | [`goal`](../packages/goal/goal) (`emit`) | `remotes`, `server` |
++| `goal/changed` | `emit` | [`packages/goal/goal/src/domain.ts:115`](../packages/goal/goal/src/domain.ts) | [`goal`](../packages/goal/goal) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver) |
++| `hmr/change` | `emit` | [`packages/boot/hmr/src/index.ts:35`](../packages/boot/hmr/src/index.ts) | [`hmr`](../packages/boot/hmr) (`emit`) | - |
++| `hmr/reload` | `emit` | [`packages/boot/hmr/src/index.ts:40`](../packages/boot/hmr/src/index.ts) | [`hmr`](../packages/boot/hmr) (`emit`) | - |
++| `im/activity` | `emit` | [`packages/experimental/im/src/api.ts:271`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | [`im`](../packages/experimental/im) |
++| `im/before-send` | `waterfall` | [`packages/experimental/im/src/api.ts:240`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`waterfall`) | - |
++| `im/button` | `emit` | [`packages/experimental/im/src/api.ts:246`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/check` | `emit` | [`packages/experimental/im/src/api.ts:258`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/message` | `waterfall` | [`packages/experimental/im/src/api.ts:226`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`waterfall`) | [`im-session-commands`](../packages/experimental/im-session-commands) |
++| `im/reaction` | `emit` | [`packages/experimental/im/src/api.ts:264`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/select` | `emit` | [`packages/experimental/im/src/api.ts:252`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/session/created` | `emit` | [`packages/experimental/im/src/api.ts:277`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/session/reset` | `emit` | [`packages/experimental/im/src/api.ts:284`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `im/stored` | `emit` | [`packages/experimental/im/src/api.ts:232`](../packages/experimental/im/src/api.ts) | [`im`](../packages/experimental/im) (`emit`) | - |
++| `llm-pi-ai/request-headers` | `waterfall` | [`packages/llm/llm-pi-ai/src/index.ts:140`](../packages/llm/llm-pi-ai/src/index.ts) | [`llm-pi-ai`](../packages/llm/llm-pi-ai) (`waterfall`) | - |
++| `llm/adapters-updated` | `emit` | [`packages/llm/llm/src/types.ts:24`](../packages/llm/llm/src/types.ts) | [`llm`](../packages/llm/llm) (`events.dispatch`) | [`acp`](../packages/acp/acp), `remotes` |
++| `llm/models-updated` | `emit` | [`packages/llm/llm/src/types.ts:30`](../packages/llm/llm/src/types.ts) | [`llm-deepseek`](../packages/llm/llm-deepseek) (`emit`) | `remotes` |
++| `llm/stream` | `waterfall` | [`packages/llm/llm/src/index.ts:78`](../packages/llm/llm/src/index.ts) | [`llm`](../packages/llm/llm) (`waterfall`) | [`llm-replay`](../packages/test-support/llm-replay), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), [`session-title`](../packages/session/session-title), [`timeline`](../packages/experimental/timeline) |
++| `mcp-manager/status` | `parallel` | [`packages/mcp/mcp-manager/src/types.ts:49`](../packages/mcp/mcp-manager/src/types.ts) | [`mcp-manager`](../packages/mcp/mcp-manager) (`parallel`) | [`mcp-account`](../packages/mcp/mcp-account) |
++| `permission-presets/catalog-changed` | `emit` | [`packages/interaction/permission-presets/src/types.ts:62`](../packages/interaction/permission-presets/src/types.ts) | [`permission-presets`](../packages/interaction/permission-presets) (`events.dispatch`) | `remotes` |
++| `plugin-manager/changed` | `emit` | [`packages/boot/plugin-manager/src/types.ts:471`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`plugin-recommendations`](../packages/extensions/plugin-recommendations), `remotes` |
++| `plugin-manager/install-log` | `emit` | [`packages/boot/plugin-manager/src/types.ts:477`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-manager/install-state` | `emit` | [`packages/boot/plugin-manager/src/types.ts:484`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-manager/operation` | `parallel` | [`packages/boot/plugin-manager/src/types.ts:463`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`parallel`) | - |
++| `plugin-manager/update-state` | `emit` | [`packages/boot/plugin-manager/src/types.ts:491`](../packages/boot/plugin-manager/src/types.ts) | [`plugin-manager`](../packages/boot/plugin-manager) (`emit`) | `remotes` |
++| `plugin-market/changed` | `emit` | [`packages/boot/plugin-market/src/types.ts:174`](../packages/boot/plugin-market/src/types.ts) | [`plugin-market`](../packages/boot/plugin-market) (`emit`) | `remotes` |
++| `ptc-runtime/state-lost` | `emit` | [`packages/ptc-runtime/ptc-runtime/src/index.ts:54`](../packages/ptc-runtime/ptc-runtime/src/index.ts) | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) (`emit`) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) |
++| `schedule/changed` | `emit` | [`packages/schedule/schedule/src/types.ts:640`](../packages/schedule/schedule/src/types.ts) | [`schedule`](../packages/schedule/schedule) (`emit`) | `remotes` |
++| `schedule/resolve-agent` | `waterfall` | [`packages/schedule/schedule/src/index.ts:78`](../packages/schedule/schedule/src/index.ts) | [`schedule`](../packages/schedule/schedule) (`waterfall`) | `server` |
++| `session-telemetry/record` | `waterfall` | [`packages/session/session-telemetry/src/index.ts:44`](../packages/session/session-telemetry/src/index.ts) | [`session-telemetry`](../packages/session/session-telemetry) (`waterfall`) | - |
++| `session/created` | `emit` | [`packages/core/session/src/index.ts:52`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | `server`, `session-controller`, [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry) |
++| `session/disposed` | `emit` | [`packages/core/session/src/index.ts:61`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | `client-ui-forge`, `file-upload`, `forge-session`, [`office-kit`](../packages/document/office-kit), `session-controller`, [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry), [`session-telemetry-otel`](../packages/session/session-telemetry-otel), [`session-title`](../packages/session/session-title), `ui-trajectory`, [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `session/event` | `emit` | [`packages/core/session/src/index.ts:75`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | [`acp`](../packages/acp/acp), [`agent-instructions`](../packages/context/agent-instructions), [`agent-loop`](../packages/core/agent-loop), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, `client-ui-forge`, [`client-ui-sidechat`](../packages/experimental/client-ui-sidechat), [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), `file-upload`, `forge-session`, [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`loader-smoke`](../packages/test-support/loader-smoke), [`plan-mode`](../packages/plan/plan-mode), `product-analytics`, [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, [`session-auto-resume`](../packages/experimental/session-auto-resume), `session-controller`, [`session-data`](../packages/core/session-data), [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-telemetry`](../packages/session/session-telemetry), [`session-telemetry-otel`](../packages/session/session-telemetry-otel), [`session-title`](../packages/session/session-title), [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`token-meter`](../packages/llm/token-meter), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-web`](../packages/web/tool-web), `ui-session-status`, `ui-trajectory`, [`user-questions`](../packages/interaction/user-questions), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `session/flush` | `parallel` | [`packages/core/session/src/index.ts:83`](../packages/core/session/src/index.ts) | [`session-store`](../packages/core/session-store) (`events.dispatch`) | [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-persistence-sqlite`](../packages/session/session-persistence-sqlite), [`session-telemetry`](../packages/session/session-telemetry) |
++| `settings/document-updated` | `emit` | [`packages/settings/settings/src/types.ts:75`](../packages/settings/settings/src/types.ts) | [`settings`](../packages/settings/settings) (`emit`) | `remotes` |
++| `skills/change` | `emit` | [`packages/skill/skill/src/index.ts:317`](../packages/skill/skill/src/index.ts) | [`skill`](../packages/skill/skill) (`events.dispatch`) | - |
++| `subagent/end` | `emit` | [`packages/subagent/subagent/src/index.ts:169`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), `server` |
++| `subagent/provider-added` | `emit` | [`packages/subagent/subagent/src/index.ts:145`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`emit`) | [`tool-subagent`](../packages/subagent/tool-subagent) |
++| `subagent/provider-removed` | `emit` | [`packages/subagent/subagent/src/index.ts:151`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`tool-subagent`](../packages/subagent/tool-subagent) |
++| `subagent/start` | `emit` | [`packages/subagent/subagent/src/index.ts:161`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`tool-agent-team`](../packages/team/tool-agent-team) |
++| `system-prompt/assemble` | `waterfall` | [`packages/core/system-prompt/src/index.ts:42`](../packages/core/system-prompt/src/index.ts) | [`system-prompt`](../packages/core/system-prompt) (`waterfall`) | `browser-use-runtime`, [`client-ui-sidechat`](../packages/experimental/client-ui-sidechat), [`working-directory-context`](../packages/context/working-directory-context) |
++| `system-prompt/change` | `emit` | [`packages/core/system-prompt/src/index.ts:48`](../packages/core/system-prompt/src/index.ts) | [`system-prompt`](../packages/core/system-prompt) (`emit`) | - |
++| `timeline/installation` | `emit` | [`packages/experimental/timeline/src/delegation.ts:36`](../packages/experimental/timeline/src/delegation.ts) | [`timeline`](../packages/experimental/timeline) (`emit`) | [`timeline`](../packages/experimental/timeline) |
++| `timeline/priority` | `emit` | [`packages/experimental/timeline/src/storage.ts:56`](../packages/experimental/timeline/src/storage.ts) | [`timeline`](../packages/experimental/timeline) (`emit`) | [`timeline`](../packages/experimental/timeline) |
++| `tools/change` | `emit` | [`packages/core/tools/src/events.ts:64`](../packages/core/tools/src/events.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`), [`tool-exec-host`](../packages/experimental/tool-exec-host) (`emit`), [`tools`](../packages/core/tools) (`emit`) | `browser-use-runtime`, [`timeline`](../packages/experimental/timeline) |
++| `tools/execute` | `waterfall` | [`packages/core/tools/src/events.ts:29`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `browser-use-runtime`, `browser-use-stagehand-native`, `claude-code-mods`, `computer-use-cua-driver-native`, [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `timeout-policy` |
++| `tools/post-execute` | `waterfall` | [`packages/core/tools/src/events.ts:41`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `claude-code-mods`, [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`spill-policy`](../packages/spill/spill-policy), [`tool-fs-search`](../packages/fs/tool-fs-search) |
++| `tools/pre-execute` | `waterfall` | [`packages/core/tools/src/events.ts:18`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`waterfall`) | `auto-review`, [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`tool-jobs`](../packages/jobs/tool-jobs), [`workspace-changes`](../packages/deliverables/workspace-changes) |
++| `tools/ptc-dispatch-log` | `waterfall` | [`packages/core/tool-registry-ptc/src/runtime-types.ts:46`](../packages/core/tool-registry-ptc/src/runtime-types.ts) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) (`waterfall`) | [`spill-policy`](../packages/spill/spill-policy) |
++| `tools/result` | `emit` | [`packages/core/tools/src/events.ts:49`](../packages/core/tools/src/events.ts) | [`tools`](../packages/core/tools) (`events.dispatch`) | [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, [`cua`](../packages/experimental/cua), `forge-session`, `liveshare`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-document`](../packages/document/tool-document), [`tool-present`](../packages/deliverables/tool-present), `ui-trajectory` |
++| `user-questions/request` | `waterfall` | [`packages/interaction/user-questions/src/types.ts:174`](../packages/interaction/user-questions/src/types.ts) | [`user-questions`](../packages/interaction/user-questions) (`waterfall`) | [`cua-mcp`](../packages/experimental/cua-mcp), `remotes`, `server` |
++| `web/providers-changed` | `emit` | [`packages/web/web/src/types.ts:21`](../packages/web/web/src/types.ts) | [`web`](../packages/web/web) (`events.dispatch`) | `remotes`, [`tool-web`](../packages/web/tool-web) |
++| `webserver/authorize` | `bail` | [`packages/host/webserver/src/index.ts:60`](../packages/host/webserver/src/index.ts) | `remote-connection` (`bail`), `webserver` (`bail`) | `connection` |
++| `webserver/entry-url` | `emit` | [`packages/host/webserver/src/index.ts:53`](../packages/host/webserver/src/index.ts) | `remote-connection` (`emit`), [`web-app`](../packages/bundle/web-app) (`emit`) | `authentication-token` |
++| `webserver/index-inject` | `emit` | [`packages/host/webserver/src/index.ts:90`](../packages/host/webserver/src/index.ts) | `webserver` (`emit`) | `directory-picker-auto`, `inspector`, `modules`, `remote-access`, `ui-theme` |
++| `webserver/request` | `waterfall` | [`packages/host/webserver/src/index.ts:68`](../packages/host/webserver/src/index.ts) | `webserver` (`waterfall`) | `authentication-token`, [`deepseek-account`](../packages/account/deepseek-account), [`mcp-client`](../packages/mcp/mcp-client), `remote-connection` |
++| `webserver/upgrade` | `waterfall` | [`packages/host/webserver/src/index.ts:78`](../packages/host/webserver/src/index.ts) | `webserver` (`waterfall`) | `authentication-token`, `remote-connection` |
++| `workflow/agent-end` | `emit` | [`packages/workflow/workflow/src/index.ts:79`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/agent-start` | `emit` | [`packages/workflow/workflow/src/index.ts:68`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/end` | `emit` | [`packages/workflow/workflow/src/index.ts:89`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | - |
++| `workflow/log` | `emit` | [`packages/workflow/workflow/src/index.ts:58`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/phase` | `emit` | [`packages/workflow/workflow/src/index.ts:51`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
++| `workflow/start` | `emit` | [`packages/workflow/workflow/src/index.ts:43`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | - |
++| `working-directory/access` | `waterfall` | [`packages/session/working-directory/src/index.ts:32`](../packages/session/working-directory/src/index.ts) | [`working-directory`](../packages/session/working-directory) (`waterfall`) | [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `worktree` |
++| `workspace/session-activity` | `waterfall` | [`packages/workspace/workspace/src/index.ts:156`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`waterfall`) | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent) |
++| `workspace/session-archived` | `parallel` | [`packages/workspace/workspace/src/index.ts:183`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | `worktree` |
++| `workspace/session-stop` | `parallel` | [`packages/workspace/workspace/src/index.ts:174`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent) |
++| `workspace/session-unarchiving` | `parallel` | [`packages/workspace/workspace/src/index.ts:190`](../packages/workspace/workspace/src/index.ts) | [`workspace`](../packages/workspace/workspace) (`parallel`) | `worktree` |
++| `worktree/cleanup` | `emit` | [`packages/experimental/worktree/src/archive.ts:24`](../packages/experimental/worktree/src/archive.ts) | `worktree` (`emit`) | - |
++<!-- END GENERATED event-producer-consumer:events -->
++
++## Non-harness or undeclared event strings seen in package source
++
++<!-- BEGIN GENERATED event-producer-consumer:undeclared -->
++| Event string | Dispatchers | Listeners |
++| --- | --- | --- |
++| `agent/request` | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`timeline`](../packages/experimental/timeline) |
++| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-settings` |
++| `interaction/button` | - | [`im`](../packages/experimental/im) |
++| `interaction/check` | - | [`im`](../packages/experimental/im) |
++| `interaction/select` | - | [`im`](../packages/experimental/im) |
++| `internal/config` | - | `inspector`, [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`mcp-manager`](../packages/mcp/mcp-manager), `modules` |
++| `internal/dispatch` | - | [`terminal-bash`](../packages/terminal/terminal-bash) |
++| `internal/plugin` | - | `computer-use-cua-driver-native`, `inspector`, `loader`, [`lsp-stdio`](../packages/lsp/lsp-stdio), [`mcp-client`](../packages/mcp/mcp-client), [`mcp-manager`](../packages/mcp/mcp-manager), `modules` |
++| `internal/service` | - | `client-ui-forge`, `gateway`, [`speech-to-text-deepseek`](../packages/experimental/speech-to-text-deepseek), [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek) |
++| `internal/status` | - | [`agent`](../packages/core/agent), `claude-code-mods`, `inspector`, `modules`, `server`, `translator`, [`web`](../packages/web/web) |
++| `loader/volatile-update` | - | [`action-cards`](../packages/interaction/action-cards), [`cua`](../packages/experimental/cua), `forge-github`, [`forge-gitlab`](../packages/experimental/forge-gitlab), `inspector`, [`llm-deepseek`](../packages/llm/llm-deepseek), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`mcp-manager`](../packages/mcp/mcp-manager), `modules`, [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text`, [`text-to-speech`](../packages/experimental/text-to-speech), [`timeline`](../packages/experimental/timeline) |
++| `locale/change` | `locale` (`emit`) | `locale` |
++| `login-added` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `login-removed` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `login-updated` | - | [`im-connector`](../packages/experimental/im-connector) |
++| `reaction-added` | - | [`im`](../packages/experimental/im) |
++| `reaction-removed` | - | [`im`](../packages/experimental/im) |
++| `satori/receive` | - | [`im`](../packages/experimental/im) |
++| `send` | - | [`im`](../packages/experimental/im) |
++| `slots/changed` | `ui-renderer` (`emit`) | - |
++| `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
++<!-- END GENERATED event-producer-consumer:undeclared -->
++
++Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.
 diff --git a/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..d443ce12a3c3520f94cf8789401c0b4f581f3528
@@ -1115,10 +1323,10 @@ index 6f6946942e3b8552bb654dfd99d17871e3d13750..3eb5df442bf38a4c2fdd086934404e61
  | [llm-streaming.md](llm-streaming.zh.md) | `packages/llm` 的对话类型——`Message`/`ContentBlock`、组装完成的模型请求、`StreamChunk` wire protocol 和适配器约定（adapter contract）、`BlockAssembler`，以及 `LlmAdapter` 提供方约定 |
  | [token-meter.md](token-meter.zh.md) | 不可变的标量与位置回放度量，附带已消费日志修订号 |
 diff --git a/docs/subsystems/core.md b/docs/subsystems/core.md
-index c0ec04801e8b2489c0cdda7de2b66b382e0d751e..b899f851becb88b715da324913d6a787b6d19098 100644
+index 71fa4b1923e3b30339f18a9f61134d566d1ffd42..a559930bb711b7fb6627d11c5311498b922dc79f 100644
 --- a/docs/subsystems/core.md
 +++ b/docs/subsystems/core.md
-@@ -604,6 +604,13 @@ async resolve(id?: string): Promise<AgentPreset>
+@@ -597,6 +597,13 @@ async resolve(id?: string): Promise<AgentPreset>
   */
  @Remote('read') readDocument(agentPreset: string): Promise<AgentPresetDocument>
  
@@ -1132,7 +1340,7 @@ index c0ec04801e8b2489c0cdda7de2b66b382e0d751e..b899f851becb88b715da324913d6a787
  /** Bind an unpublished Agent to the current preset revision.
   * @param ctx Agent context from its setup callback.
   * @param id Requested preset, or the default.
-@@ -1125,6 +1132,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
+@@ -1118,6 +1125,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
  
  ### `agent-preset/*` events
  
@@ -1176,10 +1384,10 @@ index c0ec04801e8b2489c0cdda7de2b66b382e0d751e..b899f851becb88b715da324913d6a787
  
  #### `agent-preset/selected` — emit
 diff --git a/docs/subsystems/core.zh.md b/docs/subsystems/core.zh.md
-index b7f0d4fb269cc475ef70c8621ede22d4b9e1d87f..ebda7b53ccb045412efde420b916fbff15b299e3 100644
+index dedd420cd83e239c79716c974f245c907632cd97..c4433c96e65aa0b73625b7ffcf9bcbca584aa108 100644
 --- a/docs/subsystems/core.zh.md
 +++ b/docs/subsystems/core.zh.md
-@@ -616,6 +616,13 @@ async resolve(id?: string): Promise<AgentPreset>
+@@ -609,6 +609,13 @@ async resolve(id?: string): Promise<AgentPreset>
   */
  @Remote('read') readDocument(agentPreset: string): Promise<AgentPresetDocument>
  
@@ -1193,7 +1401,7 @@ index b7f0d4fb269cc475ef70c8621ede22d4b9e1d87f..ebda7b53ccb045412efde420b916fbff
  /** Bind an unpublished Agent to the current preset revision.
   * @param ctx Agent context from its setup callback.
   * @param id Requested preset, or the default.
-@@ -1137,6 +1144,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
+@@ -1130,6 +1137,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
  
  ### `agent-preset/*` events
  
@@ -1237,7 +1445,7 @@ index b7f0d4fb269cc475ef70c8621ede22d4b9e1d87f..ebda7b53ccb045412efde420b916fbff
  
  #### `agent-preset/selected` — emit
 diff --git a/docs/subsystems/session.md b/docs/subsystems/session.md
-index be0b1164e616b88c1a9127db24c31180c2db9c8f..13d1cc1b5d2c26705bc129f900ed422e560918d6 100644
+index 9df2db83ca1cae58b9f0427b019dc3b63b8a9353..e47da02905580de79fa582e132426b6f3e487233 100644
 --- a/docs/subsystems/session.md
 +++ b/docs/subsystems/session.md
 @@ -1143,6 +1143,42 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
@@ -1284,7 +1492,7 @@ index be0b1164e616b88c1a9127db24c31180c2db9c8f..13d1cc1b5d2c26705bc129f900ed422e
  
  ### `ctx.sessionAutoResume` — `SessionAutoResume`
 diff --git a/docs/subsystems/session.zh.md b/docs/subsystems/session.zh.md
-index 7fde614751fa4d87beb47d5f979526e8f2cb6954..19f52546e58a5ac482aed716a99956a4a0418c0c 100644
+index d6d2032509cec4c91ba4d55e85aefcd7ba7d57fc..58b014545ecf889d54a92da3e74231ff46e609f3 100644
 --- a/docs/subsystems/session.zh.md
 +++ b/docs/subsystems/session.zh.md
 @@ -1143,6 +1143,42 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
@@ -1373,10 +1581,10 @@ index 8b2267d361ae59008261ef744344be660b7c6891..62ea9e761f5ed9889a27505888e57533
      expect(packageReadmeMetadataErrors('packages/example/README.md', {
        description: 'Example group.',
 diff --git a/scripts/gen-cordis-catalog.ts b/scripts/gen-cordis-catalog.ts
-index 829ec3220c84d962cfc9ed70ea9e2ff327d28386..c06fc9f91dc588cd4d24929bb51de03ef5e9c457 100644
+index 047fba1aa12180a18f7bbc46254cdfc69790e5c3..a7a9eae72a86f3674cb532c658039570b7694cd6 100644
 --- a/scripts/gen-cordis-catalog.ts
 +++ b/scripts/gen-cordis-catalog.ts
-@@ -50,6 +50,7 @@ export { REGION_BEGIN, REGION_END }
+@@ -43,6 +43,7 @@ export { REGION_BEGIN, REGION_END }
   * errors, so the partition can never silently drift from the service API.
   */
  export const SERVICE_PAGE: Record<string, string> = {
@@ -1384,7 +1592,7 @@ index 829ec3220c84d962cfc9ed70ea9e2ff327d28386..c06fc9f91dc588cd4d24929bb51de03e
    headlessStartup: 'boot.md',
    translator: 'translation.md',
    cotTranslation: 'translation.md',
-@@ -344,6 +345,7 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
+@@ -338,6 +339,7 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
    'agent/request': 'deprecated compatibility hook — packages/core/agent/README.md documents migration',
    'command/executed': 'client-face local command acknowledgment — packages/client/ui-commands/README.md owns the API',
    'connection/reset': 'client-face transport signal — packages/api/session-controller/README.md owns the API',
@@ -1392,7 +1600,7 @@ index 829ec3220c84d962cfc9ed70ea9e2ff327d28386..c06fc9f91dc588cd4d24929bb51de03e
    'locale/change': 'client-face locale switch signal — packages/client/locale/README.md owns the API',
    'slash/input-begin-command': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
    'slash/input-consume-token': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
-@@ -1296,6 +1298,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
+@@ -1290,6 +1292,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
  
  /** Project types deliberately documented outside the subsystems catalog. */
  export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
@@ -1401,10 +1609,10 @@ index 829ec3220c84d962cfc9ed70ea9e2ff327d28386..c06fc9f91dc588cd4d24929bb51de03e
    AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
    ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
 diff --git a/scripts/gen-doc-graphs.ts b/scripts/gen-doc-graphs.ts
-index f289eb05533ba5eee17abf449edaa644c04595b1..1ba4fcd50858c81603ee58eb4d0cc6ee0f9e1098 100644
+index c3af2164173616944266415dc5d86d8ed4296300..9f5bfbe80879c10dc23a4a162f35bc4dd29d0307 100644
 --- a/scripts/gen-doc-graphs.ts
 +++ b/scripts/gen-doc-graphs.ts
-@@ -1206,6 +1206,13 @@ const SERVICE_ROLES: ServiceRole[] = [
+@@ -1200,6 +1200,13 @@ const SERVICE_ROLES: ServiceRole[] = [
      consumers: ['tool-cordis'],
      note: 'Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport.',
    },
@@ -1515,7 +1723,7 @@ index 78fd5a9cf960689d3a4de536ba4fb4cf9203bcfd..391b5be291bada41c78fc64bf52f4dee
    it('reports a bad Session and still migrates a later good Session', async () => {
      const root = temporaryRoot()
 diff --git a/scripts/persistence-changes.spec.ts b/scripts/persistence-changes.spec.ts
-index eb0feb8769de2428677d85b271167aac64a6522c..38fac76e2ee8b4376f14126fa3d6a76d195dac97 100644
+index b3e1f62b2f70eb4df73bcc825b73eae453f182dd..2c9854a015faa8084f1f0021d9fde255bb4b95d7 100644
 --- a/scripts/persistence-changes.spec.ts
 +++ b/scripts/persistence-changes.spec.ts
 @@ -689,6 +689,26 @@ describe('persistence changes current-tree commands', () => {
@@ -1546,7 +1754,7 @@ index eb0feb8769de2428677d85b271167aac64a6522c..38fac76e2ee8b4376f14126fa3d6a76d
      const root = fixture()
      baseline(root)
 diff --git a/scripts/project-doc-site.spec.ts b/scripts/project-doc-site.spec.ts
-index a35da334b75f698fc56f5ea3b2a9315fa8ff96dc..4e866c3cf668ac7402bffdb0233f48ba5ef02c83 100644
+index d278641ab5ebe43396e11ccd185a99808c525684..a9e18d938b1276e2d1685544cb770a644eda15e1 100644
 --- a/scripts/project-doc-site.spec.ts
 +++ b/scripts/project-doc-site.spec.ts
 @@ -428,7 +428,8 @@ describe('docsPages locale routes', () => {
@@ -1608,7 +1816,7 @@ index 153557d62501033ed73c5575301d8c3eab5d4a2d..f4d63ef622c96828bb5e39405404aa5e
    const lines = markdownProseLines(source, tree)
    const headings = markdownHeadingLines(source, tree)
 diff --git a/scripts/verify-package-readme-model-experience.ts b/scripts/verify-package-readme-model-experience.ts
-index 47f26ecc2621d6a04d4e628ab5ac3c028270c68b..3322a2f6d9939e647f29e2fb2786b2b00d3732ef 100644
+index a4ea5fe187676a08f2e6d48f4015636849677152..f500a3df906364fb112dffac54e890b28a3e2339 100644
 --- a/scripts/verify-package-readme-model-experience.ts
 +++ b/scripts/verify-package-readme-model-experience.ts
 @@ -7,7 +7,8 @@

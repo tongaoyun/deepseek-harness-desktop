@@ -1,4 +1,7 @@
 CLAUDE.local.md
+/packages/experimental/cua-macos/native/.build/
+/packages/experimental/cua-macos/native/bin/darwin-arm64/
+/packages/experimental/cua-animations/native/bin/darwin-arm64/
 .env
 .env.local
 apps/desktop/.env.windows

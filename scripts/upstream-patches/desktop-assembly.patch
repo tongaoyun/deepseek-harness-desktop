@@ -156,10 +156,10 @@ index fd45f0cb3292f6e47a3feab4284c78fd4e95b5db..91d766cdd5c8b6c57cdc7fe450fd3b9e
  DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=
  # Set approved login origins for test builds; omit allowedAuthOrigins for production.
 diff --git a/apps/desktop/README.i18n.yaml b/apps/desktop/README.i18n.yaml
-index 4cc5304a63443266551a5644883ea8a4b65ca6f1..df21768b29af03a9691c19298284e8fd8375e75d 100644
+index 794de1a1561aa77b522f7e21d1d421afc9535d8a..a43020b9fb9c50bf5a019cc775f95c82122d9c52 100644
 --- a/apps/desktop/README.i18n.yaml
 +++ b/apps/desktop/README.i18n.yaml
-@@ -12,23 +12,23 @@
+@@ -12,8 +12,8 @@
    en: 7bc8bf30de693222
    zh: e85993d8852b6cab
  /deepseek-harness-desktop/table-of-contents:
@@ -168,39 +168,11 @@ index 4cc5304a63443266551a5644883ea8a4b65ca6f1..df21768b29af03a9691c19298284e8fd
 +  en: 661c25f0aa850e2f
 +  zh: 83208f2b4cf4e2c2
  /deepseek-harness-desktop/application-overview:
--  en: 65a4d4f8fcfeaa63
--  zh: 57d228c1d812430e
-+  en: 74773b0bb2257cb1
-+  zh: c96a0024bf6e17c1
- /deepseek-harness-desktop/terminal-command:
-   en: 988bf8bb84cf7c9a
-   zh: 28cefc949c7f52ce
- /deepseek-harness-desktop/closing-the-window-and-quitting:
-   en: bb35a022c37955c9
-   zh: ab2ef22d398d83a0
--/deepseek-harness-desktop/key-technical-decisions:
--  en: 19642526da04f108
--  zh: 506ea427d46bb38f
--/deepseek-harness-desktop/key-technical-decisions/bundled-workspace-dependencies:
--  en: 2a78ce533d2a9a2b
--  zh: b8d94edf93bbd089
-+/deepseek-harness-desktop/technical-overview:
-+  en: 6b1eb164bcdb18b6
-+  zh: 042f657d860a41f8
-+/deepseek-harness-desktop/technical-overview/bundled-workspace-dependencies:
-+  en: dd03964f1e92f9cd
-+  zh: 5dc6b9f3c5adae92
- /deepseek-harness-desktop/bundled-command-runtime:
-   en: 372297005b57a08b
-   zh: 074a635ac17e4362
-@@ -48,11 +48,11 @@
-   en: 67dc7ef3e293236a
-   zh: 1b224db684a2d1d7
- /deepseek-harness-desktop/develop/welcome-window-appearance:
--  en: 617a89aeb28131b9
--  zh: 4d84bd5d86501c86
-+  en: 33f9a804c5b58f5b
-+  zh: e07ad738d58b53d3
+   en: 74773b0bb2257cb1
+   zh: c96a0024bf6e17c1
+@@ -51,8 +51,8 @@
+   en: 33f9a804c5b58f5b
+   zh: e07ad738d58b53d3
  /deepseek-harness-desktop/package:
 -  en: 7200a35dbed997c3
 -  zh: 511d6961530757f1
@@ -221,8 +193,8 @@ index 4cc5304a63443266551a5644883ea8a4b65ca6f1..df21768b29af03a9691c19298284e8fd
    en: 27992faa0c2fc30b
    zh: d0fcf60a3c776553
 @@ -69,11 +69,8 @@
-   en: 46e16d14db4d3382
-   zh: 661c49dda2706a8b
+   en: b577fbf5819f94b2
+   zh: 62c42fb057258bad
  /deepseek-harness-desktop/low-level-development-overrides:
 -  en: 8264b135871e8978
 -  zh: 0939aafb1b2961fc
@@ -237,7 +209,7 @@ index 4cc5304a63443266551a5644883ea8a4b65ca6f1..df21768b29af03a9691c19298284e8fd
 +  en: 74ebdce7a0b8560a
 +  zh: 8fe929ccb423e3ab
 diff --git a/apps/desktop/README.md b/apps/desktop/README.md
-index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d47557b9f 100644
+index 640d2491914d3153b882117363956d18d6a0452a..530a5a8d427020acfb394f21fafebe28aa8c23ac 100644
 --- a/apps/desktop/README.md
 +++ b/apps/desktop/README.md
 @@ -15,7 +15,6 @@ Desktop runs the Harness workspace in a native application. This reference cover
@@ -256,15 +228,6 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
  
  <a id="application-overview"></a>
  
-@@ -49,7 +47,7 @@ Desktop’s local native directory flow opens an Electron folder dialog attached
- 
- Desktop ships one pnpm distribution at `resources/runtime/primary-runtime/dependencies/pnpm`, without the native packages of other targets. Build-time production installation, the installed `dsh` CLI, Creator and the Web Plugin Manager execute its `bin/pnpm.mjs` with Electron Node mode; package operations do not require pnpm on PATH. The private Node launcher environment applies only to package operations. Agent workspace dependencies copy the same self-contained primary-runtime payload into the Harness home and execute pnpm with its standalone Node.
- 
--Embedded Platform documents use a persistent WebContentsView partition keyed by a hash of the Platform origin and stable account ID. localStorage preferences, including dismissed notices, survive view closure and application restart; different accounts and origins use separate storage. The Host supplies the account ID from its latest successful profile read; while no ID is known, the document opens in a disposable partition that keeps no preference across opens. Opening a persistent partition clears cookies, filesystem, IndexedDB, Cache Storage, the HTTP and shader caches, service workers, and HTTP authentication before the document loads; a disposable partition clears all of its storage. Closing a view destroys the document, removes its request interceptors, and schedules the same cleanup, so authentication left by an unclean exit is cleared before the next document loads. The next open and application shutdown await that cleanup, and an update install waits for it before the installer takes over the exit. A failed cleanup rejects that open and blocks the same account until a later cleanup succeeds; other accounts keep opening. Sign-out destroys the document but retains account-scoped preferences for the next sign-in. A document already open in a disposable partition stays mounted when the account ID arrives for the same credential; the next open uses the account-scoped partition. The [storage decision](../../.agents/notes/implemented/architecture/2026-09-22-platform-browser-storage.md) describes the retention policy. Host sends account credentials through private Node IPC; account RPC and the Harness renderer receive no token. Before page scripts execute, the Platform preload performs one synchronous IPC to read the prepared main-process credential. It exposes displayMode, synchronous getAuthToken() and getLocale() getters, and onLocaleChange(listener), which returns an unsubscribe function. Both getters read preload memory without further IPC. The bootstrap includes the resolved Desktop language (`zh_CN` or `en_US`); Settings language changes update the preload cache and notify the open Platform document without reloading. Platform applies this language before its first render and does not persist it as a browser preference. The main-process handler performs only sender validation and an in-memory read; it never waits for Host, disk, or network. Trusted-page initialization failures retain embedded mode and make the getter throw, preventing browser-credential fallback. Only the owned Platform main frame on the configured issuer origin can initialize. Sign-out, credential replacement, Host shutdown, and view closure destroy the document. Cross-origin document navigation is blocked. HTTPS links requesting a new window open in the system browser without the embedded session or token; other schemes and URL credentials are rejected. Native views occupy the viewport below the Account feature’s return bar.
-+Embedded Platform documents use a persistent WebContentsView partition keyed by a hash of the Platform origin and stable account ID. localStorage preferences, including dismissed notices, survive view closure and application restart; different accounts and origins use separate storage. The Host supplies the account ID from its latest successful profile read; while no ID is known, the document opens in a disposable partition that keeps no preference across opens. Opening a persistent partition clears cookies, filesystem, IndexedDB, Cache Storage, the HTTP and shader caches, service workers, and HTTP authentication before the document loads; a disposable partition clears all of its storage. Closing a view destroys the document, removes its request interceptors, and schedules the same cleanup, so authentication left by an unclean exit is cleared before the next document loads. The next open and application shutdown await that cleanup, and an update install waits for it before the installer takes over the exit. A failed cleanup rejects that open and blocks the same account until a later cleanup succeeds; other accounts keep opening. Sign-out destroys the document but retains account-scoped preferences for the next sign-in. A document already open in a disposable partition stays mounted when the account ID arrives for the same credential; the next open uses the account-scoped partition. Host sends account credentials through private Node IPC; account RPC and the Harness renderer receive no token. Before page scripts execute, the Platform preload performs one synchronous IPC to read the prepared main-process credential. It exposes displayMode, synchronous getAuthToken() and getLocale() getters, and onLocaleChange(listener), which returns an unsubscribe function. Both getters read preload memory without further IPC. The bootstrap includes the resolved Desktop language (`zh_CN` or `en_US`); Settings language changes update the preload cache and notify the open Platform document without reloading. Platform applies this language before its first render and does not persist it as a browser preference. The main-process handler performs only sender validation and an in-memory read; it never waits for Host, disk, or network. Trusted-page initialization failures retain embedded mode and make the getter throw, preventing browser-credential fallback. Only the owned Platform main frame on the configured issuer origin can initialize. Sign-out, credential replacement, Host shutdown, and view closure destroy the document. Cross-origin document navigation is blocked. HTTPS links requesting a new window open in the system browser without the embedded session or token; other schemes and URL credentials are rejected. Native views occupy the viewport below the Account feature’s return bar.
- 
- Desktop Host Platform API requests and update-policy requests identify the installed client with the same Platform client headers: platform, client version, locale, timezone offset in seconds, and a bundle id that is intentionally empty. Account operations take the calling UI's identity per call; the account provider owns [API-only header configuration](../../packages/account/deepseek-account/README.md#use-this-package). Update policy additionally reports architecture, update channel, and bundled runtime version. The native account-state decoder accepts `no-response` sign-in failures and preserves the error code in the UI-safe projection.
- 
 @@ -87,7 +85,7 @@ The tray renderer enlarges the whale by 20% around the tile center while preserv
  
  <a id="key-technical-decisions"></a>
@@ -274,43 +237,7 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
  
  The original artwork lives in `resources/icon.png` and `resources/icon.svg`; platform adaptations retain the whale and gradients in `resources/icon-windows.*` and `resources/icon-macos.*`. Export each platform SVG as a transparent 1024×1024 PNG. Electron-builder generates the multi-size ICO for the Windows application, installer, and uninstaller ([Windows icon requirements](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)). The installation pages use matching artwork in both themes; the uninstaller's welcome and finish pages share `installer/assets/uninstaller-sidebar.png`, converted to a 164×314 BMP during preparation.
  
-@@ -101,7 +99,7 @@ The macOS PNG uses an inset rounded background for legacy ICNS packaging, with r
- 
- ### Bundled workspace dependencies
- 
--electron-builder copies only the manifest's `dependencies` into `app.asar/node_modules`, so the Electron main bundle `lib/main.js` inlines its workspace devDependencies and leaves `electron`, Node builtins, and those `dependencies` as its only bare imports; a sandboxed preload may leave only `electron`, `events`, `timers`, and `url`, the modules its `require` polyfill resolves. The main bundle resolves the inlined packages from their `lib/` output, so the root `build:lib:host` bundles `apps/desktop` after the concurrent workspace tsdown pass, and [`desktop-bundle-imports`](scripts/desktop-bundle-imports.mjs) fails any Desktop bundle whose static, dynamic, or `require()` import the packaged application cannot resolve. Without that check an import rolldown could not resolve ships as an external specifier and fails at launch with `ERR_MODULE_NOT_FOUND`. The [archived bundle-order decision](../../.agents/notes/archived/process/2026-09-22-desktop-main-bundle-after-workspace-tsdown.md) records the alternatives.
-+electron-builder copies only the manifest's `dependencies` into `app.asar/node_modules`, so the Electron main bundle `lib/main.js` inlines its workspace devDependencies and leaves `electron`, Node builtins, and those `dependencies` as its only bare imports; a sandboxed preload may leave only `electron`, `events`, `timers`, and `url`, the modules its `require` polyfill resolves. The main bundle resolves the inlined packages from their `lib/` output, so the root `build:lib:host` bundles `apps/desktop` after the concurrent workspace tsdown pass, and [`desktop-bundle-imports`](scripts/desktop-bundle-imports.mjs) fails any Desktop bundle whose static, dynamic, or `require()` import the packaged application cannot resolve. Without that check an import rolldown could not resolve ships as an external specifier and fails at launch with `ERR_MODULE_NOT_FOUND`.
- 
- Desktop's [shared-texture service](../../packages/shared-texture/shared-texture/src/index.ts) accepts an exclusive Host claim from [frame forwarding](../../packages/experimental/frame-forwarding/README.md#security-semantics) and transfers GPU-backed frames to the product main document. On macOS and Windows, a pair of [Node-API addons](native/shared-texture/) opens a native two-way channel between the Host and Main; the Host's IPC channel carries only capability and adapter queries. On macOS the channel carries IOSurfaces; on Windows Main duplicates the Host's NT handle into its own process. A native addon in the Host submits frames through the entry that `nativeSink` returns; each frame's submission, delivery reply, and settlement travel on that channel without passing through the Host's JavaScript event loop, and a refused submission tells whether only that frame was refused or the channel is gone. At most 32 frames wait for Main's JavaScript thread; Main refuses a frame beyond them, and the Host can reuse that frame at once. The Host admits up to 128 unsettled frames; a delivery timeout keeps its slot until settlement. Main imports each texture once per ingress and transfers that import, with the Host's metadata text, to the document via `dshDesktop.textures` for every frame of the texture; the preload parses the metadata. An import is dropped 3 s after its last frame settled, when 32 imports are kept and another texture arrives, and at every cleanup. A frame whose metadata is not JSON, or that arrives while the document has no consumer, is refused before the renderer imports it, and the Host can reuse it at once. The Host can reuse a frame after the renderer releases its reference and GPU work completes; Main's import does not hold it. Loss of the document, GPU process, or channel invalidates unsettled frames, and the next frame opens a new channel; a `nativeSink` object belongs to one channel. If Electron cannot synchronize a frame's GPU release, that frame is also invalidated. On Windows, Main identifies the adapter of Chromium's compositor itself: it reads the adapter LUID of one compositor texture it exports and releases at once, and reuses that answer until Chromium's GPU process exits, so no probe texture enters the Host. Main resolves the preinstalled receiver alongside the other runtime resources and sets its absolute path when constructing each Desktop Host. Starting that Host passes the path as `--frame-receiver-path`. Host plugins read it from `desktopFrameReceiver.path`.
- 
-@@ -115,7 +113,7 @@ Desktop reads the [Office skills](../../packages/skill/skill-office/README.md) f
- 
- The payload follows the Desktop release. `runtime.json` records the Desktop version, target, top-level interpreter/package-manager versions and the Python distribution map, and a digest of the selected target’s locked payload inputs and assembly format. Distribution names use PEP 503 normalization; duplicate normalized names reject the manifest. Legacy `components` manifests remain readable through normalization, with their existing library-version consistency checks. Matching installations are reused; a dependency or archive change replaces the directory after a complete staged copy even when the Desktop version stays unchanged. Older manifests without a digest are replaced on their next installation. User-added Python packages remain only while the payload identity matches. A failed directory replacement retains the previous installation; Windows may refuse replacement while an interpreter is still running.
- 
--The private Desktop `runtime/bin` directory is added only to package-installation processes, not the Host PATH inherited by PTC and agent shells. This tool does not change PATH, environment variables or user package-manager configuration. pnpm retains its own defaults and user settings for global packages, executable entries and its store, including native errors when the environment does not support global installation. There is no separate dependency updater. [The primary-runtime decision](../../.agents/notes/implemented/feature/2026-09-14-desktop-primary-runtime.md) records these choices.
-+The private Desktop `runtime/bin` directory is added only to package-installation processes, not the Host PATH inherited by PTC and agent shells. This tool does not change PATH, environment variables or user package-manager configuration. pnpm retains its own defaults and user settings for global packages, executable entries and its store, including native errors when the environment does not support global installation. There is no separate dependency updater.
- 
- Node prepares the bundled interpreters and Python libraries without a system Python or pip. [The download lock](../../scripts/primary-runtime/lock.json) pins interpreter archives, Python distribution versions and target-specific wheel URLs and hashes; the shared builder resolves pnpm from the root development dependency pin. The root package-manager version and the Desktop pin are checked for agreement. Wheel filenames and distribution versions must agree for every target. Preserve key order within the selected target, wheel records and distribution map, plus wheel-entry order; these affect payload identity, while top-level lock key order does not. Library wheels unpack into site-packages, retaining auxiliary files under each wheel's `.data/scripts` directory without generating command wrappers. Other installation schemes are rejected. macOS signs the versioned Python executable once, retaining the [two interpreter aliases](../../packages/skill/tool-workspace-dependencies/README.md) in external resources and installed copies. POSIX native-target checks require relative interpreter aliases. All native-target checks exercise command names, child execution and a pip-enabled venv, verify the locked wheel set and versions, permit the interpreter's bundled pip, and check the Python version, Office document read/write operations and dependency completeness without writing bytecode after staging cleanup and again after macOS signing. The standalone Node executable receives the JIT entitlement required by V8; the x64 target also receives `com.apple.security.cs.allow-unsigned-executable-memory` for executable code pages, including under Rosetta. ARM64 Node and Office helpers retain JIT-only permissions. Cross-target execution and signed installation require the target release host. Both `dev:desktop` and `start:desktop` prepare `.desktop-build/targets/<target>/runtime/primary-runtime` before launching Electron; first use may download locked dependencies. An unfinished preparation cannot report a successful launcher exit.
- 
-@@ -131,8 +129,6 @@ The shared Desktop/SDK runtime builder omits directories named `tests` beneath N
- | Plugin changes | Desktop and Web need the same installation and activation behavior. | The main application uses the shared Web Plugin Manager and bundled pnpm. |
- | Updates | Independent shell and dsh updates would recreate version splits, while unchanged shell blocks should not require a complete transfer. | The Electron shell, matching dsh runtime and pnpm form one signed update unit. Platform update artifacts may reuse unchanged blocks, but runtime version selection never splits from the Desktop release. |
- 
--The [thin-wrapper decision](../../.agents/notes/implemented/architecture/2026-09-10-desktop-web-wrapper.md) owns shared Web behavior and Desktop adapters. The [Electron packaging and update decision](../../.agents/notes/implemented/architecture/2026-08-25-electron-desktop-packaging-and-updates.md) owns release identity, signing, and update qualification.
--
- Welcome loads the shared Toast palette and shadow tokens, with system typography for body-mounted notifications.
- 
- <a id="bundled-command-runtime"></a>
-@@ -231,7 +227,7 @@ The browser-login waiting page offers a copy-link action for the current pending
- 
- ### Welcome window appearance
- 
--The welcome window follows system appearance with the design’s Platform light/dark colors and shows the 600 × 700 entry layout and the API-key form, with native window controls, a draggable title area, a local brand SVG, system sans-serif fallbacks, and locally bundled Montserrat Light for non-button text. The window uses macOS menu vibrancy or Windows acrylic with the onboarding window tint: 40% white in light mode and 50% rgb(24 25 28) in dark mode. The local React welcome entry bundles React and the shared `StateDot` loading indicator with its CSS; it uses the isolated preload without loading the main Web application. The entry, sign-in status and API-key pages share a fixed bottom action row; the back-to-sign-in link sits below it. Buttons share the platform motion timings, and Reduce Motion disables their transitions. The OS owns blur strength and outer corners. macOS Reduce Transparency suppresses translucency, and Increase Contrast forces that setting on. Save and continue writes to the development credential store; Set up later opens the real workspace without saving a key or completion flag. The generated project links the declared workspace dependency closure as well as pnpm’s hoisted packages, so unhoisted configured plugins remain resolvable. [The window note](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.md) owns the material and onboarding decisions.
-+The welcome window follows system appearance with the design’s Platform light/dark colors and shows the 600 × 700 entry layout and the API-key form, with native window controls, a draggable title area, a local brand SVG, system sans-serif fallbacks, and locally bundled Montserrat Light for non-button text. The window uses macOS menu vibrancy or Windows acrylic with the onboarding window tint: 40% white in light mode and 50% rgb(24 25 28) in dark mode. The local React welcome entry bundles React and the shared `StateDot` loading indicator with its CSS; it uses the isolated preload without loading the main Web application. The entry, sign-in status and API-key pages share a fixed bottom action row; the back-to-sign-in link sits below it. Buttons share the platform motion timings, and Reduce Motion disables their transitions. The OS owns blur strength and outer corners. macOS Reduce Transparency suppresses translucency, and Increase Contrast forces that setting on. Save and continue writes to the development credential store; Set up later opens the real workspace without saving a key or completion flag. The generated project links the declared workspace dependency closure as well as pnpm’s hoisted packages, so unhoisted configured plugins remain resolvable.
- 
- <a id="package"></a>
- 
-@@ -246,7 +242,7 @@ The welcome window follows system appearance with the design’s Platform light/
+@@ -244,7 +242,7 @@ The welcome window follows system appearance with the design’s Platform light/
  <a id="local-macos-dmg-without-release-signing"></a>
  <a id="local-official-bundles-from-a-loopback-registry"></a>
  
@@ -319,7 +246,7 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
  
  - [Desktop packaging](packaging/README.md): local and Actions builds, versions, deployment settings, artifacts, logs and verification.
  - [Windows signing and runner operations](windows-signing/README.md): machine setup, accepted isolation risks, signing credentials, token failures and cache maintenance.
-@@ -299,8 +295,6 @@ Confirmed Host exit without successful task teardown displays localized recovery
+@@ -297,8 +295,6 @@ Confirmed Host exit without successful task teardown displays localized recovery
  
  ### Local desktop settings
  
@@ -328,7 +255,7 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
  The Electron main process reads `app.getPath('userData')/desktop/settings.json` once at startup, independently of Host and Cordis configuration. The default packaged paths are `%APPDATA%\@deepseek-ai\dsh-desktop\desktop\settings.json` on Windows and `~/Library/Application Support/@deepseek-ai/dsh-desktop/desktop/settings.json` on macOS. Development uses the `userData` path printed by its launcher. `DSH_HOME` does not relocate this file.
  
  On first launch, including after an upgrade, Desktop creates this document if it is absent:
-@@ -383,6 +377,8 @@ Native original-file operations accept only the trusted application frame. Compl
+@@ -381,6 +377,8 @@ Native original-file operations accept only the trusted application frame. Compl
  
  An unpackaged Electron process uses `.desktop-build/development/project` under its application directory as its development project. `DSH_DESKTOP_PNPM_ENTRY` and `DSH_DESKTOP_DSH_DIR` are optional overrides with application-path defaults. `DSH_DESKTOP_PRIMARY_RUNTIME_DIR` is required for every unpackaged launch: the development launchers (`dev:desktop`, `start:desktop`, and the workspace-update qualification runner) set it to the primary-runtime directory of the target they prepared, and a launch without it fails with the fatal startup dialog. The launcher must set it because the shell cannot derive that directory from `process.arch`: the build target fixes Windows to x64 while the host may be arm64. Packaged applications ignore these variables, resolve signed resources from `process.resourcesPath`, and use the managed Desktop profile.
  
@@ -337,7 +264,7 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
  <a id="known-limitations"></a>
  
  ## Known limitations
-@@ -407,9 +403,3 @@ Embedded Platform views remain hidden until document loading completes so the re
+@@ -405,9 +403,3 @@ Embedded Platform views remain hidden until document loading completes so the re
  Private Platform deployment headers are injected by the embedded browser session only for its configured origin, including document and API requests. Cookie overrides merge by name. Cross-origin requests discard deployment headers; bootstrap exposes only origin, token, and resolved language.
  
  The account provider’s `embeddedPageDist` configuration adds a `dist` query parameter to embedded Usage and Top-up URLs. Its default is empty; private frontend branch selectors belong in the local profile patch. It does not change API URLs or credential delivery.
@@ -348,7 +275,7 @@ index 1efdb13b6950e55d43b1b04322bdf958d0367783..e7a5024a1f7b2140f44c0a581b34b29d
 -
 -Pre-launch CDN and capacity decisions are tracked in the [Desktop update proposal](../../.agents/notes/proposed/feature/2026-09-08-desktop-update-policy-and-installation.md#cdn-and-capacity-qualification).
 diff --git a/apps/desktop/README.zh.md b/apps/desktop/README.zh.md
-index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca4869989202 100644
+index cd084c84a9ad9cbeeb0ad252e7539eee8c37a200..9ba8fb0563f27d509011958bd4d3fc08b0dbc0ee 100644
 --- a/apps/desktop/README.zh.md
 +++ b/apps/desktop/README.zh.md
 @@ -15,7 +15,6 @@ Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用
@@ -367,15 +294,6 @@ index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca48
  
  <a id="application-overview"></a>
  
-@@ -49,7 +47,7 @@ Desktop 的本地原生目录流程打开绑定应用窗口的 Electron 文件
- 
- Desktop 在 `resources/runtime/primary-runtime/dependencies/pnpm` 中携带一份 pnpm 分发包，不含其他目标平台的原生包。构建时的生产依赖安装、安装版 `dsh` CLI、Creator 和 Web 插件管理器通过 Electron Node 模式执行其中的 `bin/pnpm.mjs`；包操作不要求 PATH 上存在 pnpm。私有 Node 启动器环境仅用于包操作。agent（智能体）的工作区依赖将同一份完整 primary-runtime 复制到 Harness 主目录，并使用其中的独立 Node 执行 pnpm。
- 
--Platform 内嵌文档使用持久化 WebContentsView 分区，分区名由 Platform 来源和稳定账号 ID 的哈希决定。localStorage 中的页面偏好（包括已关闭的通知）在关闭视图和重启应用后保留；不同账号和来源使用独立存储。账号 ID 来自 Host 最近一次成功的资料读取；尚无该 ID 时，文档在一次性分区中打开，该分区不跨次保留偏好。打开持久分区会先清理 Cookie、文件系统、IndexedDB、Cache Storage、HTTP 与着色器缓存、Service Worker 及 HTTP 认证状态；一次性分区则清理其全部存储。关闭视图会销毁文档、移除请求拦截器并安排相同的清理，因此异常退出遗留的认证会在下一个文档加载前被清除。下次打开和应用退出都会等待该清理完成，更新安装也会在安装器接管退出前等待。清理失败会使该次打开失败，并在后续清理成功前阻止同一账号打开；其他账号不受影响。退出登录会销毁文档，但保留账号偏好供下次登录使用。同一凭证下账号 ID 迟到时，已以一次性分区打开的文档保持挂载；下次打开使用账号分区。[存储决策](../../.agents/notes/implemented/architecture/2026-09-22-platform-browser-storage.zh.md)说明保留策略。Host 通过私有 Node IPC 发送账号凭证；账号 RPC 和 Harness 渲染进程不接收 token。Platform preload 在页面脚本执行前通过一次同步 IPC 读取主进程中已准备的凭证。它暴露 displayMode、同步的 getAuthToken() 和 getLocale() getter，以及返回取消订阅函数的 onLocaleChange(listener)。两个 getter 都只读取 preload 内存，不再调用 IPC。bootstrap 包含 Desktop 已解析的语言（`zh_CN` 或 `en_US`）；Settings 语言变更会更新 preload 缓存并通知已打开的 Platform 文档，无需重载。Platform 在首屏渲染前应用该语言，且不将其持久化为浏览器偏好。主进程处理器仅校验调用来源并读取内存，不等待 Host、磁盘或网络。可信页面初始化失败时保留内嵌模式，由 getter 抛错，避免回退到浏览器凭证。只有受控 Platform 页面中、位于所配置签发来源的主 frame 能完成初始化。退登、凭证替换、Host 关闭及视图关闭都会销毁文档。跨来源文档导航被阻止。请求新窗口的 HTTPS 链接在系统浏览器中打开，不携带内嵌会话或 token；其他协议及带 URL 凭证的链接被拒绝。原生视图占据 Account 功能返回栏下方的视口。
-+Platform 内嵌文档使用持久化 WebContentsView 分区，分区名由 Platform 来源和稳定账号 ID 的哈希决定。localStorage 中的页面偏好（包括已关闭的通知）在关闭视图和重启应用后保留；不同账号和来源使用独立存储。账号 ID 来自 Host 最近一次成功的资料读取；尚无该 ID 时，文档在一次性分区中打开，该分区不跨次保留偏好。打开持久分区会先清理 Cookie、文件系统、IndexedDB、Cache Storage、HTTP 与着色器缓存、Service Worker 及 HTTP 认证状态；一次性分区则清理其全部存储。关闭视图会销毁文档、移除请求拦截器并安排相同的清理，因此异常退出遗留的认证会在下一个文档加载前被清除。下次打开和应用退出都会等待该清理完成，更新安装也会在安装器接管退出前等待。清理失败会使该次打开失败，并在后续清理成功前阻止同一账号打开；其他账号不受影响。退出登录会销毁文档，但保留账号偏好供下次登录使用。同一凭证下账号 ID 迟到时，已以一次性分区打开的文档保持挂载；下次打开使用账号分区。Host 通过私有 Node IPC 发送账号凭证；账号 RPC 和 Harness 渲染进程不接收 token。Platform preload 在页面脚本执行前通过一次同步 IPC 读取主进程中已准备的凭证。它暴露 displayMode、同步的 getAuthToken() 和 getLocale() getter，以及返回取消订阅函数的 onLocaleChange(listener)。两个 getter 都只读取 preload 内存，不再调用 IPC。bootstrap 包含 Desktop 已解析的语言（`zh_CN` 或 `en_US`）；Settings 语言变更会更新 preload 缓存并通知已打开的 Platform 文档，无需重载。Platform 在首屏渲染前应用该语言，且不将其持久化为浏览器偏好。主进程处理器仅校验调用来源并读取内存，不等待 Host、磁盘或网络。可信页面初始化失败时保留内嵌模式，由 getter 抛错，避免回退到浏览器凭证。只有受控 Platform 页面中、位于所配置签发来源的主 frame 能完成初始化。退登、凭证替换、Host 关闭及视图关闭都会销毁文档。跨来源文档导航被阻止。请求新窗口的 HTTPS 链接在系统浏览器中打开，不携带内嵌会话或 token；其他协议及带 URL 凭证的链接被拒绝。原生视图占据 Account 功能返回栏下方的视口。
- 
- Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform 客户端请求头标识已安装客户端：平台、客户端版本、语言、以秒为单位的时区偏移，以及有意保持为空的 bundle id。账号操作按调用逐次传入调用界面的身份；账号 provider 管理[仅 API 使用的请求头配置](../../packages/account/deepseek-account/README.zh.md#use-this-package)。更新策略额外上报架构、更新通道和内置运行时版本。 原生账号状态解析器接受 `no-response` 登录失败，并在供 UI 使用的安全投影中保留该错误码。
- 
 @@ -87,7 +85,7 @@ Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单
  
  <a id="key-technical-decisions"></a>
@@ -385,43 +303,7 @@ index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca48
  
  设计师原稿位于 `resources/icon.png` 和 `resources/icon.svg`；平台适配保留鲸鱼与渐变，分别位于 `resources/icon-windows.*` 和 `resources/icon-macos.*`。将各平台 SVG 导出为透明的 1024×1024 PNG。electron-builder 为 Windows 应用、安装程序和卸载程序生成多尺寸 ICO（[Windows 图标要求](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)）。安装页面在两种主题下使用匹配的图案；卸载程序的欢迎和完成页共用 `installer/assets/uninstaller-sidebar.png`，准备阶段将其转换为 164×314 BMP。
  
-@@ -101,7 +99,7 @@ macOS PNG 使用带留白的圆角底板，供传统 ICNS 打包使用，包含
- 
- ### 内置工作区依赖
- 
--electron-builder 只把清单中的 `dependencies` 复制进 `app.asar/node_modules`，因此 Electron 主进程 bundle `lib/main.js` 内联其工作区 devDependencies，裸导入只剩 `electron`、Node 内置模块与这些 `dependencies`；沙箱 preload 只能留下 `electron`、`events`、`timers` 与 `url`，即其 `require` polyfill 能解析的模块。主进程 bundle 从被内联包的 `lib/` 产物解析它们，所以根 `build:lib:host` 在并发的工作区 tsdown 阶段之后才为 `apps/desktop` 打 bundle，并由 [`desktop-bundle-imports`](scripts/desktop-bundle-imports.mjs) 让任何静态、动态或 `require()` 导入无法在打包应用内解析的 Desktop bundle 直接失败。没有这项检查时，rolldown 无法解析的导入会作为外部说明符进入产物，并在启动时以 `ERR_MODULE_NOT_FOUND` 失败。[已归档的bundle 顺序决策](../../.agents/notes/archived/process/2026-09-22-desktop-main-bundle-after-workspace-tsdown.md)记录了备选方案。
-+electron-builder 只把清单中的 `dependencies` 复制进 `app.asar/node_modules`，因此 Electron 主进程 bundle `lib/main.js` 内联其工作区 devDependencies，裸导入只剩 `electron`、Node 内置模块与这些 `dependencies`；沙箱 preload 只能留下 `electron`、`events`、`timers` 与 `url`，即其 `require` polyfill 能解析的模块。主进程 bundle 从被内联包的 `lib/` 产物解析它们，所以根 `build:lib:host` 在并发的工作区 tsdown 阶段之后才为 `apps/desktop` 打 bundle，并由 [`desktop-bundle-imports`](scripts/desktop-bundle-imports.mjs) 让任何静态、动态或 `require()` 导入无法在打包应用内解析的 Desktop bundle 直接失败。没有这项检查时，rolldown 无法解析的导入会作为外部说明符进入产物，并在启动时以 `ERR_MODULE_NOT_FOUND` 失败。
- 
- Desktop 的[共享纹理服务](../../packages/shared-texture/shared-texture/src/index.ts)由 Host 上的[帧转发](../../packages/experimental/frame-forwarding/README.zh.md#security-semantics)独占认领，向产品主文档传递 GPU 帧。macOS 与 Windows 都由一对 [Node-API addon](native/shared-texture/) 在 Host 与 Main 之间建立原生双向通道；Host 的 IPC 通道只承载能力查询与适配器查询。macOS 上通道传递 IOSurface；Windows 上由 Main 把 Host 的 NT 句柄复制进自己的进程。Host 中的原生 addon 经 `nativeSink` 返回的入口提交帧；每一帧的提交、交付回执与结算都经这条通道传递，不经过 Host 的 JavaScript 事件循环；提交被拒时，结果会区分只是该帧被拒还是通道已断开。最多 32 帧等待 Main 的 JavaScript 线程处理；超出的帧由 Main 拒绝，Host 可以立即复用该帧。Host 最多接受 128 个尚未结算的帧；交付超时的帧会继续占用名额，直到结算。Main 对每个 ingress 上的每个纹理只导入一次，该纹理的每一帧都把这份导入连同 Host 的元数据文本经 `dshDesktop.textures` 转移给文档，由 preload 解析元数据。导入在最后一帧结算 3 秒后、在已保留 32 份导入又到达新纹理时、以及每次清理时被丢弃。元数据不是 JSON 的帧，或在文档没有消费者时到达的帧，会在渲染进程导入前被拒绝，Host 可以立即复用该帧。渲染进程释放引用且 GPU 工作完成后，Host 即可复用该帧；Main 的导入不占用该帧。文档、GPU 进程或通道丢失会使尚未结算的帧失效，下一帧会建立新通道；`nativeSink` 对象只属于一条通道。若 Electron 无法同步某帧的 GPU 释放操作，该帧也会失效。Windows 上，Main 自行识别 Chromium 合成器所用的适配器：它导出一张合成器纹理，读取其适配器 LUID 后立即释放，并在 Chromium 的 GPU 进程退出前复用这一结果，因此探测纹理不会进入 Host。主进程在定位运行时资源时确定预装接收器的绝对路径，创建每个 Desktop Host 时把它写入启动配置。启动 Host 时通过 `--frame-receiver-path` 传入该路径，Host 插件从 `desktopFrameReceiver.path` 读取。
- 
-@@ -115,7 +113,7 @@ Desktop 从 ASAR 内技能包的 assets 读取 [Office 技能](../../packages/sk
- 
- 该产物随 Desktop 版本发布。`runtime.json` 记录 Desktop 版本、目标平台、顶层解释器和包管理器版本及 Python 分发包版本表，以及所选目标的锁定产物输入与组装格式的摘要。分发包名称按 PEP 503 归一化；名称归一化后重复时，清单会被拒绝。旧 `components` 清单通过归一化继续可读，并保留其原有库版本一致性校验。匹配的安装会被复用；依赖或压缩包变化后，即使 Desktop 版本不变，也会在完整暂存副本完成后替换目录。不含摘要的旧清单会在下次安装时被替换。用户自行添加的 Python 包仅在产物身份一致时保留。目录替换失败时保留之前的安装；解释器仍在运行时，Windows 可能拒绝替换。
- 
--Desktop 私有的 `runtime/bin` 目录仅添加到包安装进程，不进入 PTC 和 agent shell 从 Host 继承的 PATH。该工具不修改 PATH、环境变量或用户包管理器配置。pnpm 的全局包、命令入口和 store 保留自身默认值及用户设置，包括环境不支持全局安装时的原生错误。不提供独立依赖更新器。[第一方 Runtime 决策](../../.agents/notes/implemented/feature/2026-09-14-desktop-primary-runtime.zh.md)记录这些选择。
-+Desktop 私有的 `runtime/bin` 目录仅添加到包安装进程，不进入 PTC 和 agent shell 从 Host 继承的 PATH。该工具不修改 PATH、环境变量或用户包管理器配置。pnpm 的全局包、命令入口和 store 保留自身默认值及用户设置，包括环境不支持全局安装时的原生错误。不提供独立依赖更新器。
- 
- Node 准备内置解释器和 Python 库，无需系统 Python 或 pip。[下载锁](../../scripts/primary-runtime/lock.json)固定解释器压缩包、Python 分发包版本及目标平台 wheel 的 URL 和哈希；共享构建器从根开发依赖中解析 pnpm 固定版本。测试检查根 package-manager 版本和 Desktop 固定版本保持一致。每个目标的 wheel 文件名必须与分发包版本一致。所选目标、wheel 记录及分发包映射内部的键顺序，以及 wheel 条目顺序都会影响产物身份，编辑时须保留；锁文件顶层键的顺序不影响该身份。库 wheel 解压到 site-packages，各 wheel 的 `.data/scripts` 目录保留辅助文件，不生成命令行包装器。其他安装方案会被拒绝。macOS 只对版本化 Python 可执行文件签名一次，在外部资源及安装副本中保留[两个解释器别名](../../packages/skill/tool-workspace-dependencies/README.zh.md)。POSIX 本机目标检查要求解释器别名为相对链接。所有本机目标检查验证命令名、子进程执行及包含 pip 的 venv，并在清理暂存目录后以及 macOS 签名后验证锁定 wheel 的集合与版本，允许解释器自带的 pip，并检查 Python 版本、Office 文档读写和依赖完整性，不写入字节码。独立 Node 可执行文件获得 V8 所需的 JIT 权限；x64 目标还获得 `com.apple.security.cs.allow-unsigned-executable-memory`，允许可执行代码页，包括在 Rosetta 下运行时。ARM64 Node 和 Office 辅助程序保留仅 JIT 权限。跨目标执行和签名安装需要对应的发布主机。`dev:desktop` 和 `start:desktop` 都会在启动 Electron 前准备 `.desktop-build/targets/<target>/runtime/primary-runtime`；首次准备可能需要下载锁定的依赖。准备未完成时，启动命令不能报告成功退出。
- 
-@@ -131,8 +129,6 @@ Desktop/SDK 共享运行时构建器在复制或签名产物前，裁剪 NumPy 
- | 插件变更 | Desktop 与 Web 需要一致的安装和激活行为。 | 主应用使用共享 Web 插件管理器和内置 pnpm。 |
- | 更新 | 桌面壳与 dsh 独立更新会重新产生版本分裂，而桌面壳未变化的数据块不应强制完整传输。 | Electron 壳、匹配的 dsh 运行时与 pnpm 组成一个已签名更新单元。平台更新产物可以复用未变化的数据块，但运行时版本选择绝不脱离 Desktop 发布。 |
- 
--[薄壳决策](../../.agents/notes/implemented/architecture/2026-09-10-desktop-web-wrapper.zh.md)负责共享 Web 行为与 Desktop 适配。[Electron 打包与更新决策](../../.agents/notes/implemented/architecture/2026-08-25-electron-desktop-packaging-and-updates.zh.md)负责发布身份、签名及更新验收。
--
- Welcome 加载共享 Toast 的配色和阴影变量，挂载在 body 下的通知使用系统字体。
- 
- <a id="bundled-command-runtime"></a>
-@@ -231,7 +227,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
- 
- ### 欢迎窗口外观
- 
--欢迎窗口使用设计稿的 Platform light/dark 颜色跟随系统外观，展示 600 × 700 的入口布局和 API Key 表单，包含原生窗口控件、可拖动标题区域、本地品牌 SVG、系统无衬线字体回退，以及非按钮文字使用的本地 Montserrat Light 字体。窗口使用 macOS menu vibrancy 或 Windows acrylic，叠加 onboarding 的窗口背景色：浅色模式为 40% 白色，深色模式为 50% rgb(24 25 28)。本地 React 欢迎入口将 React、公共 `StateDot` 加载指示器及其 CSS 一起打包；它通过隔离 preload 工作，不加载主 Web 应用。入口、登录状态和 API Key 页面共用固定的底部操作行；“返回登录”链接位于操作行下方。按钮共用平台的过渡时序，开启“减少动态效果”会禁用过渡。操作系统控制模糊强度和外部圆角。macOS 的“降低透明度”会抑制半透明效果，“增强对比度”会强制开启该设置。“保存并继续”写入开发环境的凭证存储；“稍后配置”打开真实工作区，不保存密钥或完成标记。生成的开发项目同时链接已声明的 workspace 依赖闭包和 pnpm 提升的包，因此未提升的配置插件仍能解析。[窗口记录](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.zh.md)负责材质与引导决策。
-+欢迎窗口使用设计稿的 Platform light/dark 颜色跟随系统外观，展示 600 × 700 的入口布局和 API Key 表单，包含原生窗口控件、可拖动标题区域、本地品牌 SVG、系统无衬线字体回退，以及非按钮文字使用的本地 Montserrat Light 字体。窗口使用 macOS menu vibrancy 或 Windows acrylic，叠加 onboarding 的窗口背景色：浅色模式为 40% 白色，深色模式为 50% rgb(24 25 28)。本地 React 欢迎入口将 React、公共 `StateDot` 加载指示器及其 CSS 一起打包；它通过隔离 preload 工作，不加载主 Web 应用。入口、登录状态和 API Key 页面共用固定的底部操作行；“返回登录”链接位于操作行下方。按钮共用平台的过渡时序，开启“减少动态效果”会禁用过渡。操作系统控制模糊强度和外部圆角。macOS 的“降低透明度”会抑制半透明效果，“增强对比度”会强制开启该设置。“保存并继续”写入开发环境的凭证存储；“稍后配置”打开真实工作区，不保存密钥或完成标记。生成的开发项目同时链接已声明的 workspace 依赖闭包和 pnpm 提升的包，因此未提升的配置插件仍能解析。
- 
- <a id="package"></a>
- 
-@@ -246,7 +242,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
+@@ -244,7 +242,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
  <a id="local-macos-dmg-without-release-signing"></a>
  <a id="local-official-bundles-from-a-loopback-registry"></a>
  
@@ -430,7 +312,7 @@ index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca48
  
  - [Desktop 打包](packaging/README.zh.md)：本地与 Actions 构建、版本、部署配置、产物、日志和验收。
  - [Windows 签名与 runner 运维](windows-signing/README.zh.md)：机器部署、已接受的隔离风险、签名凭据、Token 失败与缓存维护。
-@@ -299,8 +295,6 @@ macOS 在安装准备阶段等待产品主窗口退出全屏，再显示重启
+@@ -297,8 +295,6 @@ macOS 在安装准备阶段等待产品主窗口退出全屏，再显示重启
  
  ### 本地桌面设置
  
@@ -439,7 +321,7 @@ index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca48
  Electron 主进程在启动时读取一次 `app.getPath('userData')/desktop/settings.json`，独立于 Host 和 Cordis 配置。打包应用默认路径为 Windows 的 `%APPDATA%\@deepseek-ai\dsh-desktop\desktop\settings.json` 和 macOS 的 `~/Library/Application Support/@deepseek-ai/dsh-desktop/desktop/settings.json`。开发模式使用启动器打印的 `userData` 路径。`DSH_HOME` 不改变此文件的位置。
  
  首次启动（包括升级后首次启动）时，Desktop 会在文件缺失时创建以下内容：
-@@ -383,6 +377,8 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
+@@ -381,6 +377,8 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
  
  未打包的 Electron 进程使用应用目录下的 `.desktop-build/development/project` 作为开发项目。`DSH_DESKTOP_PNPM_ENTRY` 和 `DSH_DESKTOP_DSH_DIR` 是带应用路径默认值的可选覆盖项。每次未打包启动都必须设置 `DSH_DESKTOP_PRIMARY_RUNTIME_DIR`：开发启动器（`dev:desktop`、`start:desktop` 及工作区更新验证运行器）会把它设置为自己已准备目标的 primary-runtime 目录；缺少该变量的启动会以致命启动对话框失败。启动器必须设置它，因为壳无法从 `process.arch` 推导该目录：构建目标将 Windows 固定为 x64，而宿主可能是 arm64。打包应用会忽略这些变量，从 `process.resourcesPath` 解析签名资源，并使用受管 Desktop profile。
  
@@ -448,7 +330,7 @@ index 1c910da4b8ad27fd5357c05bb51a2e8322cbbaa1..a8f37c10c3fb75dd18dac4ecac8aca48
  <a id="known-limitations"></a>
  
  ## 已知限制
-@@ -407,9 +403,3 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
+@@ -405,9 +403,3 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
  私有 Platform 部署请求头由内嵌浏览器会话注入，仅用于配置来源的文档和 API 请求。Cookie 覆盖按名称合并。跨来源请求移除部署请求头；bootstrap 仅暴露 origin、token 和已解析的语言。
  
  账号提供者的 `embeddedPageDist` 配置为内嵌用量和充值页面 URL 添加 `dist` 查询参数。默认值为空；私有前端分支选择值应写在本地 profile patch 中。此配置不改变 API 地址或凭证传递方式。
@@ -483,10 +365,10 @@ index e90fafe2e00c1eadda8c17875ca94a3fdf48c948..e0bcce3641c7664ad95acc54ded4a312
        readonly publisherName: string | undefined
 diff --git a/apps/desktop/extension.d.ts b/apps/desktop/extension.d.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e5ee22aaadf90c0a797f0a3b1d2e31197d1d454
+index 0000000000000000000000000000000000000000..f2917a5f5f2aaa48702406ec4e839eda35238446
 --- /dev/null
 +++ b/apps/desktop/extension.d.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +/** Trusted desktop assembly hooks implemented by an Electron product extension. */
 +import type { BrowserWindow } from 'electron'
 +
@@ -499,6 +381,7 @@ index 0000000000000000000000000000000000000000..0e5ee22aaadf90c0a797f0a3b1d2e311
 +export interface DesktopExtension {
 +  readonly namespace: string
 +  readonly ownsStartupDocument: boolean
++  readonly updateMenu?: { label: string; click(): void }
 +  prepareHost(profile: { readonly directory: string; readonly installAnchor: string }): Promise<NodeJS.ProcessEnv | undefined>
 +  invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
 +  invokeRuntime(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
@@ -691,7 +574,7 @@ index dafaa417eabddfc9c09887b9a3c53e4f7b9cb1e2..48e0845a28ebe341ea55d6e056a07c0e
    const name = deployment === 'test' ? 'DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN' : 'DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN'
    const selected = origin(environment[name], name)
 diff --git a/apps/desktop/scripts/dev.ts b/apps/desktop/scripts/dev.ts
-index 5af0a3ba1210ba8496cf46a707b8382c28b57ede..1f218c31947305ed1e2fea4f8e7b50a09648dfc6 100644
+index 8d51830d4a95fa63514b084f9b14aca4b2ad4bca..307f30c2c2b89d97d082e850fa592c89773b0d56 100644
 --- a/apps/desktop/scripts/dev.ts
 +++ b/apps/desktop/scripts/dev.ts
 @@ -1,6 +1,7 @@
@@ -967,7 +850,7 @@ index 79136479f078e86647d799cd52788931644ba2a1..0127fe072545047442f62cec5294c5aa
  }
  
 diff --git a/apps/desktop/scripts/package-target.ts b/apps/desktop/scripts/package-target.ts
-index e816fa654658061f5f54f85899aa8d861c479449..25fc2df90db529c39ecc2be80218982575ad556b 100644
+index 0142f9d7458ce122debbc3feb37e514b49d188eb..402e78d6c6601366702667df9d2210e515c3c181 100644
 --- a/apps/desktop/scripts/package-target.ts
 +++ b/apps/desktop/scripts/package-target.ts
 @@ -1,4 +1,6 @@
@@ -1531,7 +1414,7 @@ index 0000000000000000000000000000000000000000..b6aaa10f4de2cb13ffbaba84f8f9b620
 +  return extension as DesktopExtension
 +}
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index ede9ee2cb1cda235cd9e0a8894ff04cd44bb5c68..c0648c793478bc1faa62dfca70ba7c55402294e8 100644
+index ede9ee2cb1cda235cd9e0a8894ff04cd44bb5c68..df95dad4bdf95080bd7d07a5c1e4d804d2acbe6c 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
 @@ -6,6 +6,8 @@ import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-
@@ -1736,6 +1619,15 @@ index ede9ee2cb1cda235cd9e0a8894ff04cd44bb5c68..c0648c793478bc1faa62dfca70ba7c55
  
    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
      if (hostUrl === undefined || hostCookie === undefined || details.webContentsId !== mainWindow?.webContents.id) {
+@@ -1297,7 +1373,7 @@ async function main(): Promise<void> {
+     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
+       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
+     { type: 'separator' },
+-    { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
++    extension?.updateMenu ?? { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
+     ...process.platform === 'darwin' || process.platform === 'win32'
+       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
+     { type: 'separator' },
 @@ -1414,6 +1490,7 @@ async function main(): Promise<void> {
      browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
      shortcuts.attach(window)
@@ -1968,7 +1860,7 @@ index 0000000000000000000000000000000000000000..9a0134d547972f29fbecbcd7945f400a
 +  expect(plan.vendor.length).toBeLessThan(releaseFamily('vendor').members(root).length)
 +})
 diff --git a/apps/desktop/tests/dev.spec.ts b/apps/desktop/tests/dev.spec.ts
-index 17377f1aba2ba2c5421409424c50c68da3c9fd45..bce125f727fd3a8ed6690a9a2a06a543714c58ee 100644
+index 40b29fab5b061699e9f96dc16f5cac86f6c46cdb..a4bd1e1e55cf30e810b4c8ec2fbd41c85a2edc01 100644
 --- a/apps/desktop/tests/dev.spec.ts
 +++ b/apps/desktop/tests/dev.spec.ts
 @@ -1,25 +1,21 @@
@@ -2303,7 +2195,7 @@ index 71f9401507ec980a1cf56e054fa0ea54dbfba88d..2d1e4a151506569577eb31d35ebe1ecb
 +  expect(readdirSync(join(root, 'packed'))).toEqual(['deepseek-ai-dsh-probe-1.2.3.tgz'])
 +}, testTimeout)
 diff --git a/apps/desktop/tests/package-target-stages.spec.ts b/apps/desktop/tests/package-target-stages.spec.ts
-index 01b40f4aadf576f3831eb1a40ec93218c4d40923..404146dca90c04a9b739d75788e5cccee8a02ad3 100644
+index 828b2d7a7690e9bf4ba6e9e6c862a38ef036c0f0..1d152e1509d7e8724e488895374fa1c4b97c6cee 100644
 --- a/apps/desktop/tests/package-target-stages.spec.ts
 +++ b/apps/desktop/tests/package-target-stages.spec.ts
 @@ -38,6 +38,10 @@ vi.mock('node:fs', async importOriginal => ({
@@ -2670,7 +2562,7 @@ index e216554b568e3d96224f84894dfdd4076bd8b141..dda5f6e2b3b46059014e833b73b88c1e
    vi.stubGlobal('location', new URL(url))
    await import('../src/preload-app.ts')
 diff --git a/apps/desktop/tests/prepare-package-set.spec.ts b/apps/desktop/tests/prepare-package-set.spec.ts
-index c196d5fb8c3d0bd06e50e163982cbe383e880924..6f74747920b1eda291b8eb1183d533d9c8c0bac4 100644
+index 28dcf6dd3e4cb6e7351b27e00d5b3727ba1cf198..ab5cb2531b7fb69721b2efd1cb1bd6b954dae1d4 100644
 --- a/apps/desktop/tests/prepare-package-set.spec.ts
 +++ b/apps/desktop/tests/prepare-package-set.spec.ts
 @@ -144,7 +144,9 @@ it('copies no macOS tarball into the Windows package set', () => {
@@ -2684,6 +2576,19 @@ index c196d5fb8c3d0bd06e50e163982cbe383e880924..6f74747920b1eda291b8eb1183d533d9
      const stem = name.replace('@deepseek-ai/', '')
      const folder = join(root, stem, 'package')
      mkdirSync(folder, { recursive: true })
+diff --git a/apps/desktop/tests/prepare-runtime-patches.spec.ts b/apps/desktop/tests/prepare-runtime-patches.spec.ts
+index bef18c251724aab9c0c7bb07419733e476aa59fc..3b99877f370db46edac296e73934ec444a439d96 100644
+--- a/apps/desktop/tests/prepare-runtime-patches.spec.ts
++++ b/apps/desktop/tests/prepare-runtime-patches.spec.ts
+@@ -49,7 +49,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
+   const settings = yaml.load(readFileSync(join(project, 'pnpm-workspace.yaml'), 'utf8')) as { overrides: Record<string, string> }
+   expect(settings.overrides['@earendil-works/pi-ai']).toBeUndefined()
+   expect(settings.overrides['@earendil-works/pi-ai@^1.9.0']).toBe('1.9.0')
+-  expect(readFileSync(join(repository, 'pnpm-lock.yaml'))).toEqual(before)
++  expect(readFileSync(join(repository, 'pnpm-lock.yaml')).equals(before)).toBe(true)
+   writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
+     patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),
+     packages: {
 diff --git a/apps/desktop/tests/runtime-download.spec.ts b/apps/desktop/tests/runtime-download.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6542ea7ccbd786ffa925468f3bcdf4507140c3ca
@@ -3028,6 +2933,29 @@ index 4900a2e08912c1886cb087fc497eb7ecee28c6cb..39af1a87a7b7118a569d9767dc92da6d
      if (!Above(other, installer)) return 2;
      if (!InstallerPresentWelcome(installer)) return 3;
      if (!Above(installer, other)) return 4;
+diff --git a/scripts/client-build-environment.ts b/scripts/client-build-environment.ts
+index 6eed371b08d156b0a307d45c9dd6644ba871bb30..0bc15ae2ae631a915509fe959f1937d1d0e15497 100644
+--- a/scripts/client-build-environment.ts
++++ b/scripts/client-build-environment.ts
+@@ -121,6 +121,9 @@ export function repositoryClientBuildEnvironment(
+   environment: NodeJS.ProcessEnv = process.env,
+ ): ClientBuildEnvironment {
+   const inherited = { ...clientBuildEnvironment(environment) }
++  if (environment.DSH_DESKTOP_ASSEMBLY_MANIFEST?.endsWith('/deepseek-harness-product/desktop/assembly.json')) {
++    inherited.DSH_CLIENT_PRODUCT = 'dph'
++  }
+   delete inherited.DSH_CLIENT_COMMIT_HASH
+   delete inherited.DSH_CLIENT_GIT_DIRTY
+   delete inherited.DSH_CLIENT_VERSION
+@@ -206,6 +209,8 @@ export function resolveClientBuildEnvironment(
+       DSH_CLIENT_VERSION: version,
+       ...(profile === 'official' ? OFFICIAL_CLIENT_BUILD_ENVIRONMENT : {
+         DSH_CLIENT_BUILD_PROFILE: 'local',
++        ...(environment.DSH_CLIENT_PRODUCT === 'dph'
++          ? { DSH_CLIENT_TITLE: `DPH 企业版 ${version}` } : {}),
+         ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
+       }),
+     }
 diff --git a/scripts/cua-helper/smoke.py b/scripts/cua-helper/smoke.py
 index 62de2606cfee72515fc59ea7c2ce423c443c52f5..eda40a3e0fd738390be55418842b98efaa8109b1 100644
 --- a/scripts/cua-helper/smoke.py

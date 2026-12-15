@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { InputTriggerService, type InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { DraftAttachmentId, InsertTextRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { SessionInputShell } from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/facade.ts'
+import { SessionInputShell } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -368,7 +368,7 @@ it('preserves the editable expert draft and ignores its save result after Host r
     canSave: !dialog.getByRole<HTMLButtonElement>('button', { name: t('custom.saveChanges') }).disabled }).toMatchSnapshot()
 })
 
-it.each(['current', 'reset'] as const)('reports team menu failures only to the original connection: %s', async change => {
+it.each(['current', 'reset'] as const)('reports team menu failures only to the original connection: %s', async (change) => {
   const { ctx, scope, inputFor, sources, cache, getTeams } = await fixture('picker')
   scope.mockReturnValue(ctx)
   const notify = vi.fn()
@@ -388,7 +388,7 @@ it.each(['current', 'reset'] as const)('reports team menu failures only to the o
   else expect(notify).toHaveBeenCalledWith('error', 'editor failed')
 })
 
-it.each(['reset', 'dispose'] as const)('rejects prepared picks after %s even when the input instance is reused', async change => {
+it.each(['reset', 'dispose'] as const)('rejects prepared picks after %s even when the input instance is reused', async (change) => {
   const { ctx, slots, scope, inputFor, owner } = await fixture('picker')
   scope.mockReturnValue(ctx)
   const insertReference = vi.fn(() => true)
@@ -946,7 +946,7 @@ it('keeps native reference ownership and session warmup independent of menu cate
   expect(ctx.inputTriggers.sessionOf(ctx)).toBe(input)
 })
 
-it.each(['invalid-version', 'personal', 'company'] as const)('checks team member eligibility before sending: %s', async mode => {
+it.each(['invalid-version', 'personal', 'company'] as const)('checks team member eligibility before sending: %s', async (mode) => {
   const { ctx, getCatalog, getTeams } = await fixture()
   const team = structuredClone(TEST_TEAMS[0])
   if (mode === 'company') team.company = true
@@ -1001,7 +1001,7 @@ it('delegates expert menu edits to the native trigger even with a mounted compos
   expect(insertReference).not.toHaveBeenCalled()
 })
 
-it.each(['teamMember', 'conflict'] as const)('invalidates standalone mentions when an enabled expert becomes %s', async flag => {
+it.each(['teamMember', 'conflict'] as const)('invalidates standalone mentions when an enabled expert becomes %s', async (flag) => {
   const { ctx, cache, getCatalog, sources } = await fixture()
   const input = ctx.inputTriggers.sessionOf(ctx)
   const expert = { ...compliance, division: 'engineering' }

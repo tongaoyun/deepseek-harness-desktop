@@ -1,8 +1,8 @@
 diff --git a/.gitattributes b/.gitattributes
-index f6b77ce2c7ce387f58086014ea8a5c7527566457..c2486d6e8eb5a09312c73c23e49cffca79781f42 100644
+index 5366fdbffa86c125bc8fd5a22e57aef019ff13ec..83abc68481a157cdcdaf097316b79388b4d261f9 100644
 --- a/.gitattributes
 +++ b/.gitattributes
-@@ -16,6 +16,7 @@ docs/persistence-changes/historical-formats/*.schema.json linguist-generated=tru
+@@ -34,6 +34,7 @@ packages/experimental/webworker-runtime/tests/fixtures/vfs-example/home/storages
  
  # Unified patch blank context lines require their leading space.
  patches/*.patch whitespace=-blank-at-eol
@@ -53,7 +53,7 @@ index f1394bb9a59e78fa9219116ba7879536b7c05a8b..757cec09443d5039b89d644fb1be4c49
    # move re-runs the complete unsharded Windows gate inventory on the persistent
    # VM, continuously proving that environment can take over the required
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 3a2c48a2a8a07d6a8d0a9eb7cd3d6f9481c0b924..cdb3358b999ad15728ca10fbec62ae27bc71b018 100644
+index b80db6f2dab7d6bdb60375b7621994be846aada2..350ed09ca5f3e21efb71cc6116ddf265fd8764a7 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -368,10 +368,11 @@ jobs:
@@ -82,10 +82,10 @@ index 3a2c48a2a8a07d6a8d0a9eb7cd3d6f9481c0b924..cdb3358b999ad15728ca10fbec62ae27
  
    # The two suite phases run on separate idle runners from the shared build
 diff --git a/.github/workflows/release-publish.yml b/.github/workflows/release-publish.yml
-index 3398706827def63dcb8d8079408a29f9a45f64b9..474e0bfbb745ea2892fb7f61effcaca638fa05ed 100644
+index b1e8cd365863257a8fc9136a3ee551e0f594230d..6e287ed9001c0c50ddb6c12d97ea6a160a52900a 100644
 --- a/.github/workflows/release-publish.yml
 +++ b/.github/workflows/release-publish.yml
-@@ -185,7 +185,7 @@ jobs:
+@@ -196,7 +196,7 @@ jobs:
  
        # pnpm's default scheduler width; the recorded publish order drives publication.
        - name: Pack release tarballs
@@ -94,7 +94,7 @@ index 3398706827def63dcb8d8079408a29f9a45f64b9..474e0bfbb745ea2892fb7f61effcaca6
  
        # The harness packages declare the vendored framework as a peer, and this
        # verification must not depend on the registry already carrying matching
-@@ -193,7 +193,7 @@ jobs:
+@@ -204,7 +204,7 @@ jobs:
        # publishes — so it installs that family's pack output too. Only dist/npm
        # is published.
        - name: Pack the vendored framework for verification
@@ -103,7 +103,7 @@ index 3398706827def63dcb8d8079408a29f9a45f64b9..474e0bfbb745ea2892fb7f61effcaca6
  
        # dsh-sandbox-local declares the Landlock entry as a runtime dependency, so
        # the verification needs its tarball. Its platform packages stay out: they
-@@ -240,6 +240,7 @@ jobs:
+@@ -251,6 +251,7 @@ jobs:
          with:
            node-version: ${{ env.PRIMARY_NODE_VERSION }}
            registry-url: https://registry.npmjs.org
@@ -133,11 +133,14 @@ index c89ee543031794d32a22c236f5d272d8e55804e9..cebb9cc3a8d572682dbff5736f82c2c8
        - name: Install (immutable, no package scripts)
          run: pnpm install --frozen-lockfile --ignore-scripts
 diff --git a/.gitignore b/.gitignore
-index 085fb6d07318b1fbcdae005b78c2b5588afa8802..654b43fbdf9b5479942ea353c205878e5354a011 100644
+index 77628241d4a66c7022029c5d4758d49eec9a6270..7933b409fd1264e89a47973d8b0ff0500fd12ae4 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -1,11 +1,14 @@
+@@ -1,11 +1,17 @@
  CLAUDE.local.md
++/packages/experimental/cua-macos/native/.build/
++/packages/experimental/cua-macos/native/bin/darwin-arm64/
++/packages/experimental/cua-animations/native/bin/darwin-arm64/
  .env
 +.env.local
  apps/desktop/.env.windows
@@ -151,14 +154,14 @@ index 085fb6d07318b1fbcdae005b78c2b5588afa8802..654b43fbdf9b5479942ea353c205878e
  *.tsbuildinfo
  pnpm-debug.log
  .pnpm-store/
-@@ -50,6 +53,7 @@ worktrees/
+@@ -50,6 +56,7 @@ worktrees/
  .agents/worktrees/
  .typert-*/
  native/system/test/bin/
 +native/deepseek-harness/target/
  
  # Generated company-signed CUA release record.
- /packages/experimental/cua-macos/cua-helper.json
+ /packages/computer-use/cua-macos/cua-helper.json
 diff --git a/.oxlintrc.json b/.oxlintrc.json
 index e148ef01b52c727953409f74cf0894cc73ff8dfb..00a2691bcad835bf358da4c1438fad8b9b40a1ef 100644
 --- a/.oxlintrc.json
@@ -274,7 +277,7 @@ index 0000000000000000000000000000000000000000..983a4f259b1add097a914027f9a3bd89
 +  expect(dumped).toEqual([{ id: 'plugin', name: 'stable-package', config: { value: 'employee' }, disabled: true }])
 +})
 diff --git a/package.json b/package.json
-index c23c9b36dce032f5cb497768f45f5b8ff4300f58..afc5db8292c7291199acb8b1d37aade6c5ebaf6c 100644
+index 46c07fd92417f1ce4899cab651a558c752c9d290..2f3650bf88c09e9f39d4ede3e54ab8d8dabd0f92 100644
 --- a/package.json
 +++ b/package.json
 @@ -31,6 +31,14 @@
@@ -293,10 +296,10 @@ index c23c9b36dce032f5cb497768f45f5b8ff4300f58..afc5db8292c7291199acb8b1d37aade6
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390229b501b 100644
+index 09dd790887d4831de022e2394e360fa11aa71cd2..e423c6e4fd22d7632646c6bde2b052878dd18d37 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -917,6 +917,9 @@ importers:
+@@ -911,6 +911,9 @@ importers:
        '@deepseek-ai/dsh-shared-texture':
          specifier: workspace:*
          version: link:../../packages/shared-texture/shared-texture
@@ -306,7 +309,7 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
        '@deepseek-ai/dsh-util-file-drag':
          specifier: workspace:*
          version: link:../../packages/util/file-drag
-@@ -956,6 +959,9 @@ importers:
+@@ -950,6 +953,9 @@ importers:
        electron-builder:
          specifier: ^26.17.0
          version: 26.17.0(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
@@ -316,7 +319,7 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
        extract-zip:
          specifier: ^2.0.1
          version: 2.0.1(supports-color@9.4.0)
-@@ -1148,6 +1154,25 @@ importers:
+@@ -1142,6 +1148,25 @@ importers:
          specifier: ^4.22.4
          version: 4.23.13
  
@@ -342,17 +345,16 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
    apps/web:
      dependencies:
        '@deepseek-ai/dsh-message-quotes':
-@@ -2552,6 +2577,9 @@ importers:
-       semver:
+@@ -2547,7 +2572,7 @@ importers:
          specifier: ^7.8.5
          version: 7.8.5
-+      yaml:
+       yaml:
+-        specifier: ^2.8.1
 +        specifier: ^2.9.0
-+        version: 2.9.0
+         version: 2.9.0
      devDependencies:
        '@deepseek-ai/cordis':
-         specifier: workspace:~
-@@ -10493,26 +10521,59 @@ importers:
+@@ -11236,26 +11261,56 @@ importers:
          specifier: workspace:*
          version: link:../../util/launch-environment
  
@@ -387,9 +389,6 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
 +      '@deepseek-ai/dsh-browser-use':
 +        specifier: workspace:*
 +        version: link:../../browser-use/browser-use
-+      '@deepseek-ai/dsh-cua-bundle':
-+        specifier: workspace:*
-+        version: link:../../experimental/cua-bundle
 +      '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp':
 +        specifier: workspace:*
 +        version: link:../../experimental/browser-use-playwright-mcp
@@ -429,7 +428,7 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
      devDependencies:
        '@deepseek-ai/cordis':
          specifier: workspace:~
-@@ -10523,57 +10584,117 @@ importers:
+@@ -11266,57 +11321,117 @@ importers:
        '@deepseek-ai/dsh-agent-loop':
          specifier: workspace:*
          version: link:../../core/agent-loop
@@ -562,7 +561,7 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
      devDependencies:
        '@deepseek-ai/cordis':
          specifier: workspace:~
-@@ -10593,43 +10714,446 @@ importers:
+@@ -11336,49 +11451,452 @@ importers:
        '@deepseek-ai/dsh-agent-loop-testkit':
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
@@ -690,11 +689,13 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
          version: link:../../core/system-prompt
 -      '@deepseek-ai/dsh-tool-fs':
 +      '@deepseek-ai/dsh-tool-agent-team':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/tool-fs
 +        version: link:../../team/tool-agent-team
-+      '@deepseek-ai/dsh-tool-registry-native':
-+        specifier: workspace:*
-+        version: link:../../core/tool-registry-native
+       '@deepseek-ai/dsh-tool-registry-native':
+         specifier: workspace:*
+         version: link:../../core/tool-registry-native
+-      '@deepseek-ai/dsh-tool-str-replace-editor':
 +      '@deepseek-ai/dsh-tool-subagent':
 +        specifier: workspace:*
 +        version: link:../../subagent/tool-subagent
@@ -1018,10 +1019,16 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
 +        specifier: workspace:*
 +        version: link:../../core/system-prompt
 +      '@deepseek-ai/dsh-tool-fs':
++        specifier: workspace:*
++        version: link:../../fs/tool-fs
++      '@deepseek-ai/dsh-tool-registry-native':
++        specifier: workspace:*
++        version: link:../../core/tool-registry-native
++      '@deepseek-ai/dsh-tool-str-replace-editor':
          specifier: workspace:*
-         version: link:../../fs/tool-fs
-       '@deepseek-ai/dsh-tool-registry-native':
-@@ -16783,6 +17307,84 @@ importers:
+         version: link:../../fs/tool-str-replace-editor
+       '@deepseek-ai/dsh-tool-testkit':
+@@ -16742,6 +17260,84 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -1107,7 +1114,7 @@ index 32ee4d91d8b59d365b74338d84c436f9f6d90772..c0efb181422d22f1611924e395b0f390
      dependencies:
        '@deepseek-ai/dsh-brand':
 diff --git a/scripts/build.spec.ts b/scripts/build.spec.ts
-index fa61fec1a8135574e12e71a3bc793f30bf6b7e0f..9d930a94794b0267ca5d4817538645f27fcb2148 100644
+index 8ceb5528b2244f64169653b744b0a49c685c1439..14fcd4f0a67c841eb81f367f26198db39e5f0154 100644
 --- a/scripts/build.spec.ts
 +++ b/scripts/build.spec.ts
 @@ -25,7 +25,8 @@ const artifactGraph = {
@@ -1130,7 +1137,7 @@ index fa61fec1a8135574e12e71a3bc793f30bf6b7e0f..9d930a94794b0267ca5d4817538645f2
      })
    })
 diff --git a/scripts/build.ts b/scripts/build.ts
-index 82d1ab1a189445bca7b42b80c144176f9360c853..f08faf721a0b0cbcd8603da56446b40dcf48dbb6 100644
+index 908135be79178faebc3eaf1fa29cc6b93669828a..3855856ee3554eaeddbecf3d6c560bcce7b3189f 100644
 --- a/scripts/build.ts
 +++ b/scripts/build.ts
 @@ -155,8 +155,8 @@ export function animatorBuild(
@@ -1186,7 +1193,7 @@ index b02f5c0db3fbc922b48a8554449f49a262da5e89..a7e18f784e4761395d5a321cc5a16333
      const listed = { '@deepseek-ai/dsh-experimental-prototype': 'workspace:^' }
      const installation = { dir: 'apps/cli', manifest: { name: '@deepseek-ai/dsh', dependencies: listed } } satisfies WorkspaceManifest
 diff --git a/scripts/check-workspace-constraints.ts b/scripts/check-workspace-constraints.ts
-index 946e4575c58af20d15ff186ff7971fc122c2c275..852212eb5a824fa6ca76397b35728b253949b17d 100644
+index e788eb7d8295b86ea1289c9d14858e2e2555446d..c68ed02086b2a12cd5578359cbf14d4496592a04 100644
 --- a/scripts/check-workspace-constraints.ts
 +++ b/scripts/check-workspace-constraints.ts
 @@ -29,6 +29,7 @@ import {
@@ -1242,7 +1249,7 @@ index 8d470a9d0f535eb39af68f2dfae7dfdd3af0c1be..a3e33d7486d58586ca35a6ab1180dbf1
      expect(() => resolveId('@deepseek-ai/dsh-host-open-in-app')).toThrow(/purity/)
      expect(resolveId('@deepseek-ai/dsh-plugin-manager/registry')).toBeNull()
 diff --git a/scripts/client-tsconfig.spec.ts b/scripts/client-tsconfig.spec.ts
-index 694a947202e4999ac82d6e278fa5e6277721d6f0..378ef442ffaafe93b5f796aabb7bc84e330ea397 100644
+index eca4498d4ad472bfe74aa05fb6824bd19153667b..2f45970ac85c246da53a43b96724747dd08f9e56 100644
 --- a/scripts/client-tsconfig.spec.ts
 +++ b/scripts/client-tsconfig.spec.ts
 @@ -22,6 +22,18 @@ function clientCssDeclarations(): string[] {
@@ -1329,10 +1336,10 @@ index 4063357722c3056f5d00d84ec6a48184007f496d..2a968c6837f7a74814f9f5ce5751ecbe
  })
  
 diff --git a/scripts/no-unknown-casts.baseline.json b/scripts/no-unknown-casts.baseline.json
-index dbaaae8dc02662cc77c5999a2de047538ea848d0..6f0e277b6196df1534d5664b17bc846ed6e9081d 100644
+index f8384ecfdd18e1725373d714d80b0fe8619ccd7e..746f7822a254e50afb2346e4735dfd06a2ddc8d2 100644
 --- a/scripts/no-unknown-casts.baseline.json
 +++ b/scripts/no-unknown-casts.baseline.json
-@@ -875,6 +875,26 @@
+@@ -870,6 +870,26 @@
    "packages/credentials/credentials-local/tests/watcher.spec.ts": {
      "6dfe702b6cb8848eeb1d56c5af6ff723d84841aaa1d96790295db4ed70616c65": 1
    },
@@ -1360,7 +1367,7 @@ index dbaaae8dc02662cc77c5999a2de047538ea848d0..6f0e277b6196df1534d5664b17bc846e
      "64ab5463fdb068e88a33f022baff473b7a0da77854c4ecf8e26412763d6dccf6": 1
    },
 diff --git a/scripts/product-package-policy.ts b/scripts/product-package-policy.ts
-index bab5aa889f3a304a4af05a291bb8547405ea37b1..afd9e6710a9e88014aae5436626a212490352fa9 100644
+index de42763769671b39eaa9be433b1f3bf6f88a5432..9a679b220da111628a7a15d7423ee1b072bc9f90 100644
 --- a/scripts/product-package-policy.ts
 +++ b/scripts/product-package-policy.ts
 @@ -1,7 +1,7 @@
@@ -1372,7 +1379,7 @@ index bab5aa889f3a304a4af05a291bb8547405ea37b1..afd9e6710a9e88014aae5436626a2124
  
  /** One explicitly maintained package role and its reason. */
  export interface ProductPackagePolicy {
-@@ -50,13 +50,13 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
+@@ -49,13 +49,13 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
    'packages/sdk/client': { category: 'sdk', reason: 'Published TypeScript embedding client runs in the consumer process.' },
    'packages/typert/generator': { category: 'build', reason: 'Build-time generation of type metadata.' },
    'packages/test-support/agent-loop-testkit': { category: 'test', reason: 'Published agent-loop test harness.' },
@@ -1388,18 +1395,19 @@ index bab5aa889f3a304a4af05a291bb8547405ea37b1..afd9e6710a9e88014aae5436626a2124
    'packages/client/ui-dockkit': { category: 'web-distribution', reason: 'Dock layout package composed into the Web distribution.' },
    'packages/util/package-manifest': { category: 'declarations', reason: 'Shared package metadata declarations have no runtime mount.' },
 diff --git a/scripts/rescope-vendor.spec.ts b/scripts/rescope-vendor.spec.ts
-index f0543b2c5695ed189def002e474bda1dccf7299c..2d67cebf09e065b3bebcc7ed1e2c0db2aaab837c 100644
+index 1349c093c4688ee5d35b6db08660b3bbda6e30c1..827173c39ea60d07a296c28d6ff102fc575fe3f8 100644
 --- a/scripts/rescope-vendor.spec.ts
 +++ b/scripts/rescope-vendor.spec.ts
-@@ -40,6 +40,7 @@ it('lists the complete eligible corpus when tracked paths exceed one MiB', () =>
- describe('rescope file selection', () => {
-   it('preserves the recorded npm resolution', () => {
-     expect(isRescopeExcluded('scripts/dependency-catalog/package-lock.json')).toBe(true)
+@@ -41,6 +41,8 @@ describe('rescope file selection', () => {
+   it('excludes generated lockfiles and pairing records', () => {
+     expect(isRescopeExcluded('pnpm-lock.yaml')).toBe(true)
+     expect(isRescopeExcluded('docs/architecture.i18n.yaml')).toBe(true)
++    expect(isRescopeExcluded('scripts/dependency-catalog/package-lock.json')).toBe(true)
 +    expect(isRescopeExcluded('scripts/rescope-vendor.spec.ts')).toBe(true)
    })
  
    it.each([
-@@ -53,6 +54,45 @@ describe('rescope file selection', () => {
+@@ -52,6 +54,45 @@ describe('rescope file selection', () => {
    })
  })
  
@@ -1445,7 +1453,7 @@ index f0543b2c5695ed189def002e474bda1dccf7299c..2d67cebf09e065b3bebcc7ed1e2c0db2
  describe('exactEditState', () => {
    it('classifies an insertion by its target form, so a duplicate is invalid', () => {
      expect(exactEditState(`log\n${ANCHOR}\n`, ANCHOR, INSERTED, 1)).toBe('pending')
-@@ -85,6 +125,9 @@ describe('exactEditState', () => {
+@@ -84,6 +125,9 @@ describe('exactEditState', () => {
  
  describe('product identifiers', () => {
    it.each([
@@ -1456,10 +1464,22 @@ index f0543b2c5695ed189def002e474bda1dccf7299c..2d67cebf09e065b3bebcc7ed1e2c0db2
      'apps/web/tests/agent-preset-selection.e2e.ts',
      'apps/web/tests/creator-persona.e2e.ts',
 diff --git a/scripts/rescope-vendor.ts b/scripts/rescope-vendor.ts
-index 84a5d55b4c7609013429c13c43674c2b371faedd..2e9f69a4a9864570e1136da1e7b8447bf25f44f1 100644
+index b0e366db1d85367f4bb559f83903122f5c0b4db6..edc5b513767132afbb9ff23e3446fb34d2fb7706 100644
 --- a/scripts/rescope-vendor.ts
 +++ b/scripts/rescope-vendor.ts
-@@ -112,12 +112,17 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
+@@ -89,6 +89,11 @@ interface GenericSkip {
+ }
+ 
+ const GENERIC_SKIPS: readonly GenericSkip[] = [
++  { file: 'docs/user/guide/schedule.md', upstream: ['cordis'] },
++  { file: 'docs/user/guide/schedule.zh.md', upstream: ['cordis'] },
++  { file: 'packages/bundle/web-app/cordis.patch.yml', upstream: ['cordis'] },
++  { file: 'docs/subsystems/schedule.md', upstream: ['cordis'] },
++  { file: 'docs/subsystems/schedule.zh.md', upstream: ['cordis'] },
+   // Preserve the Cordis plugin metadata key and keyword; dependency keys have exact edits below.
+   { file: 'vendor/element/package.json', upstream: ['cordis'] },
+   { file: 'vendor/http/package.json', upstream: ['cordis'] },
+@@ -112,12 +117,17 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
    // product data, not a package reference. Renaming it changed which preset
    // the creator flow stages and which id the roster reports.
    { file: 'packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx', upstream: ['cordis'] },
@@ -1477,7 +1497,7 @@ index 84a5d55b4c7609013429c13c43674c2b371faedd..2e9f69a4a9864570e1136da1e7b8447b
    { file: 'apps/cli/tests/profiles/web/tests/fixtures/creator-plugin-manager.mjs', upstream: ['cordis'] },
    { file: 'apps/web/tests/agent-preset-authoring.e2e.ts', upstream: ['cordis'] },
    { file: 'apps/web/tests/creator-persona.e2e.ts', upstream: ['cordis'] },
-@@ -145,15 +150,21 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
+@@ -145,15 +155,21 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
    { file: 'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.zh.md', upstream: ['cordis'] },
    { file: 'docs/upgrade-guide/v0.2.1-alpha.1/subagent-preset-composition/guide.md', upstream: ['cordis'] },
    { file: 'docs/upgrade-guide/v0.2.1-alpha.1/subagent-preset-composition/guide.zh.md', upstream: ['cordis'] },
@@ -1506,7 +1526,7 @@ index 84a5d55b4c7609013429c13c43674c2b371faedd..2e9f69a4a9864570e1136da1e7b8447b
    { file: 'packages/client/ui-conversation/src/client/input/submission-analytics.ts', upstream: ['cordis'] },
    { file: 'packages/client/ui-conversation/tests/service-orchestration.client.spec.ts', upstream: ['cordis'] },
    { file: 'packages/client/ui-entry-customization/src/client/index.ts', upstream: ['cordis'] },
-@@ -181,14 +192,14 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
+@@ -179,14 +195,14 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
    { file: 'packages/extensions/cordis-host-runner/src/inspect-registry.ts', upstream: ['cordis'] },
    { file: 'packages/extensions/cordis-host-runner/src/types.ts', upstream: ['cordis'] },
    { file: 'packages/extensions/cordis-host-runner/tests/helpers.ts', upstream: ['cordis'] },
@@ -1524,16 +1544,17 @@ index 84a5d55b4c7609013429c13c43674c2b371faedd..2e9f69a4a9864570e1136da1e7b8447b
    // `cordis/tree` is an Inspector observation topic, not a package subpath.
    { file: 'packages/experimental/inspector/src/shared/bridge/messages/cordis.ts', upstream: ['cordis'] },
    { file: 'packages/experimental/inspector/tests/cordis-query.host.spec.ts', upstream: ['cordis'] },
-@@ -516,7 +527,7 @@ const VENDORED_LIBRARY = /^@deepseek-ai\\/(?:(?:cosmokit|schemastery)(?:\\/|$)|c
+@@ -514,7 +530,8 @@ const VENDORED_LIBRARY = /^@deepseek-ai\\/(?:(?:cosmokit|schemastery)(?:\\/|$)|c
   * @returns Whether the codemod must preserve the file without scanning its tokens.
   */
  export function isRescopeExcluded(file: string): boolean {
 -  if (file === 'scripts/rescope-vendor.ts') return true // the mapping itself
++  if (file === 'scripts/dependency-catalog/package-lock.json') return true
 +  if (file === 'scripts/rescope-vendor.ts' || file === 'scripts/rescope-vendor.spec.ts') return true // mapping and rename fixtures
    if (file.startsWith('.agents/notes/')) return true // notes record what was true when written
    // Recorded model payloads quote documentation verbatim, so they must mirror the
    // sources on disk — including the notes this rescope leaves alone.
-@@ -729,7 +740,7 @@ function main(): void {
+@@ -725,7 +742,7 @@ function main(): void {
    const mode = args.includes('--apply') ? 'apply' : args.includes('--check') ? 'check' : 'dry'
    const reverse = args.includes('--reverse')
    const all = patterns(reverse)
@@ -1543,10 +1564,10 @@ index 84a5d55b4c7609013429c13c43674c2b371faedd..2e9f69a4a9864570e1136da1e7b8447b
    const counts = new Map<string, { files: number; lines: number }>()
    const failures: string[] = []
 diff --git a/scripts/run-gates.spec.ts b/scripts/run-gates.spec.ts
-index eba55a531cff0490a5352e6b94c2ee84e008efbe..6447e7e040bcefc92b2bbd79fcfe90222d6f6576 100644
+index 5947b8085930e0507a16d6fc3c19bfbd8c63e6fd..9e994b13cb15de924e996a4d61ea62418e07f8b2 100644
 --- a/scripts/run-gates.spec.ts
 +++ b/scripts/run-gates.spec.ts
-@@ -1063,9 +1063,11 @@ describe('Typert contract preparation', () => {
+@@ -1069,9 +1069,11 @@ describe('Typert contract preparation', () => {
    it('reuses contracts from the validated consumer build', () => {
      const subject = withPnpmEntrypoint(() => gatesForMode('ci-consumers'))
  
@@ -1561,7 +1582,7 @@ index eba55a531cff0490a5352e6b94c2ee84e008efbe..6447e7e040bcefc92b2bbd79fcfe9022
        id: 'lint',
      }))
 diff --git a/scripts/run-gates.ts b/scripts/run-gates.ts
-index af53d15067347b8927da498bdb99b76ae4c8f06e..8937b9c334aec0eae092f38efa15bac2b34d87d8 100644
+index 55aa0b2c14519b2e3d314462822104cbcb90acb4..eae1092e843f9475069d77cfa6a1d80e461f7f90 100644
 --- a/scripts/run-gates.ts
 +++ b/scripts/run-gates.ts
 @@ -335,10 +335,10 @@ export function gatesForMode(selected: Mode): Gate[] {
@@ -1579,7 +1600,7 @@ index af53d15067347b8927da498bdb99b76ae4c8f06e..8937b9c334aec0eae092f38efa15bac2
      case 'ci-coverage':
        return coverageGates()
      case 'ci-coverage-shard':
-@@ -473,7 +473,6 @@ function ciPrimaryGates(): Gate[] {
+@@ -472,7 +472,6 @@ function ciPrimaryGates(): Gate[] {
      typertContractsGate(),
      pnpmScript('typecheck', 'typecheck:contracts-ready', { needs: ['typert-contracts'] }),
      lintGate({ needs: ['typert-contracts'] }),
@@ -1587,7 +1608,7 @@ index af53d15067347b8927da498bdb99b76ae4c8f06e..8937b9c334aec0eae092f38efa15bac2
      ...coverageGates(),
      ...nodeCompatSmokeGates(),
      snapshotGate(),
-@@ -779,8 +778,8 @@ function ciWindowsObservationalGates(): Gate[] {
+@@ -776,8 +775,8 @@ function ciWindowsObservationalGates(): Gate[] {
    const predecessors = [
      ...ciStaticGates({ ownsBuild: true }),
      electronInstallGate(),
@@ -1599,7 +1620,7 @@ index af53d15067347b8927da498bdb99b76ae4c8f06e..8937b9c334aec0eae092f38efa15bac2
      pnpmScript('node-next-types', 'verify-node-next-types', {
        label: 'node-next types',
 diff --git a/scripts/verify-product-use.ts b/scripts/verify-product-use.ts
-index 0bdbfe3d08ac0a3b1e42bd0b6ee7cc44ccce7e85..e4b8d64ad595ae2089765fbad19f6859dca7746b 100644
+index 4016ffbea34b4fe4ac30ea61b26c857205fda99f..b7fb2f710567726f5047c2261ca97220fd3360dd 100644
 --- a/scripts/verify-product-use.ts
 +++ b/scripts/verify-product-use.ts
 @@ -1,7 +1,7 @@
@@ -1615,9 +1636,8 @@ index 0bdbfe3d08ac0a3b1e42bd0b6ee7cc44ccce7e85..e4b8d64ad595ae2089765fbad19f6859
  import { collectRuntimeLocalSourceSpecifiers, collectRuntimeSourceSpecifiers } from './verify-client-packages.ts'
  
  const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
--const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset']
 +const ON_DEMAND_SOURCE = PROFILE_SOURCE
-+const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal']
+ const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset', 'cua-mcp']
  const PICKER_SOURCE = 'packages/host/directory-picker-auto/src/index.ts'
 +const ASSEMBLY_GLOB = ['packages/*/*/assembly.json', 'apps/*/assembly.json']
  const DYNAMIC_MOUNTS: Readonly<Record<string, readonly string[]>> = {
@@ -1837,7 +1857,7 @@ index 2781c5e0a1b90c23e2753817c7d20edc8424ee31..aae4a2ec464a115c97a584fe3e38ffee
  
  /**
 diff --git a/tsconfig.base.json b/tsconfig.base.json
-index 52cff12803a3c160a77e28b7ef722eac2d0a95bf..28f311d141ca1e6e4e073463920b05770bef6dd6 100644
+index 33be1ab3bc538a3d99bcb109d8ce24294329bb38..7358dd7862d3a47b4881e03a79b7275572628a54 100644
 --- a/tsconfig.base.json
 +++ b/tsconfig.base.json
 @@ -28,6 +28,26 @@
@@ -1889,7 +1909,7 @@ index 52cff12803a3c160a77e28b7ef722eac2d0a95bf..28f311d141ca1e6e4e073463920b0577
        "@deepseek-ai/dsh-experimental-ralph-bundle": ["./packages/experimental/ralph-bundle/src/index.ts"],
        "@deepseek-ai/dsh-experimental-terminal-bundle": ["./packages/experimental/terminal-bundle/src/index.ts"],
        "@deepseek-ai/dsh-experimental-badge-skill-bundle": ["./packages/experimental/badge-skill-bundle/src/index.ts"],
-@@ -460,6 +493,7 @@
+@@ -461,6 +494,7 @@
        "@deepseek-ai/dsh-client-ui-plan": ["./packages/client/ui-plan/src"],
        "@deepseek-ai/dsh-client-ui-user-questions": ["./packages/client/ui-user-questions/src"],
        "@deepseek-ai/dsh-client-ui-trajectory": ["./packages/client/ui-trajectory/src"],
@@ -1898,10 +1918,10 @@ index 52cff12803a3c160a77e28b7ef722eac2d0a95bf..28f311d141ca1e6e4e073463920b0577
        "@deepseek-ai/dsh-client-ui-workspace": ["./packages/client/ui-workspace/src"],
        "@deepseek-ai/dsh-client-ui-theme": ["./packages/client/ui-theme/src"],
 diff --git a/tsconfig.client.json b/tsconfig.client.json
-index 450cdac75fa41d66db022bfcd2d063e84274272c..6a52b198d4f07d9ab4dfaaf5254832f13f77b38b 100644
+index af25b5ac6e7cee2403429901ad56e1d1b414a1d4..1f007e97c80fec0f8b70b1334774bd3d1ec4aa17 100644
 --- a/tsconfig.client.json
 +++ b/tsconfig.client.json
-@@ -20,12 +20,14 @@
+@@ -20,6 +20,7 @@
      "apps/desktop/src/keybindings.ts",
      "apps/desktop/src/browser-guests.ts",
      "apps/desktop/src/ipc.ts",
@@ -1909,142 +1929,28 @@ index 450cdac75fa41d66db022bfcd2d063e84274272c..6a52b198d4f07d9ab4dfaaf5254832f1
      "apps/desktop/src/update-overlay.ts",
      "apps/desktop/src/windows-layout.ts",
      "apps/desktop/tests/**/*.client.spec.tsx",
-     // Source-subpath test imports can arrive through workspace links whose
-     // realpath semantics vary by host. Load package CSS declarations directly.
-     "packages/client/*/src/css-modules.d.ts",
-+    "packages/extensions/*/src/css-modules.d.ts",
-     "packages/experimental/*/src/css-modules.d.ts",
-     "packages/client/*/tests/**/*.ts",
-     "packages/client/*/tests/**/*.tsx",
-@@ -36,8 +38,6 @@
-     "packages/*/*/tests/**/*.client.spec.tsx",
-     "packages/*/*/tests/**/*.client.tsx",
-     "packages/*/*/tests/**/*.client.ts",
--    // Client package outside packages/client with a local CSS module face.
--    "packages/extensions/ui-cordis/src/css-modules.d.ts",
-     "packages/client/tsdown.client.ts",
-     "scripts/client-build-environment.ts",
-     "scripts/shipped-locales.ts",
-@@ -57,6 +57,7 @@
+@@ -57,6 +58,7 @@
      "packages/client/*/tests/**/*.host.ts"
    ],
    "references": [
 +    { "path": "./packages/extensions/ui-deepseek-harness-product" },
-     { "path": "./packages/experimental/app-cast/tsconfig.client.json" },
+     { "path": "./packages/computer-use/app-cast/tsconfig.client.json" },
      { "path": "./packages/client/ui-action-cards" },
      { "path": "./packages/client/ui-creation-recommendations" },
 diff --git a/tsconfig.host.json b/tsconfig.host.json
-index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8bd6976c21 100644
+index f57b8e54c2ded8dccbf94dc82f9d3057141233cc..2f8585fd8328fbc7aa28b5ee4e6c0e4015e57446 100644
 --- a/tsconfig.host.json
 +++ b/tsconfig.host.json
-@@ -34,7 +34,6 @@
-     "apps/web/tests/collapse-timing.e2e.ts",
-     "apps/web/tests/notice-wake-tail.e2e.ts",
-     "apps/web/tests/fold-blank-matrix.e2e.ts",
--    "apps/web/tests/chat-fold-opened-group.e2e.ts",
-     "apps/web/tests/chat-flow-layout.e2e.ts",
-     "apps/web/product-isolation.ts",
-     "apps/web/katex-fonts.ts",
-@@ -47,7 +46,6 @@
-     "apps/web/tests/shortcuts-fixed.e2e.ts",
-     "apps/web/tests/default-product-isolation.e2e.ts",
-     "apps/web/tests/diff-context.e2e.ts",
--    "apps/web/tests/search-empty-include.e2e.ts",
-     "apps/web/tests/code-card-layout.e2e.ts",
-     "apps/web/tests/code-language.snapshot.ts",
-     "apps/web/tests/source-preview.e2e.ts",
-@@ -55,13 +53,11 @@
-     "apps/web/tests/code-preview.e2e.ts",
-     "apps/web/tests/new-file-preview-settings.e2e.ts",
-     "apps/web/tests/scaffold.ts",
--    "apps/web/tests/clock.e2e.ts",
-     "apps/web/tests/voice-input.e2e.ts",
-     "apps/web/tests/voice-input-cloud.e2e.ts",
-     "apps/web/tests/read-aloud.e2e.ts",
-     "apps/web/tests/cot-translation.e2e.ts",
-     "apps/web/tests/cot-translation-paid.e2e.ts",
--    "apps/web/tests/forge-panel.e2e.ts",
-     "apps/web/tests/voice-setup.e2e.ts",
-     "apps/web/tests/voice-download.e2e.ts",
-     "apps/web/tests/prefix-proxy.ts",
-@@ -88,8 +84,6 @@
-     "apps/web/tests/subagent-fork-schedule.snapshot.ts",
-     "apps/web/tests/live-interactions.e2e.ts",
-     "apps/web/tests/question-composer.e2e.ts",
--    "apps/web/tests/question-composer-recommended.e2e.ts",
--    "apps/web/tests/question-ptc.e2e.ts",
-     "apps/web/tests/approval-composer.e2e.ts",
-     "apps/web/tests/plan-control-row.e2e.ts",
-     "apps/web/tests/plan-review.e2e.ts",
-@@ -163,7 +157,6 @@
-     "apps/web/tests/models-settings.e2e.ts",
-     "apps/web/tests/model-row-drop.e2e.ts",
-     "apps/web/tests/deepseek-messages-settings.e2e.ts",
--    "apps/web/tests/model-badge.e2e.ts",
-     "apps/web/tests/deepseek-messages-chat.e2e.ts",
-     "apps/web/tests/models-settings-recovery.e2e.ts",
-     "apps/web/tests/models-settings-deployment.e2e.ts",
-@@ -193,9 +186,7 @@
-     "apps/web/tests/blank-writer-reuse.e2e.ts",
-     "apps/web/tests/blank-preset-reuse.e2e.ts",
-     "apps/web/tests/stats-paged-history.e2e.ts",
--    "apps/web/tests/stats-truncated-tooltip.e2e.ts",
-     "apps/web/tests/sidebar-scrollbar.e2e.ts",
--    "apps/web/tests/sidebar-alignment.e2e.ts",
-     "apps/web/tests/sidebar-title-hover-scroll.e2e.ts",
-     "apps/web/tests/rail-search-expand.e2e.ts",
-     "apps/web/tests/conversation-column-overflow.e2e.ts",
-@@ -205,8 +196,6 @@
-     "apps/web/tests/official-subagent-bundle.e2e.ts",
-     "apps/web/tests/present.e2e.ts",
-     "apps/web/tests/present-svg.e2e.ts",
--    "apps/web/tests/present-after-closing-reply.e2e.ts",
--    "apps/web/tests/autolink-cjk-punctuation.e2e.ts",
-     "apps/web/tests/composer-draft-scroll.e2e.ts",
-     "apps/web/tests/draft-attachment-session-switch.e2e.ts",
-     "apps/web/tests/composer-focus.e2e.ts",
-@@ -222,7 +211,6 @@
-     "apps/web/tests/fork-mid-turn.e2e.ts",
-     "apps/web/tests/message-feedback.e2e.ts",
-     "apps/web/tests/markdown-images.e2e.ts",
--    "apps/web/tests/markdown-image-refresh.e2e.ts",
-     "apps/web/tests/markdown-file-links.e2e.ts",
-     "apps/web/tests/user-text-secret-mask.e2e.ts",
-     "apps/web/tests/reference-composer.e2e.ts",
-@@ -235,7 +223,6 @@
-     "apps/web/tests/markdown-inline-code-links.e2e.ts",
-     "apps/web/tests/clickable-links-gallery.e2e.ts",
-     "apps/web/tests/queue-actions.e2e.ts",
--    "apps/web/tests/prompt-admission.e2e.ts",
-     "apps/web/tests/idle-submission-handoff.e2e.ts",
-     "apps/web/tests/queue-image.e2e.ts",
-     "apps/web/tests/skill-invocation-policy.e2e.ts",
-@@ -277,7 +264,6 @@
-     "apps/web/tests/turn-tail-actions.e2e.ts",
-     "apps/web/tests/goal-multi-turn-actions.e2e.ts",
-     "apps/web/tests/agent-team-panel.e2e.ts",
--    "apps/web/tests/client-ui-stats-panel.e2e.ts",
-     "apps/web/tests/sidebar-right.e2e.ts",
-     "apps/web/tests/sidebar-terminal.e2e.ts",
-     "apps/web/tests/chat-scroll-fixture.ts",
-@@ -286,7 +272,6 @@
-     "apps/web/tests/chat-continuous-conversation.e2e.ts",
-     "apps/web/tests/composer-history.e2e.ts",
-     "apps/web/tests/composer-tab-geometry.e2e.ts",
--    "apps/web/tests/conversation-view-tabs.e2e.ts",
-     "apps/web/tests/composer-shortcuts.e2e.ts",
-     "apps/web/tests/window-drag-coverage.e2e.ts",
-     "apps/web/tests/window-drag-inheritance.e2e.ts",
-@@ -335,6 +320,8 @@
-   // suffixes are mutually exclusive, so each aggregate excludes the other's
-   // and the package test glob above needs no per-file entry.
+@@ -44,6 +44,8 @@
+   // `tsconfig.client.json`), everything else to this Host aggregate. The suffixes are
+   // mutually exclusive, so test globs need no per-file entry.
    "exclude": [
 +    // Imported expert/skill Host/Client sources share package compilers; their build hooks check all tests.
 +    "packages/deepseek-harness-product/experts/tests/**",
      "apps/desktop/tests/keyboard.spec.ts",
+     "apps/web/tests/**/*.client.*",
      "packages/client/*/src/**",
-     "benchmarks/**/*.client.ts",
-@@ -352,6 +339,8 @@
+@@ -62,6 +64,8 @@
      "scripts/client-bundle-purity.spec.ts"
    ],
    "references": [
@@ -2053,7 +1959,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/boot/remote-config" },
      { "path": "./packages/experimental/im-bundle" },
      { "path": "./packages/experimental/im" },
-@@ -459,7 +448,6 @@
+@@ -168,7 +172,6 @@
      { "path": "./packages/util/brand" },
      { "path": "./packages/util/error" },
      { "path": "./packages/util/package-manifest" },
@@ -2061,7 +1967,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/util/plugin-market-index" },
      { "path": "./packages/util/http-proxy" },
      { "path": "./packages/util/launch-environment" },
-@@ -481,7 +469,6 @@
+@@ -190,7 +193,6 @@
      { "path": "./packages/util/chunked-list" },
      { "path": "./packages/util/values" },
      { "path": "./packages/util/workspace-path" },
@@ -2069,7 +1975,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/util/code-language" },
      { "path": "./packages/util/output-retention" },
      { "path": "./packages/util/bwrap" },
-@@ -664,7 +651,6 @@
+@@ -373,7 +375,6 @@
      { "path": "./packages/spill/spill-policy" },
      { "path": "./packages/guard/timeout-policy" },
      { "path": "./packages/test-support/agent-loop-testkit" },
@@ -2077,7 +1983,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/acp/acp" },
      { "path": "./packages/bundle/acp-app" },
      { "path": "./packages/bundle/base" },
-@@ -673,7 +659,6 @@
+@@ -382,7 +383,6 @@
      { "path": "./packages/bundle/sdk-minimal" },
      { "path": "./packages/bundle/sdk-preset" },
      { "path": "./packages/bundle/web-app" },
@@ -2085,7 +1991,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/boot/app-boot" },
      { "path": "./packages/boot/cmdline" },
      { "path": "./packages/sdk/server" },
-@@ -684,6 +669,8 @@
+@@ -393,6 +393,8 @@
      { "path": "./packages/test-support/llm-mock-server" },
      { "path": "./packages/experimental/webworker-packer" },
      { "path": "./packages/experimental/inspector/tsconfig.host.json" },
@@ -2094,7 +2000,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/subagent/subagent" },
      { "path": "./packages/subagent/tool-subagent" },
      { "path": "./packages/subagent/tool-subagent-control" },
-@@ -692,8 +679,6 @@
+@@ -401,8 +403,6 @@
      { "path": "./packages/subagent/subagent-acp" },
      { "path": "./packages/subagent/subagent-claude-code" },
      { "path": "./packages/subagent/subagent-codex" },
@@ -2104,7 +2010,7 @@ index 5364f0558499ef9a025ad0bac2648a5bc0a9cbb0..3b59084d114f94e973e38cf01b0cef8b
      { "path": "./packages/jobs/jobs" },
      { "path": "./packages/jobs/jobs-local" },
 diff --git a/vitest.config.ts b/vitest.config.ts
-index 4219ca7f877b5deafde13cfb6199d998c9fb56d2..ee93520cd78e7fb0295c15e8608a0e70dc5d1860 100644
+index 037f9e5e62aca0599ee9648026c7fd3da773fc1b..f6f1bc6fd6121c9a3d8bd069b9c1b065609dc946 100644
 --- a/vitest.config.ts
 +++ b/vitest.config.ts
 @@ -20,7 +20,7 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc

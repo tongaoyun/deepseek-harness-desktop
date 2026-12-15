@@ -104,7 +104,7 @@ index 5e6fea219f86a02b2e44031bb485ff73187f24ca..2e31cd67c61e1f8bc5542547e9a9189c
    const injections = ctx.webServer.collectIndexInjections(admission.peer)
    if (!canPublish()) return
 diff --git a/apps/desktop/package.json b/apps/desktop/package.json
-index dd2f6f8033fe1a3350259c60a3bc2758dbadf5f4..6e306c33c2e9de31876264e6b6ad8969e5dc0df0 100644
+index 0b12b9b8083ab928bd9d646534e23ce502771514..c3b1105b132ffa4f5a7c686d21d2546bc5527f57 100644
 --- a/apps/desktop/package.json
 +++ b/apps/desktop/package.json
 @@ -9,6 +9,11 @@
@@ -954,7 +954,7 @@ index cb63dc5791b37b7a531d5ac435006e9c336ba804..5598160dbbd6faba6686cbae6d4e3b42
        "path": "../../packages/client/ui-settings-general/tsconfig.host.json"
      },
 diff --git a/packages/boot/app-boot/README.md b/packages/boot/app-boot/README.md
-index 5292301e03d8abdf267693e02cc242db67e7d786..6e138dc88bdf2760e4dbd8868f5b8ebf2ee1088f 100644
+index 0909bcc727b10d12a3a27968429d15c429a1d5e4..d30afc81022b4c901af63621c647259f460fee8a 100644
 --- a/packages/boot/app-boot/README.md
 +++ b/packages/boot/app-boot/README.md
 @@ -68,7 +68,7 @@ The enabled `dsh-hmr` plugin watches the profile manifest, both user patch files
@@ -967,7 +967,7 @@ index 5292301e03d8abdf267693e02cc242db67e7d786..6e138dc88bdf2760e4dbd8868f5b8ebf
  `sanitizeProfile(binName, profileDir, bundles)` provides filesystem recovery without loading plugins or parsing patches. Desktop uses it for native fatal recovery. Call it only after stopping the profile and excluding concurrent profile writes. It renames the profile’s `cordis.patch.yml` to a unique `.bak-<timestamp>` sibling and restores the supplied bundle list, preserving installed packages and other manifest fields. The timestamp is Unix time in milliseconds; collisions append an ordinal (`-1`, `-2`, …) without changing it. It returns the backup path, or `undefined` when no patch exists; missing profiles remain absent. Profile initialization recreates an empty patch on the next launch. The home-level patch is unchanged. Invalid profile JSON fails before mutation; later errors propagate and retain completed changes for retry.
  
 diff --git a/packages/boot/app-boot/README.zh.md b/packages/boot/app-boot/README.zh.md
-index 97c9aa922f73340be4e9bfc35ca75b31530e05ca..d0cf0743d384a86fba822c2ac4bb355e5ab38f73 100644
+index 9ffa27ff10f11d7209fececf292283e8e8d583ac..13fc2b5227d7b3f97a7d2de35d0f45d34407ec0a 100644
 --- a/packages/boot/app-boot/README.zh.md
 +++ b/packages/boot/app-boot/README.zh.md
 @@ -68,7 +68,7 @@ profile 导入插件前，DSH 会将其声明的 DSH 版本要求与 `getDshRunt

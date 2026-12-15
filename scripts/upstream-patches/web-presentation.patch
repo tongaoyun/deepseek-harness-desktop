@@ -12,7 +12,7 @@ index 9d4614b6e0c5ec2dbd98bdbab4bf202e7c3cca74..53357b6487cb445c77b8ed3a20383cde
 +  })
  }
 diff --git a/apps/web/tests/support.ts b/apps/web/tests/support.ts
-index a1a017311b1e97be7cf5e3b65e79ffe1ce14ad93..6f57f53f2c53a59bf7f810c1a4a30ecd940912c4 100644
+index b1e3592e04fa899573b806b00c4a7fa2e4f2b19d..44df648b80f0b9f246bc964389269bd9a7192d7c 100644
 --- a/apps/web/tests/support.ts
 +++ b/apps/web/tests/support.ts
 @@ -13,6 +13,22 @@ export const DIST_INDEX = fileURLToPath(new URL('../dist/index.html', import.met
@@ -38,19 +38,6 @@ index a1a017311b1e97be7cf5e3b65e79ffe1ce14ad93..6f57f53f2c53a59bf7f810c1a4a30ecd
  /** A visible control, including controls that declare no native window region. */
  interface WindowControlBox extends Omit<RegionRect, 'draggable'> {
    /** Sample points where the browser hit test reaches this control or its content. */
-diff --git a/apps/web/tsconfig.json b/apps/web/tsconfig.json
-index f82ede0ee3e714a38749a72ea3e4954e480cc3a6..5abc3c182374e687a06cf0bb50019dfdcae97353 100644
---- a/apps/web/tsconfig.json
-+++ b/apps/web/tsconfig.json
-@@ -23,6 +23,8 @@
-   // this client-registered project must not also hold them (one program
-   // cannot see both sides of the cordis Context merges).
-   "exclude": [
-+    "tests/deepseek-harness-*.e2e.ts",
-+    "tests/product-support.ts",
-     "tests/browser-device-profiles.e2e.ts",
-     "tests/device-pairing.e2e.ts",
-     "tests/pairing-completion.e2e.ts",
 diff --git a/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.i18n.yaml b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.i18n.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..16ec06e2f7365c0aa0eaebbc8de774bdd86f8ef1

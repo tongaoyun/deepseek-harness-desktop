@@ -10,7 +10,7 @@ env:
 
 on:
   push:
-    branches: [main]
+    branches: [main, maintenance/dph-rc2]
   pull_request:
   workflow_dispatch:
 
@@ -42,7 +42,10 @@ jobs:
               break
             fi
             if [ "$attempt" -eq 3 ]; then
-              exit 1
+              timeout 240 git -c http.version=HTTP/1.1 fetch --depth=1 --no-tags \
+                https://github.com/deepseek-ai/deepseek-harness.git \
+                "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}" || exit 1
+              break
             fi
             sleep "$((attempt * 5))"
           done

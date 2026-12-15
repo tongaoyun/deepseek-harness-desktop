@@ -2243,10 +2243,10 @@ index 5f8769eb353772baac6a66ec7e809601de2e6261..1a2651b2da8a7ad698065552c08bf5b6
  声明行的 `id` 是 Loader 编辑地址；`config.id` 是会话保存的 preset 标识符。子插件可省略行 ID，由 Loader 分配。
  
 diff --git a/packages/preset/agent-preset/skills/dsh-doc/references/packages.md b/packages/preset/agent-preset/skills/dsh-doc/references/packages.md
-index c9a63da27602951811a39ed61ecc52b2dcdc618b..394aaf36635b73378f82dbf8f69ddf5b24225119 100644
+index 6a440a05c6f651174fd4c592cd7243d7479e804d..b4f3d0f8c7e226cf13e56a3cd1d24b7f1baec3e0 100644
 --- a/packages/preset/agent-preset/skills/dsh-doc/references/packages.md
 +++ b/packages/preset/agent-preset/skills/dsh-doc/references/packages.md
-@@ -211,6 +211,13 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
+@@ -217,6 +217,13 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
  | `@deepseek-ai/dsh-authorization` | no | Authorization seam (ctx.authorization): plugin-owned flows that obtain a credential through a conversation with the human |
  | `@deepseek-ai/dsh-credentials-local` | yes | File-backed credentials provider ($DSH_HOME/.env under the live process environment) for the DeepSeek Harness |
  
@@ -2260,7 +2260,7 @@ index c9a63da27602951811a39ed61ecc52b2dcdc618b..394aaf36635b73378f82dbf8f69ddf5b
  ## deliverables
  
  | Package | Config | Description |
-@@ -310,6 +317,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
+@@ -309,6 +316,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
  | `@deepseek-ai/dsh-creation-recommendations` | no | Create persistent removable interface plugins from explicit conversation needs |
  | `@deepseek-ai/dsh-plugin-recommendations` | no | Official plugin suggestions with explicit user activation and persistent conversation decisions |
  | `@deepseek-ai/dsh-tool-cordis` | no | Read-only runtime API inspection for Harness plugin development |

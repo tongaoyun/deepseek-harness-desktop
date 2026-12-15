@@ -1,5 +1,5 @@
 diff --git a/packages/typert/generator/package.json b/packages/typert/generator/package.json
-index 185491a9bb271f2483a45614bcf4a0318ff1ece2..f654c0ce71448da567d21b42afc97ca27ccb0cbb 100644
+index dadba9bb39092b1fecda3e2127fc3a5887d4b3a3..40812d539be18d9efb301a4b9a7c0712ce6c918d 100644
 --- a/packages/typert/generator/package.json
 +++ b/packages/typert/generator/package.json
 @@ -47,5 +47,9 @@
