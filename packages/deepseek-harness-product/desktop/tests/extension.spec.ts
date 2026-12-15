@@ -329,7 +329,7 @@ it('exits without writing inference configuration when startup retry is declined
 })
 
 it('offers a retry after the administrator assigns model access', async () => {
-  fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError('当前账号未开通模型访问'))
+  fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError())
   fixture.dialog.mockResolvedValueOnce({ response: 0 })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
