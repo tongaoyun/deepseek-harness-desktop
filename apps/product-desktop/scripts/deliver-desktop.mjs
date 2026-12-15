@@ -16,6 +16,20 @@ import { apiClient, giteaReleaseConnection, releaseRepository, requiredReleaseSe
 
 const root = resolve(import.meta.dirname, '../../..')
 export const SOURCE_CI_TIMEOUT_MINUTES = 45
+
+export async function findSourceCI(client, repository, source, deadline) {
+  let scanned = 0
+  for (let page = 1; ; page++) {
+    if (Date.now() >= deadline) throw new Error('Timed out waiting for exact source main CI')
+    const { workflow_runs: runs, total_count: total } = await client.request('GET', `/repos/${repository}/actions/runs?limit=50&page=${page}`)
+    if (!runs.length) return undefined
+    const match = runs.find(run => run.head_sha === source && run.event === 'push' && run.path === 'electron-ci.yml@refs/heads/main')
+    if (match) return match
+    scanned += runs.length
+    if (Number.isInteger(total) && scanned >= total) return undefined
+  }
+}
+
 /** @param {string} name Destination label. @param {object} client HTTP adapter. @param {string} repository Owner/repo. @param {object} options API and tag target. @returns {object} Release adapter. */
 export function releaseDestination(name, client, repository, { github = false, target, base, staged = false }) {
   if (staged && !github) throw new Error('Only hosted GitHub drafts support digest verification')
@@ -189,16 +203,14 @@ async function main() {
   const deadline = Date.now() + SOURCE_CI_TIMEOUT_MINUTES * 60_000
   for (const source of new Set([head, commit])) {
     while (true) {
-      if (Date.now() >= deadline) throw new Error('Timed out waiting for exact source main CI')
-      let result
-      try { result = await gitea.request('GET', `/repos/${internal}/actions/runs?limit=50&page=1`) }
+      let ci
+      try { ci = await findSourceCI(gitea, internal, source, deadline) }
       catch (error) {
         if (error.retryableReleaseRead !== true) throw error
         console.warn('Source CI status temporarily unavailable; continuing within the original deadline')
         await new Promise(resolve => setTimeout(resolve, Math.min(15_000, Math.max(0, deadline - Date.now()))))
         continue
       }
-      const ci = result.workflow_runs.find(run => run.head_sha === source && run.event === 'push' && run.path === 'electron-ci.yml@refs/heads/main')
       if (!ci) throw new Error('Exact source main CI is missing')
       if (ci.status === 'completed') {
         if (ci.conclusion !== 'success') throw new Error('Exact source main CI failed; release stopped')

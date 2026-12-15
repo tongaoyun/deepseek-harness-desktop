@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import yaml from 'js-yaml'
-import { SOURCE_CI_TIMEOUT_MINUTES } from '../scripts/deliver-desktop.mjs'
+import { findSourceCI, SOURCE_CI_TIMEOUT_MINUTES } from '../scripts/deliver-desktop.mjs'
 import { artifactManifest, githubBuildVersion } from '../scripts/github-package.mjs'
 import { gitPushFailureCode, githubSyncRequest, PACKAGE_WORKFLOW, selectPackagingWorkflow, synchronizeDesktop } from '../scripts/sync-github.mjs'
 import { selectInstaller } from '../scripts/test-installed.mjs'
@@ -19,6 +19,45 @@ test('runs push CI only on main and waits for its full timeout before delivery',
 })
 
 const commit = 'a'.repeat(40)
+test('finds the newest exact main push beyond 50 runs without skipping a failure', async () => {
+  const run = { head_sha: commit, event: 'push', path: 'electron-ci.yml@refs/heads/main', conclusion: 'success' }
+  const failed = { ...run, conclusion: 'failure' }
+  const pages = [
+    [...Array(48).fill({ ...run, head_sha: 'b'.repeat(40) }), { ...run, event: 'pull_request' }, { ...run, path: 'electron-ci.yml@refs/heads/dev' }],
+    [failed, run],
+  ]
+  let calls = 0
+  const client = { async request(method, path) {
+    assert.equal(method, 'GET')
+    assert.equal(path, `/repos/org/app/actions/runs?limit=50&page=${++calls}`)
+    return { workflow_runs: pages[calls - 1] }
+  } }
+  assert.equal(await findSourceCI(client, 'org/app', commit, Date.now() + 5000), failed)
+  assert.equal(calls, 2)
+})
+
+test('finds a successful main push on page two and stops at the reported total', async () => {
+  const run = { head_sha: commit, event: 'push', path: 'electron-ci.yml@refs/heads/main', conclusion: 'success' }
+  const client = { async request(method, path) {
+    const page = Number(new URL(path, 'https://example.org').searchParams.get('page'))
+    assert.ok(page <= 2)
+    return { total_count: 51, workflow_runs: page === 1 ? Array(50).fill({ head_sha: 'other' }) : [run] }
+  } }
+  assert.equal(await findSourceCI(client, 'org/app', commit, Date.now() + 5000), run)
+  assert.equal(await findSourceCI(client, 'org/app', 'missing', Date.now() + 5000), undefined)
+})
+
+test('stops at an empty CI page and respects the original deadline', async () => {
+  let calls = 0
+  const client = { async request() {
+    calls++
+    return { workflow_runs: [] }
+  } }
+  assert.equal(await findSourceCI(client, 'org/app', commit, Date.now() + 5000), undefined)
+  await assert.rejects(findSourceCI(client, 'org/app', commit, 0), /Timed out/)
+  assert.equal(calls, 1)
+})
+
 const tag = 'dsh-v0.2.1-alpha.2'
 const repository = 'example/harness-desktop'
 const identity = { PACKAGE_SOURCE_SHA: commit, GITHUB_RUN_NUMBER: '23', GITHUB_RUN_ATTEMPT: '2' }
