@@ -60,27 +60,20 @@ export type RosterPreset = AgentPresetRoster['presets'][number]
 /** Resolve a derived composition to the selectable preset shown by mode controls.
  * @param id Actual composition identity recorded by a Session.
  * @param presets Complete roster, including hidden compositions.
- * @returns The valid selectable base identity, or the unchanged identity when unavailable or unassociated.
+ * @returns The displayed identity and its availability, preserving the recorded ID on failure.
  */
-export function selectionPresetId(
-  id: string,
+export function resolvePresetSelection(
+  id: string | undefined,
   presets: readonly RosterPreset[],
-): string {
-  if (isUnavailablePreset(id, presets)) return id
-  return presets.find(preset => preset.id === id)?.selectionBase ?? id
-}
-
-/** Identify a composition whose metadata or selectable origin cannot be used.
- * @param id Actual Session composition identity.
- * @param presets Complete roster, including blocked compositions.
- * @returns Whether mode controls must show the generic unavailable label.
- */
-export function isUnavailablePreset(id: string, presets: readonly RosterPreset[]): boolean {
+): { current: string; currentUnavailable: boolean } {
+  if (id === undefined) return { current: '', currentUnavailable: false }
   const preset = presets.find(row => row.id === id)
-  if (preset === undefined || preset.broken !== undefined) return true
-  if (preset.selectionBase === undefined) return !preset.selectable && preset.name === undefined
+  if (!preset || preset.broken !== undefined) return { current: id, currentUnavailable: true }
+  if (preset.selectionBase === undefined) return { current: id, currentUnavailable: !preset.selectable && preset.name === undefined }
   const base = presets.find(row => row.id === preset.selectionBase)
-  return base === undefined || base.broken !== undefined || !base.selectable || base.selectionBase !== undefined
+  return base?.selectable && base.broken === undefined && base.selectionBase === undefined
+    ? { current: base.id, currentUnavailable: false }
+    : { current: id, currentUnavailable: true }
 }
 
 /** The roster, or the message to show in its place. */

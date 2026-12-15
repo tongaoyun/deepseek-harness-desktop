@@ -135,7 +135,7 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
       { name: 'cordis:fs', config: { cwd: root } },
       { name: 'cordis:workingDirectory', config: { defaultDirectory: root } },
       { name: 'cordis:tools' }, { name: 'cordis:executor' },
-      { name: 'cordis:agents' }, { name: 'cordis:loop', config: { agents: [] } },
+      { name: 'cordis:agents' }, { name: 'cordis:loop' },
       { name: 'cordis:subagents', config: { maxDepth: 2 } },
       ...isTeam ? [
         { name: 'cordis:query', config: { path: ':memory:', openAt: 'never' } },

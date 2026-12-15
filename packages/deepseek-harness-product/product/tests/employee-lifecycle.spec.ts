@@ -20,6 +20,71 @@ function authorized() {
   return Response.json({ success: true, data: { status: 'completed', session: sessionReceipt('employee-a', 'token-a') } })
 }
 
+it.each(['expired', 'invalid'])('retires a %s authorization before a late successful poll can sign in', async status => {
+  const late = Promise.withResolvers<Response>()
+  const started = Promise.withResolvers<void>()
+  const fetch = vi.fn().mockResolvedValueOnce(authorization())
+    .mockImplementationOnce(() => { started.resolve(); return late.promise })
+    .mockResolvedValueOnce(Response.json({ success: true, data: { status, session: sessionReceipt('employee-a', 'token-a') } }))
+    .mockResolvedValueOnce(authorization('replacement-state')).mockResolvedValueOnce(authorized())
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
+  const poll = () => bridge.invoke('auth.pollDingTalk', { state: 'state-1234567890' })
+  try {
+    await bridge.invoke('auth.beginDingTalk')
+    const rejected = expect(poll()).rejects.toThrow('no longer current')
+    await started.promise
+    await expect(poll()).resolves.toEqual({ status, session: null })
+    await expect(poll()).rejects.toThrow('no longer current')
+    expect(fetch).toHaveBeenCalledTimes(3)
+    await bridge.invoke('auth.beginDingTalk')
+    late.resolve(authorized())
+    await rejected
+    expect(bridge.getSession().authenticated).toBe(false)
+    await expect(bridge.invoke('auth.pollDingTalk', { state: 'replacement-state' })).resolves.toMatchObject({ status: 'completed' })
+  } finally {
+    late.resolve(authorized())
+    await bridge.dispose()
+  }
+})
+
+it.each(['pending', 'unknown', undefined])('never accepts credentials in a %s poll before sign-out', async status => {
+  const fetch = vi.fn().mockResolvedValueOnce(authorization())
+    .mockResolvedValueOnce(Response.json({ success: true, data: { status, session: sessionReceipt('employee-a', 'token-a') } }))
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
+  const poll = () => bridge.invoke('auth.pollDingTalk', { state: 'state-1234567890' })
+  try {
+    await bridge.invoke('auth.beginDingTalk')
+    await expect(poll()).resolves.toEqual({ status, session: null })
+    expect(bridge.getSession().authenticated).toBe(false)
+    await bridge.invoke('auth.signOut')
+    await expect(poll()).rejects.toThrow('no longer current')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  } finally { await bridge.dispose() }
+})
+
+it('preserves a live authorization when a replacement was already cancelled', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(authorization()).mockResolvedValueOnce(authorized())
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
+  try {
+    await bridge.invoke('auth.beginDingTalk')
+    const reason = new Error('View closed')
+    await expect(bridge.invoke('auth.beginDingTalk', undefined, AbortSignal.abort(reason))).rejects.toBe(reason)
+    await expect(bridge.invoke('auth.pollDingTalk', { state: 'state-1234567890' })).resolves.toMatchObject({ status: 'completed' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  } finally { await bridge.dispose() }
+})
+
+it('does not activate a state returned with an invalid browser URL', async () => {
+  const state = 'state-1234567890'
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ success: true, data: { state, authorizationUrl: 'file:///invalid' } }))
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
+  try {
+    await expect(bridge.invoke('auth.beginDingTalk')).rejects.toThrow('invalid authorization URL')
+    await expect(bridge.invoke('auth.pollDingTalk', { state })).rejects.toThrow('no longer current')
+    expect(fetch).toHaveBeenCalledOnce()
+  } finally { await bridge.dispose() }
+})
+
 it('continues browser sign-in after the shared refresh rejects a stored session', async () => {
   let refreshes = 0
   const opened = vi.fn(async (_url: string) => {})
@@ -39,7 +104,7 @@ it('continues browser sign-in after the shared refresh rejects a stored session'
   try {
     await expect(ensureDingTalkSession(bridge, opened, { pollMs: 0 })).resolves.toMatchObject({ authenticated: true, employeeId: 'employee-a' })
     expect(refreshes).toBe(1)
-    expect(opened).toHaveBeenCalledExactlyOnceWith('https://login.test/dingtalk')
+    expect(opened).toHaveBeenCalledExactlyOnceWith('https://login.test/dingtalk', expect.any(AbortSignal))
   } finally { await bridge.dispose() }
 })
 
@@ -92,6 +157,22 @@ it.each(['refresh', 'begin', 'poll'] as const)('propagates cancelled sign-in thr
     await rejected
     expect(bridge.getSession().authenticated).toBe(stage === 'refresh')
   } finally { response.resolve(authorized()); await bridge.dispose() }
+})
+
+it('expires a stalled browser launch before polling and invalidates its opener', async () => {
+  const navigation = Promise.withResolvers<void>()
+  const invoke = vi.fn(async (method: string) => method === 'auth.beginDingTalk'
+    ? { state: 'state-12345678', authorizationUrl: 'https://login.test/' } : undefined)
+  let lifetime: AbortSignal | undefined
+  try {
+    const login = ensureDingTalkSession({ getSession: () => ({ authenticated: false }), invoke }, (_, signal) => {
+      lifetime = signal
+      return navigation.promise
+    }, { timeoutMs: 20 })
+    await expect(login).rejects.toBeInstanceOf(DingTalkAuthorizationTimeoutError)
+    expect(lifetime?.aborted).toBe(true)
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['auth.refresh', 'auth.beginDingTalk'])
+  } finally { navigation.resolve() }
 })
 
 it('times out a sign-in while waiting for an authorization response', async () => {

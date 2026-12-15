@@ -4,7 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import { ConversationController } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { LIBRARY_ATTACHMENT_LIMITS, type LibraryEntry } from '@deepseek-harness/product/library'
-import { invokeLibraryRequest, readLibraryFile } from './library-data.ts'
+import { invokeLibraryRequest, libraryFileIdentity, readLibraryFile } from './library-data.ts'
 /** Prepare ordinary files for the original upload, retry, card and Session persistence implementation.
  * @param ctx Native client services.
  * @returns An attachment action that admits the complete selection or leaves the current draft unchanged.
@@ -19,7 +19,7 @@ export function createHarnessActions(ctx: Context): {
       const files: File[] = []
       for (const entry of entries) {
         const value = await readLibraryFile(invokeLibraryRequest,
-          { libraryId: entry.libraryId, entryId: entry.id, attachment: true, ...(entry.sha256 ? { sha256: entry.sha256 } : {}) }, signal)
+          { ...libraryFileIdentity(entry), attachment: true }, signal)
         signal.throwIfAborted()
         files.push(new File([value.data], entry.name, { type: value.mediaType ?? 'application/octet-stream' }))
       }

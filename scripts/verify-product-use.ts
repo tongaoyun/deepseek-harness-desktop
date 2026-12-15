@@ -16,7 +16,7 @@ import { collectRuntimeLocalSourceSpecifiers, collectRuntimeSourceSpecifiers } f
 
 const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
 const ON_DEMAND_SOURCE = PROFILE_SOURCE
-const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal']
+const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset', 'cua-mcp']
 const PICKER_SOURCE = 'packages/host/directory-picker-auto/src/index.ts'
 const ASSEMBLY_GLOB = ['packages/*/*/assembly.json', 'apps/*/assembly.json']
 const DYNAMIC_MOUNTS: Readonly<Record<string, readonly string[]>> = {

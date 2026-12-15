@@ -577,6 +577,23 @@ it('keeps a failed attachment admission and its file selection stable through re
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+it('keeps preview readers across list refreshes but replaces them for new content', () => {
+  fixture()
+  const readers: object[] = []
+  const preview: PropsRenderFactories['renderFactorySlot'] = (name, props) => {
+    if (name === 'document.preview' && props && 'read' in props && typeof props.read === 'function') readers.push(props.read)
+    return null
+  }
+  const panel = (entry: typeof file) => <LibraryPreview entry={entry} t={t} renderFactorySlot={preview} onClose={vi.fn()} />
+  const view = render(panel(file))
+  const original = readers.at(-1)
+  expect(original).toBeDefined()
+  view.rerender(panel({ ...file }))
+  expect(readers.at(-1)).toBe(original)
+  view.rerender(panel({ ...file, sha256: 'b'.repeat(64) }))
+  expect(readers.at(-1)).not.toBe(original)
+})
+
 it.each(['error', 'other'] as const)('recovers only removed download-error focus after a successful retry (%s)', async (focused) => {
   const read = fixture(), downloaded = Promise.withResolvers<unknown>()
   render(<LibraryPreview entry={file} t={t} renderFactorySlot={renderFactorySlot} onClose={vi.fn()} />)

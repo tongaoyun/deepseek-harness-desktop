@@ -13,6 +13,16 @@ pnpm run verify:upstream
 
 交付检查覆盖发布、更新、安装验收及上游补丁。专家和专家团的装配与模型输入使用 Loader/profile 和无密钥 Session 回归验证。[运行时](../../../packages/deepseek-harness-product/runtime/README.md) · [产品 UI](../../../packages/extensions/ui-deepseek-harness-product/README.md)
 
+## 本地 Electron 验收
+
+在已构建桌面运行时的 macOS 上，从仓库根目录运行：
+
+```sh
+DSH_DESKTOP_SMOKE=1 pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/deepseek-harness-desktop.e2e.ts
+```
+
+通用 `test:e2e` 不收集此文件。不设置 `DSH_INSTALLED_EXECUTABLE` 时，应执行官方版启动、企业版启动、更新检查与反馈提交三个场景。测试使用隔离配置和本地模拟服务，不替代真实扫码或安装包验收。
+
 ## 安装后界面
 
 需要目标平台的原生 runner 及完整安装包。将 `PACKAGE_VERSION` 设为包的完整版本，`PACKAGE_SIGNING` 设为 `unsigned`、`internal` 或 `signed`，选择匹配的 `--target`。例如 macOS ARM64：

@@ -100,7 +100,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     { id: 'persistence', name: 'cordis:persistence', config: { root: join(home, 'sessions'), compression: 'none' } },
     { id: 'projections', name: 'cordis:projections' }, { id: 'fs', name: 'cordis:fs' },
     { id: 'directory', name: 'cordis:directory' }, { id: 'llm', name: 'cordis:llm' },
-    { id: 'agents', name: 'cordis:agents' }, { id: 'loop', name: 'cordis:loop', config: { agents: [] } },
+    { id: 'agents', name: 'cordis:agents' }, { id: 'loop', name: 'cordis:loop' },
     { id: 'agent-presets', name: 'cordis:agentPresets' },
     ...lateCompany ? [] : [{ id: 'company', name: 'cordis:company' }],
     { id: 'subagent', name: 'cordis:subagents' }, { id: 'spawn', name: 'cordis:spawn' },
@@ -258,7 +258,8 @@ it('restores personal experts through the builtin profile and official Settings 
   initProfile(directory, [])
   writeFileSync(join(directory, 'cordis.yml'), '[]\n')
   writeFileSync(join(directory, 'cordis.patch.yml'), JSON.stringify([
-    { insert: [{ id: 'sessions', name: 'cordis:sessions' }, { id: 'projections', name: 'cordis:projections' }, { id: 'editor', name: 'cordis:editor' }, { id: 'settings', name: 'cordis:settings' },
+    { insert: [{ id: 'sessions', name: 'cordis:sessions' }, { id: 'session-data', name: 'cordis:sessionData' },
+      { id: 'projections', name: 'cordis:projections' }, { id: 'editor', name: 'cordis:editor' }, { id: 'settings', name: 'cordis:settings' },
       { id: 'executor', name: 'cordis:executor' }, { id: 'tools', name: 'cordis:tools' }, { id: 'prompt', name: 'cordis:prompt' },
       { id: 'web', name: 'cordis:web', config: { host: '127.0.0.1', port: 0 } }] },
   ]))
@@ -272,7 +273,7 @@ it('restores personal experts through the builtin profile and official Settings 
     ctx.provide('profileContext', profile)
     ctx.provide('subagents', { getProvider: () => ({ capabilities: {} }) })
     Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, tools: Tools, executor: NativeExecutor,
-      prompt: SystemPrompt, sessions: Sessions, projections: SessionProjections, subagents: Subagents,
+      prompt: SystemPrompt, sessions: Sessions, sessionData: PersistedSessionData, projections: SessionProjections, subagents: Subagents,
       agentTeams: AgentTeams, teamTools: TeamTools,
       subagentTools: SubagentTools, subagentControl: SubagentControl, spawn: Spawn, web: WebServer })
   })

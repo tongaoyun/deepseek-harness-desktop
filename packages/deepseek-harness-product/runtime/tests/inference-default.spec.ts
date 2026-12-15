@@ -11,6 +11,7 @@ import DefaultModel from '@deepseek-ai/dsh-agent-default-model'
 import Settings from '@deepseek-ai/dsh-settings'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentLayerInput } from '@deepseek-ai/dsh-launch-environment'
 import { inferenceProfile } from '../../desktop/src/inference-profile.ts'
+import { DeepSeekHarnessProductBridge } from '../../product/src/bridge.ts'
 import * as GatewayProvider from '@deepseek-ai/dsh-llm-pi-ai/provider'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import ProductCredentials from '../src/credentials.ts'
@@ -37,7 +38,7 @@ const nativeRows = [
     config: { providers: { personal: originalRoute } } },
 ]
 function company(models = ['deepseek-v4-flash', 'gpt-example'], endpoint = baseURL) {
-  const patches = inferenceProfile({ endpoints: { litellm: endpoint }, models, modelApiKey: 'fixture-key' }, 'cordis:product-inference')
+  const patches = inferenceProfile({ modelBaseURL: endpoint, models, modelApiKey: 'fixture-key' }, 'cordis:product-inference')
   return patches.flatMap(row => row.insert ?? []).map(entry => entry.name === '@deepseek-ai/dsh-llm-pi-ai/provider'
     ? { ...entry, name: 'cordis:gateway-provider' } : entry)
 }
@@ -104,7 +105,7 @@ async function createAgent(ctx: Awaited<ReturnType<typeof fixture>>['ctx'], id: 
   await ctx.plugin(Agents)
   await ctx.plugin(Tools)
   await ctx.plugin(SystemPrompt)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   return ctx.agents.create({ sessionId: SessionId(id), agentOptions: { provider, model } })
 }
 
@@ -142,6 +143,38 @@ it.each([true, false])('uses native provider credential detection for a DeepSeek
   await configure([])
   expect(ctx.llm.listConfigurableProviders().map(row => row.provider)).not.toContain('product-deepseek')
   expect(ctx.settings.describe().map(row => row.ns)).not.toContain('product-inference-default')
+})
+
+it('routes a Sub2API gateway origin to the Messages API', async () => {
+  const paths: string[] = []
+  const server = createServer((request, response) => {
+    paths.push(`${request.method} ${request.url}`)
+    request.resume()
+    response.writeHead(401, { 'content-type': 'application/json' })
+    response.end('{}')
+  })
+  onTestFinished(() => { server.close(); server.closeAllConnections() })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Fixture listener did not bind TCP')
+  const bridge = new DeepSeekHarnessProductBridge({
+    serverUrl: 'https://server.test', sessionToken: 'fixture-session',
+    fetch: async () => Response.json({ success: true, data: {
+      endpoints: { sub2api: `http://127.0.0.1:${address.port}/` },
+      modelApiKey: 'company-model-key', models: ['deepseek-v4-flash'],
+    } }),
+  })
+  onTestFinished(() => bridge.dispose())
+  const bootstrap = await bridge.loadRuntimeBootstrap()
+  const { ctx, configure } = await fixture()
+  await configure(company([...bootstrap.models], bootstrap.modelBaseURL))
+  const chunks = []
+  for await (const chunk of ctx.llm.stream({ provider: 'product-deepseek', model: 'deepseek-v4-flash', messages: [] })) chunks.push(chunk)
+  expect(paths).toEqual(['POST /v1/messages'])
+  expect(chunks.find(chunk => chunk.type === 'finish')).toMatchObject({ reason: { kind: 'error' } })
 })
 
 it('requires the credential service to release the company key for a DeepSeek request', async () => {
@@ -302,6 +335,13 @@ it('keeps an explicitly saved native selection even when its credential is curre
   const handle = await createAgent(ctx, 'saved-native-task', 'deepseek-official', 'deepseek-flash')
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high' })
   await handle.dispose()
+})
+
+it('migrates a saved retired company model to the first configured gateway model', async () => {
+  const { ctx, configure } = await fixture()
+  await ctx.agentDefaultModel.saveSelection({ provider: 'product-deepseek', model: 'deepseek-v4-flash' })
+  await configure(company(['gpt-6-astra', 'gpt-5.6']))
+  await expect.poll(() => ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'product-gateway', model: 'gpt-6-astra' })
 })
 
 it('removes a company generic route while retaining personal routes and the saved default', async () => {

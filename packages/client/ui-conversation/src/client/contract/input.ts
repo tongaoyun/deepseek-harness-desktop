@@ -177,8 +177,8 @@ export type DraftAttachmentId = Branded<'DraftAttachmentId'>
 export interface InputTarget {
   /** Replace the leading trigger span with a command chip and enter claimed (span-CAS'd). */
   beginCommand(claim: CommandClaim, span: TokenSpan): boolean
-  /** Replace the trigger span with one reference chip (span-CAS'd). */
-  insertReference(ref: ReferenceInsert, span: TokenSpan): boolean
+  /** Replace the trigger span and optionally append plain text at draft end in the same guarded edit. */
+  insertReference(ref: ReferenceInsert, span: TokenSpan, appendText?: string): boolean
 }
 
 /** Per-session input facade owned by the conversation wiring layer. */

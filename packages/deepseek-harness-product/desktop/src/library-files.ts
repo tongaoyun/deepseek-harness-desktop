@@ -56,8 +56,13 @@ export class LibraryFiles {
 
   /** Remove abandoned owned temporary files before desktop startup completes. */
   async prepare(): Promise<void> {
-    this.initialization ??= this.initialize()
+    this.lifecycle.signal.throwIfAborted()
+    this.initialization ??= this.initialize().catch(error => {
+      this.initialization = undefined
+      throw error
+    })
     await this.initialization
+    this.lifecycle.signal.throwIfAborted()
   }
 
   /** Dispatch an allowlisted file operation after employee authentication.
@@ -299,8 +304,8 @@ export class LibraryFiles {
       this.entries.set(id, entry)
       return entry
     } catch (cause) {
-      await handle?.close()
-      if (directory !== undefined) await rm(directory, { recursive: true, force: true })
+      try { await handle?.close() }
+      finally { if (directory !== undefined) await rm(directory, { recursive: true, force: true }) }
       throw cause
     }
     finally { this.preparing -= 1 }

@@ -1,0 +1,251 @@
+{
+  "" : {
+    "const-values" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary.swiftconstvalues",
+    "dependencies" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary.d",
+    "diagnostics" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary.dia",
+    "emit-module-dependencies" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary-emit-module.dia",
+    "pch" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/dsh-cua-native-primary.swiftdeps"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXAccess.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXAccess.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXAccess.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXAccess.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXArgumentKind.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXArgumentKind.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXArgumentKind.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXArgumentKind.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXHover.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXHover.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXHover.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXHover.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXObservedChildren.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXObservedChildren.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXObservedChildren.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXObservedChildren.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXSetterParameter.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXSetterParameter.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXSetterParameter.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXSetterParameter.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXTextFormatter.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTextFormatter.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTextFormatter.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTextFormatter.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXTreeDifference.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeDifference.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeDifference.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeDifference.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXTreeProjection.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeProjection.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeProjection.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXTreeProjection.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/AXWorker.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXWorker.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXWorker.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/AXWorker.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ActionSchema.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActionSchema.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActionSchema.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActionSchema.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ActivationSettlement.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActivationSettlement.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActivationSettlement.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ActivationSettlement.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ApplicationAuthorization.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationAuthorization.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationAuthorization.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationAuthorization.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ApplicationDiscovery.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationDiscovery.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationDiscovery.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationDiscovery.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ApplicationReopen.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationReopen.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationReopen.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ApplicationReopen.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ClipboardPaste.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ClipboardPaste.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ClipboardPaste.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ClipboardPaste.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/DesktopInputActivity.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/DesktopInputActivity.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/DesktopInputActivity.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/DesktopInputActivity.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ExactWindowFocus.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExactWindowFocus.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExactWindowFocus.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExactWindowFocus.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ExternalInputMonitor.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExternalInputMonitor.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExternalInputMonitor.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ExternalInputMonitor.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/HeldInputs.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/HeldInputs.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/HeldInputs.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/HeldInputs.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/KeyboardInput.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/KeyboardInput.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/KeyboardInput.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/KeyboardInput.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/Main.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Main.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Main.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Main.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/NativePlatform.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativePlatform.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativePlatform.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativePlatform.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/NativeProtocol.generated.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativeProtocol.generated.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativeProtocol.generated.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/NativeProtocol.generated.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/PIDEventPoster.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PIDEventPoster.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PIDEventPoster.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PIDEventPoster.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/PermissionGuide.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PermissionGuide.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PermissionGuide.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PermissionGuide.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/Permissions.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Permissions.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Permissions.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Permissions.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/PointerObstruction.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PointerObstruction.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PointerObstruction.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/PointerObstruction.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/Protocol.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Protocol.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Protocol.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Protocol.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/RecentActivity.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RecentActivity.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RecentActivity.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RecentActivity.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/RequestAdmission.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestAdmission.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestAdmission.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestAdmission.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/RequestCoordinator.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestCoordinator.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestCoordinator.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestCoordinator.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/RequestScheduler.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestScheduler.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestScheduler.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/RequestScheduler.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/Runtime.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Runtime.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Runtime.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/Runtime.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/ScreenshotTrace.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ScreenshotTrace.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ScreenshotTrace.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/ScreenshotTrace.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/SharedHelperProxy.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperProxy.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperProxy.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperProxy.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/SharedHelperRuntime.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperRuntime.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperRuntime.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperRuntime.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/SharedHelperServer.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperServer.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperServer.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SharedHelperServer.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/StageManagerShelf.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StageManagerShelf.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StageManagerShelf.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StageManagerShelf.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/StandaloneApplication.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StandaloneApplication.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StandaloneApplication.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StandaloneApplication.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/StripExpansion.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StripExpansion.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StripExpansion.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/StripExpansion.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/SystemKeyboardInput.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemKeyboardInput.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemKeyboardInput.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemKeyboardInput.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/SystemPointerInput.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemPointerInput.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemPointerInput.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/SystemPointerInput.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/TextSelection.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/TextSelection.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/TextSelection.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/TextSelection.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/WindowCapture.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowCapture.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowCapture.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowCapture.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/WindowGeometry.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowGeometry.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowGeometry.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowGeometry.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/WindowPointerInput.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowPointerInput.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowPointerInput.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowPointerInput.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/WindowShow.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowShow.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowShow.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowShow.o"
+  },
+  "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/Sources/CuaNative/WindowSpaces.swift" : {
+    "index-unit-output-path" : "/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowSpaces.o",
+    "llvm-bc" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowSpaces.bc",
+    "object" : "/Users/a1-6/Documents/ChatGPT/dev/deepseek-harness-desktop/packages/experimental/cua-macos/native/.build/runtime-arm64/out/Intermediates.noindex/DSHCUANative.build/Release/dsh-cua-native-p.build/Objects-normal/arm64/WindowSpaces.o"
+  }
+}

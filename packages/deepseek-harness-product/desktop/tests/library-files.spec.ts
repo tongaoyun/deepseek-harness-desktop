@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
@@ -35,6 +35,19 @@ async function fixture() {
     { authenticated: true, employeeId: 'alice' })
   return { directory, files, invoke, metadata, get accessed() { return accessed }, downloadTo: (value: string) => { destination = value }, replace: (value: Buffer) => { content = value }, switchEmployee: () => { employee = 'bob' } }
 }
+it('retries a failed private directory setup without reinitializing a closed transport', async () => {
+  const { files, directory } = await fixture()
+  await rm(directory, { recursive: true })
+  await writeFile(directory, 'unavailable')
+  const attempts = await Promise.allSettled([files.prepare(), files.prepare()])
+  expect(attempts.map(result => result.status)).toEqual(['rejected', 'rejected'])
+  await rm(directory)
+  await files.prepare()
+  expect(await readdir(directory)).toEqual([])
+  await files.close()
+  await expect(files.prepare()).rejects.toThrow('Library file transport closed')
+})
+
 it('admits a complete attachment under its download policy and closes its private transfer', async () => {
   const f = await fixture()
   await expect(f.invoke('library.files.preview.open', { libraryId, entryId })).rejects.toMatchObject({ code: 'LIBRARY_PREVIEW_TOO_LARGE' })

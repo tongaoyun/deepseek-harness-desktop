@@ -1,28 +1,21 @@
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import { expertSearchKeys } from '../../src/client/catalog-search.ts'
+import { createMentionDirectory, expertSearchKeys } from '../../src/client/catalog-search.ts'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
-import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { describe, expect, it, vi } from 'vitest'
-import { expertDetectText, insertExpertReference, type ReferenceInsertionTarget } from '../../src/client/index.ts'
+import { insertExpertReference, type ReferenceInsertionTarget } from '../../src/client/reference-insertion.ts'
 import { composerProjection } from '../helpers/composer-projection.ts'
 import { insertTeamReference, teamReference } from '../../src/client/team-reference.ts'
 
 const reference = { source: 'agency', ref: 'expert', label: '专家', clipboardText: '@专家' }
-function input(initial: string, failText = false) {
+function input(initial: string) {
   let draft = initial
   let draftRev = 4
   const notices: string[] = []
   const target: ReferenceInsertionTarget = {
     state: { getSnapshot: () => ({ ...composerProjection(draft, []), draftRev }) },
-    insertReference: (_ref, span) => {
+    insertReference: (_ref, span, suffix = '') => {
       if (span.draftRev !== draftRev) return false
-      draft = draft.slice(0, span.start) + '\uFFFC ' + draft.slice(span.end)
-      draftRev++
-      return true
-    },
-    insertText: (text, span) => {
-      if (failText || span.draftRev !== draftRev) return false
-      draft = draft.slice(0, span.start) + text + draft.slice(span.end)
+      draft = draft.slice(0, span.start) + '\uFFFC ' + draft.slice(span.end) + suffix
       draftRev++
       return true
     },
@@ -31,7 +24,49 @@ function input(initial: string, failText = false) {
   return { target, snapshot: () => target.state.getSnapshot(), notices }
 }
 
+it('keeps interleaved searches in the same division bound to their own snapshot', () => {
+  const directory = createMentionDirectory()
+  const snapshot = (name: string) => ({ revision: 1, enabled: new Set(['review']), experts: [{
+    slug: 'review', name, nameEn: name, description: '', descriptionEn: '', emoji: '',
+    division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering', custom: true,
+  }] })
+  const old = directory.division(snapshot('Earlier'), 'engineering')
+  const next = directory.division(snapshot('Later'), 'engineering')
+  expect(next.search('Later')).toEqual(next.experts)
+  expect(old.search('Earlier')).toEqual(old.experts)
+  expect(next.search('Earlier')).toEqual([])
+})
+
+it('reuses the team index only within the same enabled snapshot', () => {
+  const directory = createMentionDirectory()
+  const team = TEST_TEAMS[0]
+  const snapshot = { revision: 1, enabledTeams: [team.id], enabledExperts: [], teams: [team] }
+  const index = directory.teamIndex(snapshot)
+  expect(directory.teamIndex(snapshot)).toBe(index)
+  expect(index.search('')).toEqual([team])
+  expect(directory.teamIndex({ ...snapshot, enabledTeams: [] }).search('')).toEqual([])
+})
+
 describe('选择专家时自动填入任务示例', () => {
+  it.each([false, true])('混合引用中替换团队，确认期间草稿变化时不再追问或写入 (%s)', async changed => {
+    const team = TEST_TEAMS[0]
+    const ref = teamReference(team)
+    const file = '@[文件](guide.md)'
+    let draftRev = 7
+    const insertReference = vi.fn(() => true)
+    const target = { insertReference, state: { getSnapshot: () => ({
+      draftRev, draft: `${file} ${ref.clipboardText} 需求`, occurrences: [
+        { source: ref.source, offset: file.length + 1, length: ref.clipboardText.length },
+        { source: 'file', offset: 0, length: file.length },
+      ],
+    }) } }
+    const confirm = vi.fn(async () => { if (changed) draftRev++; return true })
+    expect(await insertTeamReference(target, team, '示例', undefined, 'zh', confirm)).toBe(!changed)
+    expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 2)
+    if (changed) expect(insertReference).not.toHaveBeenCalled()
+    else expect(insertReference).toHaveBeenCalledExactlyOnceWith(ref, { start: 2, end: 3, draftRev: 7 }, '\n\n示例')
+  })
+
   it('异步确认期间草稿变化时停止插入，不覆盖用户的新内容', async () => {
     const value = input('原始需求')
     const result = await insertTeamReference(value.target, TEST_TEAMS[0], '示例', undefined, 'en', async () => {
@@ -50,13 +85,11 @@ describe('选择专家时自动填入任务示例', () => {
   it('已有正文选择团队不会覆盖草稿，也不添加默认示例', async () => {
     const value = input('请保留我的需求')
     expect(await insertTeamReference(value.target, TEST_TEAMS[0])).toBe(true)
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
     expect(value.snapshot().draft).toBe('@专家 请保留我的需求')
   })
   it('仅有团队触发词时，选中后仍填入默认示例', async () => {
     const value = input('@产品')
     expect(await insertTeamReference(value.target, TEST_TEAMS[0], undefined, { start: 0, end: 3, draftRev: 4 })).toBe(true)
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
     expect(value.snapshot().draft).toContain(TEST_TEAMS[0].examples[0])
   })
   it('名称前缀排在简介子串之前，支持全角与多关键词', () => {
@@ -98,50 +131,16 @@ describe('选择专家时自动填入任务示例', () => {
     expect(insertExpertReference(value.target, reference, '示例任务', { start: 0, end: 3, draftRev: 3 })).toBe(false)
     expect(value.snapshot().draft).toBe('@UX')
   })
-  it('键盘选择等待宿主外层编辑事务提交，再按新坐标填入示例', async () => {
+  it('键盘选择时引用和示例只产生一次修订', () => {
     const value = input('@UX')
-    const target = { ...value.target, insertReference: (ref: typeof reference, span: TokenSpan) => {
-      // 外层键盘事务返回后才排入宿主提交，早于它的微任务会读到旧草稿。
-      queueMicrotask(() => { queueMicrotask(() => { value.target.insertReference(ref, span) }) })
-      return true
-    } }
-    expect(insertExpertReference(target, reference, '示例任务', { start: 0, end: 3, draftRev: 4 })).toBe(true)
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
-    expect(value.snapshot().draft).toBe('@专家 \n\n示例任务')
+    expect(insertExpertReference(value.target, reference, '示例任务', { start: 0, end: 3, draftRev: 4 })).toBe(true)
+    expect(value.snapshot()).toMatchObject({ draft: '@专家 \n\n示例任务', draftRev: 5 })
   })
-  it('键盘引用提交后若草稿已清空，不把旧专家示例写入新草稿', async () => {
-    vi.useFakeTimers()
-    try {
-      const value = input('@UX')
-      const target = { ...value.target, insertReference: (ref: typeof reference, span: TokenSpan) => {
-        queueMicrotask(() => { queueMicrotask(() => { value.target.insertReference(ref, span) }) })
-        return true
-      } }
-      expect(insertExpertReference(target, reference, '旧专家示例', { start: 0, end: 3, draftRev: 4 })).toBe(true)
-      await Promise.resolve(); await Promise.resolve()
-      const selected = value.snapshot()
-      value.target.insertText?.('', { start: 0, end: expertDetectText(selected).length, draftRev: selected.draftRev })
-      await vi.runAllTimersAsync()
-      expect(value.snapshot().draft).toBe('')
-    } finally { vi.useRealTimers() }
-  })
-  it('团队示例追加前若草稿已变化，保留新正文并报告追加未完成', async () => {
+  it('编辑器拒绝团队选择时正文和示例都不变', async () => {
     const value = input('原始正文')
-    const target = { ...value.target, insertReference: (...args: Parameters<ReferenceInsertionTarget['insertReference']>) => {
-      const inserted = value.target.insertReference(...args)
-      const selected = value.snapshot()
-      value.target.insertText?.('新的任务', { start: 0, end: expertDetectText(selected).length, draftRev: selected.draftRev })
-      return inserted
-    } }
-    expect(await insertTeamReference(target, TEST_TEAMS[0], '旧团队示例', undefined, 'zh', async () => true)).toBe(true)
-    expect({ draft: value.snapshot().draft, notices: value.notices }).toMatchInlineSnapshot(`
-      {
-        "draft": "新的任务",
-        "notices": [
-          "示例追加失败，草稿已保留。",
-        ],
-      }
-    `)
+    const target = { ...value.target, insertReference: () => false }
+    expect(await insertTeamReference(target, TEST_TEAMS[0], '示例', undefined, 'zh', async () => true)).toBe(false)
+    expect(value.snapshot()).toMatchObject({ draft: '原始正文', draftRev: 4 })
   })
   it('完成团队选择前写入已确认的示例，不留下延迟的草稿修改', async () => {
     const value = input('保留原始正文')
@@ -154,25 +153,5 @@ describe('选择专家时自动填入任务示例', () => {
     expect(await insertTeamReference(value.target, TEST_TEAMS[0], '团队示例', undefined, 'zh', async () => false)).toBe(true)
     expect(value.snapshot().draft).toBe('@专家 原始正文')
     expect(value.notices).toEqual([])
-  })
-  it.each(['rejected', 'throws'] as const)('团队示例追加 %s 时保留正文和已选择的团队并提示', async (failure) => {
-    const value = input('原始正文', failure === 'rejected')
-    const target = failure === 'throws' ? { ...value.target, insertText: () => { throw new Error('宿主事件失败') } } : value.target
-    expect(await insertTeamReference(target, TEST_TEAMS[0], '团队示例', undefined, 'zh', async () => true)).toBe(true)
-    expect(value.snapshot().draft).toBe('@专家 原始正文')
-    expect(value.notices).toEqual(['示例追加失败，草稿已保留。'])
-  })
-  it('示例写入失败时保留已成功插入的标签并提示，不要求重复选专家', () => {
-    const value = input('', true)
-    expect(insertExpertReference(value.target, reference, '示例任务', undefined, '示例未填入')).toBe(true)
-    expect(value.snapshot().draft).toBe('@专家 ')
-    expect(value.notices).toEqual(['示例未填入'])
-  })
-  it('正文插入事件抛错仍反馈为示例失败，保留成功的专家选择', () => {
-    const value = input('')
-    const target = { ...value.target, insertText: () => { throw new Error('宿主事件失败') } }
-    expect(insertExpertReference(target, reference, '示例任务', undefined, '示例未填入')).toBe(true)
-    expect(value.snapshot().draft).toBe('@专家 ')
-    expect(value.notices).toEqual(['示例未填入'])
   })
 })

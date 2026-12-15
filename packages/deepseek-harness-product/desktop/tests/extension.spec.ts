@@ -1,7 +1,7 @@
-import type { BrowserWindow } from 'electron'
+import { shell, type BrowserWindow } from 'electron'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
-import type { ProductBridgeOptions } from '@deepseek-harness/product/bridge'
+import { ModelAccessUnavailableError, type ProductBridgeOptions } from '@deepseek-harness/product/bridge'
 import type { ProductSession } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
@@ -14,7 +14,7 @@ const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek
   invokeRuntime: vi.fn(async (..._args: unknown[]): Promise<unknown> => []),
   dialog: vi.fn(async (..._args: unknown[]) => ({ response: 0 })), quit: vi.fn(),
   companyContent: vi.fn(async () => null),
-  bootstrap: vi.fn(async () => ({ modelApiKey: 'model-key', endpoints: { litellm: 'https://example.test/v1' }, models: ['deepseek-v4-flash', 'gpt-example'] })),
+  bootstrap: vi.fn(async () => ({ modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['deepseek-v4-flash', 'gpt-example'] })),
   dispose: vi.fn(),
   libraryPrepare: vi.fn(async () => {}), libraryClose: vi.fn(async () => {}), writeFile: vi.fn(), removeFile: vi.fn(),
   readFile: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock('../src/library-files.ts', () => ({ LibraryFiles: class {
 vi.mock('@deepseek-harness/product/dingtalk-auth', async original => ({
   ...await original<typeof import('@deepseek-harness/product/dingtalk-auth')>(), ensureDingTalkSession: fixture.authenticate,
 }))
-vi.mock('@deepseek-harness/product/bridge', () => ({ DeepSeekHarnessProductBridge: class {
+vi.mock('@deepseek-harness/product/bridge', () => ({ ModelAccessUnavailableError: class extends Error {}, DeepSeekHarnessProductBridge: class {
   constructor(options: ProductBridgeOptions) { fixture.bridgeOptions(options) }
   dispose = fixture.dispose; invoke = fixture.invoke; invokeRuntime = fixture.invokeRuntime
   getSession = () => fixture.session
@@ -171,6 +171,38 @@ it('releases remaining resources and joins in-flight requests before reporting c
   }
   expect(await closing).toBeInstanceOf(AggregateError)
   expect(await closing).toMatchObject({ errors: [bridgeFailure, filesFailure] })
+})
+
+it('does not open a late direct authorization after cancellation', async () => {
+  const caller = new AbortController()
+  fixture.invoke.mockImplementationOnce(async () => {
+    caller.abort(new Error('View closed'))
+    return { state: 'state-12345678', authorizationUrl: 'https://login.test/' }
+  })
+  vi.mocked(shell.openExternal).mockClear()
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  try {
+    await expect(extension.invoke('auth.beginDingTalk', undefined, caller.signal)).rejects.toThrow('View closed')
+    expect(shell.openExternal).not.toHaveBeenCalled()
+  } finally { await extension.close() }
+})
+
+it('stops shared browser authorization on sign-out and permits another login', async () => {
+  const entered = Promise.withResolvers<void>()
+  fixture.authenticate.mockImplementationOnce(async (_bridge, _open, options) => {
+    const signal = options!.signal!
+    entered.resolve()
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  })
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  try {
+    const stopped = expect(extension.invoke('auth.ensureDingTalk')).rejects.toThrow('cancelled by sign-out')
+    await entered.promise
+    await extension.invoke('auth.signOut')
+    await stopped
+    await extension.invoke('auth.ensureDingTalk')
+    expect(fixture.authenticate).toHaveBeenCalledTimes(2)
+  } finally { await extension.close() }
 })
 
 it('cancels a shared sign-in only after its last caller cancels and allows a new attempt', async () => {
@@ -293,6 +325,18 @@ it('exits without writing inference configuration when startup retry is declined
     expect(fixture.quit).toHaveBeenCalledOnce()
     expect(fixture.bootstrap).not.toHaveBeenCalled()
     expect(fixture.writeFile).not.toHaveBeenCalled()
+  } finally { await extension.close() }
+})
+
+it('offers a retry after the administrator assigns model access', async () => {
+  fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError('当前账号未开通模型访问'))
+  fixture.dialog.mockResolvedValueOnce({ response: 0 })
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  try {
+    await expect(extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' }))
+      .resolves.toMatchObject({ DSH_PRODUCT_MODEL_API_KEY: 'model-key' })
+    expect(JSON.stringify(fixture.dialog.mock.calls)).toContain('绑定个人密钥')
+    expect(fixture.bootstrap).toHaveBeenCalledTimes(2)
   } finally { await extension.close() }
 })
 
@@ -507,7 +551,7 @@ it.each(['bootstrap', 'company'] as const)('does not publish another employee\'s
   const release = Promise.withResolvers<undefined>()
   if (phase === 'bootstrap') fixture.bootstrap.mockImplementationOnce(async () => {
     entered.resolve(undefined); await release.promise
-    return { modelApiKey: 'model-key', endpoints: { litellm: 'https://example.test/v1' }, models: ['deepseek-v4-flash', 'gpt-example'] }
+    return { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['deepseek-v4-flash', 'gpt-example'] }
   })
   else fixture.companyPrepare.mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
@@ -621,12 +665,34 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
   }
 })
 
+it('does not focus the login window or launch a browser after shutdown during navigation', async () => {
+  const loading = Promise.withResolvers<void>()
+  const loaded = Promise.withResolvers<void>()
+  const window = { loadURL: () => { loading.resolve(); return loaded.promise }, isDestroyed: () => false,
+    isMinimized: () => false, show: vi.fn(), focus: vi.fn() }
+  fixture.authenticate.mockImplementation(async (_bridge, open, options) => {
+    await open('https://example.test/authorize', options!.signal!)
+    return fixture.session
+  })
+  vi.mocked(shell.openExternal).mockClear()
+  const extension = createExtension({ getWindow: () => window as unknown as BrowserWindow,
+    isQuitting: () => false, requestHost: async () => ({}) })
+  const prepared = extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
+  await loading.promise
+  const closing = extension.close()
+  loaded.resolve()
+  await Promise.all([prepared, closing])
+  expect(window.show).not.toHaveBeenCalled()
+  expect(window.focus).not.toHaveBeenCalled()
+  expect(shell.openExternal).not.toHaveBeenCalled()
+})
+
 it('shows the shared startup page and never navigates away from an existing workspace for reauthorization', async () => {
   const window = { loadURL: vi.fn(async (_url: string) => {}), isDestroyed: () => false,
     isMinimized: () => false, show: vi.fn(), focus: vi.fn() }
   const browserWindow: Partial<BrowserWindow> = window
-  fixture.authenticate.mockImplementation(async (_bridge, open) => {
-    await open('https://example.test/authorize')
+  fixture.authenticate.mockImplementation(async (_bridge, open, options) => {
+    await open('https://example.test/authorize', options!.signal!)
     return fixture.session
   })
   const extension = createExtension({ getWindow: () => browserWindow as BrowserWindow,

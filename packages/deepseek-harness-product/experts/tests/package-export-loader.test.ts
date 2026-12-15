@@ -1,4 +1,5 @@
 /** Complete AgentSpec exports retain the selected source and immutable company version. */
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -70,6 +71,7 @@ async function fixture(locale = 'en') {
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }, { ns: 'locale', value: { preference: locale } }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools,

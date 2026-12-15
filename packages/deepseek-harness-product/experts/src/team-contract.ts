@@ -16,6 +16,14 @@ export const teamSnapshotSchema = z.object({
 })
 /** Validated team catalog and enabled membership at one revision. */
 export type TeamSnapshot = z.infer<typeof teamSnapshotSchema>
+
+/** Resolve an eligible member without substituting a different expert version. */
+export function findTeamMember<T extends { slug: string; conflict?: boolean; teamMember?: boolean }>(
+  team: Pick<ExpertTeam, 'company'>, experts: readonly T[], slug: string,
+): T | undefined {
+  return experts.find(expert => expert.slug === slug && !expert.conflict && (!expert.teamMember || team.company === true))
+}
+
 /** Check whether every member has a complete fixed version reference.
  * @param team Saved team, including any references awaiting explicit reselection.
  * @returns False for missing or invalidated references; valid older versions remain accepted.

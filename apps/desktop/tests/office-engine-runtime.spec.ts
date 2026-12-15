@@ -49,7 +49,7 @@ describe('Desktop Office engine recovery', () => {
 
   it('rejects a selected engine without a declared package version', async () => {
     const modules = await modulesWithOfficeManifest({
-      '@deepseek-ai/libreoffice-kit-wasm': 12,
+      '@deepseek-ai/libreoffice-kit-linux-x64-glibc': 12,
     })
     expect(() => resolveDesktopOfficeEngine(modules, { platform: 'linux', arch: 'x64' }))
       .toThrow(/has no declared version/u)

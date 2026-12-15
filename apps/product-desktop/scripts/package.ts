@@ -29,7 +29,7 @@ const packageAction = async (environment: NodeJS.ProcessEnv) => {
   if (target === 'mac-arm64' && process.platform === 'darwin' && !invocation.check) {
     const options = { cwd: root, stdio: 'inherit', env: environment } as const
     const scratch = mkdtempSync(join(evidenceRoot, 'cua-helper-'))
-    const provider = join(root, 'packages/experimental/cua-macos')
+    const provider = join(root, 'packages/computer-use/cua-macos')
     const native = join(provider, 'native')
     const bin = join(native, 'bin')
     try {

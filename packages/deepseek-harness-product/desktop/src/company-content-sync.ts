@@ -28,6 +28,7 @@ export class CompanyContentSync {
   private pending: Promise<void> | undefined
   private lastChecked = -Infinity
   private readonly queues = new Map<string, Promise<unknown>>()
+  private readonly versions = new Map<string, { controller: AbortController; pending: Promise<string>; readers: number }>()
 
   constructor(private readonly options: {
     root: string
@@ -68,13 +69,32 @@ export class CompanyContentSync {
    * @param signal - Caller cancellation, combined with this employee's lifecycle.
    * @returns Verified immutable package root, downloading a missing version through employee authentication.
    */
-  expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string> {
-    const control = signal === undefined ? this.lifecycle.signal : AbortSignal.any([signal, this.lifecycle.signal])
-    return this.track(async () => {
-      const ref = { resourceKey: 'experts/' + slug, version: contentPackageVersion(sha256), sha256 }
-      const { roots } = await installCompanyResource(this.options.root, this.options.employeeId, ref, this.options.loadResource, control)
-      return join(roots.expertsRoot, slug)
-    })
+  async expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
+    this.lifecycle.signal.throwIfAborted()
+    const key = JSON.stringify([slug, sha256])
+    let read = this.versions.get(key)
+    if (!read) {
+      const controller = new AbortController()
+      const control = AbortSignal.any([controller.signal, this.lifecycle.signal])
+      const pending = this.track(async () => {
+        const ref = { resourceKey: 'experts/' + slug, version: contentPackageVersion(sha256), sha256 }
+        const { roots } = await installCompanyResource(this.options.root, this.options.employeeId, ref, this.options.loadResource, control)
+        return join(roots.expertsRoot, slug)
+      })
+      read = { pending, controller, readers: 0 }
+      this.versions.set(key, read)
+      const release = () => { if (this.versions.get(key) === read) this.versions.delete(key) }
+      void pending.then(release, release)
+    }
+    read.readers++
+    try { return await waitForCompanyContent(read.pending, signal) }
+    finally {
+      if (--read.readers === 0 && this.versions.get(key) === read) {
+        this.versions.delete(key)
+        read.controller.abort(signal?.reason)
+      }
+    }
   }
 
   /** Check once per configured monotonic interval; concurrent catalog requests share work.

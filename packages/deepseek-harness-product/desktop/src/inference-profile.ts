@@ -12,7 +12,7 @@ export function inferenceProfile(bootstrap: ProductRuntimeBootstrap, defaultPlug
   const gateway = generic.length > 0 ? [{
     id: 'llm-pi-ai-product-gateway', name: '@deepseek-ai/dsh-llm-pi-ai/provider',
     config: { provider: 'product-gateway', displayName: 'Enterprise models', api: 'openai-completions',
-      apiKeyEnv: COMPANY_MODEL_KEY, baseURL: bootstrap.endpoints.litellm,
+      apiKeyEnv: COMPANY_MODEL_KEY, baseURL: bootstrap.modelBaseURL,
       models: generic.map(id => ({ id, name: id })) },
   }] : []
   return [
@@ -20,6 +20,6 @@ export function inferenceProfile(bootstrap: ProductRuntimeBootstrap, defaultPlug
     { id: 'ui-settings-account', disabled: true },
     { id: 'ui-account-notifications', disabled: true },
     { insert: [...gateway, { id: 'product-inference-default', name: defaultPlugin,
-      config: { baseURL: bootstrap.endpoints.litellm, models: bootstrap.models } }] },
+      config: { baseURL: bootstrap.modelBaseURL, models: bootstrap.models } }] },
   ]
 }

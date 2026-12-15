@@ -51,5 +51,5 @@ it('starts a fresh OAuth flow after the saved session is explicitly rejected', a
   const open = vi.fn(async () => {})
   await expect(ensureDingTalkSession({ getSession: () => ({ authenticated }), invoke }, open, { pollMs: 0 }))
     .resolves.toEqual({ authenticated: true })
-  expect(open).toHaveBeenCalledWith('https://login.test/')
+  expect(open).toHaveBeenCalledWith('https://login.test/', expect.any(AbortSignal))
 })

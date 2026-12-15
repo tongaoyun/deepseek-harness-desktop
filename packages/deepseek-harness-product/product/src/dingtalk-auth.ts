@@ -1,5 +1,6 @@
 import type { ProductSession } from './protocol.ts'
 import { DeepSeekHarnessApiError } from './http-client.ts'
+import { waitForProductOperation } from './operation.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 
 /** Product bridge operations required by the DingTalk OAuth flow. */
@@ -26,7 +27,11 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function authorization(value: unknown): DingTalkAuthorization {
+/** Validate the OAuth state and normalize the browser URL before either desktop flow uses it.
+ * @param value Authorization response from the product server.
+ * @returns Only the fields needed for opening and polling the authorization.
+ */
+export function parseDingTalkAuthorization(value: unknown): DingTalkAuthorization {
   if (!record(value) || typeof value.state !== 'string' || value.state.length < 8
     || typeof value.authorizationUrl !== 'string') throw new Error('deepseek-harness DingTalk: invalid authorization response')
   const url = new URL(value.authorizationUrl)
@@ -37,13 +42,13 @@ function authorization(value: unknown): DingTalkAuthorization {
 /**
  * Refresh an existing enterprise session or complete one browser-based OAuth attempt.
  * @param bridge - Product bridge used for session refresh and OAuth polling.
- * @param openExternal - System-browser opener for the authorization URL.
+ * @param openExternal - Check the attempt signal after navigation and before opening the browser.
  * @param options - Complete sign-in timeout, polling interval and caller cancellation.
  * @returns The authenticated employee session.
  */
 export async function ensureDingTalkSession(
   bridge: DingTalkAuthInvoker,
-  openExternal: (url: string) => Promise<void>,
+  openExternal: (url: string, signal: AbortSignal) => Promise<void>,
   options: { readonly timeoutMs?: number; readonly pollMs?: number; readonly signal?: AbortSignal } = {},
 ): Promise<ProductSession> {
   options.signal?.throwIfAborted()
@@ -60,9 +65,8 @@ export async function ensureDingTalkSession(
     }
     signal.throwIfAborted()
     if (bridge.getSession().authenticated) return bridge.getSession()
-    const attempt = authorization(await bridge.invoke('auth.beginDingTalk', undefined, signal))
-    signal.throwIfAborted()
-    await openExternal(attempt.authorizationUrl)
+    const attempt = parseDingTalkAuthorization(await bridge.invoke('auth.beginDingTalk', undefined, signal))
+    await waitForProductOperation(() => openExternal(attempt.authorizationUrl, signal), signal)
     for (;;) {
       await delay(options.pollMs ?? 1_500, undefined, { signal })
       const poll = await bridge.invoke('auth.pollDingTalk', { state: attempt.state }, signal)

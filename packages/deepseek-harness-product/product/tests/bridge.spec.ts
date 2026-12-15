@@ -136,26 +136,42 @@ describe('DeepSeekHarnessProductBridge', () => {
     expect(calls).toEqual(['auth.refresh'])
   })
 
-  it('keeps inference credentials on the main-process bootstrap boundary', async () => {
+  it.each([
+    { sub2api: 'https://MODELS.example.test/' },
+    { sub2api: 'https://MODELS.example.test', litellm: 'https://old.example.test/v1' },
+    { sub2api: 'https://MODELS.example.test/v1' },
+    { sub2api: 'https://MODELS.example.test/v1', litellm: 'https://old.example.test/v1' },
+  ])('keeps inference credentials on the main-process bootstrap boundary: %j', async endpoints => {
     const bridge = new DeepSeekHarnessProductBridge({
       serverUrl: 'https://deepseek-harness.test',
       sessionToken: 'employee-session',
       fetch: () => Promise.resolve(Response.json({ success: true, data: {
-        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://MODELS.example.test/v1' }, models: ['deepseek-v4-pro'],
+        modelApiKey: 'virtual-key', endpoints, models: ['deepseek-v4-pro'],
       } })),
     })
     await expect(bridge.loadRuntimeBootstrap()).resolves.toEqual({
-      modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'],
+      modelApiKey: 'virtual-key', modelBaseURL: 'https://models.example.test/v1', models: ['deepseek-v4-pro'],
     })
     await bridge.dispose()
   })
 
-  it.each([{ models: [] }, { models: [''] }, { models: ['deepseek-v4-flash', 'deepseek-v4-flash'] },
+  it('reports missing model access separately from invalid configuration', async () => {
+    const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
+      fetch: () => Promise.resolve(Response.json({ success: true, data: {
+        modelApiKey: '', endpoints: { sub2api: 'https://models.example.test/v1' }, models: ['chat'],
+      } })),
+    })
+    await expect(bridge.loadRuntimeBootstrap()).rejects.toThrow('当前账号未开通模型访问')
+    await bridge.dispose()
+  })
+
+  it.each([{ endpoints: { litellm: 'https://old.example.test/v1' } }, { endpoints: { sub2api: null } },
+    { models: [] }, { models: [''] }, { models: ['duplicate', 'duplicate'] },
     { models: ['model\nforged'] }, { models: [' model'] }, { models: ['model\u00a0'] },
     { modelApiKey: 'key\nforged' }])('rejects malformed inference configuration: %j', async (input) => {
     const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
       fetch: () => Promise.resolve(Response.json({ success: true, data: {
-        modelApiKey: 'virtual-key', endpoints: { litellm: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'], ...input,
+        modelApiKey: 'virtual-key', endpoints: { sub2api: 'https://models.example.test/v1' }, models: ['deepseek-v4-pro'], ...input,
       } })),
     })
     await expect(bridge.loadRuntimeBootstrap()).rejects.toThrow('invalid runtime bootstrap')
@@ -164,10 +180,10 @@ describe('DeepSeekHarnessProductBridge', () => {
 
   it.each(['file:///private/model', 'https://user:secret@models.example.test/v1',
     'https://models.example.test/v1?key=secret', 'https://models.example.test/v1#private'])(
-    'rejects an inference endpoint outside the company URL policy: %s', async (litellm) => {
+    'rejects an inference endpoint outside the company URL policy: %s', async (sub2api) => {
       const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
         fetch: () => Promise.resolve(Response.json({ success: true, data: {
-          modelApiKey: 'virtual-key', endpoints: { litellm }, models: ['deepseek-v4-pro'],
+          modelApiKey: 'virtual-key', endpoints: { sub2api }, models: ['deepseek-v4-pro'],
         } })),
       })
       try { await expect(bridge.loadRuntimeBootstrap()).rejects.toThrow('invalid inference endpoint') }

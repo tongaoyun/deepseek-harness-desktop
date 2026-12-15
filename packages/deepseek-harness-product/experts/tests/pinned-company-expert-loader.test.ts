@@ -1,4 +1,5 @@
 /** Personal teams retain their exact company expert package across catalog updates. */
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -42,6 +43,7 @@ it('reads a personal team’s pinned company instructions and resources after th
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools, experts: Experts })

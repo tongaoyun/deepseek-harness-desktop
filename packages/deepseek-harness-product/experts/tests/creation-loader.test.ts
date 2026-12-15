@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -47,6 +48,7 @@ async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly Exp
   const config = join(root, 'cordis.yml')
   await writeFile(config, ['projections', 'agents', 'prompt', 'tools', 'executor', 'approval', 'creation'].map(name => `- name: 'cordis:${name}'`).join('\n') + '\n')
   const context = new Context()
+  await context.plugin(MemorySessionDataService)
   ctx = context
   await context.plugin(Loader)
   Object.assign(context.loader.builtins, {

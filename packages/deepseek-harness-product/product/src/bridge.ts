@@ -1,6 +1,7 @@
 /** Main-process product bridge. It owns credentials and exposes only product methods. */
 
 import { waitForProductOperation } from './operation.ts'
+import { parseDingTalkAuthorization } from './dingtalk-auth.ts'
 import { DeepSeekHarnessApiClient, DeepSeekHarnessApiError } from './http-client.ts'
 import { assertProductMethod, assertProductPayload,
   type LibraryFileMethod, type ProductEvent, type ProductMethod, type ProductRuntimeMethod, type ProductSession } from './protocol.ts'
@@ -12,7 +13,7 @@ import { invokeContentSubmission } from './content-submission-bridge.ts'
 /** Main-process-only inference bootstrap. Secrets in this object never cross the preload bridge. */
 export interface ProductRuntimeBootstrap {
   readonly modelApiKey: string
-  readonly endpoints: { readonly litellm: string }
+  readonly modelBaseURL: string
   readonly models: readonly string[]
 }
 
@@ -20,18 +21,28 @@ const runtimeBootstrapSchema = z.object({
   modelApiKey: z.string().regex(/^[\x21-\x7e]+$/u),
   models: z.array(z.string().regex(/^[^\x00-\x20\x7f]+$/u).refine(model => model.trim() === model))
     .nonempty().refine(models => new Set(models).size === models.length),
-  endpoints: z.object({ litellm: z.string() }),
+  endpoints: z.object({ sub2api: z.string().min(1) }),
 })
 
+export class ModelAccessUnavailableError extends Error {
+  constructor() {
+    super('当前账号未开通模型访问')
+  }
+}
+
 function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
+  if (z.object({ modelApiKey: z.literal('') }).safeParse(value).success) throw new ModelAccessUnavailableError()
   const parsed = runtimeBootstrapSchema.safeParse(value)
   if (!parsed.success) throw new Error('deepseek-harness product: invalid runtime bootstrap')
-  const endpoint = new URL(parsed.data.endpoints.litellm)
+  const { endpoints, modelApiKey, models } = parsed.data
+  const endpoint = new URL(endpoints.sub2api)
   if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== ''
     || endpoint.search !== '' || endpoint.hash !== '') {
     throw new Error('deepseek-harness product: invalid inference endpoint')
   }
-  return { ...parsed.data, endpoints: { litellm: endpoint.href } }
+  // The Messages adapter appends /messages, not /v1/messages.
+  if (endpoint.pathname === '/') endpoint.pathname = '/v1'
+  return { modelApiKey, models, modelBaseURL: endpoint.href }
 }
 
 /** Main-process dependencies used to construct the product bridge. */
@@ -136,8 +147,7 @@ export class DeepSeekHarnessProductBridge {
   private commitSession(session: ProductSession, token: string | undefined, refreshToken: string | undefined,
     establishesEmployee: boolean): void {
     if (this.closed) return
-    this.authorizationAttempt?.controller.abort(new Error('Product employee session changed'))
-    this.authorizationAttempt = undefined
+    this.endAuthorization('Product employee session changed')
     const identityChanged = !session.authenticated || session.employeeId !== this.session.employeeId
     const credentialChanged = this.refreshToken !== refreshToken
     this.session = { ...session }
@@ -174,13 +184,17 @@ export class DeepSeekHarnessProductBridge {
   async dispose(): Promise<void> {
     this.closed = true
     this.identityLifecycle.abort(new Error('Product bridge closed'))
-    this.authorizationAttempt?.controller.abort(new Error('Product bridge closed'))
-    this.authorizationAttempt = undefined
+    this.endAuthorization('Product bridge closed')
     this.listeners.clear()
     this.api?.close()
-    if (this.sessionRefreshTimer !== undefined) clearTimeout(this.sessionRefreshTimer)
-    this.sessionRefreshTimer = undefined
+    this.cancelSessionRefreshTimer()
     await Promise.allSettled([...this.refreshOperations])
+  }
+
+  private endAuthorization(reason: string): void {
+    const attempt = this.authorizationAttempt
+    this.authorizationAttempt = undefined
+    attempt?.controller.abort(new Error(reason))
   }
 
   /** Validate and dispatch one allowlisted product operation.
@@ -197,7 +211,8 @@ export class DeepSeekHarnessProductBridge {
     if (method === 'auth.getSession') return this.session
     if (this.api === undefined) throw new Error('deepseek-harness product: server URL is not configured')
     if (method === 'auth.beginDingTalk') {
-      this.authorizationAttempt?.controller.abort(new Error('DingTalk authorization was superseded'))
+      signal?.throwIfAborted()
+      this.endAuthorization('DingTalk authorization was superseded')
       const controller = new AbortController()
       const lifetime = AbortSignal.any([controller.signal, this.identityLifecycle.signal, ...signal ? [signal] : []])
       lifetime.throwIfAborted()
@@ -205,9 +220,9 @@ export class DeepSeekHarnessProductBridge {
       this.authorizationAttempt = attempt
       const result = await this.api.beginDingTalk<Record<string, unknown>>(lifetime)
       lifetime.throwIfAborted()
-      if (typeof result.state !== 'string' || result.state.length < 8) throw new Error('Invalid DingTalk authorization state')
-      attempt.state = result.state
-      return result
+      const authorization = parseDingTalkAuthorization(result)
+      attempt.state = authorization.state
+      return authorization
     }
     if (method === 'auth.pollDingTalk') {
       const state = input.state
@@ -218,32 +233,25 @@ export class DeepSeekHarnessProductBridge {
       lifetime.throwIfAborted()
       const result = await this.api.pollDingTalk<Record<string, unknown>>(state, lifetime)
       lifetime.throwIfAborted()
+      const status = typeof result.status === 'string' ? result.status : undefined
+      if (status === 'expired' || status === 'invalid') {
+        this.endAuthorization('DingTalk authorization is no longer current')
+        return { status, session: null }
+      }
       const session = result.session
-      if (typeof session !== 'object' || session === null || Array.isArray(session)) {
-        return { status: typeof result.status === 'string' ? result.status : undefined, session: null }
+      if ((status !== 'authorized' && status !== 'completed') || typeof session !== 'object' || session === null || Array.isArray(session)) {
+        return { status, session: null }
       }
       const receipt = employeeSessionReceipt(session)
       this.setSession(receipt.session, receipt.token, receipt.refreshToken)
-      return { status: typeof result.status === 'string' ? result.status : undefined,
-        session: this.session.authenticated ? this.getSession() : null }
+      return { status, session: this.session.authenticated ? this.getSession() : null }
     }
     if (method === 'auth.signOut') {
       await waitForProductOperation(() => this.signOutEmployee(), signal)
       return this.session
     }
     if (method === 'auth.refresh') {
-      const lifetime = AbortSignal.any([this.identityLifecycle.signal, ...signal ? [signal] : []])
-      lifetime.throwIfAborted()
-      try { await waitForProductOperation(() => this.refreshEmployeeSession(), lifetime) }
-      catch (error) {
-        signal?.throwIfAborted()
-        if (!this.getSession().authenticated) {
-          throw new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'Employee login has expired')
-        }
-        throw error
-      }
-      lifetime.throwIfAborted()
-      return this.session
+      return this.waitForRefresh(signal)
     }
     return this.withEmployeeSession(signal, lifetime => this.invokeAuthenticated(method, input, lifetime))
   }
@@ -289,6 +297,7 @@ export class DeepSeekHarnessProductBridge {
   }
 
   private signOutEmployee(): Promise<void> {
+    this.endAuthorization('DingTalk sign-in cancelled by sign-out')
     if (this.sessionSignOut) return this.sessionSignOut
     const token = this.refreshToken
     const lifetime = this.identityLifecycle.signal
@@ -319,6 +328,21 @@ export class DeepSeekHarnessProductBridge {
     if (remaining <= SESSION_REFRESH_LEAD_SECONDS) await this.refreshEmployeeSession()
   }
 
+  private async waitForRefresh(signal?: AbortSignal): Promise<ProductSession> {
+    const lifetime = AbortSignal.any([this.identityLifecycle.signal, ...signal ? [signal] : []])
+    lifetime.throwIfAborted()
+    try { await waitForProductOperation(() => this.refreshEmployeeSession(), lifetime) }
+    catch (error) {
+      signal?.throwIfAborted()
+      if (!this.getSession().authenticated) {
+        throw new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'Employee login has expired')
+      }
+      throw error
+    }
+    lifetime.throwIfAborted()
+    return this.session
+  }
+
   private refreshEmployeeSession(): Promise<void> {
     if (this.sessionRefresh !== undefined) return this.sessionRefresh
     if (this.api === undefined || !this.session.authenticated || this.refreshToken === undefined) {
@@ -338,7 +362,7 @@ export class DeepSeekHarnessProductBridge {
     }).catch((error: unknown) => {
       if (!refreshLifetime.aborted && this.sessionToken === tokenBeforeRefresh) {
         this.handleAuthenticationFailure(error)
-        if (this.session.authenticated) this.scheduleSessionRefreshRetry()
+        if (this.session.authenticated) this.scheduleSessionRefresh(SESSION_REFRESH_RETRY_SECONDS * 1_000)
       }
       throw error
     }).finally(() => {
@@ -350,24 +374,16 @@ export class DeepSeekHarnessProductBridge {
     return refresh
   }
 
-  private scheduleSessionRefresh(): void {
+  private cancelSessionRefreshTimer(): void {
     if (this.sessionRefreshTimer !== undefined) clearTimeout(this.sessionRefreshTimer)
     this.sessionRefreshTimer = undefined
-    if (this.closed || !this.session.authenticated || this.sessionToken === undefined) return
-    const expiresAt = Number(this.session.expiresAt)
-    if (!Number.isFinite(expiresAt)) return
-    const delay = Math.max(0, (expiresAt - Date.now() / 1_000 - SESSION_REFRESH_LEAD_SECONDS) * 1_000)
-    this.sessionRefreshTimer = setTimeout(() => {
-      this.sessionRefreshTimer = undefined
-      void this.refreshEmployeeSession().catch(() => undefined)
-    }, delay)
-    this.sessionRefreshTimer.unref()
   }
 
-  private scheduleSessionRefreshRetry(): void {
-    if (this.closed) return
-    if (this.sessionRefreshTimer !== undefined) clearTimeout(this.sessionRefreshTimer)
-    const delay = SESSION_REFRESH_RETRY_SECONDS * 1_000
+  private scheduleSessionRefresh(retryDelayMs?: number): void {
+    this.cancelSessionRefreshTimer()
+    if (this.closed || !this.session.authenticated || this.sessionToken === undefined) return
+    const delay = retryDelayMs ?? Math.max(0, (Number(this.session.expiresAt) - SESSION_REFRESH_LEAD_SECONDS) * 1_000 - Date.now())
+    if (!Number.isFinite(delay)) return
     this.sessionRefreshTimer = setTimeout(() => {
       this.sessionRefreshTimer = undefined
       void this.refreshEmployeeSession().catch(() => undefined)
@@ -401,7 +417,7 @@ export class DeepSeekHarnessProductBridge {
       lifetime.throwIfAborted()
       if (this.sessionToken === token && error instanceof DeepSeekHarnessApiError && error.status === 401
         && error.code === 'EMPLOYEE_UNAUTHORIZED') {
-        await this.refreshEmployeeSession()
+        await this.waitForRefresh(signal)
       }
       throw error
     }

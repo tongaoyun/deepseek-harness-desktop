@@ -18,7 +18,7 @@ it.each([false, true])('keeps a failed expert choice stable through a locked ret
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof remote.setEnabled>>>()
   const write = vi.spyOn(remote, 'setEnabled').mockRejectedValueOnce(new Error('Enable unavailable')).mockReturnValueOnce(pending.promise)
   const insert = vi.fn(() => inserted)
-  view.rerender(<AgentsButton remote={remote} cache={cache} insertReference={insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} />)
+  view.rerender(<AgentsButton remote={remote} cache={cache} prepareInsertion={() => insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} />)
   onTestFinished(() => { pending.resolve({ ok: true, value: { enabled: [reviewer.slug], revision: 2 } }) })
   await act(async () => { fireEvent.click(trigger); await cache.catalog.refresh() })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reviewer' } })
@@ -233,7 +233,7 @@ it.each(['available', 'failed'] as const)('does not revive an expert that become
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof remote.setEnabled>>>()
   const write = vi.spyOn(remote, 'setEnabled').mockReturnValueOnce(pending.promise)
   const insert = vi.fn(() => true)
-  view.rerender(<AgentsButton remote={remote} cache={cache} insertReference={insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} />)
+  view.rerender(<AgentsButton remote={remote} cache={cache} prepareInsertion={() => insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} />)
   await act(async () => { fireEvent.click(trigger); await cache.catalog.refresh() })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reviewer' } })
   fireEvent.click(screen.getByRole('button', { name: /评审专家/ }))
@@ -310,7 +310,7 @@ it.each(['close', 'unmount'] as const)('does not enable or insert an expert afte
   const read = vi.spyOn(remote, 'getCatalog').mockReturnValue(pending.promise)
   const write = vi.spyOn(remote, 'setEnabled')
   const insert = vi.fn(() => true)
-  view.rerender(<><AgentsButton remote={remote} cache={cache} insertReference={insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} /><button>Outside</button></>)
+  view.rerender(<><AgentsButton remote={remote} cache={cache} prepareInsertion={() => insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} /><button>Outside</button></>)
   onTestFinished(async () => {
     pending.resolve({ ok: true, value: { experts: [reviewer], enabled: [], revision: 2 } })
     await pending.promise
@@ -338,7 +338,7 @@ it('completes a dispatched enable once after closing without inserting into a la
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof remote.setEnabled>>>()
   const write = vi.spyOn(remote, 'setEnabled').mockReturnValue(pending.promise)
   const insert = vi.fn(() => true)
-  view.rerender(<><AgentsButton remote={remote} cache={cache} insertReference={insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} /><button>Outside</button></>)
+  view.rerender(<><AgentsButton remote={remote} cache={cache} prepareInsertion={() => insert} getActive={() => 'zh'} t={key => dictionary[key] ?? key} /><button>Outside</button></>)
   onTestFinished(async () => {
     pending.resolve({ ok: true, value: { enabled: [reviewer.slug], revision: 3 } })
     await pending.promise

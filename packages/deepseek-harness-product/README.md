@@ -7,6 +7,8 @@ kind: "package-group"
 
 ## 概述
 
+在仓库根目录运行 `pnpm run verify:product`，依次检查上游补丁、仓库和专家包类型、企业产品与相关原生功能回归，再构建 Host、桌面扩展和 Client。打包预检使用 `pnpm run verify:product:source`，平台任务另行构建。仅复跑行为测试使用 `pnpm run test:product`。这些检查不代替真实员工登录、权限撤销、安装和覆盖升级验收。
+
 本包组将公司服务接入 Harness，提供钉钉登录、资料库和专家。对话、执行、审批、文档预览、技能、MCP 及 Session 持久化使用官方能力。
 
 ## 目录

@@ -18,7 +18,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
-import { isUnavailablePreset, presetOptions, readRoster, selectionPresetId } from './settings-store.ts'
+import { presetOptions, readRoster, resolvePresetSelection } from './settings-store.ts'
 import type { AgentPresetOption, RosterPreset } from './settings-store.ts'
 
 /** Hero-chip snapshot. */
@@ -118,21 +118,14 @@ export class AgentPresetSeatController {
     return committed.id
   }
 
-  private shownPreset(id: string | undefined): string {
-    return id === undefined ? '' : selectionPresetId(id, this.presets)
-  }
-
-  private unavailablePreset(id: string | undefined): boolean {
-    return id !== undefined && isUnavailablePreset(id, this.presets)
+  private selection(session: ReturnType<AgentPresetSeatController['currentSession']>) {
+    const actual = this.currentPreset(session)
+    return session === undefined ? { current: this.fallback, currentUnavailable: false } : resolvePresetSelection(actual, this.presets)
   }
 
   private reconcileCurrent(): void {
-    const session = this.currentSession()
-    const actual = this.currentPreset(session)
-    this.set({
-      current: this.staged.id ?? (session === undefined ? this.fallback : this.shownPreset(actual)),
-      currentUnavailable: this.staged.id === undefined && this.unavailablePreset(actual),
-    })
+    const selection = this.selection(this.currentSession())
+    this.set(this.staged.id === undefined ? selection : { current: this.staged.id, currentUnavailable: false })
   }
 
   private refreshMissingPreset(id: string | undefined, force = false): Promise<void> | undefined {
@@ -175,13 +168,21 @@ export class AgentPresetSeatController {
       if (typeof error !== 'object' || error === null) this.set({ error: roster.error })
       return
     }
+    const session = this.currentSession()
+    if (session !== undefined && presetOf(session) === undefined && !this.store.getSnapshot().busy) {
+      const previous = this.committedSelection
+      const preset = await this.readComposed(session.id)
+      if (generation !== this.loadGeneration || this.currentSession()?.id !== session.id) return
+      if (previous === this.committedSelection && !this.store.getSnapshot().busy) {
+        this.committedSelection = preset === undefined ? undefined : { sessionId: session.id, before: undefined, id: preset }
+      }
+    }
     const { presets } = roster.value
     this.presets = presets
     this.rosterLoaded = true
     this.missingPresetReads.clear()
     this.fallback = presets.find(preset => preset.isDefault)?.id ?? presets[0]?.id ?? ''
-    const session = this.currentSession()
-    const actual = this.currentPreset(session)
+    const selection = this.selection(this.currentSession())
     const before = this.store.getSnapshot()
     this.set({
       options: presetOptions(presets, true),
@@ -191,18 +192,28 @@ export class AgentPresetSeatController {
       // an applied stage was consumed — the chip mounts (and loads) only
       // once the flow's session is current, so the reply can arrive after
       // apply() already composed it.
-      current: this.staged.id ?? (before.busy ? before.current : session === undefined ? this.fallback : this.shownPreset(actual)),
+      current: this.staged.id ?? (before.busy ? before.current : selection.current),
       currentUnavailable: before.busy ? before.currentUnavailable
-        : this.staged.id === undefined && this.unavailablePreset(actual),
-      error: typeof error === 'object' ? error : null,
+        : this.staged.id === undefined && selection.currentUnavailable,
+      error: typeof before.error === 'object' ? before.error : null,
       introduce: this.staged.introduce,
     })
     await this.apply()
   }
 
+  /** Resolve the Host composition for a Session without a logged preset. */
+  private async readComposed(sessionId: SessionSummary['id']): Promise<string | undefined> {
+    try {
+      const composed = await this.ctx.remote.agentPresets.composed(sessionId)
+      return composed.ok && composed.value !== null ? composed.value : undefined
+    } catch (_transportFailure) {
+      // The next roster refresh reads it again.
+      return undefined
+    }
+  }
+
   /**
-   * Stage one preset for the next session, applying it immediately when a
-   * blank session is already current.
+   * Commit directly for a selectable started Session; only new Sessions consume a stage.
    *
    * The refusal is stored for the chip's announcement and returned to callers
    * such as Settings that also report the result of their own write.
@@ -211,6 +222,11 @@ export class AgentPresetSeatController {
    */
   async select(id: string): Promise<AgentPresetApplyOutcome> {
     if (this.store.getSnapshot().busy) return UNCHANGED
+    const session = this.currentSession()
+    if (session !== undefined && !session.blank) {
+      if (session.projectionValues?.agentPresetSelectable !== true || this.selection(session).current === id) return UNCHANGED
+      return this.commit(session, id)
+    }
     this.stage(id)
     return await this.apply()
   }
@@ -304,24 +320,25 @@ export class AgentPresetSeatController {
     // Another picker may have staged a newer choice during the roster read.
     if (this.staged.revision !== stageRevision) return UNCHANGED
     if (staged === undefined) {
-      const actual = this.currentPreset(session)
-      const current = session === undefined ? this.fallback : this.shownPreset(actual)
-      const currentUnavailable = this.unavailablePreset(actual)
+      const { current, currentUnavailable } = this.selection(session)
       const shown = this.store.getSnapshot()
       if (current !== shown.current || currentUnavailable !== shown.currentUnavailable) this.set({ current, currentUnavailable })
       return UNCHANGED
     }
     if (session === undefined) return { kind: 'staged' }
-    // A started session's history was produced under its own composition; the
-    // host refuses the swap, so the stage is no longer meaningful.
-    if (!session.blank || this.shownPreset(this.currentPreset(session)) === staged) {
+    // A staged choice belongs to a new session, never an existing conversation.
+    if (!session.blank || this.selection(session).current === staged) {
       this.clearStage()
       this.reconcileCurrent()
       return UNCHANGED
     }
+    this.clearStage()
+    return this.commit(session, staged)
+  }
+
+  private async commit(session: NonNullable<ReturnType<AgentPresetSeatController['currentSession']>>, staged: string): Promise<AgentPresetApplyOutcome> {
     const completion = Promise.withResolvers<undefined>()
     this.pendingSelection = completion.promise
-    this.clearStage()
     const refuse = (reason: string): AgentPresetApplyOutcome => {
       this.set({
         error: { reason, preset: this.store.getSnapshot().options.find(option => option.id === staged) ?? { id: staged } },

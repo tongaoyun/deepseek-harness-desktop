@@ -55,7 +55,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
 
   it('批量 schema 扫描不重新投影设置，语言事件合并刷新并避免同步重入', async () => {
     const ctx = new Context()
-    new SystemPrompt(ctx, { includeHarnessIdentity: false, includeRuntimeContext: false })
+    new SystemPrompt(ctx, SystemPrompt.Config({ includeHarnessIdentity: false, includeRuntimeContext: false }))
     const runtime = new ToolRuntime(ctx)
     await ctx.plugin(NativeExecutor).await()
     let preference = 'en'
@@ -117,7 +117,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
 
   it('同一注册工具在中英切换后刷新模型可见工具与参数说明', async () => {
     const ctx = new Context()
-    const prompt = new SystemPrompt(ctx, { includeHarnessIdentity: false, includeRuntimeContext: false })
+    const prompt = new SystemPrompt(ctx, SystemPrompt.Config({ includeHarnessIdentity: false, includeRuntimeContext: false }))
     const runtime = new ToolRuntime(ctx)
     await ctx.plugin(NativeExecutor).await()
     let locale: 'zh' | 'en' = 'zh'

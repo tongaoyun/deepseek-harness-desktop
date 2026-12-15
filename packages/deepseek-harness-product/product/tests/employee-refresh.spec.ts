@@ -238,6 +238,38 @@ it('clears revoked or expired remembered login only after the server rejects the
   } finally { await bridge.dispose() }
 })
 
+it('detaches a cancelled write after 401 without cancelling the shared refresh or replaying the write', async () => {
+  const started = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<Response>()
+  let writes = 0
+  let rotations = 0
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
+    sessionToken: 'old-access', refreshToken: 'remembered-login',
+    initialSession: { authenticated: true, employeeId: '10001' }, fetch: async input => {
+      if (new Request(input).url.endsWith('/session/refresh')) {
+        rotations++
+        started.resolve()
+        return response.promise
+      }
+      writes++
+      return Response.json({ success: false, errCode: 'EMPLOYEE_UNAUTHORIZED', errMessage: 'Access expired' }, { status: 401 })
+    } })
+  const caller = new AbortController()
+  try {
+    const write = bridge.invoke('library.personal.ensure', {}, caller.signal)
+    await started.promise
+    const live = bridge.invoke('auth.refresh')
+    caller.abort(new Error('View closed'))
+    await expect(write).rejects.toBe(caller.signal.reason)
+    response.resolve(refreshed())
+    await expect(live).resolves.toMatchObject({ authenticated: true, employeeId: '10001' })
+    expect({ writes, rotations }).toEqual({ writes: 1, rotations: 1 })
+  } finally {
+    response.resolve(refreshed())
+    await bridge.dispose()
+  }
+})
+
 it('does not repeat a business write when its access grant is rejected and login refresh succeeds', async () => {
   let writes = 0
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',

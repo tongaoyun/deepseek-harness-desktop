@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>DSH Computer Use Dev</string>
+	<key>CFBundleExecutable</key>
+	<string>dsh-cua-native</string>
+	<key>CFBundleIconFile</key>
+	<string>DSHComputerUse.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.deepseek.harness.computer-use.dev</string>
+	<key>CFBundleName</key>
+	<string>DSH Computer Use Dev</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+</dict>
+</plist>

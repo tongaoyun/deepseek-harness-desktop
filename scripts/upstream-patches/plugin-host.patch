@@ -1,0 +1,907 @@
+diff --git a/packages/api/gateway/src/client/index.ts b/packages/api/gateway/src/client/index.ts
+index 1c16ff3444d40d5dec3719389a59093e9f4cee3a..e03959073f5cec335e42573d14fd128414833177 100644
+--- a/packages/api/gateway/src/client/index.ts
++++ b/packages/api/gateway/src/client/index.ts
+@@ -217,7 +217,12 @@ class ClientRemoteService extends Service implements ClientRemote {
+     const callerCtx = this.ctx
+     const owned = callerCtx.effect(async () => {
+       const dispose = await this.enqueue(() => this.mountContribution(callerCtx, contribution))
+-      return () => this.enqueue(dispose)
++      // Namespace withdrawal can stop consumers that own other Remote mounts.
++      // Start withdrawal in order, then release the queue before draining those consumers.
++      return async () => {
++        const { closing } = await this.enqueue(() => ({ closing: dispose() }))
++        await closing
++      }
+     }, `api-gateway.client.$mount(${JSON.stringify(contribution.package)})`)
+     await owned
+     return async () => { await owned() }
+diff --git a/packages/api/gateway/tests/gateway.client.spec.ts b/packages/api/gateway/tests/gateway.client.spec.ts
+index 6471657692e505f246b8074d42b563b6f9c5f202..1050ca15a243235e89e8a23a10199a063126c2b6 100644
+--- a/packages/api/gateway/tests/gateway.client.spec.ts
++++ b/packages/api/gateway/tests/gateway.client.spec.ts
+@@ -1169,6 +1169,32 @@ describe('Client Typert API', () => {
+     expect(ctx.get('remote.probe')).toBeUndefined()
+   })
+ 
++  it('drains a namespace dependent that owns another Remote contribution', async () => {
++    const ctx = await bench(vi.fn<ConnectionHandle['rpc']['call']>())
++    try {
++      const { scope: _scope, ...direct } = directDescriptor()
++      const dependent = ctx.plugin({
++        inject: ['remote', 'remote.probe'],
++        apply: async (scope: Context) => scope.remote.$mount({
++          package: '@fixture/dependent-namespace',
++          descriptors: [{ ...direct, id: '@fixture/dependent-namespace#nestedProbe/create', namespace: 'nestedProbe' }],
++        }),
++      })
++      const dispose = await ctx.remote.$mount({ package: '@fixture/namespace-owner', descriptors: [direct] })
++      await dependent
++      expect(ctx.get('remote.nestedProbe')).toBeDefined()
++      await dispose()
++      expect(ctx.get('remote.probe')).toBeUndefined()
++      expect(ctx.get('remote.nestedProbe')).toBeUndefined()
++      const restored = await ctx.remote.$mount({ package: '@fixture/namespace-owner', descriptors: [direct] })
++      await dependent
++      expect(ctx.get('remote.nestedProbe')).toBeDefined()
++      await restored()
++    } finally {
++      await ctx.fiber.dispose()
++    }
++  })
++
+   it('unparks a namespace dependent only after its contribution methods exist', async () => {
+     const ctx = await bench(vi.fn<ConnectionHandle['rpc']['call']>())
+     const { scope: _scope, ...direct } = directDescriptor()
+diff --git a/packages/api/remotes/README.i18n.yaml b/packages/api/remotes/README.i18n.yaml
+index ee79b3de036dd6a5aa64807ecc36c796d8bcd94b..c6045fa383273c9435ef8f8ee3cf3e39b36747f3 100644
+--- a/packages/api/remotes/README.i18n.yaml
++++ b/packages/api/remotes/README.i18n.yaml
+@@ -21,8 +21,8 @@
+   en: 1dea001229f8c06a
+   zh: 3acb1fa1c5d24f8c
+ /deepseek-ai-dsh-api-remotes/build-boundary:
+-  en: a73c2b7e1069a750
+-  zh: 5b3f87a9ea29cb14
++  en: 2705742ac5d87e92
++  zh: 2f99018a9ec4ceae
+ /deepseek-ai-dsh-api-remotes/model-experience:
+   en: 6a60ae036c71e76f
+   zh: bf5e86a5ac5b4be4
+diff --git a/packages/api/remotes/README.md b/packages/api/remotes/README.md
+index 029ba4b35f1213a6e2f059ae4d80e855011d0e1f..3611baabbe7f4c0d459197b5ae8c801c4ad30992 100644
+--- a/packages/api/remotes/README.md
++++ b/packages/api/remotes/README.md
+@@ -59,7 +59,7 @@ This package's root `tsconfig.json` is only a solution that references `tsconfig
+ 
+ That exception is not just a `files` entry. The root `tsconfig.base.json` maps `@deepseek-ai/dsh-api-remotes/types` to `src/types.ts` — the source plane, like every other workspace subpath and unlike the generated `/remote` artifacts, which have no `paths` entry and resolve through `exports` to built output. Both faces therefore admit the same allowlist and type projection into their own programs and emit byte-identical `remote-events` and `types` outputs into `lib/types`; the `.tsbuildinfo` files stay independent. No gate enforces the faces' source-file disjointness — `scripts/project-reference-faces.ts` only checks that a reference into a split project names the matching face — so this paragraph records why the double listing is intentional.
+ 
+-The package-local `clientBundle(..., { hostPhase: true })` makes Host tsdown bundle the Host entry and the later Client tsdown bundle only the browser entry. Ordinary Client plugins remain single Client projects and produce both their Node loader entry and browser bundle during Client tsdown; split only when the two source sets require different compiler faces.
++The package-local `clientBundle(..., { hostPhase: true })` makes Host tsdown bundle the Host entry and the later Client tsdown bundle only the browser entry. Generated Remote modules used only by the Client entry are bundled into that browser output and declared in `devDependencies`, without adding them to the Host runtime dependencies. Ordinary Client plugins remain single Client projects and produce both their Node loader entry and browser bundle during Client tsdown; split only when the two source sets require different compiler faces.
+ 
+ <a id="model-experience"></a>
+ ## Model Experience
+diff --git a/packages/api/remotes/README.zh.md b/packages/api/remotes/README.zh.md
+index 76a27248fbf823bca3824d713988dcb3741e4a09..2d1a79eaa4fc44aff8d82ca51507be50b7028187 100644
+--- a/packages/api/remotes/README.zh.md
++++ b/packages/api/remotes/README.zh.md
+@@ -59,7 +59,7 @@ Host entry 为每条 Client 流独立注册一组 allowlist listener 和一个
+ 
+ 这条例外不止是一行 `files`。根 `tsconfig.base.json` 把 `@deepseek-ai/dsh-api-remotes/types` 映射到 `src/types.ts`——**源平面**，与其余所有 workspace 子路径一致，也与生成的 `/remote` 产物相反（后者没有 `paths` 条目，靠 `exports` 命中构建产物）。于是两个 face 都把同一份名单与类型投影收进各自的 program，并向 `lib/types` 发射逐字相同的 `remote-events` 与 `types` 输出；`.tsbuildinfo` 仍各自独立。没有任何门禁强制两个 face 的源文件互不重叠——`scripts/project-reference-faces.ts` 只校验「引用一个 split project 必须指到对应 face」——因此本段记录这次双列为何是有意的。
+ 
+-包内 `clientBundle(..., { hostPhase: true })` 让 Host tsdown 打包 Host 入口，让后续 Client tsdown 只打包 browser 入口。普通 Client 插件仍使用单一 Client project，并在 Client tsdown 阶段一起生成 Node loader 入口和 browser bundle；只有两组源码需要不同 compiler face 时才拆分。
++包内 `clientBundle(..., { hostPhase: true })` 让 Host tsdown 打包 Host 入口，让后续 Client tsdown 只打包 browser 入口。仅由 Client 入口使用的生成 Remote 模块合入浏览器产物，声明在 `devDependencies` 中，不加入 Host 运行时依赖。普通 Client 插件仍使用单一 Client project，并在 Client tsdown 阶段一起生成 Node loader 入口和 browser bundle；只有两组源码需要不同 compiler face 时才拆分。
+ 
+ <a id="model-experience"></a>
+ ## 模型体验
+diff --git a/packages/api/remotes/tests/remote-events.host.spec.ts b/packages/api/remotes/tests/remote-events.host.spec.ts
+index 39f8c9559b8ac0865ec66a4e56b6b0b37e5bc8b5..af80277e6f8ecd311206afc07b4e6a3c685878fe 100644
+--- a/packages/api/remotes/tests/remote-events.host.spec.ts
++++ b/packages/api/remotes/tests/remote-events.host.spec.ts
+@@ -125,6 +125,14 @@ describe('Remote event Host source', () => {
+       },
+     })
+ 
++    ctx.emit('skills/change')
++    for (const stream of [first, second]) {
++      await expect(stream.next()).resolves.toEqual({
++        done: false,
++        value: { event: 'skills/change', args: [] },
++      })
++    }
++
+     emitRaw(ctx, 'schedule/changed', [])
+     await expect(first.next()).resolves.toEqual({
+       done: false,
+diff --git a/packages/api/remotes/tsconfig.client.json b/packages/api/remotes/tsconfig.client.json
+index e05daf49e145f48843ad0f98b65985ff14dd522a..8e665998047861aefe5b597327698ede9b8cb4a4 100644
+--- a/packages/api/remotes/tsconfig.client.json
++++ b/packages/api/remotes/tsconfig.client.json
+@@ -11,8 +11,12 @@
+     "src/types.ts"
+   ],
+   "references": [
+-    { "path": "../../team/agent-team" },
+-    { "path": "../../client/product-analytics/tsconfig.client.json" },
++    {
++      "path": "../../team/agent-team"
++    },
++    {
++      "path": "../../client/product-analytics/tsconfig.client.json"
++    },
+     {
+       "path": "../../../vendor/cordis"
+     },
+@@ -126,6 +130,9 @@
+     },
+     {
+       "path": "../../web/web"
++    },
++    {
++      "path": "../../skill/skill"
+     }
+   ]
+ }
+diff --git a/packages/api/remotes/tsconfig.host.json b/packages/api/remotes/tsconfig.host.json
+index 46ad4a0f24967b19f210c2db01f1a325143cdf87..21af9da9a17ebee9abda09801e49a4481ac1348e 100644
+--- a/packages/api/remotes/tsconfig.host.json
++++ b/packages/api/remotes/tsconfig.host.json
+@@ -97,6 +97,9 @@
+     },
+     {
+       "path": "../../web/web"
++    },
++    {
++      "path": "../../skill/skill"
+     }
+   ]
+ }
+diff --git a/packages/boot/app-boot/package.json b/packages/boot/app-boot/package.json
+index 1a136fbd96fefd0b356ec67ec56667ca67c6d9d1..b034fd139d98f113aa052cd881dcef925d1defad 100644
+--- a/packages/boot/app-boot/package.json
++++ b/packages/boot/app-boot/package.json
+@@ -42,6 +42,7 @@
+     "ajv": "^8.20.0",
+     "node-addon-require-builtin": "^0.1.10",
+     "resolve.exports": "^2.0.3",
++    "yaml": "^2.9.0",
+     "semver": "^7.8.5",
+     "@deepseek-ai/dsh-native-command": "workspace:*"
+   },
+diff --git a/packages/boot/app-boot/src/index.ts b/packages/boot/app-boot/src/index.ts
+index 3e9df70a85d6466134e9ec4b0cfb2265f168100c..dc8b66dbe386f680cc632cd4349186bfd2baa601 100644
+--- a/packages/boot/app-boot/src/index.ts
++++ b/packages/boot/app-boot/src/index.ts
+@@ -22,6 +22,7 @@ import { dshHomePath, dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-path
+ import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+ export { readBundlePatches, readProfilePatches, resolveTelemetryPatch, type ProfileContext, type ProfilePnpmInvocation } from './profile-context.ts'
+ export { sanitizeProfile } from './profile-sanitize.ts'
++export { flattenProfileEntries, parseProfilePatchDocument, removeProfilePatchItem } from './profile-patch-document.ts'
+ export { getDshRuntimeVersion, evaluatePluginCompatibility, pluginCompatibilityWarning, type PluginCompatibility } from './plugin-compatibility.ts'
+ export {
+   PROFILE_COMPATIBILITY_FILENAME, readProfileCompatibility, readProfileVersionExemptions,
+diff --git a/packages/boot/app-boot/src/profile-context.ts b/packages/boot/app-boot/src/profile-context.ts
+index 32e94426fa546fbe9f71be02384ba9d48b1a96bb..eb11b99403e8ceb2d06bd457820815d2d0c7ef4a 100644
+--- a/packages/boot/app-boot/src/profile-context.ts
++++ b/packages/boot/app-boot/src/profile-context.ts
+@@ -73,11 +73,13 @@ export function readBundlePatches(binName: string, context: ProfileContext, init
+  * @throws When a present patch file or any overlay file is missing, unreadable, or not a patch list.
+  */
+ export function readProfilePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
++  const overlays = context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path))
+   const patches = structuredClone([
+     ...readBundlePatches(binName, context, initialProfile),
++    ...overlays.filter(patch => patch.defaults === true),
+     ...(initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? []),
+     ...(loadOptionalPatches(binName, join(context.home, PROFILE_PATCH_FILENAME)) ?? []),
+-    ...context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path)),
++    ...overlays.filter(patch => patch.defaults !== true),
+   ])
+   const telemetryPatch = resolveTelemetryPatch(context.telemetryDisabledEnv,
+     composeEntries([patches]).some(row => row.id === TELEMETRY_ROW_ID))
+diff --git a/packages/boot/app-boot/src/profile-patch-document.ts b/packages/boot/app-boot/src/profile-patch-document.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3174732632ca69d609223b3fa3eb30a1bd05d46b
+--- /dev/null
++++ b/packages/boot/app-boot/src/profile-patch-document.ts
+@@ -0,0 +1,39 @@
++/** Source-preserving operations on an editable profile patch. */
++import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
++import { isNode, isSeq, parseDocument, type Document, type YAMLSeq } from 'yaml'
++
++/** Parse a profile patch for editing without evaluating its Cordis expressions.
++ * @param text YAML source.
++ * @returns The document and its top-level sequence.
++ */
++export function parseProfilePatchDocument(text: string): { document: Document; sequence: YAMLSeq } {
++  const document = parseDocument(text, {
++    customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
++  })
++  if (document.errors[0] !== undefined) throw document.errors[0]
++  if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
++  return { document, sequence: document.contents }
++}
++
++/** Remove one override and preserve the preceding comment, including a file header.
++ * @param document Patch being edited.
++ * @param sequence Top-level sequence in the patch.
++ * @param index Position of the override.
++ */
++export function removeProfilePatchItem(document: Document, sequence: YAMLSeq, index: number): void {
++  const [item] = sequence.items.splice(index, 1)
++  const comment = isNode(item) && item.commentBefore
++  if (!comment) return
++  const next = sequence.items[index]
++  if (isNode(next)) next.commentBefore = next.commentBefore ? `${comment}\n${next.commentBefore}` : comment
++  else if (sequence.items.length === 0) sequence.commentBefore = comment
++  else document.comment = document.comment ? `${comment}\n${document.comment}` : comment
++}
++
++/** Include the nested group entries that profile patches can address.
++ * @param rows Composed profile entries.
++ * @returns Entries in depth-first order.
++ */
++export function flattenProfileEntries(rows: EntryOptions[]): EntryOptions[] {
++  return rows.flatMap(row => [row, ...(row.group && Array.isArray(row.config) ? flattenProfileEntries(row.config as EntryOptions[]) : [])])
++}
+diff --git a/packages/boot/app-boot/tests/profile-resolution.spec.ts b/packages/boot/app-boot/tests/profile-resolution.spec.ts
+index b56d1a17748ec7706538d29d717cb0552999ebe4..8d7d4a5acdad2185672b2d49d3902cdc0e23380e 100644
+--- a/packages/boot/app-boot/tests/profile-resolution.spec.ts
++++ b/packages/boot/app-boot/tests/profile-resolution.spec.ts
+@@ -176,6 +176,32 @@ async function resolutionOf(f: ReturnType<typeof fixture>): Promise<RuntimeResol
+   })
+ }
+ 
++it('canonicalizes Electron file modules while retaining revisions and builtin resolution', async () => {
++  const f = fixture()
++  const parent = pathToFileURL(join(f.profile.dir, 'entry.mjs')).href
++  const revision = pathToFileURL(join(f.installed, 'index.js'))
++  revision.search = '?revision=1'
++  revision.hash = '#fixture'
++  const original = Object.getOwnPropertyDescriptor(process.versions, 'electron')
++  Object.defineProperty(process.versions, 'electron', { configurable: true, value: 'fixture' })
++  let registration: RuntimeInterception | undefined
++  try {
++    registration = installRuntimeInterception(await resolutionOf(f))
++    expect(resolveFrom('@deepseek-ai/dsh-core', parent))
++      .toBe(pathToFileURL(realpathSync.native(join(f.installed, 'index.js'))).href)
++    expect(resolveFrom('node:fs', parent)).toBe('node:fs')
++    expect(resolveFrom(revision.href, parent)).toBe(revision.href)
++    const current = await importFrom('@deepseek-ai/dsh-core', parent)
++    const versioned = await importFrom(revision.href, parent)
++    expect(versioned).not.toBe(current)
++    expect(await importFrom(revision.href, parent)).toBe(versioned)
++  } finally {
++    registration?.dispose()
++    if (original === undefined) Reflect.deleteProperty(process.versions, 'electron')
++    else Object.defineProperty(process.versions, 'electron', original)
++  }
++})
++
+ /**
+  * Ancestor node_modules layers of a profile importer, innermost first:
+  * private (plugin-private), profile (profile node_modules), shared
+diff --git a/packages/boot/plugin-manager/src/index.ts b/packages/boot/plugin-manager/src/index.ts
+index 331ccb0ea1aed8d2f78ee03c7d4ba0d0aef980ff..3812440b998d8daf956a9e3466d2b684008db604 100644
+--- a/packages/boot/plugin-manager/src/index.ts
++++ b/packages/boot/plugin-manager/src/index.ts
+@@ -18,7 +18,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
+ import { readBundleDocument, readBundleImage, type BundleDetailOptions } from './bundle-detail.ts'
+ import { pluginEntryId, readPluginInventory } from '@deepseek-ai/dsh-host-plugin-inventory'
+ import {
+-  readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, composeEntries,
++  readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, composeEntries, flattenProfileEntries,
+   readProfilePatches, bundlePatchPaths,
+   evaluatePluginCompatibility, readProfileCompatibility, readProfileVersionExemptions,
+   setProfileVersionExemption, validatePluginVersionExemption, PROFILE_COMPATIBILITY_FILENAME,
+@@ -34,7 +34,7 @@ import { classifyInstallFailure } from './install-failure.ts'
+ import { officialBundleInstallTarget } from './official-install-target.ts'
+ import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, pinnedGitOrigin, type ParsedInstallSpec } from './install-spec.ts'
+ import { attributeFailure, normalizeRegistry, NPMMIRROR_REGISTRY, registryPlan } from './registry.ts'
+-import { flatten, writePluginEnabled } from './patch.ts'
++import { writePluginEnabled } from './patch.ts'
+ import { incompatiblePlugin, ManagementFailure } from './failure.ts'
+ import { PluginManagerError, readProfileState } from './error.ts'
+ import { installPluginReference } from './plugin-reference.ts'
+@@ -497,7 +497,7 @@ export class PluginManager extends TypertRemoteService {
+    */
+   @Remote
+   async listPlugins(): Promise<PluginInfo[]> {
+-    const rows = readProfileState(() => flatten(composeEntries([readProfilePatches('dsh', this.profile)])))
++    const rows = readProfileState(() => flattenProfileEntries(composeEntries([readProfilePatches('dsh', this.profile)])))
+     const snapshot = await readPluginInventory(this.ctx, (specifier, parentURL) => this.metaOf(specifier, parentURL))
+     return snapshot.entries.map((entry) => {
+       const actual = [...this.ctx.loader.entries()].find(row => row.id === entry.entryId)
+@@ -1274,7 +1274,7 @@ export class PluginManager extends TypertRemoteService {
+       })
+     }
+     const rows: BundleRowInfo[] = []
+-    for (const row of flatten(composeEntries([patches.filter(item => item.insert !== undefined)]))) {
++    for (const row of flattenProfileEntries(composeEntries([patches.filter(item => item.insert !== undefined)]))) {
+       // Group rows are containers without a plugin inventory entry; their children carry the switches.
+       if (typeof row.id !== 'string' || typeof row.name !== 'string' || row.group === true) continue
+       const active = live.get(row.id)
+@@ -1372,7 +1372,7 @@ export class PluginManager extends TypertRemoteService {
+     const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+     if (info?.dsh?.bundle === undefined) return []
+     const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+-    return flatten(composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))]))
++    return flattenProfileEntries(composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))]))
+   }
+ 
+   private protectsManager(name: string): boolean {
+diff --git a/packages/boot/plugin-manager/src/patch.ts b/packages/boot/plugin-manager/src/patch.ts
+index 0dfacb2de6a2faf9d47aa394a321462db71c346d..29004c899e6cfbbc882112a0cc66a868e1bfe14c 100644
+--- a/packages/boot/plugin-manager/src/patch.ts
++++ b/packages/boot/plugin-manager/src/patch.ts
+@@ -1,18 +1,9 @@
+ /** Comment-preserving profile plugin enablement edits and the entry flattening they compare against. */
+ import { readFile } from 'node:fs/promises'
+-import { isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml'
+-import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+-import { composeEntries, loadOptionalPatches, readBundlePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
++import { isMap, isScalar } from 'yaml'
++import { composeEntries, flattenProfileEntries, parseProfilePatchDocument, removeProfilePatchItem, loadOptionalPatches, readBundlePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
+ import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+ 
+-/** Flatten only the groups addressable by the profile's patch composer.
+- * @param rows Composed top-level entries.
+- * @returns Entries in depth-first order.
+- */
+-export function flatten(rows: EntryOptions[]): EntryOptions[] {
+-  return rows.flatMap(row => [row, ...(row.group && Array.isArray(row.config) ? flatten(row.config as EntryOptions[]) : [])])
+-}
+-
+ /** Replace the last matching override or append one after existing insertions. An override that holds only `id` and
+  * `disabled`, without anchors, is removed, or not appended, when the bundle layers and the remaining profile patches
+  * already give the entry the requested literal `disabled` value; home patches and launch overlays are not consulted.
+@@ -31,15 +22,10 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
+     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+     text = '[]\n'
+   }
+-  const document = parseDocument(text, {
+-    customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
+-  })
+-  const error = document.errors[0]
+-  if (error !== undefined) throw error
+-  if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
++  const { document, sequence } = parseProfilePatchDocument(text)
+   const patches = loadOptionalPatches('dsh', filename) ?? []
+   const bundlePatches = readBundlePatches('dsh', profile)
+-  const items = document.contents.items
++  const items = sequence.items
+   const target = items.findLast((item, index) => {
+     if (!isMap(item) || document.getIn([index, 'id']) !== id || item.has('insert')) return false
+     const expectedName = document.getIn([index, 'name'])
+@@ -47,7 +33,8 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
+   })
+   // Compares the entry's own literal `disabled`; a `!!js` value never matches, so its override is kept.
+   const implied = (index: number): boolean => {
+-    const row = flatten(composeEntries([[...bundlePatches, ...patches.toSpliced(index, 1)]])).findLast(entry => entry.id === id)
++    const row = flattenProfileEntries(composeEntries([[...bundlePatches, ...patches.toSpliced(index, 1)]]))
++      .findLast(entry => entry.id === id)
+     return row !== undefined && (row.disabled ?? false) === !enabled
+   }
+   if (isMap(target)) {
+@@ -56,14 +43,7 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
+     const onlySwitch = target.anchor === undefined && target.items.every(pair => isScalar(pair.key) && isScalar(pair.value)
+       && pair.key.anchor === undefined && pair.value.anchor === undefined && (pair.key.value === 'id' || pair.key.value === 'disabled'))
+     if (onlySwitch && implied(index)) {
+-      document.deleteIn([index])
+-      // The comment above the removed override can be the file header, so it moves to the following item, above an
+-      // emptied sequence, or after the remaining items.
+-      const comment = target.commentBefore
+-      const next = items[index]
+-      if (comment && isNode(next)) next.commentBefore = next.commentBefore ? `${comment}\n${next.commentBefore}` : comment
+-      else if (comment && items.length === 0) document.contents.commentBefore = comment
+-      else if (comment) document.comment = document.comment ? `${comment}\n${document.comment}` : comment
++      removeProfilePatchItem(document, sequence, index)
+     } else if (document.getIn([index, 'disabled']) === !enabled) {
+       return false
+     } else {
+diff --git a/packages/client/hmr/src/index.ts b/packages/client/hmr/src/index.ts
+index c07826c6973101ae5414939a2d8fc9eeea7db851..aeac4a87c3ade8ee3f3bf46da58617fa9f06c5d6 100644
+--- a/packages/client/hmr/src/index.ts
++++ b/packages/client/hmr/src/index.ts
+@@ -22,6 +22,7 @@ export const name = 'client-hmr'
+ /** Required service: the client graph. */
+ export const inject = ['clientModules']
+ 
++
+ /** Plugin config, validated by the same-named schemastery schema. */
+ export interface Config {
+   /** Bundle stat-poll interval in milliseconds (default 500, the build-side watcher's polling default). */
+diff --git a/packages/client/modules/src/client/entries.ts b/packages/client/modules/src/client/entries.ts
+index d000667107426c59c44d78a0697175d6741bb1d2..b6ad69e001f205bfb9487a98117a22beee25c17e 100644
+--- a/packages/client/modules/src/client/entries.ts
++++ b/packages/client/modules/src/client/entries.ts
+@@ -170,7 +170,7 @@ export class ClientEntries {
+    */
+   retry(): Promise<void> {
+     const generation = ++this.generation
+-    return this.enqueue(() => this.reconcile(generation))
++    return this.enqueue(() => this.reconcile(generation, true))
+   }
+ 
+   /**
+@@ -279,11 +279,19 @@ export class ClientEntries {
+     this.revisions.set(id, rev)
+   }
+ 
+-  private async reconcile(generation: number): Promise<void> {
++  private async reconcile(generation: number, force = false): Promise<void> {
+     if (!this.current(generation)) return
+     const loader = this.loader
+     if (loader === undefined) throw new Error('client-modules: entries have not started')
+     const manifest = this.desired
++    if (!force && !this.snapshot.syncing && this.snapshot.failures.length === 0
++      && entryTargets(manifest) === entryTargets(this.modules.manifest)
++      && this.managed.size === manifest.plugins.length
++      && manifest.modules.every(row => this.managed.get(row.id)?.fiber?.state === ACTIVE
++        && this.revisions.get(row.id) === row.rev)) {
++      this.index.update(manifest, this.managed.keys())
++      return
++    }
+     this.publish({ syncing: true, failures: [] })
+     const failures: { id: string; message: string }[] = []
+     this.index.update(manifest, this.managed.keys())
+diff --git a/packages/client/tsdown.client.ts b/packages/client/tsdown.client.ts
+index 608ef52b6434205c890fc9cd0b90b19bc5bf2036..f2ddc91309a829ebdd13577212ff20a3b9fe814d 100644
+--- a/packages/client/tsdown.client.ts
++++ b/packages/client/tsdown.client.ts
+@@ -110,7 +110,7 @@ function compiledClientStyle(
+  * Everything else under @deepseek-ai/* is either a module-table entry
+  * (external) or a leak the purity gate rejects.
+  */
+-export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-session-reference\/grammar$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
++export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-(?:native-command|office-kit)\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-session-reference\/grammar$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+ 
+ /**
+  * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below
+diff --git a/packages/client/web/src/boot.ts b/packages/client/web/src/boot.ts
+index d30eb67adf954e4474651b71f5b8560d3cf702a6..248eaaf5eb50ab4fda6b984f5fdf0b28bf494e33 100644
+--- a/packages/client/web/src/boot.ts
++++ b/packages/client/web/src/boot.ts
+@@ -99,7 +99,7 @@ export class AppWebEntry {
+       // know that trap. It installs before the first mount, so the surface the
+       // renderer draws is the one the first frame measures.
+       this.stopDragRecall = installWindowDragRecall({ document: this.container.ownerDocument })
+-      await mountClient(ctx, this.container)
++      await mountClient(ctx, this.container, this.modules.entries)
+     } catch (reason) {
+       console.error(reason)
+       if (onFailure !== undefined) onFailure(reason)
+diff --git a/packages/client/web/src/mount.ts b/packages/client/web/src/mount.ts
+index 4836a92a6d81110d37f738b9fa9d37fe99214db1..703fbdda2a752b5472457a8f1ee1245b466ad733 100644
+--- a/packages/client/web/src/mount.ts
++++ b/packages/client/web/src/mount.ts
+@@ -5,20 +5,40 @@
+  */
+ import type { Context } from '@deepseek-ai/cordis'
+ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
++import type { ClientEntries } from '@deepseek-ai/dsh-client-modules/client'
++import { BootPage } from './boot-page.ts'
+ 
+ /**
+  * Mount the UI renderer into `container` through a dependency fiber on
+- * `uiRenderer`: the mount effect installs when the service is provided and
+- * reinstalls when it is replaced.
++ * `uiRenderer`. Entry reconciliation unmounts the root before plugin teardown
++ * and remounts it after activation; failures remain on the framework-free page.
+  * @param ctx - booted root Context.
+  * @param container - application mount point.
++ * @param entries - Page-owned plugin reconciliation state.
+  * @returns resolves once the dependency fiber exists; with `uiRenderer`
+  * already provided (as after `bootClient`) the mount effect is installed by
+  * then, otherwise it installs when the service arrives.
+  */
+-export async function mountClient(ctx: Context, container: HTMLElement): Promise<void> {
++export async function mountClient(ctx: Context, container: HTMLElement, entries: Pick<ClientEntries, 'state'>): Promise<void> {
+   const mounted = ctx.inject(['uiRenderer'], (scope) => {
+-    scope.effect(() => scope.uiRenderer.mount(container), 'web boot: application mount')
++    scope.effect(() => {
++      let unmount: (() => void) | undefined
++      let page: BootPage | undefined
++      const update = () => {
++        const state = entries.state.getSnapshot()
++        if (state.syncing || state.failures.length > 0) {
++          unmount?.(); unmount = undefined
++          page?.dispose(); page = new BootPage(container)
++          if (state.failures.length > 0) page.fail(state.failures.map(row => `${row.id}: ${row.message}`).join('\n'))
++          return
++        }
++        page?.dispose(); page = undefined
++        unmount ??= scope.uiRenderer.mount(container)
++      }
++      const unsubscribe = entries.state.subscribe(update)
++      try { update() } catch (error) { unsubscribe(); page?.dispose(); throw error }
++      return () => { unsubscribe(); unmount?.(); page?.dispose() }
++    }, 'web boot: application mount')
+   })
+   await mounted
+ }
+diff --git a/packages/client/web/tests/boot.client.spec.ts b/packages/client/web/tests/boot.client.spec.ts
+index ed4b93ee025da3c23c7c5470e5036277567631df..41781be81d30452a81329ec38062e72d77bdace6 100644
+--- a/packages/client/web/tests/boot.client.spec.ts
++++ b/packages/client/web/tests/boot.client.spec.ts
+@@ -312,6 +312,53 @@ describe('plugin activation', () => {
+   })
+ })
+ 
++it('unmounts before a real Loader replaces the Session owner and resumes after activation', async () => {
++  const container = document.createElement('div')
++  document.body.append(container)
++  let modules!: modulesClient.ClientModuleSystem
++  const target = installFacade((options) => {
++    modules = modulesClient.createClientModuleSystem(target, { id: MODULES_ID, exports: moduleFace }, options)
++    return modules
++  })
++  const events: string[] = []
++  let adapterInstalled = false
++  let version = 1
++  const entries: WebBootEntry[] = [
++    { id: MODULES_ID, url: '/modules.js?rev=1', rev: '1' },
++    { id: 'session', url: '/session.js?rev=1', rev: '1' },
++    { id: 'renderer', url: '/renderer.js?rev=1', rev: '1' },
++  ]
++  win.__DSH_BOOT__ = { rev: 'graph', entries,
++    batches: [{ phase: 'application', url: '/application.js', rev: 'batch', entries: entries.map(row => row.id) }] }
++  const session = (): ClientBundleRegistration => ({ id: 'session', factory: () => ({ apply(ctx: Context) {
++    adapterInstalled = true
++    events.push(`session-${version}`)
++    ctx.effect(() => () => { events.push('dispose-session'); adapterInstalled = false })
++  } }) })
++  const entry = new AppWebEntry(container, { loadBundle: async (url) => {
++    if (url.startsWith('/session.js')) { target.load(session()); return }
++    if (url !== '/application.js') throw new Error(`Unexpected bundle ${url}`)
++    target.load(session())
++    target.load({ id: 'renderer', factory: () => ({ apply(ctx: Context) {
++      ctx.reflect.provide('uiRenderer', { mount(element: HTMLElement) {
++        expect(adapterInstalled).toBe(true)
++        events.push('mount')
++        element.textContent = `Session ${version}`
++        return () => { events.push('unmount'); element.replaceChildren() }
++      } })
++    } }) })
++  } })
++  try {
++    await entry.run()
++    expect(container.textContent).toBe('Session 1')
++    version = 2
++    await modules.entries.reload('session', '2')
++    expect(events).toEqual(['session-1', 'mount', 'unmount', 'dispose-session', 'session-2', 'mount'])
++    expect(container.textContent).toBe('Session 2')
++    expect(container.querySelector('[data-dsh-boot]')).toBeNull()
++  } finally { await entry.dispose() }
++})
++
+ it('draws the shared boot page before Host injections and resumes without replacing the document', async () => {
+   const gate = Promise.withResolvers<undefined>()
+   vi.stubGlobal('__DSH_BOOT_READY__', gate)
+diff --git a/packages/client/web/tests/mount.client.spec.ts b/packages/client/web/tests/mount.client.spec.ts
+index fbeb5635bd124f555aa6df7eb586514c18192c02..126a808f5db87affbb9ac5661cf2e619729a7604 100644
+--- a/packages/client/web/tests/mount.client.spec.ts
++++ b/packages/client/web/tests/mount.client.spec.ts
+@@ -2,12 +2,25 @@
+ import { Context } from '@deepseek-ai/cordis'
+ import { describe, expect, it, vi } from 'vitest'
+ import { mountClient } from '../src/mount.ts'
++import type { ClientEntryState } from '@deepseek-ai/dsh-client-modules/client'
+ 
+ /** Provide a fake `uiRenderer` from its own plugin fiber so it can be replaced. */
+ function provideRenderer(ctx: Context, mount: (container: HTMLElement) => () => void) {
+   return ctx.plugin({ apply: (scope: Context) => { scope.reflect.provide('uiRenderer', { mount }) } })
+ }
+ 
++function entryState() {
++  let snapshot: ClientEntryState = { syncing: false, failures: [] }
++  const listeners = new Set<() => void>()
++  return {
++    state: { getSnapshot: () => snapshot, subscribe: (listener: () => void) => {
++      listeners.add(listener); return () => { listeners.delete(listener) }
++    } },
++    publish(value: ClientEntryState) { snapshot = value; for (const listener of listeners) listener() },
++    listeners,
++  }
++}
++
+ describe('mountClient', () => {
+   it('mounts into the container and unmounts when the tree is disposed', async () => {
+     const ctx = new Context()
+@@ -16,7 +29,7 @@ describe('mountClient', () => {
+     provideRenderer(ctx, mount)
+     const container = document.createElement('div')
+ 
+-    await mountClient(ctx, container)
++    await mountClient(ctx, container, entryState())
+ 
+     expect(mount).toHaveBeenCalledExactlyOnceWith(container)
+     expect(unmount).not.toHaveBeenCalled()
+@@ -30,7 +43,7 @@ describe('mountClient', () => {
+     const first = { unmount: vi.fn(), mount: vi.fn(() => first.unmount) }
+     const second = { unmount: vi.fn(), mount: vi.fn(() => second.unmount) }
+ 
+-    await mountClient(ctx, container)
++    await mountClient(ctx, container, entryState())
+     expect(first.mount).not.toHaveBeenCalled()
+ 
+     const renderer = provideRenderer(ctx, first.mount)
+@@ -44,4 +57,33 @@ describe('mountClient', () => {
+     await ctx.fiber.dispose()
+     expect(second.unmount).toHaveBeenCalledOnce()
+   })
++
++  it('unmounts before plugin teardown and recovers after successful activation', async () => {
++    const ctx = new Context()
++    const container = document.createElement('div')
++    const events: string[] = []
++    const entries = entryState()
++    let adapterInstalled = true
++    provideRenderer(ctx, () => {
++      expect(adapterInstalled).toBe(true)
++      events.push('mount')
++      container.textContent = 'ready'
++      return () => { events.push('unmount'); container.textContent = '' }
++    })
++    await mountClient(ctx, container, entries)
++    entries.publish({ syncing: true, failures: [] })
++    expect(events).toEqual(['mount', 'unmount'])
++    adapterInstalled = false
++    expect(container.querySelector('[data-dsh-boot]')).not.toBeNull()
++    entries.publish({ syncing: false, failures: [{ id: 'session', message: 'activation failed' }] })
++    expect(container.textContent).toContain('session: activation failed')
++    expect(events).toEqual(['mount', 'unmount'])
++    entries.publish({ syncing: true, failures: [] })
++    adapterInstalled = true
++    entries.publish({ syncing: false, failures: [] })
++    expect(container.textContent).toBe('ready')
++    expect(events).toEqual(['mount', 'unmount', 'mount'])
++    await ctx.fiber.dispose()
++    expect(entries.listeners.size).toBe(0)
++  })
+ })
+diff --git a/packages/experimental/webworker-runtime/tests/compile/transform-corpus-check.ts b/packages/experimental/webworker-runtime/tests/compile/transform-corpus-check.ts
+index a6bddc585bdaa3218537d756dc7eabe160f4a657..616130b9041aaa406258308be555be1aabdc9f57 100644
+--- a/packages/experimental/webworker-runtime/tests/compile/transform-corpus-check.ts
++++ b/packages/experimental/webworker-runtime/tests/compile/transform-corpus-check.ts
+@@ -33,6 +33,7 @@ const repositoryRoot = fileURLToPath(new URL('../../../../../', import.meta.url)
+ const BASELINE_EXEMPT: ReadonlyMap<string, string> = new Map([
+   ['packages/client/web/lib/index.js', 'imports .css, which bare Node cannot load'],
+   ['packages/test-support/client-runtime/lib/index.js', "needs vitest's internal state"],
++  ['packages/deepseek-harness-product/desktop/lib/index.js', 'requires Electron main-process exports'],
+ ])
+ 
+ let failures = 0
+diff --git a/packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts b/packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts
+index 092cabd0ca6f2a0c91aef053f5e58965145118ac..3404bc206d7862a65c80719dc8d43c1c0d62c29a 100644
+--- a/packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts
++++ b/packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts
+@@ -17,6 +17,31 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
+ import { expect, test, TestRunner } from 'vitest'
+ 
+ const runner = fileURLToPath(new URL('./transform-corpus-check.ts', import.meta.url))
++const root = new URL('../../../../../', import.meta.url)
++
++function runCorpusBundleFixture(bundle: string, source: string) {
++  const script = `
++    import { registerHooks } from 'node:module'
++    const target = ${JSON.stringify(new URL(bundle, root).href)}
++    registerHooks({
++      resolve(specifier, context, nextResolve) {
++        if (specifier === target) return { url: target, shortCircuit: true }
++        return nextResolve(specifier, context)
++      },
++      load(url, context, nextLoad) {
++        if (url === target) {
++          return { format: 'module', shortCircuit: true, source: ${JSON.stringify(source)} }
++        }
++        return nextLoad(url, context)
++      },
++    })
++    process.argv = [process.execPath, 'corpus-classification', ${JSON.stringify(bundle)}]
++    await import(${JSON.stringify(pathToFileURL(runner).href)})
++  `
++  return spawnSync(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '-e', script], {
++    cwd: fileURLToPath(root), encoding: 'utf8', timeout: TestRunner.getCurrentTest()!.timeout,
++  })
++}
+ 
+ test('every built bundle imports under Node', (context) => {
+   const finished = spawnSync(process.execPath, ['--import', 'tsx/esm', runner], { encoding: 'utf8' })
+@@ -40,31 +65,10 @@ test.each([
+   ['packages/client/ui-dockkit/lib/index.js', 'throw', 1, '- UNEXPECTED BASELINE FAILURE packages/client/ui-dockkit/lib/index.js: corpus-negative-control\n'],
+   ['packages/client/ui-dockkit/lib/index.js', 'clean', 0, 'ok=1 baselineExempt=0 unexpectedBaselineFailure=0'],
+ ] as const)('classifies %s when its import does %s', (bundle, mode, status, finding) => {
+-  const root = new URL('../../../../../', import.meta.url)
+   const source = mode === 'clean'
+     ? 'export {}'
+     : 'throw new Error("corpus-negative-control")'
+-  const script = `
+-    import { registerHooks } from 'node:module'
+-    const target = ${JSON.stringify(new URL(bundle, root).href)}
+-    registerHooks({
+-      resolve(specifier, context, nextResolve) {
+-        if (specifier === target) return { url: target, shortCircuit: true }
+-        return nextResolve(specifier, context)
+-      },
+-      load(url, context, nextLoad) {
+-        if (url === target) {
+-          return { format: 'module', shortCircuit: true, source: ${JSON.stringify(source)} }
+-        }
+-        return nextLoad(url, context)
+-      },
+-    })
+-    process.argv = [process.execPath, 'corpus-classification', ${JSON.stringify(bundle)}]
+-    await import(${JSON.stringify(pathToFileURL(runner).href)})
+-  `
+-  const finished = spawnSync(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '-e', script], {
+-    cwd: fileURLToPath(root), encoding: 'utf8', timeout: TestRunner.getCurrentTest()!.timeout,
+-  })
++  const finished = runCorpusBundleFixture(bundle, source)
+   const output = `${finished.stdout}${finished.stderr}`
+   expect(finished.error).toBeUndefined()
+   expect(finished.signal).toBeNull()
+diff --git a/packages/mcp/mcp-client/src/index.ts b/packages/mcp/mcp-client/src/index.ts
+index 332ee5a3b769d5807b7c794002d3324fcfee7001..95db9f80c86f15d57b49a82e90d17f71be9a5eaa 100644
+--- a/packages/mcp/mcp-client/src/index.ts
++++ b/packages/mcp/mcp-client/src/index.ts
+@@ -29,7 +29,7 @@ import type { McpOAuthConfig } from './oauth-options.ts'
+ // Side-effect type import: declaration-merges `ctx.tools` onto Context.
+ import type {} from '@deepseek-ai/dsh-tools'
+ 
+-export { createMcpToolDefinition } from './tools.ts'
++export { createMcpToolDefinition, publicToolName } from './tools.ts'
+ export { McpLocalError, McpToolError } from './diagnostic.ts'
+ export type { McpLocalErrorCode, McpToolErrorCode } from './diagnostic.ts'
+ export type { McpResult, McpToolDefinitionOptions } from './tools.ts'
+diff --git a/packages/sdk/client/README.i18n.yaml b/packages/sdk/client/README.i18n.yaml
+index 9d7f63f7b3cad826fb6fecb0f913c9927e487d64..7cabc86ca8673bb11b72765e5af9a68c66e6981b 100644
+--- a/packages/sdk/client/README.i18n.yaml
++++ b/packages/sdk/client/README.i18n.yaml
+@@ -15,8 +15,8 @@
+   en: d152484eb41ac6b4
+   zh: 09388d293f9be9cb
+ /deepseek-ai-dsh-sdk-client/use-this-package:
+-  en: 5a3d56e0605581d5
+-  zh: 364e1562532f0039
++  en: ef7e3dd17756b018
++  zh: a8dceb34d34b3cca
+ /deepseek-ai-dsh-sdk-client/use-this-package/running-agent-turns-with-deepseekharness:
+   en: 8b9aa1663ab3f16e
+   zh: acbe794051b4af2f
+diff --git a/packages/sdk/client/README.md b/packages/sdk/client/README.md
+index 2be04aea05ba3e195a93eb46fe1babfef9ddc0eb..2c72bcc0225a15109f8fe84882b4d3e24082e629 100644
+--- a/packages/sdk/client/README.md
++++ b/packages/sdk/client/README.md
+@@ -25,6 +25,10 @@ English | [中文](README.zh.md)
+ <a id="use-this-package"></a>
+ ## Use this package
+ 
++`await harness.resumeSession(savedId)` restores a persisted session from the configured `dshHome` and returns a `HarnessSession` ready for `run()`. Save the original session id and reuse its home and workspace. Restoration preserves conversation history and its directory, repairs an interrupted final turn, and sends no new input. Missing, unreadable, incompatible, or occupied sessions reject without creating a replacement. `session(id)` remains a lazy handle for an in-process session; it does not request persisted restoration. Shell, browser, and other external processes are not restored by this API.
++
++`HarnessSession.getWorkingDirectory()` reads the effective directory; `setWorkingDirectory(path)` changes it and returns the validated absolute path. Either method creates an unknown Session without starting a model turn. Relative paths use the Session's current directory. Origin metadata, permissions, and existing processes remain unchanged. `HarnessClient` exposes the same methods with a leading `sessionId` argument.
++
+ Use this client when TypeScript code must drive a complete Harness runtime from another process and you can name the runtime executable explicitly. The common path is minimal: construct a `DeepSeekHarness` with a launch spec, run prompts, and close it so the child process is always reaped.
+ 
+ For client-owned approvals, call `harness.client.start()`, install `harness.client.onRequest(handler)`, then call `harness.start()` with `approvalRequests: true` in the Harness options. The handler receives `approval/request` parameters and returns `{ outcome: "allowed-once" | "rejected" | "cancelled" }`; a rejected handler returns a JSON-RPC error and the runtime fails that approval closed. A replacement client needs its own handler; a closed client cannot restart. Native user questions keep their `onUserQuestion` callback. Enabling approvals without the additional-request handler returns an unknown-request error and fails approvals closed as `unavailable`. Without the opt-in, existing approval answerers remain in control. See the [wire protocol](../protocol/README.md) for request fields and cancellation.
+diff --git a/packages/sdk/client/README.zh.md b/packages/sdk/client/README.zh.md
+index a67213d6ecfd6b7281579977032653b33dcb7ebd..bd727cb11d09ca8e60c1411e6975be507e2fef7c 100644
+--- a/packages/sdk/client/README.zh.md
++++ b/packages/sdk/client/README.zh.md
+@@ -25,6 +25,10 @@ kind: "package-library"
+ <a id="use-this-package"></a>
+ ## 使用本包
+ 
++`await harness.resumeSession(savedId)` 从配置的 `dshHome` 恢复持久化会话，并返回可调用 `run()` 的 `HarnessSession`。请保存原会话 id，并沿用其 home 和工作区。恢复会保留对话历史及其目录、修复最后一个被中断的轮次，且不发送新输入。会话缺失、不可读、不兼容或被占用时，请求失败且不创建替代会话。`session(id)` 仍是当前进程内会话的惰性句柄，不会请求持久化恢复。此 API 不恢复 shell、浏览器或其他外部进程。
++
++`HarnessSession.getWorkingDirectory()` 读取有效目录；`setWorkingDirectory(path)` 修改目录并返回校验后的绝对路径。两个方法都可创建未知 Session，而不启动模型轮次。相对路径以 Session 当前目录解析。起始目录元数据、权限与已有进程保持不变。`HarnessClient` 提供同名方法，并以 `sessionId` 作为首个参数。
++
+ 当 TypeScript 代码需要从另一进程驱动完整 Harness 运行时、且你能显式指名运行时可执行文件时，使用本客户端。常用路径极简：用启动规格构造 `DeepSeekHarness`，运行提示词，然后关闭它，使子进程总能被回收。
+ 
+ 若由客户端处理审批，先调用 `harness.client.start()`，安装 `harness.client.onRequest(handler)`，再调用 `harness.start()`，并在 Harness 选项中设置 `approvalRequests: true`。处理器接收 `approval/request` 参数，返回 `{ outcome: "allowed-once" | "rejected" | "cancelled" }`；处理器拒绝时返回 JSON-RPC 错误，运行时拒绝放行该审批。替换客户端时需要为新实例安装处理器；已关闭的客户端不能重启。原生问答仍由 `onUserQuestion` 回调处理。启用审批但未安装附加请求处理器时，服务端请求收到未知请求错误，审批以 `unavailable` 拒绝放行。未启用时保留现有审批应答链。请求字段与取消规则见[协议](../protocol/README.zh.md)。
+diff --git a/packages/test-support/client-runtime/src/assembly/test-client.ts b/packages/test-support/client-runtime/src/assembly/test-client.ts
+index 698f8d9474f708fe2827f9d5a3bab83c0130ea72..c5ff975a7413979a8c94c346ca2f539976be3fa2 100644
+--- a/packages/test-support/client-runtime/src/assembly/test-client.ts
++++ b/packages/test-support/client-runtime/src/assembly/test-client.ts
+@@ -270,7 +270,7 @@ export class TestClient {
+         if (ctx.get('uiRenderer') === undefined) {
+           throw new Error('client-test-runtime: mount requested, but the roster provides no `uiRenderer`')
+         }
+-        await mountClient(ctx, mountPoint.element)
++        await mountClient(ctx, mountPoint.element, system.entries)
+       }
+       if (options.awaitConnected !== false) {
+         await awaitConnected(ctx, mock, options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS)
+diff --git a/packages/util/atomic-write/src/index.ts b/packages/util/atomic-write/src/index.ts
+index dbe627e4f86b3cad2d6789aae6857044da844801..5e6de92d7e755838380f44190451a260157ec0fc 100644
+--- a/packages/util/atomic-write/src/index.ts
++++ b/packages/util/atomic-write/src/index.ts
+@@ -29,9 +29,10 @@ function isTransientWindowsRenameError(error: unknown): boolean {
+ }
+ 
+ /** Replace the target after bounded retries for transient Windows interference. */
+-async function renameAtomicTemp(temp: string, filename: string): Promise<void> {
++async function renameAtomicTemp(temp: string, filename: string, signal?: AbortSignal): Promise<void> {
+   let delay = WINDOWS_RENAME_RETRY_INITIAL_MS
+   for (let retries = 0;; retries += 1) {
++    signal?.throwIfAborted()
+     try {
+       await rename(temp, filename)
+       return
+@@ -60,6 +61,8 @@ export interface WriteFileAtomicOptions {
+    * default — pass `0o700` when the tree holds user-private data.
+    */
+   dirMode?: number
++  /** Cancel before publication, including between Windows rename attempts. */
++  signal?: AbortSignal
+ }
+ 
+ /**
+@@ -79,6 +82,7 @@ export interface WriteFileAtomicOptions {
+  * @param options - permission bits for the replacement inode.
+  */
+ export async function writeFileAtomic(filename: string, content: string | Uint8Array, options: WriteFileAtomicOptions): Promise<void> {
++  options.signal?.throwIfAborted()
+   await mkdir(dirname(filename), {
+     recursive: true,
+     ...options.dirMode === undefined ? {} : { mode: options.dirMode },
+@@ -87,8 +91,8 @@ export async function writeFileAtomic(filename: string, content: string | Uint8A
+   // and parent directory and preserves owner-only permissions on Windows.
+   const temp = `${filename}.${randomBytes(6).toString('hex')}.tmp`
+   try {
+-    await writeFile(temp, content, { mode: options.mode, flag: 'wx' })
+-    await renameAtomicTemp(temp, filename)
++    await writeFile(temp, content, { mode: options.mode, flag: 'wx', signal: options.signal })
++    await renameAtomicTemp(temp, filename, options.signal)
+   } catch (error) {
+     await rm(temp, { force: true })
+     throw error
+diff --git a/packages/util/atomic-write/tests/atomic-write.spec.ts b/packages/util/atomic-write/tests/atomic-write.spec.ts
+index 6a6c9295255bbe67fc6ab1d0479338951fd7deda..685550d681837c59e16cb7c66c684fe3cb6b379a 100644
+--- a/packages/util/atomic-write/tests/atomic-write.spec.ts
++++ b/packages/util/atomic-write/tests/atomic-write.spec.ts
+@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
+   lockPermissionFailures: 0,
+   releaseLockBeforeProbe: false,
+   renameAttempts: 0,
++  onRenameFailure: undefined as (() => void) | undefined,
+   renameFailures: [] as string[],
+ }))
+ 
+@@ -26,6 +27,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
+       state.renameAttempts += 1
+       const code = state.renameFailures.shift()
+       if (code !== undefined) {
++        state.onRenameFailure?.()
+         if (code === 'NO_CODE') throw new Error('injected rename failure without a code')
+         throw Object.assign(new Error(`${code}: injected rename failure`), { code })
+       }
+@@ -70,6 +72,7 @@ afterEach(async () => {
+   state.lockRemovalFails = false
+   state.lockPermissionFailures = 0
+   state.releaseLockBeforeProbe = false
++  state.onRenameFailure = undefined
+   state.renameAttempts = 0
+   state.renameFailures.length = 0
+   await Promise.all(scratchDirs.splice(0).map(dir => rm(dir, {
+@@ -179,6 +182,20 @@ describe('writeFileAtomic', () => {
+     expect((await readdir(dir)).filter(entry => entry.includes('.tmp'))).toEqual([])
+   })
+ 
++  it('keeps the old file when cancelled between Windows rename attempts', async () => {
++    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
++    const dir = await scratch()
++    const target = join(dir, 'document')
++    await writeFile(target, 'old')
++    state.renameFailures.push('EBUSY')
++    const controller = new AbortController()
++    state.onRenameFailure = () => controller.abort(new Error('Publication cancelled'))
++    await expect(writeFileAtomic(target, 'new', { mode: 0o600, signal: controller.signal })).rejects.toThrow('Publication cancelled')
++    expect(state.renameAttempts).toBe(1)
++    expect(await readFile(target, 'utf8')).toBe('old')
++    expect(await readdir(dir)).toEqual(['document'])
++  })
++
+   it('leaves no temp sibling after bounded Windows rename retries expire', async () => {
+     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+     vi.useFakeTimers()

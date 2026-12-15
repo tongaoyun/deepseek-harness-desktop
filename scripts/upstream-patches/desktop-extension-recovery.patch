@@ -104,7 +104,7 @@ index 5e6fea219f86a02b2e44031bb485ff73187f24ca..2e31cd67c61e1f8bc5542547e9a9189c
    const injections = ctx.webServer.collectIndexInjections(admission.peer)
    if (!canPublish()) return
 diff --git a/apps/desktop/package.json b/apps/desktop/package.json
-index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..00e5797b1124bf801ce1796ad2bf7c41fc9d1184 100644
+index dd2f6f8033fe1a3350259c60a3bc2758dbadf5f4..6e306c33c2e9de31876264e6b6ad8969e5dc0df0 100644
 --- a/apps/desktop/package.json
 +++ b/apps/desktop/package.json
 @@ -9,6 +9,11 @@
@@ -119,7 +119,7 @@ index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..00e5797b1124bf801ce1796ad2bf7c41
    "scripts": {
      "test:installer": "node scripts/test-windows-installer.mjs",
      "build": "tsc-compat -b && pnpm run bundle",
-@@ -57,6 +62,9 @@
+@@ -59,6 +64,9 @@
      "@deepseek-ai/cordis": "workspace:~"
    },
    "devDependencies": {
@@ -129,7 +129,7 @@ index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..00e5797b1124bf801ce1796ad2bf7c41
      "@deepseek-ai/dsh-shared-texture": "workspace:*",
      "@deepseek-ai/dsh-brand": "workspace:*",
      "@deepseek-ai/dsh-app-boot": "workspace:*",
-@@ -65,18 +73,25 @@
+@@ -67,18 +75,25 @@
      "@deepseek-ai/dsh-host-webserver": "workspace:*",
      "@deepseek-ai/dsh-client-ui-settings-general": "workspace:*",
      "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
@@ -155,7 +155,7 @@ index 3243c5ccfe0cbf886e5e2201cfbf42593683d434..00e5797b1124bf801ce1796ad2bf7c41
      "extract-zip": "^2.0.1",
      "js-yaml": "^4.3.2",
      "koffi": "3.1.1",
-@@ -84,19 +99,11 @@
+@@ -86,19 +101,11 @@
      "pnpm": "11.28.5",
      "sharp": "0.35.5",
      "typescript": "^6.0.3",
@@ -641,7 +641,7 @@ index 8bd4db0b0985649030bb7bf11b6ae226790dcf03..e16a70b8d62a8e13832978de0503929e
  
    it.each([
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index 07b7a1bc1c164c6b89e3b54bca495018771d3165..11c5c2ce74272ea3148dd32517043f7f00d0dc59 100644
+index 33667a8cea1f6dcbc3ec8c5429a287ffdc802f08..44f593e5ab55a84da3c7d88cc367d9d3e4722632 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
 @@ -17,6 +17,7 @@ import { DesktopUpdatePreparationError } from '../src/update-error.ts'
@@ -773,7 +773,7 @@ index 07b7a1bc1c164c6b89e3b54bca495018771d3165..11c5c2ce74272ea3148dd32517043f7f
  vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
  vi.mock('../src/project-manager.ts', () => ({
    DesktopProjectManager: class {
-@@ -869,6 +900,11 @@ describe('desktop main startup', () => {
+@@ -879,6 +910,11 @@ describe('desktop main startup', () => {
      }
    })
  
@@ -785,7 +785,7 @@ index 07b7a1bc1c164c6b89e3b54bca495018771d3165..11c5c2ce74272ea3148dd32517043f7f
    it('serves shell dialogs and their assets without forwarding them to the Host', async () => {
      await readyForUpdate()
      const { serveWebDocument, forwardWebRequest } = await import('../src/web-document.ts')
-@@ -1713,6 +1749,92 @@ describe('desktop main startup', () => {
+@@ -1723,6 +1759,92 @@ describe('desktop main startup', () => {
      expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
    })
  
@@ -878,7 +878,7 @@ index 07b7a1bc1c164c6b89e3b54bca495018771d3165..11c5c2ce74272ea3148dd32517043f7f
    it('retains macOS native editing actions on right-click and only copy for selected read-only text', async () => {
      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
      await import('../src/main.ts')
-@@ -1769,6 +1891,22 @@ describe('desktop main startup', () => {
+@@ -1779,6 +1901,22 @@ describe('desktop main startup', () => {
      return harness.hosts[0]!
    }
  
@@ -901,7 +901,7 @@ index 07b7a1bc1c164c6b89e3b54bca495018771d3165..11c5c2ce74272ea3148dd32517043f7f
    it.each([
      ['win32', ['--updated'], true],
      ['win32', [], false],
-@@ -2123,6 +2261,37 @@ describe('desktop main startup', () => {
+@@ -2133,6 +2271,37 @@ describe('desktop main startup', () => {
      await expect(preparing).resolves.toBe(true)
    })
  
@@ -954,7 +954,7 @@ index cb63dc5791b37b7a531d5ac435006e9c336ba804..5598160dbbd6faba6686cbae6d4e3b42
        "path": "../../packages/client/ui-settings-general/tsconfig.host.json"
      },
 diff --git a/packages/boot/app-boot/README.md b/packages/boot/app-boot/README.md
-index f6cd46850bfa03aac4c24cfa20700df20aabb41a..2c545f17404c38fb085856eb3da6fd7539706197 100644
+index 5292301e03d8abdf267693e02cc242db67e7d786..6e138dc88bdf2760e4dbd8868f5b8ebf2ee1088f 100644
 --- a/packages/boot/app-boot/README.md
 +++ b/packages/boot/app-boot/README.md
 @@ -68,7 +68,7 @@ The enabled `dsh-hmr` plugin watches the profile manifest, both user patch files
@@ -967,7 +967,7 @@ index f6cd46850bfa03aac4c24cfa20700df20aabb41a..2c545f17404c38fb085856eb3da6fd75
  `sanitizeProfile(binName, profileDir, bundles)` provides filesystem recovery without loading plugins or parsing patches. Desktop uses it for native fatal recovery. Call it only after stopping the profile and excluding concurrent profile writes. It renames the profile’s `cordis.patch.yml` to a unique `.bak-<timestamp>` sibling and restores the supplied bundle list, preserving installed packages and other manifest fields. The timestamp is Unix time in milliseconds; collisions append an ordinal (`-1`, `-2`, …) without changing it. It returns the backup path, or `undefined` when no patch exists; missing profiles remain absent. Profile initialization recreates an empty patch on the next launch. The home-level patch is unchanged. Invalid profile JSON fails before mutation; later errors propagate and retain completed changes for retry.
  
 diff --git a/packages/boot/app-boot/README.zh.md b/packages/boot/app-boot/README.zh.md
-index c426489af2e9159a977061ad82eec10e70149d0e..f5ef11230aa722d593fa133d1e33f875c940390c 100644
+index 97c9aa922f73340be4e9bfc35ca75b31530e05ca..d0cf0743d384a86fba822c2ac4bb355e5ab38f73 100644
 --- a/packages/boot/app-boot/README.zh.md
 +++ b/packages/boot/app-boot/README.zh.md
 @@ -68,7 +68,7 @@ profile 导入插件前，DSH 会将其声明的 DSH 版本要求与 `getDshRunt

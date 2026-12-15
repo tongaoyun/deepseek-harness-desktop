@@ -104,7 +104,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         } else if (path === '/api/v1/bootstrap') {
           bootstrapLoads++
           response.end(JSON.stringify({ success: true, data: { modelApiKey: 'fixture-model-key',
-            endpoints: { litellm: model.baseURL + '/v1' }, models: ['deepseek-v4-flash'] } }))
+            endpoints: { sub2api: model.baseURL + '/v1' }, models: ['deepseek-v4-flash'] } }))
         } else if (path === '/api/v1/device-capabilities' || path === '/api/v1/device-capabilities/presence') {
           void fixtureRequestBody(request).then((body) => {
             deviceReports.push(body)

@@ -1,6 +1,7 @@
 import { teamFixture } from '../../product/tests/content-fixtures.ts'
 import { createHash } from 'node:crypto'
 /** Filesystem failures must not publish or permanently poison the company's expert catalog. */
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -55,6 +56,7 @@ it.each(['root', 'metadata', 'team'] as const)('recovers the same company releas
   ctx.provide('subagents', { getProvider: () => undefined })
   ctx.provide('settings', { configure: () => () => {}, describe: () => [{ ns: 'agency-agents', revision: 0 }] })
   ctx.provide('webServer', {})
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjections)
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, prompt: SystemPrompt, tools: Tools, nativeRegistry: NativeRegistry,

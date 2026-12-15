@@ -196,7 +196,7 @@ index f970626f7994d59b64e1a18f1ecd3f996ea2c815..00000000000000000000000000000000
 -    - export TWINE_REPOSITORY_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/pypi"
 -    - python -m twine upload --non-interactive release/*/*.whl || { echo 'Publish failed. GitLab does not overwrite an existing version; create a new python-v<repository-version> tag.'; exit 1; }
 diff --git a/scripts/ci-workflow.spec.ts b/scripts/ci-workflow.spec.ts
-index 3818bee53ed92312bafc618329f124ee81e5a724..ef45211cf1513476f0b264ab132f0f844840e2ba 100644
+index d96e51fd5c244fcc290f07e5e17e65036f2fc2a2..bada0cde9470fcc59e6baa4c45eee69304728494 100644
 --- a/scripts/ci-workflow.spec.ts
 +++ b/scripts/ci-workflow.spec.ts
 @@ -1729,56 +1729,6 @@ describe('Python release workflows', () => {

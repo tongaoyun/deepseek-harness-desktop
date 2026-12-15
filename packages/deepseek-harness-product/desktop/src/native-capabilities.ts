@@ -17,7 +17,6 @@ export async function prepareNativeCapabilities(
   options: { readonly platform?: NodeJS.Platform; readonly signal?: AbortSignal } = {},
 ): Promise<void> {
   const { directory, installAnchor } = profile
-  const platform = options.platform ?? process.platform
   options.signal?.throwIfAborted()
   const marker = join(directory, '.product-native-capabilities-v1')
   const template = PROFILE_TEMPLATES.web
@@ -32,8 +31,7 @@ export async function prepareNativeCapabilities(
     const homePatches = loadOptionalPatches('product', join(resolveDshHome(), PROFILE_PATCH_FILENAME)) ?? []
     const manifest = readProfileManifest('product', directory)
     const bundles = [...manifest.dsh?.profile?.bundles ?? []]
-    const additions = ['@deepseek-ai/dsh-experimental-voice-input-bundle',
-      ...platform === 'darwin' ? ['@deepseek-ai/dsh-cua-bundle'] : []]
+    const additions = ['@deepseek-ai/dsh-experimental-voice-input-bundle']
     for (const name of additions) if (!bundles.includes(name)) bundles.push(name)
     const entries = flattenProfileEntries(composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches]))
     const browserProviders = ['playwright-mcp', 'chrome-devtools-mcp', 'stagehand-native']
@@ -47,8 +45,8 @@ export async function prepareNativeCapabilities(
         config: { mode: 'launch', headless: false } })
     }
     if (insert.length > 0) sequence.items.unshift(document.createNode({ insert }))
-    if (platform === 'darwin' && !loaded.patches.some(patch => patch.id === 'agent-preset-registry' && patch.config !== undefined)) {
-      sequence.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'ptc' } }))
+    if (![...loaded.patches, ...homePatches].some(patch => patch.id === 'agent-preset-registry' && patch.config !== undefined)) {
+      sequence.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'chat' } }))
     }
     options.signal?.throwIfAborted()
     await writeFileAtomic(path, String(document), { mode: 0o600 })

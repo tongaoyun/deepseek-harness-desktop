@@ -4,7 +4,7 @@ import { teamText, type TeamLocale } from '../team-i18n.ts';
 import { LibraryConfirm } from './library-ui.tsx';
 import React from 'react';
 import type { ExpertSummary } from '../expert-contract.ts';
-import { teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
+import { findTeamMember, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
 import type { ExpertClientState } from './client-state.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { expertAvatarUrl } from './expert-avatar.ts';
@@ -64,7 +64,7 @@ export function MemberList({ team, experts, }: {
     </ul>);
 }
 export const teamIssue = (team: ExpertTeam, experts: readonly ExpertSummary[], enabled: readonly string[]): string | undefined => {
-    if (team.members.some((m) => !experts.some((e) => e.slug === m.expertSlug && !e.conflict)))
+    if (team.members.some(member => !findTeamMember(team, experts, member.expertSlug)))
         return "成员失效，需替换";
     if (!teamHasPinnedMembers(team))
         return "团队成员需要重新选择并保存。";

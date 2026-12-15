@@ -5,7 +5,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentPresetRoster } from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { AgentPresetSeatController, type AgentPresetStage } from '../src/client/seat-store.ts'
-import { isUnavailablePreset, selectionPresetId } from '../src/client/settings-store.ts'
+import { resolvePresetSelection } from '../src/client/settings-store.ts'
 
 type SeatSession = Pick<SessionSummary, 'id' | 'blank' | 'projectionValues'>
 type Row = AgentPresetRoster['presets'][number]
@@ -26,13 +26,14 @@ function fixture(initial: readonly Row[] = BASES) {
     id: SessionId('first'), blank: true, projectionValues: { agentPreset: 'standard' },
   }
   const list = vi.fn(() => Promise.resolve({ ok: true as const, value: { presets } }))
+  const composed = vi.fn((_id: SessionId) => Promise.resolve({ ok: true as const, value: 'minimal' }))
   const select = vi.fn((_session: SessionId, preset: string): Promise<Outcome> => Promise.resolve({ ok: true, value: preset }))
   const controller = new AgentPresetSeatController({
     configForms: { developerTools: { enabled: createSnapshotStore(true) } },
-    remote: { agentPresets: { list, select } },
+    remote: { agentPresets: { list, select, composed } },
   } as never, () => current)
   return {
-    controller, list, select,
+    controller, list, select, composed,
     roster: (rows: readonly Row[]) => { presets = rows },
     session: (value: SeatSession | undefined) => { current = value },
     actual: (id: string) => {
@@ -43,9 +44,38 @@ function fixture(initial: readonly Row[] = BASES) {
 }
 
 describe('native selection of derived compositions', () => {
+  it('reads the actual Host composition for an unrecorded Session without changing the default', async () => {
+    const f = fixture()
+    f.session({ id: SessionId('imported'), blank: false, projectionValues: {} })
+    await f.controller.load()
+    expect(f.composed).toHaveBeenCalledWith('imported')
+    expect(f.controller.store.getSnapshot().current).toBe('minimal')
+    f.composed.mockResolvedValueOnce({ ok: true, value: 'standard' })
+    await f.controller.load()
+    expect(f.controller.store.getSnapshot().current).toBe('standard')
+    expect(f.select).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('respects the started Session selection projection (%s)', async (agentPresetSelectable) => {
+    const f = fixture()
+    f.session({ id: SessionId('started'), blank: false, projectionValues: { agentPreset: 'standard', agentPresetSelectable } })
+    await f.controller.load()
+    expect(await f.controller.select('minimal')).toEqual({ kind: agentPresetSelectable ? 'applied' : 'unchanged' })
+    expect(f.select).toHaveBeenCalledTimes(agentPresetSelectable ? 1 : 0)
+    expect(f.controller.store.getSnapshot().current).toBe(agentPresetSelectable ? 'minimal' : 'standard')
+    expect(f.composed).not.toHaveBeenCalled()
+  })
+
   it('maps hidden compositions while preserving unrelated identities', () => {
-    expect(selectionPresetId('snapshot', [...BASES, derived('snapshot')])).toBe('minimal')
-    expect(selectionPresetId('standard', [derived('snapshot')])).toBe('standard')
+    expect(resolvePresetSelection('snapshot', [...BASES, derived('snapshot')])).toEqual({ current: 'minimal', currentUnavailable: false })
+    expect(resolvePresetSelection('standard', [derived('snapshot')])).toEqual({ current: 'standard', currentUnavailable: true })
+  })
+
+  it('distinguishes a named hidden preset from an anonymous composition and an empty session', () => {
+    const hidden = { ...BASES[0]!, selectable: false }
+    expect(resolvePresetSelection(hidden.id, [hidden])).toEqual({ current: hidden.id, currentUnavailable: true })
+    expect(resolvePresetSelection(hidden.id, [{ ...hidden, name: 'Internal' }])).toEqual({ current: hidden.id, currentUnavailable: false })
+    expect(resolvePresetSelection(undefined, [hidden])).toEqual({ current: '', currentUnavailable: false })
   })
 
   it.each([
@@ -55,19 +85,16 @@ describe('native selection of derived compositions', () => {
     [derived('minimal', 'standard'), derived('snapshot')],
     [{ ...BASES[1]!, selectable: false }, derived('snapshot')],
   ].map(presets => ({ presets })))('keeps an unavailable identity when its current declaration or selectable base is unusable', ({ presets }) => {
-    expect(isUnavailablePreset('snapshot', presets)).toBe(true)
-    expect(selectionPresetId('snapshot', presets)).toBe('snapshot')
+    expect(resolvePresetSelection('snapshot', presets)).toEqual({ current: 'snapshot', currentUnavailable: true })
   })
 
   it('offers a healthy selectable mode normally', () => {
-    expect(isUnavailablePreset('standard', BASES)).toBe(false)
-    expect(selectionPresetId('standard', BASES)).toBe('standard')
+    expect(resolvePresetSelection('standard', BASES)).toEqual({ current: 'standard', currentUnavailable: false })
   })
 
   it('keeps a broken selectable mode unavailable even when its identity is known', () => {
     const presets = [{ ...BASES[0]!, broken: 'Failed plugin' }]
-    expect(isUnavailablePreset('standard', presets)).toBe(true)
-    expect(selectionPresetId('standard', presets)).toBe('standard')
+    expect(resolvePresetSelection('standard', presets)).toEqual({ current: 'standard', currentUnavailable: true })
   })
 
   it('retains a broken snapshot identity without selecting its missing base', async () => {

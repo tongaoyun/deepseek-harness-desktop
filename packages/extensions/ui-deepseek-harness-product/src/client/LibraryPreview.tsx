@@ -1,10 +1,10 @@
 /** The upstream preview factory owns document rendering and Office conversion. */
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryText } from './library-data.ts'
-import { readLibraryFile, useLibraryRequests } from './library-data.ts'
+import { libraryFileIdentity, readLibraryFile, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { productErrorMessage } from './product-errors.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
@@ -29,28 +29,15 @@ export function LibraryPreview({
   const feedback = useRef<HTMLDivElement>(null)
   const downloadButton = useRef<HTMLButtonElement>(null)
   const captureFeedback = useResultFocus(feedback, downloadButton)
+  const { libraryId, id, sha256 } = entry
+  const file = useMemo(() => libraryFileIdentity({ libraryId, id, sha256 }), [libraryId, id, sha256])
   const read = useCallback(
-    (signal: AbortSignal) =>
-      readLibraryFile(
-        request,
-        { libraryId: entry.libraryId, entryId: entry.id, ...(entry.sha256 ? { sha256: entry.sha256 } : {}) },
-        signal,
-      ),
-    [request, entry.libraryId, entry.id, entry.sha256],
+    (signal: AbortSignal) => readLibraryFile(request, file, signal),
+    [request, file],
   )
   const renderOffice = useCallback(
-    (signal: AbortSignal) =>
-      readLibraryFile(
-        request,
-        {
-          libraryId: entry.libraryId,
-          entryId: entry.id,
-          rendered: true,
-          ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
-        },
-        signal,
-      ),
-    [request, entry.libraryId, entry.id, entry.sha256],
+    (signal: AbortSignal) => readLibraryFile(request, { ...file, rendered: true }, signal),
+    [request, file],
   )
   const failureText = useCallback((failure: unknown) => productErrorMessage(failure, t, 'libraryReadFailed'), [t])
   const download = useCallback(async () => {
@@ -58,11 +45,7 @@ export function LibraryPreview({
     writing.current = true
     setPending(true)
     try {
-      await request('library.files.download', {
-        libraryId: entry.libraryId,
-        entryId: entry.id,
-        ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
-      })
+      await request('library.files.download', file)
       captureFeedback()
       setError(undefined)
     } catch (failure) {
@@ -71,7 +54,7 @@ export function LibraryPreview({
       writing.current = false
       setPending(false)
     }
-  }, [captureFeedback, entry, request])
+  }, [captureFeedback, file, request])
   const startDownload = useCallback(() => {
     void download()
   }, [download])

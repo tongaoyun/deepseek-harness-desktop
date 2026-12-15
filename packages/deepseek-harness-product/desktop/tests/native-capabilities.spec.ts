@@ -98,7 +98,7 @@ it.each(['bundle', 'home'] as const)('reuses a browser provider from the native 
   initProfile(root, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...layer === 'bundle' ? ['fixture-browser-bundle'] : []])
   await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
   const profile = loadProfileDirectory('test', root, installAnchor)
-  expect(profile.skippedBundles.filter(bundle => bundle.packageName !== '@deepseek-ai/dsh-cua-bundle')).toEqual([])
+  expect(profile.skippedBundles).toEqual([])
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches,
     loadOptionalPatches('test', join(home, 'cordis.patch.yml')) ?? []])
   expect(entries.filter(entry => entry.name === '@deepseek-ai/dsh-browser-use').map(entry => entry.id))
@@ -112,18 +112,16 @@ it.each(['darwin', 'win32'] as const)('composes native browser and voice capabil
   await prepareNativeCapabilities({ directory: root, installAnchor }, { platform })
   const manifest = readProfileManifest('test', root)
   expect(manifest.dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-experimental-voice-input-bundle')
-  expect(manifest.dsh?.profile?.bundles?.includes('@deepseek-ai/dsh-cua-bundle')).toBe(platform === 'darwin')
+  expect(manifest.dsh?.profile?.bundles).not.toContain('@deepseek-ai/dsh-cua-bundle')
   const profile = loadProfileDirectory('test', root, installAnchor)
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
-  expect(profile.skippedBundles.map(bundle => bundle.packageName)).toEqual(
-    platform === 'darwin' && process.platform !== 'darwin' ? ['@deepseek-ai/dsh-cua-bundle'] : [],
-  )
+  expect(profile.skippedBundles).toEqual([])
   expect(entries.find(entry => entry.id === 'browser-use-playwright')).toMatchObject({
     name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp', config: { mode: 'launch', headless: false },
   })
   expect(entries.find(entry => entry.id === 'ui-voice-input')?.disabled).toBeUndefined()
-  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: platform === 'darwin' ? 'ptc' : 'standard' })
-  if (platform === 'darwin' && process.platform === 'darwin') expect(entries.find(entry => entry.id === 'cua-macos')?.config).toMatchObject({ agentPreset: 'ptc' })
+  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'chat' })
+  expect(entries.filter(entry => entry.id === 'ui-cua')).toHaveLength(1)
 })
 
 it('retains native plugin opt-outs and browser edits across subsequent preparations', async () => {

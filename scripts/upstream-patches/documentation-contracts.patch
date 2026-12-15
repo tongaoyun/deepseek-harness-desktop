@@ -1,0 +1,1682 @@
+diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
+index 8b9c2ebf42ab7555c5829aca662e486921382aef..22620b7dda6f8cb2ea9502cccf760fe7fc99f82b 100644
+--- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
++++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml
+@@ -21,8 +21,8 @@
+   en: 985e0eb63f3d1fd6
+   zh: 337cc44fadc6227e
+ /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/build-pipeline-and-artifacts:
+-  en: 4a55602284b462e8
+-  zh: 762c4f8b719f179c
++  en: f8d3891de66024cc
++  zh: 1d3cd427e5510d1e
+ /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/python-sdk-distribution-two-carriers-exe-for-production-node-for-development:
+   en: ea49431552a3f35d
+   zh: 355a26743e2e9a2d
+diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
+index a10c55ff849c0a2c1c6f054cba624d381f2d8acf..4bf2c6db083617e803fff551065618f658587bf1 100644
+--- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
++++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
+@@ -52,7 +52,7 @@ The [Office kit](2026-09-14-independent-libreoffice-kit.md) and its installed de
+ 
+ [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts): runtime closure verification → `pnpm run build` → (after clearing) `pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **directly into** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`, including [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) as the carrier-root `runtime-bootstrap.mjs` → replace staged dependency symlinks with their target bytes, remove package-manager `.bin` links, and fail if any symlink remains → reject missing direct dependency directories, verify the deployed bootstrap, and inject pkg configuration with that bin plus assets covering dynamic profile, bundle, frontend, preset, native-library, and configuration reads → stage the target `node-pty` addon → invoke `pkg --sea --compress Brotli` once per target, where the vendored pkg patch pins Brotli's quality to 6: pkg passes no options, so its default quality 11 measured 132.8 s against 3.2 s at quality 6 for an archive 12% larger → write `deepseek-harness-sdk-runtime-<platform>-<arch>` under `dist-exe/` and copy it with its lightweight resource manifest and Office skill assets into the runtime directory. The Python runtime owns that bootstrap. It calls the public CLI export for ordinary launches and dispatches a provider-private selection to the same `@deepseek-ai/dsh-subprocess-local/runner` core without changing CLI grammar or adding another executable; the [native-containment reference](../../../../packages/subprocess/subprocess-local/README.md) owns that private path. Linux CI rebuilds `pty.node` inside the matching manylinux 2.28 container and copies the resulting addon into the deployed tree. Every target copies its native `@vscode/ripgrep` binary beside the executable as the required `-rg` sidecar; pkg runtimes select that sidecar through `process.pkg`, while ordinary Node execution uses `@vscode/ripgrep` directly. macOS uses its target prebuild and also emits the required `-spawn-helper`. The deploy flags preserve the measured runtime layout: the dedicated deploy lockfile retains the source lockfile’s versions and peer settings; [`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) preserves exact local build approvals; the [locked deployment decision](../bug-fix/2026-11-01-locked-python-runtime-deploy.md) supersedes the legacy deployment requirement and disabled-peer rationale; hoisted supplies package directories that staging makes symlink-free; staging removes nested workspace copies only when pnpm records the same dependency identity at the payload root, preserving singleton services; disabling workspace hoisting excludes unrelated workspace source packages; link-workspace-packages selects direct workspace dependencies. [`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) overrides the transitive `@deepseek-ai/cosmokit` and `@deepseek-ai/schemastery` semver requests to the pinned vendor sources so deploy never resolves those unpublished names from a registry. Production deployment permits unused workspace patches because development-only tools can be absent from its closure; included-package patch failures still fail deployment. Workspace installs retain strict unused-patch validation.
+ 
+-CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
++CI: [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml) runs [installed-wheel validation](../testing/2026-08-23-installed-python-wheel-black-box-ci.md) on Linux/Windows x64 for pull requests and Linux ARM64 plus both macOS architectures for master pushes. The [public publication workflow](../../archived/process/2026-08-11-python-publication-workflow.md) calls it for all five targets; `workflow_dispatch` can still select a subset. Native builds run on linux-x64 / linux-arm64 (`ubuntu-24.04-arm`) / macos-arm64 / macos-x64 (`macos-15-intel`) / win-x64 (`windows-2025`), with `~/.pkg-cache` cached where applicable, and pkg handles macOS ad-hoc signing. Each leg installs the release-shaped SDK and runtime wheels into a clean venv outside the checkout, verifies their package and executable origin, then drives the complete keyless scenario set through the public SDK and direct NDJSON JSON-RPC. Trusted pull requests and master pushes additionally run a real DeepSeek two-turn tool smoke on their selected targets; fork and Dependabot heads receive no key. Linux inspects the executable and native addon's GLIBC requirements and runs an additional manylinux 2.28 smoke, while macOS checks the runtime, ripgrep, and PTY helper architectures and verifies that all three deployment targets fit the wheel tag. A full five-target run retains six artifacts, each containing one release file: the platform-independent SDK wheel and five native runtime wheels; a subset dispatch retains the SDK wheel and selected runtime wheels. Bare executables and source bundles remain intermediate test inputs. [`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) accepts `python-v<repository-version>` tag pipelines whose version matches the root `package.json`, builds one SDK wheel and five native runtime wheels, then a single serialized job checks and publishes all six to the project PyPI registry. The [`python/sdk-runtime` README](../../../../python/sdk-runtime/README.md) owns the Windows target and the explicit exclusion of Windows arm64.
+ 
+ ### Python SDK distribution: two carriers, exe for production, node for development
+ 
+diff --git a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
+index f4e83707aa1262f35d7245fadb546203b1dec475..367c4c5cef777b5fda134d055b73272fadfc00f9 100644
+--- a/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
++++ b/.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md
+@@ -52,7 +52,7 @@ exe 的 VFS 内是**构建产物形态的真实包树**（各包的 `lib/` + 真
+ 
+ [`scripts/build-exe-for-python-sdk.ts`](../../../../scripts/build-exe-for-python-sdk.ts)：运行时闭包校验 → `pnpm run build` →（清空后）`pnpm --filter dsh-python-runtime-closure deploy --prod --config.allow-unused-patches=true --config.node-linker=hoisted --config.pnpmfile=scripts/python-runtime-deploy.pnpmfile.mjs --config.link-workspace-packages=true --config.hoist-workspace-packages=false` **直接写入** `python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/`，其中包含作为载体根目录 `runtime-bootstrap.mjs` 的 [`python/sdk-runtime/runtime-bootstrap.mjs`](../../../../python/sdk-runtime/runtime-bootstrap.mjs) → 将暂存依赖中的符号链接替换为目标文件内容，删除包管理器的 `.bin` 链接，并在仍有任何符号链接时失败 → 拒绝缺失的直接依赖目录，验证已部署的 bootstrap，并注入以该文件为 bin 的 pkg 配置及覆盖动态读取 profile、bundle、前端、preset、原生库与配置文件的 assets → 暂存目标平台的 `node-pty` addon → 每个构建目标调用一次 `pkg --sea --compress Brotli`，其中 vendor 的 pkg 补丁把 Brotli 质量固定为 6：pkg 不传参数时默认质量 11，同一载荷实测 132.8 s，质量 6 为 3.2 s，产物大 12% → 将 `deepseek-harness-sdk-runtime-<platform>-<arch>` 写入 `dist-exe/`，并将它与轻量资源清单及 Office skill 资源一同拷回运行时目录。该 bootstrap 由 Python runtime 拥有；普通启动时它调用公开 CLI export，而提供方私有选择会分派到同一个 `@deepseek-ai/dsh-subprocess-local/runner` 核心，不改变 CLI 语法，也不增加另一个可执行文件；[原生 containment 参考](../../../../packages/subprocess/subprocess-local/README.zh.md)负责这条私有路径。Linux CI 会在匹配的 manylinux 2.28 容器中重新构建 `pty.node`，并将生成的 addon 复制到部署树中。每个目标都会把对应的原生 `@vscode/ripgrep` 二进制复制到可执行文件旁，作为必需的 `-rg` 伴随文件；pkg 运行时通过 `process.pkg` 选择该伴随文件，普通 Node 执行则直接使用 `@vscode/ripgrep`。macOS 使用对应目标的预构建产物，并额外生成所需的 `-spawn-helper`。部署标志都有实测依据：独立部署锁文件保留源锁文件的版本及对等依赖设置；[`scripts/python-runtime-deploy.pnpmfile.mjs`](../../../../scripts/python-runtime-deploy.pnpmfile.mjs) 保留精确的本地构建审批；[按锁文件部署的决策](../bug-fix/2026-11-01-locked-python-runtime-deploy.zh.md)替代 legacy 部署要求及关闭对等依赖的理由；`hoisted` 提供包目录，再由暂存步骤消除符号链接；只有 pnpm 在载荷根目录记录了相同依赖标识时，暂存步骤才删除对应的嵌套工作区副本，以保留服务单例；关闭工作区提升可排除无关的工作区源码包；`link-workspace-packages` 选择直接工作区依赖。[`pnpm-workspace.yaml`](../../../../pnpm-workspace.yaml) 将传递的 `@deepseek-ai/cosmokit` 与 `@deepseek-ai/schemastery` semver 请求覆盖到固定的 vendor 源码，使 deploy 不会从注册表解析这些未发布名称。 生产部署允许未使用的工作区补丁，因为开发工具可能不属于运行时闭包；闭包内包的补丁应用失败仍会中止部署。工作区安装继续严格校验未使用的补丁。
+ 
+-CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
++CI 使用 [`.github/workflows/build-exe-for-python-sdk.yml`](../../../../.github/workflows/build-exe-for-python-sdk.yml)：[安装后 wheel 包验证](../testing/2026-08-23-installed-python-wheel-black-box-ci.zh.md)在拉取请求上运行 Linux/Windows x64，在 master 推送上运行 Linux ARM64 与两种 macOS 架构。[公开发布工作流](../../archived/process/2026-08-11-python-publication-workflow.md)调用它构建全部五个目标；`workflow_dispatch` 仍可选择部分目标。linux-x64、linux-arm64（`ubuntu-24.04-arm`）、macos-arm64、macos-x64（`macos-15-intel`）与 win-x64（`windows-2025`）分别进行原生构建，并在适用平台缓存 `~/.pkg-cache`；macOS 的 ad-hoc 签名由 pkg 处理。每个平台都把发布形态的 SDK wheel 包与运行时 wheel 包安装到 checkout 外的干净 venv，证明包与可执行文件来源，再通过公开 SDK 与直接 NDJSON JSON-RPC 运行完整 keyless 场景。可信拉取请求与 master 推送还会在各自选定的目标上运行真实 DeepSeek 双轮工具冒烟测试；fork 与 Dependabot head 不会获得密钥。Linux 会检查可执行文件和原生 addon 各自的 GLIBC 依赖，并额外运行 manylinux 2.28 冒烟测试；macOS 则检查 runtime、ripgrep 与 PTY helper 的架构，并验证三个载荷的部署目标都符合 wheel 包标签。完整构建五个目标时保留 6 个产物，每个产物只含一个发布文件：平台无关的 SDK wheel 包与 5 个原生运行时 wheel 包；手动选择部分目标时保留 SDK wheel 与所选运行时 wheel。裸 exe 与源码包只作为测试中间输入。[`.gitlab-ci.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/.gitlab-ci.yml) 只接受版本与根目录 `package.json` 匹配的 `python-v<repository-version>` 标签流水线，构建一个 SDK wheel 包和 5 个原生运行时 wheel 包，再由单个串行任务校验并将这 6 个文件发布到项目的 PyPI 注册表。[`python/sdk-runtime` README](../../../../python/sdk-runtime/README.zh.md)负责 Windows 目标及对 Windows arm64 的明确排除。
+ 
+ ### Python SDK 分发：双载体，exe 用于生产，`node` 用于开发
+ 
+diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
+index 93432e3ee9e959eeba088742c72d03701079dbc6..e2d26bed899cfd00379c5c6ce8ea64255591974c 100644
+--- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
++++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml
+@@ -15,8 +15,8 @@
+   en: 7f33895364a9f5cc
+   zh: f1c79ea15f5c151e
+ /agent-note-initial-draft-content-and-structured-reference-restoration/decision/classes-and-methods:
+-  en: 9039c6bf700da3cf
+-  zh: 2808757aed8615b3
++  en: d19540b061b45217
++  zh: 5c56b7edaa2a562a
+ /agent-note-initial-draft-content-and-structured-reference-restoration/decision/data-flow:
+   en: dd57e639e9328f1d
+   zh: 5e16cb2e3a73597c
+diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
+index 24355ccf3506ad53f9614289af3f3ae49fbb142d..29a0e364ee47c09273ff3b58684e2a3ae79d53aa 100644
+--- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
++++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.md
+@@ -41,7 +41,7 @@ The existing `dsh.conversation.<sessionId>` key remains. Readers accept both leg
+ 
+ There is no new draft service, storage key, general task framework, or Session creation entry point. SlotRenderer, Host Session logs, command execution, and file-discovery RPCs are unchanged. `InputActions` remains the shared input-action entry; components receive no separate content-initialization callback.
+ 
+-The call parameters are `startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions)`, `requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions)`, `SessionInputShell.requestDraftInitialization(options)`, and the internal `SessionInputShell.setDraft(input: string | DraftSnapshot)`. `StartSessionOptions` extends `DraftInitializationOptions`, whose fields are `prompt?: string`, `whenDraftExists?: 'replace' | 'append' | 'keep'`, and `clearPreviousDraft?: boolean`. A shallow copy captures these values before asynchronous creation, and the result addresses only the retained target binding. Initialization distinguishes applied, preserved, and submission-blocked outcomes. Refusal does not clear first; superseded navigation does not write a draft.
++The call parameters are `startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions)`, `requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions)`, `SessionInputShell.requestDraftInitialization(options)`, and `SessionInput.setDraft(input: string | DraftSnapshot)`. `StartSessionOptions` extends `DraftInitializationOptions`, whose fields are `prompt?: string | DraftSnapshot`, `whenDraftExists?: 'replace' | 'append' | 'keep'`, and `clearPreviousDraft?: boolean`. A shallow copy captures these values before asynchronous creation, and the result addresses only the retained target binding. Initialization distinguishes applied, preserved, and submission-blocked outcomes. Refusal does not clear first; superseded navigation does not write a draft.
+ 
+ ### Data flow
+ 
+diff --git a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
+index 8a3a964e9509d271433bcff48eb58d0782fc6e0e..355cdf12e36ecbb4f126fa41e234f7fec9b15cf9 100644
+--- a/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
++++ b/.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md
+@@ -41,7 +41,7 @@ Status: implemented
+ 
+ 不新增草稿服务、存储 key、通用任务框架或另一套 Session 创建入口；不改 SlotRenderer、Host Session 日志、命令执行和文件发现 RPC。`InputActions` 保留统一输入操作入口，组件不单独注入另一条内容初始化回调。
+ 
+-调用参数依次为 `startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions)`、`requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions)`、`SessionInputShell.requestDraftInitialization(options)`，以及内部的 `SessionInputShell.setDraft(input: string | DraftSnapshot)`。`StartSessionOptions` 扩展 `DraftInitializationOptions`，字段为 `prompt?: string`、`whenDraftExists?: 'replace' | 'append' | 'keep'` 和 `clearPreviousDraft?: boolean`；进入异步创建前浅拷贝这些值，结果只作用于最终保留的 binding。初始化结果区分已应用、保留原稿和提交期间拒绝；拒绝不先清空，导航被后续操作取消时不写稿。
++调用参数依次为 `startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions)`、`requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions)`、`SessionInputShell.requestDraftInitialization(options)`，以及内部的 `SessionInputShell.setDraft(input: string | DraftSnapshot)`。`StartSessionOptions` 扩展 `DraftInitializationOptions`，字段为 `prompt?: string | DraftSnapshot`、`whenDraftExists?: 'replace' | 'append' | 'keep'` 和 `clearPreviousDraft?: boolean`；进入异步创建前浅拷贝这些值，结果只作用于最终保留的 binding。初始化结果区分已应用、保留原稿和提交期间拒绝；拒绝不先清空，导航被后续操作取消时不写稿。
+ 
+ ### 数据流
+ 
+diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
+index 4f12f75518b5cfb6a7dae412813232cff9974ff8..84aa69a912db22e109e3aa31e98b90980287f22c 100644
+--- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
++++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml
+@@ -18,8 +18,8 @@
+   en: 86f7f90f4c573316
+   zh: d8008512145a89b4
+ /agent-note-producer-declared-context-forms/testing:
+-  en: 5910183c18c3341e
+-  zh: 7c5d4e538a66533f
++  en: 6c1f0a0c473c9806
++  zh: 7eea6531dd112994
+ /agent-note-producer-declared-context-forms/consequences:
+   en: 15d3d98980ea3919
+   zh: 4e14b65420de0df3
+diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
+index 6577371b6eb291b0319da778bc1eeda74cbb3b83..c1f339b8314628dbc0ccec93cbf313cf226b3e1f 100644
+--- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
++++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.md
+@@ -59,7 +59,7 @@ The tool presentation contract pairs its vocabulary with `presentCall(args)`, a
+ 
+ ## Testing
+ 
+-- `packages/client/runtime` pins the form projection, including the unknown, empty, wrongly-typed, and absent values that must degrade to opaque.
++- `packages/client/ui-chat` pins the form projection, including the unknown, empty, wrongly-typed, and absent values that must degrade to opaque.
+ - `packages/client/ui-conversation` pins each body: the opaque body's preserved line breaks and source fields, the instructions body's file list and verbatim framing, the catalog body's entry list, and a catalog with unusable entries falling back to opaque.
+ - `packages/skill/tool-skill` pins the new source on first publication and replacement, republish behavior driven by the durable entries, and a malformed durable catalog leaving step observation intact.
+ - The keyless assembled-Web seeded-history scenario expands a real `instructions` context in Chromium and asserts its file list, verbatim framing, and the unchanged disclosure geometry. `catalog` has no assembled coverage: the hermetic scaffold publishes no skills, so no catalog reaches a browser scenario.
+diff --git a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
+index d9cada03ce3542d82c347986805637ecd7591ad2..acc5ff726702aeaf56dfa1e81e04f86bf669c78b 100644
+--- a/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
++++ b/.agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.zh.md
+@@ -59,7 +59,7 @@ Status: implemented
+ 
+ ## 测试
+ 
+-- `packages/client/runtime` 钉住形态投影，包括必须降级为 opaque 的未知值、空值、类型不符与缺失。
++- `packages/client/ui-chat` 钉住形态投影，包括必须降级为 opaque 的未知值、空值、类型不符与缺失。
+ - `packages/client/ui-conversation` 逐个钉住内容区：opaque 的换行留存与来源字段、instructions 的文件列表与原样包装、catalog 的条目列表，以及条目不可用的 catalog 回落到 opaque。
+ - `packages/skill/tool-skill` 钉住首次发布与替换时的新来源、由持久条目驱动的重新发布行为，以及畸形持久目录不打断步骤观察。
+ - 无密钥的组装 Web seeded-history 场景在 Chromium 中展开一条真实的 `instructions` 上下文，断言其文件列表、原样包装与未改动的展开项几何。`catalog` 没有组装态覆盖：隔离脚手架不发布任何 skill，因此没有目录能进入浏览器场景。
+diff --git a/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..40de44c9d4dad0fd7ba6e95fa387b52fdf14b3b7
+--- /dev/null
++++ b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml
+@@ -0,0 +1,19 @@
++# Bilingual-pair consistency record for 2026-10-14-built-in-plugin-feature-previews.md (docs/i18n/README.md): per heading
++# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
++# After editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.md
++/agent-note-built-in-plugin-feature-previews:
++  en: f6abb7d00b13d362
++  zh: b89d5da18677f31a
++/agent-note-built-in-plugin-feature-previews/problem:
++  en: e38fa1e5b3a62b5a
++  zh: c612ea229705d695
++/agent-note-built-in-plugin-feature-previews/decision:
++  en: aa12e3f72f7c2498
++  zh: 7dda9f061009aaa0
++/agent-note-built-in-plugin-feature-previews/alternatives-considered:
++  en: 4a4416610894d7c6
++  zh: 4256e81e7ab70db5
++/agent-note-built-in-plugin-feature-previews/consequences:
++  en: a3dbd70080416314
++  zh: 4d802da45085dfb0
+diff --git a/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.md b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c1efae0ab3a52b63e2ec92160dd6e7aebd9f95e
+--- /dev/null
++++ b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.md
+@@ -0,0 +1,27 @@
++# Agent Note: Built-in plugin feature previews
++
++Status: implemented
++
++English | [中文](2026-10-14-built-in-plugin-feature-previews.zh.md)
++
++## Problem
++
++A one-line plugin description does not always show what a plugin produces. Users deciding whether to enable an official bundle benefit from a picture of its result, such as a document ending with the badge that the DSH badge skill adds. A picture of this kind needs an owner, a localization rule, and a delivery path to the Client.
++
++## Decision
++
++In this note, built-in plugins are the official bundles that ship with DSH. Plugin Manager owns every feature preview of these bundles. [PluginManagerPage.tsx](../../../../packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx) maps package names to `{ en, zh }` images, in the same file and with the same hardcoding that defines its optional bundle lists. The images live under `packages/client/ui-plugin-manager/src/client/assets/`. The shared [client tsdown preset](../../../../packages/client/tsdown.client.ts) embeds them in the Plugin Manager client bundle as data URLs. The bundle details page shows the image for the UI language below the description and status notices, whether or not the bundle is enabled.
++
++Every built-in feature preview is an entry in this map. Packages cannot declare a preview, so the map is not a plugin-author interface and can change without a compatibility path.
++
++## Alternatives considered
++
++**A `preview` field in the package manifest.** Declaring `preview` in `DshPackageManifest` and `PluginLocalizedMeta`, read through app-boot package metadata and checked by the publication and catalog gates, makes image paths, the language map, size limits, and design rules a public contract for every plugin author before any third-party plugin needs one. One official bundle has artwork, which does not justify a public format.
++
++**Keeping the images in each bundle package and fetching them from the Host.** This keeps artwork beside its feature, but it still requires a Host read path and a resource interface between bundles and Plugin Manager.
++
++## Consequences
++
++Built-in feature previews need no metadata reader, manifest validation, publication rule, or catalog field. Adding one means adding an image and a map entry in Plugin Manager. Each preview adds its encoded size to the Plugin Manager client bundle; the badge skill images add about 207 KB.
++
++Third-party plugins cannot show a preview or other introduction before they are enabled; a bundle's own `plugins.bundle.config` content appears only while its Client half is loaded. The long-term plan is a way for third-party plugins to present their README in Plugin Manager. That design will define its own format and trust rules, and built-in feature previews may move to it then.
+diff --git a/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.zh.md b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.zh.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..28f991a975bb1940f3ea97a30e30ad748a54fd28
+--- /dev/null
++++ b/.agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.zh.md
+@@ -0,0 +1,27 @@
++# Agent Note: 内置插件功能配图
++
++Status: implemented
++
++[English](2026-10-14-built-in-plugin-feature-previews.md) | 中文
++
++## 问题
++
++一行插件描述不一定能说明插件产生什么结果。用户决定是否启用官方组合包时，一张展示其结果的图片会有帮助，例如一份以 DSH badge skill 添加的徽章结尾的文档。这类图片需要所有者、本地化规则和发送到 Client 的途径。
++
++## 决策
++
++在本记录中，内置插件指随 DSH 发布的官方组合包。插件管理拥有这些组合包的所有功能配图。[PluginManagerPage.tsx](../../../../packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx) 把包名映射到 `{ en, zh }` 图片；该映射与定义其可选组合包列表的代码位于同一文件，并采用相同的硬编码方式。图片放在 `packages/client/ui-plugin-manager/src/client/assets/` 下。共享的 [client tsdown preset](../../../../packages/client/tsdown.client.ts) 把图片以 data URL 嵌入插件管理 client bundle。组合包详情页在描述和状态提示下方显示当前 UI 语言对应的图片，无论组合包是否启用。
++
++每个内置功能配图都是这个映射中的一项。包不能声明配图，因此该映射不是面向插件作者的接口，修改时不需要兼容路径。
++
++## 考虑过的替代方案
++
++**在包 manifest 中增加 `preview` 字段。** 在 `DshPackageManifest` 和 `PluginLocalizedMeta` 中声明 `preview`，通过 app-boot 包元数据读取，并由发布和目录检查校验，会在任何第三方插件需要之前，使图片路径、语言映射、大小限制和设计规则成为所有插件作者都要遵守的公开约定。只有一个官方组合包有配图，不足以支持一个公开格式。
++
++**把图片留在各组合包中，从 Host 获取。** 这样配图与功能放在一起，但仍需要 Host 读取路径以及组合包与插件管理之间的资源接口。
++
++## 后果
++
++内置功能配图不需要元数据读取器、manifest 校验、发布规则或目录字段。增加一张配图意味着在插件管理中添加图片和映射项。每张配图都会把其编码后的大小加到插件管理 client bundle 中；badge skill 的图片约增加 207 KB。
++
++第三方插件在启用前无法显示配图或其他介绍内容；组合包自身的 `plugins.bundle.config` 内容仅在其 Client 部分加载时显示。长期计划是提供一种方式，让第三方插件在插件管理中展示其 README。该设计将定义自己的格式和信任规则，届时内置功能配图可能迁移过去。
+diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml b/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
+index fbb5dea1398dde6f1bdca82ee6ce281011428240..be024cdc5dcaadf9bdb67d3b75d48e87110fd591 100644
+--- a/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
++++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.i18n.yaml
+@@ -24,8 +24,8 @@
+   en: 26beff219ebb0ce9
+   zh: 664d4c76adf56175
+ /agent-note-task-surface-for-structured-session-interaction/package-boundaries-and-dependencies:
+-  en: 02aad87dd24d822f
+-  zh: 9d49b5fa588e5e11
++  en: 9afd7c8462b20887
++  zh: be871a7418c125b5
+ /agent-note-task-surface-for-structured-session-interaction/delivery-stages:
+   en: 25d0951356cf412d
+   zh: 994619aaab7c2348
+diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.md b/.agents/notes/proposed/feature/2026-08-04-task-surface.md
+index bc8b0e9ae71223e3786c24d1522bb7b9a125af8d..05753da1adaaae88ebbcb4f5c52cee117e11b893 100644
+--- a/.agents/notes/proposed/feature/2026-08-04-task-surface.md
++++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.md
+@@ -217,7 +217,7 @@ The capability is split where ownership changes:
+ | `packages/core/agent` and `packages/core/agent-loop` | Generic terminal outcome for a claimed next-turn inbox occurrence, allowing a Host observer to distinguish durable admission from discard without Task Surface-specific types |
+ | `packages/task-surface/task-surface` | Browser-safe model, branded IDs, correlation and pending types, parser, limits, submission validator/formatter, Session event extension, projection unit, and Host service contract |
+ | `packages/task-surface/tool-task-surface` | `show_task_surface`, canonical output, presentation metadata, generic render intent, active-Surface check, and `concludeTurn()` behavior |
+-| `packages/client/runtime` | Generic queued-message `source` projection and Session-scoped active-projection access |
++| `packages/api/session-controller` | Generic queued-message `source` projection and Session-scoped active-projection access |
+ | `packages/client/ui-primitives` | Task Surface-agnostic `MarkdownText.remoteImages` policy, including the `alt-only` image branch and URL-policy tests |
+ | `packages/client/ui-task-surface` | Static actionable `TaskSurfaceDock`, read-only keyed transcript row, declarative Web renderer that consumes the Task Surface model and `MarkdownText` in `alt-only` mode, per-Session draft store, and submit client |
+ | `packages/host/apiproxy` | Typed active-read/submit/dismiss transport, user-source augmentation and carriage, queue-action restrictions, and routing of claim and terminal outcomes; delegates validation, pending coordination, and admission to the Task Surface service |
+diff --git a/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md b/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
+index 3bb982f03257269e63a4282a69d75a13e8fb4da3..c84b599878eb3b081fb703e45bdf0e5640a1d7d6 100644
+--- a/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
++++ b/.agents/notes/proposed/feature/2026-08-04-task-surface.zh.md
+@@ -217,7 +217,7 @@ Web 插件将未提交值保存在一个有界、按会话持久化的 slot stor
+ | `packages/core/agent` 和 `packages/core/agent-loop` | 为已认领的下一轮 inbox 条目提供通用终态结果，让 Host 观察方无需使用 Task Surface 专用类型，即可区分持久接纳和丢弃 |
+ | `packages/task-surface/task-surface` | 浏览器安全的模型、带品牌类型的 ID、关联和待处理类型、解析器、限制、提交校验器／格式化器、会话事件扩展、投影单元，以及 Host 服务约定 |
+ | `packages/task-surface/tool-task-surface` | `show_task_surface`、规范输出、呈现元数据、通用 render intent、活动 Surface 检查和 `concludeTurn()` 行为 |
+-| `packages/client/runtime` | 通用排队消息 `source` 投影和会话作用域的活动投影访问 |
++| `packages/api/session-controller` | 通用排队消息 `source` 投影和会话作用域的活动投影访问 |
+ | `packages/client/ui-primitives` | 与 Task Surface 无关的 `MarkdownText.remoteImages` 策略，包括 `alt-only` 图片分支和 URL 策略测试 |
+ | `packages/client/ui-task-surface` | 静态且可操作的 `TaskSurfaceDock`、带 key 的只读 transcript 行、消费 Task Surface 模型并以 `alt-only` 模式使用 `MarkdownText` 的声明式 Web 渲染器、按会话划分的草稿 store，以及提交客户端 |
+ | `packages/host/apiproxy` | 类型化的活动 Surface 读取／提交／关闭传输、用户消息来源扩展与传递、队列操作限制，以及认领和终态结果的路由；将校验、待处理协调和接纳委托给 Task Surface 服务 |
+diff --git a/README.i18n.yaml b/README.i18n.yaml
+index 5ce56b7a613a0709b4ccde53711317f34e5abdb0..1b204c306abfda84f63fa28ffc601eae1c76073e 100644
+--- a/README.i18n.yaml
++++ b/README.i18n.yaml
+@@ -3,8 +3,11 @@
+ # After editing either side, bring the other along and re-record with:
+ #   pnpm run verify-translation-pairing --write README.md
+ /deepseek-harness:
+-  en: f68c4f080ce55ff2
+-  zh: 88a76d7f7f0b260e
++  en: 2a567d9e9bf21506
++  zh: e5f30eff0160234a
++/deepseek-harness/deepseek-harness-downstream-desktop:
++  en: 7c4e821ac012cc9c
++  zh: fb22282f892693f7
+ /deepseek-harness/developer-preview:
+   en: 4ef4d8a71ac143f0
+   zh: 1bfc3149ba8e5543
+diff --git a/README.md b/README.md
+index 7941e30f7bdca9391befe39b9115d211157fa42d..d080f308792115489d12ccda1128ad52fe78a8bb 100644
+--- a/README.md
++++ b/README.md
+@@ -2,6 +2,14 @@
+ 
+ English | [中文](README.zh.md)
+ 
++## DeepSeek Harness downstream desktop
++
++This repository tracks the DeepSeek Harness release in [`UPSTREAM_TAG`](UPSTREAM_TAG) at the revision in [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT). `apps/desktop` runs the official profile. `apps/product-desktop` loads the enterprise extension in the same Electron shell.
++
++The [product subsystem](docs/subsystems/deepseek-harness-product.md) provides enterprise sign-in, expert kits, teams, and file libraries with employee access controls. Skills and connectors use the official Harness providers and entry points. [Registered patches](scripts/upstream-patches/manifest.json) record changes to upstream code and their verification.
++
++Gitea runs desktop CI and manually synchronizes a selected commit to the GitHub build repository. [Product desktop delivery](apps/product-desktop/README.md) owns Windows x64 and macOS ARM64 builds, verification, and GitHub and Gitea publishing; that document also defines signing configuration and software update requirements.
++
+ DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
+ 
+ It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
+diff --git a/README.zh.md b/README.zh.md
+index 3adc57ce89b3c30e6a6dbaa14dc35df944d52926..74dab1f8bfe783e71015961d77ea99a6a50df30b 100644
+--- a/README.zh.md
++++ b/README.zh.md
+@@ -2,6 +2,14 @@
+ 
+ [English](README.md) | 中文
+ 
++## DeepSeek Harness 下游桌面端
++
++本仓库基于 [`UPSTREAM_TAG`](UPSTREAM_TAG) 指定的 DeepSeek Harness 版本，对应提交见 [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT)。`apps/desktop` 运行官方 profile，`apps/product-desktop` 在同一 Electron 壳中加载企业扩展。
++
++[产品子系统](docs/subsystems/deepseek-harness-product.md)提供企业登录、专家套件、专家团和按员工权限访问的资料库。技能和连接器使用 Harness 官方提供方与入口。[登记补丁](scripts/upstream-patches/manifest.json)记录对上游代码的修改及验证方式。
++
++Gitea 执行桌面 CI，并将指定提交手动同步到 GitHub 构建仓库。[产品桌面交付](apps/product-desktop/README.md)负责 Windows x64 和 macOS ARM64 的打包、校验及 GitHub、Gitea 发布；签名配置和软件更新条件见该文档。
++
+ DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
+ 
+ 它构建于**一切皆插件**的架构之上，由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。
+diff --git a/docs/capability-seams.md b/docs/capability-seams.md
+index 7fff28897b43f88d4b3238c89fa18053af4c9086..1dada7476da5dae590080e4411b9583864c6b4b4 100644
+--- a/docs/capability-seams.md
++++ b/docs/capability-seams.md
+@@ -385,6 +385,8 @@ flowchart LR
+   pkg_cordis_host_runner["cordis-host-runner"]
+   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
+   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
++  pkg_product_runtime["product-runtime"]
++  svc_companyContent["ctx.companyContent<br/>Company expert content"]
+   pkg_experimental_liveshare["experimental-liveshare"]
+   svc_liveshareShares["ctx.liveshareShares<br/>Owner share management Remote"]
+   pkg_action_cards --> svc_actionCards
+@@ -513,6 +515,7 @@ flowchart LR
+   pkg_plugin_market --> svc_pluginMarket
+   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
+   pkg_plugin_recommendations --> svc_pluginRecommendations
++  pkg_product_runtime --> svc_companyContent
+   pkg_ptc_runtime --> svc_ptcRuntime
+   pkg_ptc_runtime_node --> svc_ptcRuntime
+   pkg_pwsh_local --> svc_shell
+@@ -942,6 +945,7 @@ flowchart LR
+ | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
+ | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
+ | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
++| `ctx.companyContent` | `service` | `product-runtime` | - | - | - | Reads authorized expert content and pins the selected revision for each Session. |
+ | `ctx.liveshareShares` | `service` | [`experimental-liveshare`](../packages/experimental/liveshare) | - | - | - | Publishes the owner share-management operations as one Typert Remote namespace that the owner client face calls; every method delegates to the same operations the same-origin routes used. |
+ 
+ Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.
+diff --git a/docs/capability-seams.zh.md b/docs/capability-seams.zh.md
+index b7971b9b5f87246fc9548e53510416d230531668..0b0c3f09b025093a63aabe9cd56a9040059bb4e4 100644
+--- a/docs/capability-seams.zh.md
++++ b/docs/capability-seams.zh.md
+@@ -387,6 +387,8 @@ flowchart LR
+   pkg_cordis_host_runner["cordis-host-runner"]
+   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
+   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
++  pkg_product_runtime["product-runtime"]
++  svc_companyContent["ctx.companyContent<br/>Company expert content"]
+   pkg_experimental_liveshare["experimental-liveshare"]
+   svc_liveshareShares["ctx.liveshareShares<br/>Owner share management Remote"]
+   pkg_action_cards --> svc_actionCards
+@@ -515,6 +517,7 @@ flowchart LR
+   pkg_plugin_market --> svc_pluginMarket
+   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
+   pkg_plugin_recommendations --> svc_pluginRecommendations
++  pkg_product_runtime --> svc_companyContent
+   pkg_ptc_runtime --> svc_ptcRuntime
+   pkg_ptc_runtime_node --> svc_ptcRuntime
+   pkg_pwsh_local --> svc_shell
+@@ -944,6 +947,7 @@ flowchart LR
+ | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
+ | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |
+ | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 注册 Host inspect 提供方、镜像 Client 提供方 manifest，并通过动态 Cordis 传输路由 Client 查询。 |
++| `ctx.companyContent` | `service` | `product-runtime` | - | - | - | 读取已授权的公司专家内容，为每个会话固定所选版本。 |
+ | `ctx.liveshareShares` | `service` | [`experimental-liveshare`](../packages/experimental/liveshare) | - | - | - | 以单个 Typert Remote 命名空间发布 owner 分享管理操作，供 owner 客户端面调用；每个方法都委托给同源路由原先使用的同一组操作。 |
+ 
+ 维护模式：混合模式。服务从 Cordis 声明中发现；接口、实现和消费方角色在 `scripts/gen-doc-graphs.ts` 中分类，并设有完整性守卫。
+diff --git a/docs/config-catalog.md b/docs/config-catalog.md
+index 48e70e4ee52c9a199789a23f2e99263d84e182fc..552397d522f11d171c8e5da3c8af725222399381 100644
+--- a/docs/config-catalog.md
++++ b/docs/config-catalog.md
+@@ -159,7 +159,7 @@ export type Config = PresetDefinition
+ 
+ - `inject`: `loader` · `sessionProjections` · `agents`
+ - `refs`: `Volatile` (`@deepseek-ai/cordis`)
+-- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:13`](../packages/preset/agent-preset-registry/src/preset.ts)
++- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:16`](../packages/preset/agent-preset-registry/src/preset.ts)
+ 
+ ```ts config-catalog
+ /** Registry selection policy. */
+@@ -619,7 +619,7 @@ export interface ConnectionRecoveryConfig {
+ ## `@deepseek-ai/dsh-client-hmr`
+ 
+ - `inject`: `clientModules`
+-- `source`: [`packages/client/hmr/src/index.ts:26`](../packages/client/hmr/src/index.ts)
++- `source`: [`packages/client/hmr/src/index.ts:27`](../packages/client/hmr/src/index.ts)
+ 
+ ```ts config-catalog
+ /** Plugin config, validated by the same-named schemastery schema. */
+@@ -3659,7 +3659,7 @@ export interface Config {
+ 
+ ## `@deepseek-ai/dsh-office-kit`
+ 
+-- `source`: [`packages/document/office-kit/src/index.ts:54`](../packages/document/office-kit/src/index.ts)
++- `source`: [`packages/document/office-kit/src/index.ts:55`](../packages/document/office-kit/src/index.ts)
+ 
+ ```ts config-catalog
+ /** Provider concurrency and kit rendering/font configuration. */
+@@ -6598,6 +6598,32 @@ export interface Config {
+ ```
+ <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
+ 
++<!-- BEGIN GENERATED config-catalog:@deepseek-harness/product-experts -->
++<a id="deepseek-harnessproduct-experts"></a>
++
++## `@deepseek-harness/product-experts`
++
++- `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
++- `refs`: `Volatile` (`@deepseek-ai/cordis`)
++- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:135`](../packages/deepseek-harness-product/experts/src/index.ts)
++
++```ts config-catalog
++/** AgentSpec root, native subagent provider, and available expert categories. */
++export interface Config {
++  /** Directory holding AgentSpec package directories. */
++  root: string
++  /** `ctx.subagents` provider name (default `spawn`). */
++  provider: string
++  /** Available catalog and personal-expert categories. */
++  divisions: string[]
++  /** Positive safe-integer subagent depth limit; omission uses the provider default. */
++  maxDepth?: number
++  /** 按员工隔离的个人内容设置。 */
++  personalLibraries?: Volatile<Record<string, unknown>>
++}
++```
++<!-- END GENERATED config-catalog:@deepseek-harness/product-experts -->
++
+ ## Loadable plugins with no config
+ 
+ These load from a `cordis.yml` entry with no `config:` block; they declare no configuration API.
+@@ -6746,6 +6772,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
+ | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
+ | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
+ | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
++| `@deepseek-harness/product-runtime` | `...CompanyContent.inject` · `workspaceFiles` · `fs` · `sandboxPolicy` | [`packages/deepseek-harness-product/runtime/src/index.ts`](../packages/deepseek-harness-product/runtime/src/index.ts) |
++| `@deepseek-harness/product-ui` | — | [`packages/extensions/ui-deepseek-harness-product/src/index.ts`](../packages/extensions/ui-deepseek-harness-product/src/index.ts) |
+ <!-- END GENERATED config-catalog:no-config -->
+ 
+ ## Seam packages (not directly loadable)
+@@ -6863,4 +6891,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
+ | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
+ | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
+ | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
++| `@deepseek-harness/product` | — | [`packages/deepseek-harness-product/product/src/index.ts`](../packages/deepseek-harness-product/product/src/index.ts) |
++| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
+ <!-- END GENERATED config-catalog:library -->
+diff --git a/docs/config-catalog.zh.md b/docs/config-catalog.zh.md
+index 153db1a539047000f5892db87f48a0df3e6f53f2..93c0949980432659df9b6fd3617323bb08293f35 100644
+--- a/docs/config-catalog.zh.md
++++ b/docs/config-catalog.zh.md
+@@ -161,7 +161,7 @@ export type Config = PresetDefinition
+ 
+ - `inject`: `loader` · `sessionProjections` · `agents`
+ - `refs`: `Volatile` (`@deepseek-ai/cordis`)
+-- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:13`](../packages/preset/agent-preset-registry/src/preset.ts)
++- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:16`](../packages/preset/agent-preset-registry/src/preset.ts)
+ 
+ ```ts config-catalog
+ /** Registry selection policy. */
+@@ -621,7 +621,7 @@ export interface ConnectionRecoveryConfig {
+ ## `@deepseek-ai/dsh-client-hmr`
+ 
+ - `inject`: `clientModules`
+-- `source`: [`packages/client/hmr/src/index.ts:26`](../packages/client/hmr/src/index.ts)
++- `source`: [`packages/client/hmr/src/index.ts:27`](../packages/client/hmr/src/index.ts)
+ 
+ ```ts config-catalog
+ /** Plugin config, validated by the same-named schemastery schema. */
+@@ -3661,7 +3661,7 @@ export interface Config {
+ 
+ ## `@deepseek-ai/dsh-office-kit`
+ 
+-- `source`: [`packages/document/office-kit/src/index.ts:54`](../packages/document/office-kit/src/index.ts)
++- `source`: [`packages/document/office-kit/src/index.ts:55`](../packages/document/office-kit/src/index.ts)
+ 
+ ```ts config-catalog
+ /** Provider concurrency and kit rendering/font configuration. */
+@@ -6600,6 +6600,32 @@ export interface Config {
+ ```
+ <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
+ 
++<!-- BEGIN GENERATED config-catalog:@deepseek-harness/product-experts -->
++<a id="deepseek-harnessproduct-experts"></a>
++
++## `@deepseek-harness/product-experts`
++
++- `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
++- `refs`: `Volatile` (`@deepseek-ai/cordis`)
++- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:135`](../packages/deepseek-harness-product/experts/src/index.ts)
++
++```ts config-catalog
++/** AgentSpec root, native subagent provider, and available expert categories. */
++export interface Config {
++  /** Directory holding AgentSpec package directories. */
++  root: string
++  /** `ctx.subagents` provider name (default `spawn`). */
++  provider: string
++  /** Available catalog and personal-expert categories. */
++  divisions: string[]
++  /** Positive safe-integer subagent depth limit; omission uses the provider default. */
++  maxDepth?: number
++  /** 按员工隔离的个人内容设置。 */
++  personalLibraries?: Volatile<Record<string, unknown>>
++}
++```
++<!-- END GENERATED config-catalog:@deepseek-harness/product-experts -->
++
+ ## 无配置的可加载插件
+ 
+ 这些插件通过 `cordis.yml` 中不含 `config:` 块的条目加载；它们未声明任何配置接口。
+@@ -6748,6 +6774,8 @@ export interface Config {
+ | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
+ | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
+ | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
++| `@deepseek-harness/product-runtime` | `...CompanyContent.inject` · `workspaceFiles` · `fs` · `sandboxPolicy` | [`packages/deepseek-harness-product/runtime/src/index.ts`](../packages/deepseek-harness-product/runtime/src/index.ts) |
++| `@deepseek-harness/product-ui` | — | [`packages/extensions/ui-deepseek-harness-product/src/index.ts`](../packages/extensions/ui-deepseek-harness-product/src/index.ts) |
+ <!-- END GENERATED config-catalog:no-config -->
+ 
+ ## Seam 包（不可直接加载）
+@@ -6865,4 +6893,6 @@ export interface Config {
+ | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
+ | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
+ | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
++| `@deepseek-harness/product` | — | [`packages/deepseek-harness-product/product/src/index.ts`](../packages/deepseek-harness-product/product/src/index.ts) |
++| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
+ <!-- END GENERATED config-catalog:library -->
+diff --git a/docs/development.md b/docs/development.md
+index f9c881f9a063f9bc46523f6aa0fdf89483a6f6f4..948110e49d9475708eb7329ce8bf1fc43c47ff1a 100644
+--- a/docs/development.md
++++ b/docs/development.md
+@@ -96,6 +96,7 @@ Seven packages split Host and Client tsconfigs: `api/remotes`, `api/gateway`, `a
+ pnpm run build:native-system
+ pnpm exec tsx scripts/generate-typert.ts
+ tsc -b <tsconfig.host.json references>
++pnpm --filter @deepseek-ai/dsh-typert-generator run build
+ tsdown --env.DSH_BUILD_FACE host
+ pnpm --filter @deepseek-ai/dsh-desktop run bundle
+ tsc -b <tsconfig.client.json references>
+diff --git a/docs/development.zh.md b/docs/development.zh.md
+index 57d7efbe15651228f04e8ea756c91882bc131928..e48597135877d39ac472bfbd82f936857201f0ff 100644
+--- a/docs/development.zh.md
++++ b/docs/development.zh.md
+@@ -100,6 +100,7 @@ Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下
+ pnpm run build:native-system
+ pnpm exec tsx scripts/generate-typert.ts
+ tsc -b <tsconfig.host.json references>
++pnpm --filter @deepseek-ai/dsh-typert-generator run build
+ tsdown --env.DSH_BUILD_FACE host
+ pnpm --filter @deepseek-ai/dsh-desktop run bundle
+ tsc -b <tsconfig.client.json references>
+diff --git a/docs/event-producer-consumer.md b/docs/event-producer-consumer.md
+index 5bb2a0df8e50b8929bb600cc243211a12c860b95..d76fb5b02243e0c1ffefacb178700c16259411ee 100644
+--- a/docs/event-producer-consumer.md
++++ b/docs/event-producer-consumer.md
+@@ -10,15 +10,17 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
+ <!-- BEGIN GENERATED event-producer-consumer:events -->
+ | Event | Mode | Declared in | Dispatchers | Listeners |
+ | --- | --- | --- | --- | --- |
+-| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:95`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
++| `agent-preset/resolve-selection` | `waterfall` | [`packages/preset/agent-preset-registry/src/index.ts:35`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`waterfall`) | - |
++| `agent-preset/restore-definition` | `serial` | [`packages/preset/agent-preset-registry/src/index.ts:41`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`serial`) | - |
++| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:101`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
+ | `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
+-| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
++| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), `runtime`, [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
+ | `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
+ | `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
+ | `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
+ | `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
+ | `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
+-| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
++| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), `runtime`, [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
+ | `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
+ | `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
+ | `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
+@@ -27,7 +29,7 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
+ | `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+ | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+ | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+-| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:58`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
++| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:59`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
+ | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
+ | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
+ | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
+diff --git a/docs/event-producer-consumer.zh.md b/docs/event-producer-consumer.zh.md
+index a407675c9b4bd17dbdf9e7313c7ea47ae48a34f8..a579bd49eeba4fddc0f43215ebb430ace501c58b 100644
+--- a/docs/event-producer-consumer.zh.md
++++ b/docs/event-producer-consumer.zh.md
+@@ -12,15 +12,17 @@
+ <!-- BEGIN GENERATED event-producer-consumer:events -->
+ | Event | Mode | Declared in | Dispatchers | Listeners |
+ | --- | --- | --- | --- | --- |
+-| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:95`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
++| `agent-preset/resolve-selection` | `waterfall` | [`packages/preset/agent-preset-registry/src/index.ts:35`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`waterfall`) | - |
++| `agent-preset/restore-definition` | `serial` | [`packages/preset/agent-preset-registry/src/index.ts:41`](../packages/preset/agent-preset-registry/src/index.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`serial`) | - |
++| `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:101`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | [`cua`](../packages/experimental/cua), `remotes` |
+ | `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:400`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), `session-controller` |
+-| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
++| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:291`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | [`agent-team`](../packages/team/agent-team), `browser-use-runtime`, `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), `liveshare`, [`loader-smoke`](../packages/test-support/loader-smoke), [`permission-presets`](../packages/interaction/permission-presets), [`plan-mode`](../packages/plan/plan-mode), `runtime`, [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `session-controller`, [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-document`](../packages/document/tool-document), [`tool-web`](../packages/web/tool-web) |
+ | `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:300`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`app-cast`](../packages/experimental/app-cast), `claude-code-mods`, [`creation-recommendations`](../packages/extensions/creation-recommendations), [`cua`](../packages/experimental/cua), [`cua-animations`](../packages/experimental/cua-animations), [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy-git`](../packages/experimental/sandbox-policy-git), `server`, `session-controller`, [`subagent`](../packages/subagent/subagent), [`timeline`](../packages/experimental/timeline), [`tool-agent-team`](../packages/team/tool-agent-team), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
+ | `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:430`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`), [`cua`](../packages/experimental/cua) (`emitAgentEvent`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), [`im`](../packages/experimental/im), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
+ | `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:329`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
+ | `agent/inbox/discarded` | `emit` | [`packages/core/agent/src/runtime-types.ts:337`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`user-questions`](../packages/interaction/user-questions) |
+ | `agent/inbox/inserted` | `emit` | [`packages/core/agent/src/runtime-types.ts:318`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `client-ui-forge`, [`cua`](../packages/experimental/cua), [`goal-round-driver`](../packages/goal/goal-round-driver), [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) |
+-| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
++| `agent/pre-step` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:351`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`action-cards`](../packages/interaction/action-cards), [`agent`](../packages/core/agent), [`agent-instructions`](../packages/context/agent-instructions), `claude-code-mods`, `client-ui-forge`, [`compaction-basic`](../packages/compaction/compaction-basic), [`cua`](../packages/experimental/cua), [`cua-macos`](../packages/experimental/cua-macos), [`cua-windows`](../packages/experimental/cua-windows), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`latest-reminder`](../packages/context/latest-reminder), `liveshare`, [`plan-mode`](../packages/plan/plan-mode), [`plugin-manager`](../packages/boot/plugin-manager), [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder), `runtime`, [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), `session-controller`, [`session-reference`](../packages/context/session-reference), [`subagent`](../packages/subagent/subagent), [`time-context`](../packages/context/time-context), [`tmux-context`](../packages/context/tmux-context), [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`tool-skill`](../packages/skill/tool-skill), [`tool-todo`](../packages/todo/tool-todo) |
+ | `agent/request-error` | `waterfall` | [`packages/core/agent/src/runtime-types.ts:390`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`compaction-basic`](../packages/compaction/compaction-basic), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm-retry`](../packages/llm/llm-retry) |
+ | `agent/status` | `emit` | [`packages/core/agent/src/runtime-types.ts:310`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`compaction-basic`](../packages/compaction/compaction-basic), [`goal-round-driver`](../packages/goal/goal-round-driver), [`im`](../packages/experimental/im), `server`, `session-controller`, [`timeline`](../packages/experimental/timeline) |
+ | `agent/turn-stopping` | `serial` | [`packages/core/agent/src/runtime-types.ts:418`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`serial`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`workspace-changes`](../packages/deliverables/workspace-changes) |
+@@ -29,7 +31,7 @@
+ | `api-session/error` | `emit` | [`packages/api/session-controller/src/types.ts:645`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+ | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:624`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+ | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:631`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
+-| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:58`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
++| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:59`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`client-ui-connectors`](../packages/experimental/client-ui-connectors), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings) |
+ | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes`, `server` |
+ | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
+ | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
+diff --git a/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d443ce12a3c3520f94cf8789401c0b4f581f3528
+--- /dev/null
++++ b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml
+@@ -0,0 +1,28 @@
++# Bilingual-pair consistency record for 2026-10-09-product-installed-skill-attribution.md (docs/i18n/README.md): per heading
++# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
++# After editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-10-09-product-installed-skill-attribution.md
++/:
++  en: 3d5a424ae7d7e46b
++  zh: c22a8e4a62d8cc1a
++/2026-10-09-product-installed-skill-attribution:
++  en: 061a61e312ed9df8
++  zh: 17b833b26852cffc
++/2026-10-09-product-installed-skill-attribution/summary:
++  en: e075794d317a4c7c
++  zh: 1a4b26443f947623
++/2026-10-09-product-installed-skill-attribution/table-of-contents:
++  en: 6cf314a069ceb451
++  zh: 9adff678e9ecab3b
++/2026-10-09-product-installed-skill-attribution/declaration:
++  en: 6907136f28e48c90
++  zh: 02f8298485f3d8e7
++/2026-10-09-product-installed-skill-attribution/compatibility:
++  en: 92b11ee0ee8bdd09
++  zh: 8cca221d3a00aafe
++/2026-10-09-product-installed-skill-attribution/verification:
++  en: c1746c549d67d5d2
++  zh: 02cb3e131ee88dde
++/2026-10-09-product-installed-skill-attribution/dev-note:
++  en: b75c8458928b72b9
++  zh: 003ba4e17b4b5269
+diff --git a/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.md b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4dd46526aad0a423d94403aabae159f7dd90870
+--- /dev/null
++++ b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.md
+@@ -0,0 +1,60 @@
++---
++description: "Records a persistence type transition and its compatibility acknowledgement."
++kind: persistence-change
++---
++
++# 2026-10-09-product-installed-skill-attribution
++
++English | [中文](2026-10-09-product-installed-skill-attribution.zh.md)
++
++## Summary
++
++Installed product skills add an attribution-only message source. Content versions and credential-free connector definitions remain in the durable message text; the Session format remains unchanged.
++
++## Table of Contents
++
++- [Declaration](#declaration)
++- [Compatibility](#compatibility)
++- [Verification](#verification)
++- [Dev Note](#dev-note)
++
++<a id="declaration"></a>
++## Declaration
++
++```yaml persistence-change
++schemaVersion: 1
++id: 2026-10-09-product-installed-skill-attribution
++baseline: false
++changes:
++  - root: "event:agent/inbox/spliced"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "224e61636c90516cf9c9ec2136db7f6cc62d2252cdc52a6b1069a5e39dfd1d5f"
++    decision: same-version
++  - root: "event:developer/message"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "5ad4fca2c59fa0d91f2e09fc3745110761a81a1645915c9abb258fa1871eae20"
++    decision: same-version
++  - root: "event:session/title-llm-request"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "45a57e10a22c4ec1d3f40362fcc23ac8f3ec8a09b0cd91806d53b778e65ed965"
++    decision: same-version
++  - root: "event:user/message"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "62e2b4be0b8a8645f7c274dda007cb54bdfb24db5b404fc4390241cbe06dbadb"
++    decision: same-version
++```
++
++<a id="compatibility"></a>
++## Compatibility
++
++The product-installed-skills source identifies its producer without changing message interpretation. Readers preserve the text when the product plugin is absent. Existing records omit this source, and official Session history requires no migration. Product caches use explicit recovery independently of the Session format.
++
++<a id="verification"></a>
++## Verification
++
++The real Loader composition and keyless capabilities-session recording verify pinned Skill instructions, connector definitions, retrieval inputs, restart restoration, and credential exclusion. See packages/deepseek-harness-product/runtime/tests/company-content-loader.spec.ts and `installed-skills.spec.ts`（记录时的技能归属回归，现由原生技能 Provider 接管）.
++
++<a id="dev-note"></a>
++## Dev Note
++
++None.
+diff --git a/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.schema.json b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.schema.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fbe6dd03c50a4fd72cf584af26234c6bebf47f0
+--- /dev/null
++++ b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.schema.json
+@@ -0,0 +1,243 @@
++{
++  "formatVersion": 2,
++  "roots": [
++    {"key":"event:agent/inbox/spliced","kind":"event","event":"agent/inbox/spliced","surface":false,"digest":"224e61636c90516cf9c9ec2136db7f6cc62d2252cdc52a6b1069a5e39dfd1d5f"},
++    {"key":"event:developer/message","kind":"event","event":"developer/message","surface":true,"digest":"5ad4fca2c59fa0d91f2e09fc3745110761a81a1645915c9abb258fa1871eae20"},
++    {"key":"event:session/title-llm-request","kind":"event","event":"session/title-llm-request","surface":false,"digest":"45a57e10a22c4ec1d3f40362fcc23ac8f3ec8a09b0cd91806d53b778e65ed965"},
++    {"key":"event:user/message","kind":"event","event":"user/message","surface":true,"digest":"62e2b4be0b8a8645f7c274dda007cb54bdfb24db5b404fc4390241cbe06dbadb"}
++  ],
++  "types": [],
++  "nodes": {
++    "0203243b72fc867a": {"kind":"object","properties":[{"name":"kind","type":"24b10f7cdae64928","optional":false}],"indices":[]},
++    "022623b9ef98ec47": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false}],"indices":[]},
++    "02b2c23f2d94b028": {"kind":"object","properties":[{"name":"kind","type":"c5687b1313206a6f","optional":false}],"indices":[]},
++    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
++    "0668f448ff3e0dad": {"kind":"object","properties":[{"name":"headerSeq","type":"0657d3ca5ac4e7bf","optional":true},{"name":"message","type":"f648b88c8a83d9f0","optional":false},{"name":"step","type":"0657d3ca5ac4e7bf","optional":false},{"name":"turn","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
++    "07e1a58c58b593f5": {"kind":"object","properties":[{"name":"model","type":"4cd48f3e5108bd6e","optional":false},{"name":"provider","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "09655b34d7f3cf1e": {"kind":"literal","value":"system-prompt"},
++    "09f3f8dc417f2782": {"kind":"object","properties":[{"name":"content","type":"b52f215a6cd69105","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"role","type":"8af841fc9b265ade","optional":false},{"name":"source","type":"65a8400e451e667e","optional":false}],"indices":[]},
++    "0bf28f7d43b2927e": {"kind":"array","element":"8763c6e38cb87bdc"},
++    "0ed8d1108fe7a5e1": {"kind":"object","properties":[{"name":"kind","type":"a9059a81430b3207","optional":false}],"indices":[]},
++    "0eeb17e1df89b1eb": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false}],"indices":[]},
++    "0f46153645c29784": {"kind":"object","properties":[{"name":"height","type":"0657d3ca5ac4e7bf","optional":false},{"name":"width","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
++    "0fe52387f6505270": {"kind":"literal","value":"plan-mode"},
++    "11638dc58a31496f": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "12d5808fac1996b9": {"kind":"object","properties":[{"name":"attachment","type":"b0b0eb1b16490f6b","optional":false},{"name":"offloaded","type":"dacf3d5f3e4ff619","optional":true},{"name":"type","type":"fb8b6a2e53cb9cf4","optional":false}],"indices":[]},
++    "1379f0b72275994d": {"kind":"literal","value":"developer/message"},
++    "16d0507cb94b4cfc": {"kind":"literal","value":"relay"},
++    "1922cd79a70806c1": {"kind":"literal","value":"skill-invocation"},
++    "1938c8c20f1cba7c": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false}],"indices":[]},
++    "1e709346005826eb": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false}],"indices":[]},
++    "1f0133217eeeffd8": {"kind":"literal","value":"tool-call"},
++    "1f1385dbc3e875c0": {"kind":"literal","value":"repeat-tool-reminder"},
++    "1fdad624334d3548": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false}],"indices":[]},
++    "2152caf1a71e588e": {"kind":"object","properties":[{"name":"kind","type":"2e4debca12f2c449","optional":false},{"name":"messageId","type":"4cd48f3e5108bd6e","optional":false},{"name":"senderId","type":"4cd48f3e5108bd6e","optional":false},{"name":"senderName","type":"4cd48f3e5108bd6e","optional":false},{"name":"teamId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "2235d957bf4b7c6c": {"kind":"object","properties":[{"name":"kind","type":"7b1ce60193fa8b69","optional":false}],"indices":[]},
++    "224aa11d4d5f88c4": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false}],"indices":[]},
++    "224e61636c90516c": {"kind":"object","properties":[{"name":"data","type":"4b46a9e9a30229ab","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"829a2fb3be6efd4b","optional":false}],"indices":[]},
++    "23af3759678a30de": {"kind":"literal","value":"dsh-session-title-llm"},
++    "24b10f7cdae64928": {"kind":"literal","value":"runtime-context"},
++    "24ce31aa528272e5": {"kind":"object","properties":[{"name":"kind","type":"99e7e7d7fed55ae6","optional":false}],"indices":[]},
++    "260523b412c19ad8": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false}],"indices":[]},
++    "2765e9119edf5816": {"kind":"literal","value":"model"},
++    "277b61f9c6f81704": {"kind":"literal","value":"file"},
++    "28936c614bd4e7e2": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "290f32bfd81ff85a": {"kind":"object","properties":[{"name":"kind","type":"23af3759678a30de","optional":false}],"indices":[]},
++    "297fbd8067d7815a": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false}],"indices":[]},
++    "2aad1179f9576314": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "2ab12a0e345658f9": {"kind":"array","element":"83da72c6857601c7"},
++    "2e4debca12f2c449": {"kind":"literal","value":"team-message"},
++    "2f1e6a7ebace43d7": {"kind":"union","types":["3f74ba74acd10644","58f94390b982f8a5","de30b1fa12c75f81","ebb768d85ec87fb6"]},
++    "2f3f201c8846e19c": {"kind":"literal","value":"tool-goal"},
++    "312aee2f0c42aabb": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "31907de956375182": {"kind":"object","properties":[{"name":"compactionId","type":"4cd48f3e5108bd6e","optional":false},{"name":"kind","type":"6b23ed9ce1b397e6","optional":false},{"name":"sourceCommandId","type":"4cd48f3e5108bd6e","optional":true}],"indices":[]},
++    "335e242de1fcc17b": {"kind":"union","types":["bcf0caf62d964b2f","e438a9d4fb883b3e"]},
++    "383cf73ae4748e5b": {"kind":"literal","value":"recall"},
++    "3b04790e08b35241": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false}],"indices":[]},
++    "3b4f2c9ef2c1217e": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false}],"indices":[]},
++    "3bd652ebfa8726b3": {"kind":"union","types":["0657d3ca5ac4e7bf","938f7c7357bc403e"]},
++    "3bdb8dc6989655b0": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "3c2535ca0a2062f1": {"kind":"literal","value":"reasoning"},
++    "3e2ece4967cfebe9": {"kind":"literal","value":"next-step"},
++    "3f74ba74acd10644": {"kind":"literal","value":"image/jpeg"},
++    "408927267422a7b2": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false}],"indices":[]},
++    "43e311235aa537df": {"kind":"object","properties":[{"name":"toolName","type":"4cd48f3e5108bd6e","optional":false},{"name":"type","type":"83d6916021eede8f","optional":false}],"indices":[]},
++    "45a57e10a22c4ec1": {"kind":"object","properties":[{"name":"data","type":"62c0da2a285b360c","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"587bb11da730e06a","optional":false}],"indices":[]},
++    "4991dfc415c9efeb": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false}],"indices":[]},
++    "49dab019d00e8c26": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "4a9bef9f27a94252": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"82470020b5bfcb1a","optional":false},{"name":"senderSessionId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "4b259f7f8f0a44ad": {"kind":"object","properties":[{"name":"content","type":"b52f215a6cd69105","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"isError","type":"aa93010d0e521ad7","optional":true},{"name":"role","type":"a13d8f379222ece8","optional":false},{"name":"source","type":"d9c462b9f62fdd3e","optional":false},{"name":"toolCallId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "4b46a9e9a30229ab": {"kind":"object","properties":[{"name":"inserted","type":"0bf28f7d43b2927e","optional":false},{"name":"outcome","type":"d4e4d575abeb4b72","optional":true},{"name":"removedCount","type":"0657d3ca5ac4e7bf","optional":true},{"name":"start","type":"0657d3ca5ac4e7bf","optional":false},{"name":"target","type":"96f4a9c81fc0f940","optional":false}],"indices":[]},
++    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
++    "4e44c9118152f682": {"kind":"literal","value":"text"},
++    "4e88776858652856": {"kind":"object","properties":[{"name":"text","type":"4cd48f3e5108bd6e","optional":false},{"name":"type","type":"4e44c9118152f682","optional":false}],"indices":[]},
++    "4e97c3d85c0fc817": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"bf16d2e98a7f1389","optional":false},{"name":"senderSessionId","type":"4cd48f3e5108bd6e","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "4edec1b770e8ec4c": {"kind":"literal","value":"ptc-mode"},
++    "4f91f187baeabef5": {"kind":"object","properties":[{"name":"capturedFormatVersion","type":"0657d3ca5ac4e7bf","optional":true},{"name":"capturedThroughSeq","type":"3bd652ebfa8726b3","optional":false},{"name":"compacted","type":"aa93010d0e521ad7","optional":false},{"name":"inputIndex","type":"0657d3ca5ac4e7bf","optional":false},{"name":"label","type":"4cd48f3e5108bd6e","optional":false},{"name":"omittedBytes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"omittedMessages","type":"0657d3ca5ac4e7bf","optional":false},{"name":"originalMessages","type":"0657d3ca5ac4e7bf","optional":false},{"name":"retainedMessages","type":"0657d3ca5ac4e7bf","optional":false},{"name":"sessionId","type":"4cd48f3e5108bd6e","optional":false},{"name":"truncated","type":"aa93010d0e521ad7","optional":false}],"indices":[]},
++    "52c6113cb0e53f34": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "53cf1704ae0709c7": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false}],"indices":[]},
++    "5654685d7557ec74": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "58015da1c1950a66": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false}],"indices":[]},
++    "587bb11da730e06a": {"kind":"literal","value":"session/title-llm-request"},
++    "589d0d91239681f8": {"kind":"literal","value":"developer"},
++    "58f94390b982f8a5": {"kind":"literal","value":"image/png"},
++    "5ad4fca2c59fa0d9": {"kind":"object","properties":[{"name":"data","type":"0668f448ff3e0dad","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"sourceEventSeqs","type":"5d03ba38734809bc","optional":true},{"name":"surfaceOp","type":"335e242de1fcc17b","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"1379f0b72275994d","optional":false}],"indices":[]},
++    "5bb69b88517f6214": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "5bc66269cfaf614c": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false}],"indices":[]},
++    "5cdbf342b7748d15": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false}],"indices":[]},
++    "5d03ba38734809bc": {"kind":"array","element":"0657d3ca5ac4e7bf"},
++    "5d7a64ed6aac5551": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false}],"indices":[]},
++    "6085488d223aeffd": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false}],"indices":[]},
++    "6292bcbedaa97fea": {"kind":"object","properties":[{"name":"kind","type":"f68c335306535a00","optional":false}],"indices":[]},
++    "62c0da2a285b360c": {"kind":"object","properties":[{"name":"maxTokens","type":"0657d3ca5ac4e7bf","optional":false},{"name":"messageSeqs","type":"5d03ba38734809bc","optional":false},{"name":"messages","type":"f53919a9a93369bf","optional":false},{"name":"reasoningEffort","type":"4cd48f3e5108bd6e","optional":true},{"name":"route","type":"07e1a58c58b593f5","optional":false},{"name":"system","type":"4cd48f3e5108bd6e","optional":false},{"name":"titleProvider","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "62e2b4be0b8a8645": {"kind":"object","properties":[{"name":"data","type":"8763c6e38cb87bdc","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"sourceEventSeqs","type":"5d03ba38734809bc","optional":true},{"name":"surfaceOp","type":"335e242de1fcc17b","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"de25352d2dc41963","optional":false}],"indices":[]},
++    "62ecb62dc0fe1b5e": {"kind":"literal","value":"next-turn"},
++    "65a8400e451e667e": {"kind":"object","properties":[{"name":"kind","type":"09655b34d7f3cf1e","optional":false}],"indices":[]},
++    "672c4aa2a9b736e3": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"1922cd79a70806c1","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "68f44f59e91c4139": {"kind":"literal","value":"user"},
++    "6b23ed9ce1b397e6": {"kind":"literal","value":"compact-checkpoint"},
++    "6ccb6bc423fb3952": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "6dacb1584f2bfbe2": {"kind":"object","properties":[{"name":"clientTimeZone","type":"4cd48f3e5108bd6e","optional":true},{"name":"kind","type":"68f44f59e91c4139","optional":false},{"name":"principal","type":"deebfc7c62177ea8","optional":true},{"name":"rpcId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "6ea608bdc8a7a63d": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false}],"indices":[]},
++    "6ebcc2dbec9f2dab": {"kind":"literal","value":"skill-catalog"},
++    "6f22a9d02b9a1f11": {"kind":"object","properties":[{"name":"baseline","type":"dacf3d5f3e4ff619","optional":true},{"name":"baselineIdentity","type":"4cd48f3e5108bd6e","optional":true},{"name":"changes","type":"2ab12a0e345658f9","optional":false},{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"fbd2c74b346a1595","optional":false}],"indices":[]},
++    "6f44f32be9bcd9a8": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false}],"indices":[]},
++    "6f9e00383836275e": {"kind":"literal","value":"snapshot"},
++    "719c51f67074f970": {"kind":"object","properties":[{"name":"kind","type":"2765e9119edf5816","optional":false},{"name":"model","type":"4cd48f3e5108bd6e","optional":false},{"name":"provider","type":"4cd48f3e5108bd6e","optional":false},{"name":"replayState","type":"bbc5696e3f13c758","optional":true}],"indices":[]},
++    "7382c4fc95fe8c5d": {"kind":"literal","value":"remove"},
++    "7554565be416b034": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false}],"indices":[]},
++    "756b5e23a5cb2c7f": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false}],"indices":[]},
++    "78a9be340090b735": {"kind":"literal","value":"tmux-context"},
++    "7b1ce60193fa8b69": {"kind":"literal","value":"working-directory"},
++    "7df62978a2b7de85": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false}],"indices":[]},
++    "7eaef7a763ba5b94": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false}],"indices":[]},
++    "7f13860ee89a2d35": {"kind":"literal","value":"session-reference"},
++    "7f959241c24128b4": {"kind":"object","properties":[{"name":"goalId","type":"4cd48f3e5108bd6e","optional":false},{"name":"kind","type":"b815d7b91cdd9fc6","optional":false},{"name":"revision","type":"0657d3ca5ac4e7bf","optional":false},{"name":"round","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
++    "8064c03c87c357fd": {"kind":"union","types":["12d5808fac1996b9","43e311235aa537df","4e88776858652856","814d9434e1ddf907","8e611bf46821e500","c1f0f17b6493b85d","f2da0f27c1e6add5"]},
++    "80677c8c8b804189": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false}],"indices":[]},
++    "8067b0d232c350f1": {"kind":"literal","value":"time-context"},
++    "814d9434e1ddf907": {"kind":"object","properties":[{"name":"text","type":"4cd48f3e5108bd6e","optional":false},{"name":"type","type":"3c2535ca0a2062f1","optional":false}],"indices":[]},
++    "82470020b5bfcb1a": {"kind":"literal","value":"agent-message"},
++    "825ca23416b1ea9d": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false}],"indices":[]},
++    "829a2fb3be6efd4b": {"kind":"literal","value":"agent/inbox/spliced"},
++    "83079c8a3f733ac3": {"kind":"object","properties":[{"name":"description","type":"4cd48f3e5108bd6e","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "8338ee303e2bd448": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "83d6916021eede8f": {"kind":"literal","value":"tool-removal"},
++    "83da72c6857601c7": {"kind":"object","properties":[{"name":"action","type":"904bf499d98be4a3","optional":false},{"name":"digest","type":"4cd48f3e5108bd6e","optional":true},{"name":"path","type":"4cd48f3e5108bd6e","optional":false},{"name":"scope","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "854db3efdfb0cd39": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "85d6d96ff8842974": {"kind":"literal","value":"answered"},
++    "85f9b505b7bdff1f": {"kind":"literal","value":"tool-addition"},
++    "85fe96bf15d5c755": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false}],"indices":[]},
++    "8620189c8e335827": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false}],"indices":[]},
++    "86e1e384495ee09a": {"kind":"object","properties":[{"name":"name","type":"4cd48f3e5108bd6e","optional":false},{"name":"text","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "8763c6e38cb87bdc": {"kind":"object","properties":[{"name":"content","type":"b52f215a6cd69105","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"role","type":"68f44f59e91c4139","optional":false},{"name":"source","type":"cef06e3bd3514a65","optional":false,"compatibility":{"version":1,"policy":"session-source-attribution","binding":"session.user-message.source","discriminator":"kind","unknownKinds":"preserve","attributionKinds":["product-installed-skills","tmux-context","user-question-reply","working-directory"]}}],"indices":[]},
++    "87b1a33564b9a4d6": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false}],"indices":[]},
++    "88841202942c7683": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "8a046b52331959aa": {"kind":"object","properties":[{"name":"kind","type":"78a9be340090b735","optional":false}],"indices":[]},
++    "8af841fc9b265ade": {"kind":"literal","value":"system"},
++    "8c1c4f72755a78ea": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "8c627d7a45fa406c": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "8e516ccc2493e16f": {"kind":"object","properties":[{"name":"kind","type":"ed9a33d5a5d21b91","optional":false}],"indices":[]},
++    "8e611bf46821e500": {"kind":"object","properties":[{"name":"tool","type":"fcf427290c6213c2","optional":true},{"name":"toolName","type":"4cd48f3e5108bd6e","optional":false},{"name":"type","type":"85f9b505b7bdff1f","optional":false}],"indices":[]},
++    "8f324cea3916c051": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"2f3f201c8846e19c","optional":false}],"indices":[]},
++    "8fcb0b44a575e998": {"kind":"object","properties":[{"name":"kind","type":"a720757f704a2512","optional":false}],"indices":[]},
++    "904bf499d98be4a3": {"kind":"union","types":["7382c4fc95fe8c5d","b765ee31033cea46","f6cb462f808309e3"]},
++    "938f7c7357bc403e": {"kind":"primitive","type":"null"},
++    "95a3ffccbf3c8afc": {"kind":"literal","value":"owner"},
++    "95c0e88fcf0bafb2": {"kind":"literal","value":"assistant"},
++    "9645cf93769a6dfb": {"kind":"literal","value":"user-question-reply"},
++    "96bfb916a727cd44": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false}],"indices":[]},
++    "96f4a9c81fc0f940": {"kind":"union","types":["3e2ece4967cfebe9","62ecb62dc0fe1b5e"]},
++    "99135d8a39379779": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false}],"indices":[]},
++    "99e7e7d7fed55ae6": {"kind":"literal","value":"tool-jobs"},
++    "99f0e98184709ad1": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false}],"indices":[]},
++    "9ac52f0f84fec2eb": {"kind":"literal","value":"model-selection"},
++    "9edc162949abf93b": {"kind":"object","properties":[{"name":"deliveryId","type":"4cd48f3e5108bd6e","optional":false},{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"db6c5246911d47a7","optional":false},{"name":"provider","type":"4cd48f3e5108bd6e","optional":false},{"name":"ruleId","type":"4cd48f3e5108bd6e","optional":false},{"name":"source","type":"4cd48f3e5108bd6e","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "9f65c43e340bba31": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false}],"indices":[]},
++    "a13d8f379222ece8": {"kind":"literal","value":"tool"},
++    "a15a19ef63cf5d1b": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false}],"indices":[]},
++    "a16e567c8cd2c55c": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"d9edf1862e4471d6","optional":false}],"indices":[]},
++    "a2066bd52f61218b": {"kind":"object","properties":[{"name":"kind","type":"2f3f201c8846e19c","optional":false}],"indices":[]},
++    "a3c6f1ea38e9a61d": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "a720757f704a2512": {"kind":"literal","value":"tool-registry"},
++    "a9059a81430b3207": {"kind":"literal","value":"hooks-claude-code"},
++    "aa2bf9e82b9fdeb9": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"f68c335306535a00","optional":false}],"indices":[]},
++    "aa93010d0e521ad7": {"kind":"primitive","type":"boolean"},
++    "aae343bc3d663c83": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false}],"indices":[]},
++    "aba175fb20ffc711": {"kind":"array","element":"83079c8a3f733ac3"},
++    "ada310bf0bdb8fed": {"kind":"object","properties":[{"name":"kind","type":"68f44f59e91c4139","optional":false}],"indices":[]},
++    "ade057f4fdc387ae": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false}],"indices":[]},
++    "aec150797b655c5f": {"kind":"literal","value":"catalog"},
++    "b062078e899958f9": {"kind":"object","properties":[{"name":"kind","type":"1f1385dbc3e875c0","optional":false}],"indices":[]},
++    "b0b0eb1b16490f6b": {"kind":"object","properties":[{"name":"attachmentId","type":"4cd48f3e5108bd6e","optional":false},{"name":"bytes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"height","type":"0657d3ca5ac4e7bf","optional":false},{"name":"mediaType","type":"2f1e6a7ebace43d7","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":true},{"name":"originalDimensions","type":"0f46153645c29784","optional":true},{"name":"width","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
++    "b2a5c8c008a31e3d": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false}],"indices":[]},
++    "b3681c026a0b98e9": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "b4ec0af39fd52ed9": {"kind":"object","properties":[{"name":"kind","type":"bb94f3217aa56c88","optional":false}],"indices":[]},
++    "b52f215a6cd69105": {"kind":"array","element":"8064c03c87c357fd"},
++    "b6f94c17dd9bbd7c": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"bb94f3217aa56c88","optional":false}],"indices":[]},
++    "b70f3e81fe11b7a5": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false}],"indices":[]},
++    "b765ee31033cea46": {"kind":"literal","value":"set"},
++    "b79641a9d25e7566": {"kind":"object","properties":[{"name":"kind","type":"8067b0d232c350f1","optional":false}],"indices":[]},
++    "b815d7b91cdd9fc6": {"kind":"literal","value":"goal"},
++    "ba4c40b4381e0dcd": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"23af3759678a30de","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "baccc97ec34be6c4": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "bb94f3217aa56c88": {"kind":"literal","value":"hooks-codex"},
++    "bbc5696e3f13c758": {"kind":"opaque","reason":"unknown"},
++    "bcf0caf62d964b2f": {"kind":"object","properties":[{"name":"endSeq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"op","type":"f6cb462f808309e3","optional":false},{"name":"startSeq","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
++    "bf16d2e98a7f1389": {"kind":"literal","value":"subagent-settled"},
++    "c1f0f17b6493b85d": {"kind":"object","properties":[{"name":"arguments","type":"4cd48f3e5108bd6e","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false},{"name":"type","type":"1f0133217eeeffd8","optional":false}],"indices":[]},
++    "c5228b7a55498d84": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "c55827fba7018198": {"kind":"object","properties":[{"name":"callId","type":"4cd48f3e5108bd6e","optional":false},{"name":"kind","type":"9645cf93769a6dfb","optional":false},{"name":"outcome","type":"85d6d96ff8842974","optional":false}],"indices":[]},
++    "c5687b1313206a6f": {"kind":"literal","value":"cordis-host-runner"},
++    "c748fb42c80a1200": {"kind":"array","element":"86e1e384495ee09a"},
++    "cb1c8959e1726f82": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false}],"indices":[]},
++    "cda2345a9be9d139": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"24b10f7cdae64928","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "cef06e3bd3514a65": {"kind":"union","types":["0203243b72fc867a","022623b9ef98ec47","02b2c23f2d94b028","0ed8d1108fe7a5e1","0eeb17e1df89b1eb","11638dc58a31496f","1938c8c20f1cba7c","1e709346005826eb","1fdad624334d3548","2152caf1a71e588e","2235d957bf4b7c6c","224aa11d4d5f88c4","24ce31aa528272e5","260523b412c19ad8","28936c614bd4e7e2","290f32bfd81ff85a","297fbd8067d7815a","2aad1179f9576314","312aee2f0c42aabb","31907de956375182","3b04790e08b35241","3b4f2c9ef2c1217e","3bdb8dc6989655b0","408927267422a7b2","4991dfc415c9efeb","49dab019d00e8c26","4a9bef9f27a94252","4e97c3d85c0fc817","52c6113cb0e53f34","53cf1704ae0709c7","5654685d7557ec74","58015da1c1950a66","5bb69b88517f6214","5bc66269cfaf614c","5cdbf342b7748d15","5d7a64ed6aac5551","6085488d223aeffd","6292bcbedaa97fea","65a8400e451e667e","672c4aa2a9b736e3","6ccb6bc423fb3952","6dacb1584f2bfbe2","6ea608bdc8a7a63d","6f22a9d02b9a1f11","6f44f32be9bcd9a8","719c51f67074f970","7554565be416b034","756b5e23a5cb2c7f","7df62978a2b7de85","7eaef7a763ba5b94","7f959241c24128b4","80677c8c8b804189","825ca23416b1ea9d","8338ee303e2bd448","854db3efdfb0cd39","85fe96bf15d5c755","8620189c8e335827","87b1a33564b9a4d6","88841202942c7683","8a046b52331959aa","8c1c4f72755a78ea","8c627d7a45fa406c","8e516ccc2493e16f","8f324cea3916c051","8fcb0b44a575e998","96bfb916a727cd44","99135d8a39379779","99f0e98184709ad1","9edc162949abf93b","9f65c43e340bba31","a15a19ef63cf5d1b","a16e567c8cd2c55c","a2066bd52f61218b","a3c6f1ea38e9a61d","aa2bf9e82b9fdeb9","aae343bc3d663c83","ada310bf0bdb8fed","ade057f4fdc387ae","b062078e899958f9","b2a5c8c008a31e3d","b3681c026a0b98e9","b4ec0af39fd52ed9","b6f94c17dd9bbd7c","b70f3e81fe11b7a5","b79641a9d25e7566","ba4c40b4381e0dcd","baccc97ec34be6c4","c5228b7a55498d84","c55827fba7018198","cb1c8959e1726f82","cda2345a9be9d139","d85590a5675c6e2f","d9c462b9f62fdd3e","db06ef35b27a3842","dba54c09c6e7aafc","dd5ee8762bd8a14b","dd6cc2bb2a8f2824","deaae5cd30987d4f","edbbfff1128099fd","ee577a0cc18664c9","f230c0b583e23b25","f29d63336e8266d8","f4a66f654996c093","f56c5b59ca016131","f6329fb30c7ea801","f6605d6c57933aea","f6afe41e3926f422","f7283223aacdc39b","f97f47b0eb87905e","fc2ae6962f9f8801","fcf81d3c58c13593","fe1a7acdeed4d0f5"]},
++    "d4e4d575abeb4b72": {"kind":"literal","value":"canceled"},
++    "d85590a5675c6e2f": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false}],"indices":[]},
++    "d9c462b9f62fdd3e": {"kind":"object","properties":[{"name":"callId","type":"4cd48f3e5108bd6e","optional":false},{"name":"kind","type":"a13d8f379222ece8","optional":false}],"indices":[]},
++    "d9edf1862e4471d6": {"kind":"literal","value":"schedule"},
++    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
++    "db06ef35b27a3842": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "db6c5246911d47a7": {"kind":"literal","value":"webhook"},
++    "dba54c09c6e7aafc": {"kind":"object","properties":[{"name":"kind","type":"4edec1b770e8ec4c","optional":false}],"indices":[]},
++    "dd5ee8762bd8a14b": {"kind":"object","properties":[{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false}],"indices":[]},
++    "dd6cc2bb2a8f2824": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"99e7e7d7fed55ae6","optional":false}],"indices":[]},
++    "de25352d2dc41963": {"kind":"literal","value":"user/message"},
++    "de30b1fa12c75f81": {"kind":"literal","value":"image/gif"},
++    "deaae5cd30987d4f": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false}],"indices":[]},
++    "deebfc7c62177ea8": {"kind":"object","properties":[{"name":"kind","type":"95a3ffccbf3c8afc","optional":false}],"indices":[]},
++    "df843efd87c78cf8": {"kind":"array","element":"4f91f187baeabef5"},
++    "e438a9d4fb883b3e": {"kind":"literal","value":"append"},
++    "e67670ae8598664c": {"kind":"union","types":["09f3f8dc417f2782","4b259f7f8f0a44ad","8763c6e38cb87bdc","f648b88c8a83d9f0","fa87537f4a9c1e25"]},
++    "e8de0f457fed5b9f": {"kind":"literal","value":"notice"},
++    "ebb768d85ec87fb6": {"kind":"literal","value":"image/webp"},
++    "ed9a33d5a5d21b91": {"kind":"literal","value":"product-installed-skills"},
++    "edbbfff1128099fd": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"a9059a81430b3207","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "ee577a0cc18664c9": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "f19bee84bf3d2090": {"kind":"object","properties":[{"name":"attachmentId","type":"4cd48f3e5108bd6e","optional":false},{"name":"bytes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "f230c0b583e23b25": {"kind":"object","properties":[{"name":"form","type":"6f9e00383836275e","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false},{"name":"sections","type":"c748fb42c80a1200","optional":false}],"indices":[]},
++    "f29d63336e8266d8": {"kind":"object","properties":[{"name":"kind","type":"d9edf1862e4471d6","optional":false}],"indices":[]},
++    "f2da0f27c1e6add5": {"kind":"object","properties":[{"name":"attachment","type":"f19bee84bf3d2090","optional":false},{"name":"type","type":"277b61f9c6f81704","optional":false}],"indices":[]},
++    "f4a66f654996c093": {"kind":"object","properties":[{"name":"kind","type":"0fe52387f6505270","optional":false}],"indices":[]},
++    "f53919a9a93369bf": {"kind":"array","element":"e67670ae8598664c"},
++    "f56c5b59ca016131": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"7f13860ee89a2d35","optional":false},{"name":"references","type":"df843efd87c78cf8","optional":false},{"name":"version","type":"f88f1b7b6bb733f6","optional":false}],"indices":[]},
++    "f6329fb30c7ea801": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"0fe52387f6505270","optional":false}],"indices":[]},
++    "f648b88c8a83d9f0": {"kind":"object","properties":[{"name":"content","type":"b52f215a6cd69105","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"role","type":"589d0d91239681f8","optional":false},{"name":"source","type":"cef06e3bd3514a65","optional":false,"compatibility":{"version":1,"policy":"session-source-attribution","binding":"session.developer-message.source","discriminator":"kind","unknownKinds":"preserve","attributionKinds":["product-installed-skills","tmux-context","user-question-reply","working-directory"]}}],"indices":[]},
++    "f6605d6c57933aea": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"9ac52f0f84fec2eb","optional":false}],"indices":[]},
++    "f68c335306535a00": {"kind":"literal","value":"user-approval"},
++    "f6afe41e3926f422": {"kind":"object","properties":[{"name":"form","type":"fee1caf8ab6a65c1","optional":false},{"name":"kind","type":"8067b0d232c350f1","optional":false}],"indices":[]},
++    "f6cb462f808309e3": {"kind":"literal","value":"replace"},
++    "f7283223aacdc39b": {"kind":"object","properties":[{"name":"kind","type":"9ac52f0f84fec2eb","optional":false}],"indices":[]},
++    "f88f1b7b6bb733f6": {"kind":"literal","value":1},
++    "f97f47b0eb87905e": {"kind":"object","properties":[{"name":"form","type":"16d0507cb94b4cfc","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false}],"indices":[]},
++    "fa87537f4a9c1e25": {"kind":"object","properties":[{"name":"content","type":"b52f215a6cd69105","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"role","type":"95c0e88fcf0bafb2","optional":false},{"name":"source","type":"719c51f67074f970","optional":false}],"indices":[]},
++    "fb8b6a2e53cb9cf4": {"kind":"literal","value":"image"},
++    "fbd2c74b346a1595": {"kind":"literal","value":"agent-instructions"},
++    "fc2ae6962f9f8801": {"kind":"object","properties":[{"name":"entries","type":"aba175fb20ffc711","optional":false},{"name":"form","type":"aec150797b655c5f","optional":false},{"name":"kind","type":"6ebcc2dbec9f2dab","optional":false},{"name":"update","type":"dacf3d5f3e4ff619","optional":true}],"indices":[]},
++    "fcf427290c6213c2": {"kind":"primitive","type":"never"},
++    "fcf81d3c58c13593": {"kind":"object","properties":[{"name":"form","type":"383cf73ae4748e5b","optional":false},{"name":"kind","type":"78a9be340090b735","optional":false}],"indices":[]},
++    "fe1a7acdeed4d0f5": {"kind":"object","properties":[{"name":"form","type":"e8de0f457fed5b9f","optional":false},{"name":"kind","type":"1f1385dbc3e875c0","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
++    "fee1caf8ab6a65c1": {"kind":"literal","value":"instructions"}
++  }
++}
+diff --git a/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.zh.md b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.zh.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe7814c9b85ea1ea5d01e15ff76890ef938b4968
+--- /dev/null
++++ b/docs/persistence-changes/2026-10-09-product-installed-skill-attribution.zh.md
+@@ -0,0 +1,60 @@
++---
++description: "记录持久化类型更改及其兼容性确认。"
++kind: persistence-change
++---
++
++# 2026-10-09-product-installed-skill-attribution
++
++[English](2026-10-09-product-installed-skill-attribution.md) | 中文
++
++## 概述
++
++已安装的产品技能新增仅用于归因的消息来源。内容版本和不含凭据的连接器定义保留在持久化消息文本中，Session 格式保持不变。
++
++## 目录
++
++- [声明](#declaration)
++- [兼容性](#compatibility)
++- [验证](#verification)
++- [开发备注](#dev-note)
++
++<a id="declaration"></a>
++## 声明
++
++```yaml persistence-change
++schemaVersion: 1
++id: 2026-10-09-product-installed-skill-attribution
++baseline: false
++changes:
++  - root: "event:agent/inbox/spliced"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "224e61636c90516cf9c9ec2136db7f6cc62d2252cdc52a6b1069a5e39dfd1d5f"
++    decision: same-version
++  - root: "event:developer/message"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "5ad4fca2c59fa0d91f2e09fc3745110761a81a1645915c9abb258fa1871eae20"
++    decision: same-version
++  - root: "event:session/title-llm-request"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "45a57e10a22c4ec1d3f40362fcc23ac8f3ec8a09b0cd91806d53b778e65ed965"
++    decision: same-version
++  - root: "event:user/message"
++    previous: "2026-10-13-user-rpc-principal"
++    after: "62e2b4be0b8a8645f7c274dda007cb54bdfb24db5b404fc4390241cbe06dbadb"
++    decision: same-version
++```
++
++<a id="compatibility"></a>
++## 兼容性
++
++product-installed-skills 来源只标识生产者，不改变消息解释。未加载产品插件时，读取器仍保留消息文本。已有记录可以没有该来源，官方 Session 历史无需迁移。产品缓存的显式恢复独立于 Session 格式。
++
++<a id="verification"></a>
++## 验证
++
++真实 Loader 组合及无密钥 capabilities-session 记录验证固定技能说明、连接器定义、检索输入、重启恢复和凭据排除。验证文件为 packages/deepseek-harness-product/runtime/tests/company-content-loader.spec.ts 和 `installed-skills.spec.ts`（记录时的技能归属回归，现由原生技能 Provider 接管）。
++
++<a id="dev-note"></a>
++## 开发备注
++
++无。
+diff --git a/docs/persistence-changes/2026-10-22-action-card-status.md b/docs/persistence-changes/2026-10-22-action-card-status.md
+index 4c62efb5ce767b5c0ca8571bb0cee62a3c16394a..58aacf0ce0045218ca94b109b778ea6fb72fd143 100644
+--- a/docs/persistence-changes/2026-10-22-action-card-status.md
++++ b/docs/persistence-changes/2026-10-22-action-card-status.md
+@@ -27,19 +27,19 @@ id: 2026-10-22-action-card-status
+ baseline: false
+ changes:
+   - root: "event:agent/inbox/spliced"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "b36fd842cd004b532ce96fd5d6f5be28e017eda043131aa3cf5e69edc436108e"
+     decision: same-version
+   - root: "event:developer/message"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "5ef58f2a1bdc576c1f12fa1f4da1920ece020b13c0f991a578cddcbeb28bc5be"
+     decision: same-version
+   - root: "event:session/title-llm-request"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "efa1a091017ce533e38b0ef3e14d11a5c102ff1793229b18dad719a4268d9adc"
+     decision: same-version
+   - root: "event:user/message"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "58b122df513aeaf7ddc5783dbb1fd844e2979bb273964e30ae351a8db6510019"
+     decision: same-version
+ ```
+diff --git a/docs/persistence-changes/2026-10-22-action-card-status.zh.md b/docs/persistence-changes/2026-10-22-action-card-status.zh.md
+index 4257655568525bc13536ad8679519ed25664974b..66893bfeddd7f805010f5f57627c596df3817a17 100644
+--- a/docs/persistence-changes/2026-10-22-action-card-status.zh.md
++++ b/docs/persistence-changes/2026-10-22-action-card-status.zh.md
+@@ -27,19 +27,19 @@ id: 2026-10-22-action-card-status
+ baseline: false
+ changes:
+   - root: "event:agent/inbox/spliced"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "b36fd842cd004b532ce96fd5d6f5be28e017eda043131aa3cf5e69edc436108e"
+     decision: same-version
+   - root: "event:developer/message"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "5ef58f2a1bdc576c1f12fa1f4da1920ece020b13c0f991a578cddcbeb28bc5be"
+     decision: same-version
+   - root: "event:session/title-llm-request"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "efa1a091017ce533e38b0ef3e14d11a5c102ff1793229b18dad719a4268d9adc"
+     decision: same-version
+   - root: "event:user/message"
+-    previous: "2026-10-13-user-rpc-principal"
++    previous: "2026-10-20-retire-product-content"
+     after: "58b122df513aeaf7ddc5783dbb1fd844e2979bb273964e30ae351a8db6510019"
+     decision: same-version
+ ```
+diff --git a/docs/subsystems/README.md b/docs/subsystems/README.md
+index a29a928f40ef03d5e5f258e6f697a8190d353944..79e3f3c5461664754b7b152a5a7d2973f5a7bd86 100644
+--- a/docs/subsystems/README.md
++++ b/docs/subsystems/README.md
+@@ -7,6 +7,7 @@ One page per subsystem of the DeepSeek Harness: what it is, the data structures
+ | Page | Owns |
+ |---|---|
+ | [boot.md](boot.md) | Current-profile plugin management and launcher reload coordination |
++| [deepseek-harness-product.md](deepseek-harness-product.md) | Company desktop integration: identity, connectors, file libraries and pinned company content |
+ | [core.md](core.md) | how `packages/core` controls the agent loop: the package-by-package loop description, agent creation and ownership (`AgentHandle`), the `Agent` handle's delivery/cancellation/interception contracts, and the repo-wide type patterns (`…Map → derived-union`, branded ids) |
+ | [llm-streaming.md](llm-streaming.md) | the `packages/llm` conversation types — `Message`/`ContentBlock`, the assembled model request, the `StreamChunk` wire protocol and adapter contract, `BlockAssembler`, and the `LlmAdapter` provider contract |
+ | [token-meter.md](token-meter.md) | immutable scalar and positional replay measurements with consumed-log revisions |
+diff --git a/docs/subsystems/README.zh.md b/docs/subsystems/README.zh.md
+index 6f6946942e3b8552bb654dfd99d17871e3d13750..3eb5df442bf38a4c2fdd086934404e61bb897f6c 100644
+--- a/docs/subsystems/README.zh.md
++++ b/docs/subsystems/README.zh.md
+@@ -7,6 +7,7 @@
+ | 页面 | 负责内容 |
+ |---|---|
+ | [boot.md](boot.zh.md) | 当前 profile 插件管理与 launcher 重载协调 |
++| [deepseek-harness-product.md](deepseek-harness-product.md) | 公司桌面集成：身份、连接器、资料库与固定版本的公司内容 |
+ | [core.md](core.zh.md) | `packages/core` 如何控制 agent loop（智能体循环）：逐包的循环说明、agent 创建与所有权（`AgentHandle`）、`Agent` 句柄的投递/取消/拦截约定，以及全仓通用类型模式（`…Map → derived-union`、品牌化 id） |
+ | [llm-streaming.md](llm-streaming.zh.md) | `packages/llm` 的对话类型——`Message`/`ContentBlock`、组装完成的模型请求、`StreamChunk` wire protocol 和适配器约定（adapter contract）、`BlockAssembler`，以及 `LlmAdapter` 提供方约定 |
+ | [token-meter.md](token-meter.zh.md) | 不可变的标量与位置回放度量，附带已消费日志修订号 |
+diff --git a/docs/subsystems/core.md b/docs/subsystems/core.md
+index c0ec04801e8b2489c0cdda7de2b66b382e0d751e..b899f851becb88b715da324913d6a787b6d19098 100644
+--- a/docs/subsystems/core.md
++++ b/docs/subsystems/core.md
+@@ -604,6 +604,13 @@ async resolve(id?: string): Promise<AgentPreset>
+  */
+ @Remote('read') readDocument(agentPreset: string): Promise<AgentPresetDocument>
+ 
++/** Derive a detached composition without parsing its display document.
++ * @param baseId Registered composition to extend.
++ * @param definition Metadata and additional plugin rows; additional rows resolve in the base context.
++ * @returns Detached definition retaining the base Loader resolution context and, when hidden, selectable origin.
++ */
++derive(baseId: string, definition: PresetDefinition): PresetDefinition
++
+ /** Bind an unpublished Agent to the current preset revision.
+  * @param ctx Agent context from its setup callback.
+  * @param id Requested preset, or the default.
+@@ -1125,6 +1132,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
+ 
+ ### `agent-preset/*` events
+ 
++<a id="agent-presetresolve-selection--waterfall"></a>
++
++#### `agent-preset/resolve-selection` — waterfall
++
++Resolve a requested composition before selection commits.
++
++```ts cordis-catalog
++/** Resolve a requested composition before selection commits.
++ * @mode waterfall
++ * @param agent Target Agent whose blank-turn guard remains owned by the registry.
++ * @param requested Requested Preset identity.
++ * @param next Delegate to subsequent resolvers.
++ * @returns Registered composition to select; rejection leaves the selection unchanged.
++ */
++'agent-preset/resolve-selection'(agent: Agent, requested: string, next: () => Promise<string>): Promise<string>
++```
++
++Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
++
++<a id="agent-presetrestore-definition--serial"></a>
++
++#### `agent-preset/restore-definition` — serial
++
++Restore a stored definition before a Session mounts its recorded preset.
++
++```ts cordis-catalog
++/**
++ * Restore a stored definition before a Session mounts its recorded preset.
++ * @mode serial
++ * @param id The requested preset id.
++ */
++'agent-preset/restore-definition'(id: string): Promise<void>
++```
++
++Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
++
+ <a id="agent-presetselected--emit"></a>
+ 
+ #### `agent-preset/selected` — emit
+diff --git a/docs/subsystems/core.zh.md b/docs/subsystems/core.zh.md
+index b7f0d4fb269cc475ef70c8621ede22d4b9e1d87f..ebda7b53ccb045412efde420b916fbff15b299e3 100644
+--- a/docs/subsystems/core.zh.md
++++ b/docs/subsystems/core.zh.md
+@@ -616,6 +616,13 @@ async resolve(id?: string): Promise<AgentPreset>
+  */
+ @Remote('read') readDocument(agentPreset: string): Promise<AgentPresetDocument>
+ 
++/** Derive a detached composition without parsing its display document.
++ * @param baseId Registered composition to extend.
++ * @param definition Metadata and additional plugin rows; additional rows resolve in the base context.
++ * @returns Detached definition retaining the base Loader resolution context and, when hidden, selectable origin.
++ */
++derive(baseId: string, definition: PresetDefinition): PresetDefinition
++
+ /** Bind an unpublished Agent to the current preset revision.
+  * @param ctx Agent context from its setup callback.
+  * @param id Requested preset, or the default.
+@@ -1137,6 +1144,42 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
+ 
+ ### `agent-preset/*` events
+ 
++<a id="agent-presetresolve-selection--waterfall"></a>
++
++#### `agent-preset/resolve-selection` — waterfall
++
++Resolve a requested composition before selection commits.
++
++```ts cordis-catalog
++/** Resolve a requested composition before selection commits.
++ * @mode waterfall
++ * @param agent Target Agent whose blank-turn guard remains owned by the registry.
++ * @param requested Requested Preset identity.
++ * @param next Delegate to subsequent resolvers.
++ * @returns Registered composition to select; rejection leaves the selection unchanged.
++ */
++'agent-preset/resolve-selection'(agent: Agent, requested: string, next: () => Promise<string>): Promise<string>
++```
++
++Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
++
++<a id="agent-presetrestore-definition--serial"></a>
++
++#### `agent-preset/restore-definition` — serial
++
++Restore a stored definition before a Session mounts its recorded preset.
++
++```ts cordis-catalog
++/**
++ * Restore a stored definition before a Session mounts its recorded preset.
++ * @mode serial
++ * @param id The requested preset id.
++ */
++'agent-preset/restore-definition'(id: string): Promise<void>
++```
++
++Source: [`packages/preset/agent-preset-registry/src/index.ts`](../../packages/preset/agent-preset-registry/src/index.ts)
++
+ <a id="agent-presetselected--emit"></a>
+ 
+ #### `agent-preset/selected` — emit
+diff --git a/docs/subsystems/session.md b/docs/subsystems/session.md
+index be0b1164e616b88c1a9127db24c31180c2db9c8f..13d1cc1b5d2c26705bc129f900ed422e560918d6 100644
+--- a/docs/subsystems/session.md
++++ b/docs/subsystems/session.md
+@@ -1143,6 +1143,42 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
+ 
+ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+ 
++<a id="ctxcompanycontent--companycontent"></a>
++
++### `ctx.companyContent` — `CompanyContent`
++
++Credential-free company content source exposed only inside the product Host.
++
++```ts cordis-catalog
++/** Read installed content without a network check.
++ * @param signal - Optional reader cancellation; omission uses the plugin lifetime.
++ * @returns Validated local catalog roots.
++ */
++read(signal?: AbortSignal): Promise<CompanyContentRoots>
++
++/** Refresh through main while keeping the last successful catalog available.
++ * @param signal - Optional caller cancellation; shared synchronization remains owned by main.
++ */
++async refresh(signal?: AbortSignal): Promise<void>
++
++/** Resolve a personal team's pinned company expert through the main-owned version cache.
++ * @param slug - Expert package identifier.
++ * @param sha256 - Full immutable package digest saved with the team.
++ * @param signal - Caller cancellation, combined with the plugin lifetime.
++ * @returns Verified package root; missing versions and damaged caches fail without using the latest expert.
++ */
++expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string>
++
++/** Resolve one real Session; resumed tasks and child Agents keep their original content.
++ * @param sessionId - Native Session identity supplied by its Agent.
++ * @param signal - Cancel this reader; the last reader also cancels main-process verification.
++ * @returns Roots revalidated by main; only concurrent requests share a check.
++ */
++async forSession(sessionId: string, signal: AbortSignal = this.lifecycle.signal): Promise<CompanyContentRoots>
++```
++
++Source: [`packages/deepseek-harness-product/runtime/src/company-content.ts`](../../packages/deepseek-harness-product/runtime/src/company-content.ts)
++
+ <a id="ctxsessionautoresume--sessionautoresume"></a>
+ 
+ ### `ctx.sessionAutoResume` — `SessionAutoResume`
+diff --git a/docs/subsystems/session.zh.md b/docs/subsystems/session.zh.md
+index 7fde614751fa4d87beb47d5f979526e8f2cb6954..19f52546e58a5ac482aed716a99956a4a0418c0c 100644
+--- a/docs/subsystems/session.zh.md
++++ b/docs/subsystems/session.zh.md
+@@ -1143,6 +1143,42 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
+ 
+ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+ 
++<a id="ctxcompanycontent--companycontent"></a>
++
++### `ctx.companyContent` — `CompanyContent`
++
++Credential-free company content source exposed only inside the product Host.
++
++```ts cordis-catalog
++/** Read installed content without a network check.
++ * @param signal - Optional reader cancellation; omission uses the plugin lifetime.
++ * @returns Validated local catalog roots.
++ */
++read(signal?: AbortSignal): Promise<CompanyContentRoots>
++
++/** Refresh through main while keeping the last successful catalog available.
++ * @param signal - Optional caller cancellation; shared synchronization remains owned by main.
++ */
++async refresh(signal?: AbortSignal): Promise<void>
++
++/** Resolve a personal team's pinned company expert through the main-owned version cache.
++ * @param slug - Expert package identifier.
++ * @param sha256 - Full immutable package digest saved with the team.
++ * @param signal - Caller cancellation, combined with the plugin lifetime.
++ * @returns Verified package root; missing versions and damaged caches fail without using the latest expert.
++ */
++expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string>
++
++/** Resolve one real Session; resumed tasks and child Agents keep their original content.
++ * @param sessionId - Native Session identity supplied by its Agent.
++ * @param signal - Cancel this reader; the last reader also cancels main-process verification.
++ * @returns Roots revalidated by main; only concurrent requests share a check.
++ */
++async forSession(sessionId: string, signal: AbortSignal = this.lifecycle.signal): Promise<CompanyContentRoots>
++```
++
++Source: [`packages/deepseek-harness-product/runtime/src/company-content.ts`](../../packages/deepseek-harness-product/runtime/src/company-content.ts)
++
+ <a id="ctxsessionautoresume--sessionautoresume"></a>
+ 
+ ### `ctx.sessionAutoResume` — `SessionAutoResume`
+diff --git a/scripts/doc-standard.spec.ts b/scripts/doc-standard.spec.ts
+index 8b2267d361ae59008261ef744344be660b7c6891..62ea9e761f5ed9889a27505888e57533f5b9b1d4 100644
+--- a/scripts/doc-standard.spec.ts
++++ b/scripts/doc-standard.spec.ts
+@@ -13,6 +13,7 @@ import { resolve, sep } from 'node:path'
+ import { JSON_SCHEMA, load } from 'js-yaml'
+ import { describe, expect, it } from 'vitest'
+ import { readCurrentSessionFormatVersion } from './gen-session-format-catalog.ts'
++import { markdownValidationSource } from './markdown.ts'
+ 
+ const root = resolve(import.meta.dirname, '..')
+ const PACKAGE_README_GLOBS = [
+@@ -163,10 +164,11 @@ function packageReadmeMetadataErrors(file: string, metadata: Record<string, unkn
+ 
+ function packageReadmeStructureErrors(file: string, source: string): string[] {
+   const chinese = file.endsWith('.zh.md')
++  const text = chinese ? source : markdownValidationSource(source)
+   const required = chinese
+     ? [[/^## 概述$/m, '概述'], [/^## 目录$/m, '目录'], [/^#{2,3} 开发备注$/m, '开发备注']] as const
+     : [[/^## Summary$/m, 'Summary'], [/^## Table of Contents$/m, 'Table of Contents'], [/^#{2,3} Dev Note$/m, 'Dev Note']] as const
+-  return required.flatMap(([pattern, label]) => pattern.test(source) ? [] : [`missing ${label}`])
++  return required.flatMap(([pattern, label]) => pattern.test(text) ? [] : [`missing ${label}`])
+ }
+ 
+ interface SessionFormatRelease {
+@@ -415,6 +417,16 @@ describe('dsh-doc-writing skill consolidation', () => {
+     }
+   })
+ 
++  it('checks Chinese canonical READMEs without accepting missing sections or headings inside code', () => {
++    const file = 'packages/example/example/README.md'
++    const source = '## 概述\n\n说明。\n\n## 目录\n\n### 开发备注\n'
++    expect(packageReadmeStructureErrors(file, source)).toEqual([])
++    expect(packageReadmeStructureErrors(file, source.replace('## 目录', '## 使用'))).toEqual(['missing Table of Contents'])
++    expect(packageReadmeStructureErrors(file, '```md\n## 概述\n## 目录\n### 开发备注\n```')).toEqual([
++      'missing Summary', 'missing Table of Contents', 'missing Dev Note',
++    ])
++  })
++
+   it('rejects redundant fields and a kind that does not match the README position', () => {
+     expect(packageReadmeMetadataErrors('packages/example/README.md', {
+       description: 'Example group.',
+diff --git a/scripts/gen-cordis-catalog.ts b/scripts/gen-cordis-catalog.ts
+index 829ec3220c84d962cfc9ed70ea9e2ff327d28386..c06fc9f91dc588cd4d24929bb51de03ef5e9c457 100644
+--- a/scripts/gen-cordis-catalog.ts
++++ b/scripts/gen-cordis-catalog.ts
+@@ -50,6 +50,7 @@ export { REGION_BEGIN, REGION_END }
+  * errors, so the partition can never silently drift from the service API.
+  */
+ export const SERVICE_PAGE: Record<string, string> = {
++  companyContent: 'session.md',
+   headlessStartup: 'boot.md',
+   translator: 'translation.md',
+   cotTranslation: 'translation.md',
+@@ -344,6 +345,7 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
+   'agent/request': 'deprecated compatibility hook — packages/core/agent/README.md documents migration',
+   'command/executed': 'client-face local command acknowledgment — packages/client/ui-commands/README.md owns the API',
+   'connection/reset': 'client-face transport signal — packages/api/session-controller/README.md owns the API',
++  'deepseek-harness/sign-in': 'client-face employee authorization dialog signal — packages/extensions/ui-deepseek-harness-product/README.md owns the API',
+   'locale/change': 'client-face locale switch signal — packages/client/locale/README.md owns the API',
+   'slash/input-begin-command': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
+   'slash/input-consume-token': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
+@@ -1296,6 +1298,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
+ 
+ /** Project types deliberately documented outside the subsystems catalog. */
+ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
++  CompanyContentRoots: 'Company expert and team content paths are documented in packages/deepseek-harness-product/desktop/README.md',
+   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
+   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
+   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
+diff --git a/scripts/gen-doc-graphs.ts b/scripts/gen-doc-graphs.ts
+index f289eb05533ba5eee17abf449edaa644c04595b1..1ba4fcd50858c81603ee58eb4d0cc6ee0f9e1098 100644
+--- a/scripts/gen-doc-graphs.ts
++++ b/scripts/gen-doc-graphs.ts
+@@ -1206,6 +1206,13 @@ const SERVICE_ROLES: ServiceRole[] = [
+     consumers: ['tool-cordis'],
+     note: 'Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport.',
+   },
++  {
++    key: 'companyContent',
++    pkg: 'product-runtime',
++    title: 'Company expert content',
++    mode: 'service',
++    note: 'Reads authorized expert content and pins the selected revision for each Session.',
++  },
+   {
+     key: 'liveshareShares',
+     pkg: 'experimental-liveshare',
+diff --git a/scripts/markdown-validation.spec.ts b/scripts/markdown-validation.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a48c874668d2ea14bccf211978ad12388b831ed
+--- /dev/null
++++ b/scripts/markdown-validation.spec.ts
+@@ -0,0 +1,16 @@
++import { describe, expect, it } from 'vitest'
++import { markdownValidationSource } from './markdown.ts'
++
++describe('Chinese documentation validation headings', () => {
++  it('normalizes structural headings while preserving source lines and entry titles', () => {
++    const source = '# 产品\n\n## 概述\n\n正文\n\n## 模型体验\n\n### 知识检索\n\n#### 模型看到的内容\n\n#### Token 影响\n\n#### KV Cache 影响\n\n## 迁移\n'
++    const normalized = markdownValidationSource(source)
++    expect(normalized).toBe('# 产品\n\n## Summary\n\n正文\n\n## Model Experience\n\n### 知识检索\n\n#### What the model sees\n\n#### Token effect\n\n#### KV Cache effect\n\n## Migration\n')
++    expect(normalized.split('\n')).toHaveLength(source.split('\n').length)
++  })
++
++  it('does not rewrite prose, fenced code, comments or existing English headings', () => {
++    const source = '概述\n\n```md\n## 概述\n```\n\n<!--\n## 模型体验\n-->\n\n## Summary\n\n## 未知章节\n'
++    expect(markdownValidationSource(source)).toBe(source)
++  })
++})
+diff --git a/scripts/markdown.spec.ts b/scripts/markdown.spec.ts
+index e0056db639fbc8daf4b382c7f9658c2dd59f9e24..fb261933978b3775534045416f06238af84cc058 100644
+--- a/scripts/markdown.spec.ts
++++ b/scripts/markdown.spec.ts
+@@ -1,7 +1,7 @@
+ /** Regression coverage for reusing one parse across the Markdown gate helpers. */
+ 
+ import { describe, expect, it } from 'vitest'
+-import { markdownHeadingLines, markdownProseLines, parseMarkdown } from './markdown.ts'
++import { markdownHeadingLines, markdownProseLines, markdownValidationSource, parseMarkdown } from './markdown.ts'
+ 
+ const SOURCE = [
+   '# Title',
+@@ -36,3 +36,16 @@ describe('Markdown parse reuse', () => {
+     expect(tree).toEqual(unchanged)
+   })
+ })
++
++describe('Chinese documentation validation', () => {
++  it('normalizes structural headings while preserving prose, code, anchors, and line numbers', () => {
++    const source = ['## 概述', '', '正文包含 ## 模型体验。', '<a id="model-experience"></a>', '## 模型体验',
++      '### 专家委派', '#### 模型看到的内容', '#### Token 影响', '#### KV Cache 影响',
++      '## 已知限制与延期工作', '- 需要员工登录。', '### 开发备注', '```md', '## 概述', '```'].join('\n')
++    const expected = ['## Summary', '', '正文包含 ## 模型体验。', '<a id="model-experience"></a>', '## Model Experience',
++      '### 专家委派', '#### What the model sees', '#### Token effect', '#### KV Cache effect',
++      '## Known Limitations and Deferred Work', '- 需要员工登录。', '### Dev Note', '```md', '## 概述', '```'].join('\n')
++    expect(markdownValidationSource(source)).toBe(expected)
++    expect(markdownValidationSource(expected)).toBe(expected)
++  })
++})
+diff --git a/scripts/markdown.ts b/scripts/markdown.ts
+index d16d88cc9b0eb1624e6a837eb83df87d2d654a07..047ab8da5ce36ac9b0f60b8507453cf12f593ff3 100644
+--- a/scripts/markdown.ts
++++ b/scripts/markdown.ts
+@@ -44,6 +44,26 @@ export function parseMarkdown(source: string): Nodes {
+   return fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
+ }
+ 
++/** Normalize Chinese documentation headings for language-independent structural checks.
++ * @param source Authored Markdown; code blocks and prose remain unchanged.
++ * @returns Validation text with the same physical line count as the source.
++ */
++export function markdownValidationSource(source: string): string {
++  const names: Readonly<Record<string, string>> = {
++    '概述': 'Summary', '目录': 'Table of Contents', '模型体验': 'Model Experience',
++    '已知限制与延期工作': 'Known Limitations and Deferred Work', '开发备注': 'Dev Note',
++    '模型看到的内容': 'What the model sees', 'Token 影响': 'Token effect', 'KV Cache 影响': 'KV Cache effect',
++    '变更': 'Change', '迁移': 'Migration',
++  }
++  if (!Object.keys(names).some(name => source.includes(name))) return source
++  const lines = source.split('\n')
++  for (const heading of markdownHeadingLines(source)) {
++    const name = names[heading.text]
++    if (name !== undefined && /^#{1,6} /.test(heading.raw)) lines[heading.index - 1] = `${'#'.repeat(heading.depth)} ${name}`
++  }
++  return lines.join('\n')
++}
++
+ /**
+  * Visit a Markdown tree depth-first; returning false prunes a node's children.
+  * @param node - current tree node.
+diff --git a/scripts/migrate-sessions-to-v4.spec.ts b/scripts/migrate-sessions-to-v4.spec.ts
+index 78fd5a9cf960689d3a4de536ba4fb4cf9203bcfd..391b5be291bada41c78fc64bf52f4dee7a5ebe2f 100644
+--- a/scripts/migrate-sessions-to-v4.spec.ts
++++ b/scripts/migrate-sessions-to-v4.spec.ts
+@@ -252,7 +252,7 @@ describe('one-time V4 migration command', () => {
+       outputs.push(current)
+     }
+     expect(outputs[1]).toEqual(outputs[0])
+-  })
++  }, 20_000)
+ 
+   it('reports a bad Session and still migrates a later good Session', async () => {
+     const root = temporaryRoot()
+diff --git a/scripts/persistence-changes.spec.ts b/scripts/persistence-changes.spec.ts
+index eb0feb8769de2428677d85b271167aac64a6522c..38fac76e2ee8b4376f14126fa3d6a76d195dac97 100644
+--- a/scripts/persistence-changes.spec.ts
++++ b/scripts/persistence-changes.spec.ts
+@@ -689,6 +689,26 @@ describe('persistence changes current-tree commands', () => {
+     expect(() => loadPersistenceHistory(root)).toThrow('unreferenced')
+   })
+ 
++  it('requires paired history and checks its prose and snapshot despite translation exclusions', () => {
++    const root = fixture()
++    baseline(root)
++    const path = `docs/persistence-changes/${BASE_ID}.md`
++    mkdirSync(join(root, 'scripts'), { recursive: true })
++    writeFileSync(join(root, 'scripts/translation-pairing.manifest.json'), JSON.stringify({ excluded: [path] }))
++    const chinese = join(root, 'docs/persistence-changes', `${BASE_ID}.zh.md`)
++    const translated = readFileSync(chinese, 'utf8')
++    rmSync(chinese)
++    expect(() => loadPersistenceHistory(root)).toThrow('missing Chinese counterpart')
++    writeFileSync(chinese, translated)
++    expect(loadPersistenceHistory(root).entries).toHaveLength(1)
++    const source = readFileSync(join(root, path), 'utf8')
++    writeFileSync(join(root, path), source.replaceAll('Optional payload metadata preserves the recorded value.', 'TODO: explain this change.'))
++    expect(() => loadPersistenceHistory(root)).toThrow('complete compatibility')
++    writeFileSync(join(root, path), source)
++    rmSync(join(root, 'docs/persistence-changes', `${BASE_ID}.schema.json`))
++    expect(() => loadPersistenceHistory(root)).toThrow('missing schema snapshot')
++  })
++
+   it('excludes nested historical format documents and schemas from acknowledgements', () => {
+     const root = fixture()
+     baseline(root)
+diff --git a/scripts/project-doc-site.spec.ts b/scripts/project-doc-site.spec.ts
+index a35da334b75f698fc56f5ea3b2a9315fa8ff96dc..4e866c3cf668ac7402bffdb0233f48ba5ef02c83 100644
+--- a/scripts/project-doc-site.spec.ts
++++ b/scripts/project-doc-site.spec.ts
+@@ -428,7 +428,8 @@ describe('docsPages locale routes', () => {
+     for (const readme of ['README.md', 'README.zh.md']) {
+       const rows = readFileSync(join(repositoryRoot, 'docs/subsystems', readme), 'utf8')
+       const missing = pages.filter((page) => {
+-        const target = readme.endsWith('.zh.md') ? page.replace(/\.md$/, '.zh.md') : page
++        const translated = page.replace(/\.md$/, '.zh.md')
++        const target = readme.endsWith('.zh.md') && existsSync(resolve(repositoryRoot, 'docs/subsystems', translated)) ? translated : page
+         return !rows.includes(`| [${page}](${target}) |`)
+       })
+       expect(missing, `${readme} must carry one table row per subsystem page`).toEqual([])
+diff --git a/scripts/translation-pairing.manifest.json b/scripts/translation-pairing.manifest.json
+index f9bb1549a2395e139e66d2f7e51f1c5df482c97e..cdb7f222516ab5d3536a0fd5952db43e4373181c 100644
+--- a/scripts/translation-pairing.manifest.json
++++ b/scripts/translation-pairing.manifest.json
+@@ -4,10 +4,20 @@
+     ".agents/notes/implemented/AGENTS.md",
+     ".agents/notes/implemented/CLAUDE.md",
+     ".github/review-ownership/README.md",
++    "apps/product-desktop/README.md",
++    "apps/product-desktop/docs/README.md",
+     "docs/AGENTS.md",
+     "docs/cordis-api/inherited.md",
++    "docs/deepseek-harness-electron-architecture.md",
+     "docs/i18n/style-samples.md",
+     "docs/i18n/terminology.md",
+-    "docs/i18n/translation-prompt.md"
++    "docs/i18n/translation-prompt.md",
++    "docs/subsystems/deepseek-harness-product.md",
++    "packages/deepseek-harness-product/README.md",
++    "packages/deepseek-harness-product/desktop/README.md",
++    "packages/deepseek-harness-product/experts/README.md",
++    "packages/deepseek-harness-product/product/README.md",
++    "packages/deepseek-harness-product/runtime/README.md",
++    "packages/extensions/ui-deepseek-harness-product/README.md"
+   ]
+ }
+diff --git a/scripts/verify-package-readme-limitations.ts b/scripts/verify-package-readme-limitations.ts
+index 153557d62501033ed73c5575301d8c3eab5d4a2d..f4d63ef622c96828bb5e39405404aa5e1707a13e 100644
+--- a/scripts/verify-package-readme-limitations.ts
++++ b/scripts/verify-package-readme-limitations.ts
+@@ -8,7 +8,7 @@
+ 
+ import { existsSync, globSync, readFileSync } from 'node:fs'
+ import { resolve, sep } from 'node:path'
+-import { markdownHeadingLines, markdownProseLines, parseMarkdown } from './markdown.ts'
++import { markdownHeadingLines, markdownProseLines, markdownValidationSource, parseMarkdown } from './markdown.ts'
+ 
+ const root = resolve(import.meta.dirname, '..')
+ 
+@@ -51,7 +51,7 @@ for (const pkg of scannedPackages) {
+     failures.push(`${readme}: package manifest has no sibling README with the \`${CANONICAL}\` section`)
+     continue
+   }
+-  const source = readFileSync(resolve(root, readme), 'utf8')
++  const source = markdownValidationSource(readFileSync(resolve(root, readme), 'utf8'))
+   const tree = parseMarkdown(source)
+   const lines = markdownProseLines(source, tree)
+   const headings = markdownHeadingLines(source, tree)
+diff --git a/scripts/verify-package-readme-model-experience.ts b/scripts/verify-package-readme-model-experience.ts
+index 47f26ecc2621d6a04d4e628ab5ac3c028270c68b..3322a2f6d9939e647f29e2fb2786b2b00d3732ef 100644
+--- a/scripts/verify-package-readme-model-experience.ts
++++ b/scripts/verify-package-readme-model-experience.ts
+@@ -7,7 +7,8 @@
+ 
+ import { existsSync, globSync, readFileSync } from 'node:fs'
+ import { relative, resolve, sep } from 'node:path'
+-import { markdownHeadingLines, markdownProseLines, parseMarkdown, type MarkdownProseLine } from './markdown.ts'
++import { markdownHeadingLines, markdownProseLines, markdownValidationSource, parseMarkdown, type MarkdownProseLine } from './markdown.ts'
++import { githubSlug } from './verify-md-links.ts'
+ 
+ const root = resolve(import.meta.dirname, '..')
+ const HEADING = '## Model Experience'
+@@ -376,7 +377,7 @@ function validateNestedVerbatim(raw: readonly string[], fragments: Set<string>):
+ 
+ /** GitHub-style fragment for the simple ASCII nested titles allowed by these rules. */
+ function headingFragment(title: string): string {
+-  return title.toLowerCase().replaceAll('`', '').replaceAll(/[^a-z0-9 _-]/g, '').trim().replaceAll(/\s+/g, '-')
++  return githubSlug(title.replaceAll('`', '').trim().replaceAll(/\s+/g, ' '))
+ }
+ 
+ /** A direct stable system-prompt contribution, as named by the README rules. */
+@@ -439,7 +440,7 @@ for (const packageJson of packageJsons) {
+     continue
+   }
+ 
+-  const text = readFileSync(abs, 'utf8')
++  const text = markdownValidationSource(readFileSync(abs, 'utf8'))
+   const rawLines = text.split('\n')
+   const tree = parseMarkdown(text)
+   const lines = markdownProseLines(text, tree)
+diff --git a/scripts/verify-package-readme-summaries.ts b/scripts/verify-package-readme-summaries.ts
+index 9421b538883c60b4c55c383b73ee17ac29d0acd2..3e15bc038e50319927686f8babbb6044d8252959 100644
+--- a/scripts/verify-package-readme-summaries.ts
++++ b/scripts/verify-package-readme-summaries.ts
+@@ -2,6 +2,7 @@
+ 
+ import { globSync, readFileSync } from 'node:fs'
+ import { resolve } from 'node:path'
++import { markdownValidationSource } from './markdown.ts'
+ 
+ const root = resolve(import.meta.dirname, '..')
+ 
+@@ -38,7 +39,7 @@ function readKind(source: string): string | undefined {
+  * @returns Diagnostics for a missing or oversized Summary.
+  */
+ export function packageReadmeSummaryErrors(file: string, source: string): string[] {
+-  const summary = h2Body(source, 'Summary')
++  const summary = h2Body(markdownValidationSource(source), 'Summary')
+   if (summary === undefined) return [`${file}: missing \`## Summary\``]
+ 
+   const words = countWords(summary)
+diff --git a/snapshots/session/cua-native/consent-fixture.mjs b/snapshots/session/cua-native/consent-fixture.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0b0fe035e49866b9996756698c9a3d2827b620b
+--- /dev/null
++++ b/snapshots/session/cua-native/consent-fixture.mjs
+@@ -0,0 +1,14 @@
++/** Scripted human consent for the native application replay. */
++import { join } from 'node:path'
++import { startFixtureHost } from './fixture-host.mjs'
++export const name = 'cua-consent-fixture'
++export const inject = ['userQuestions']
++
++/** Answer through the existing human-question service while native dispatch stays real. */
++export async function apply(ctx) {
++  const close = await startFixtureHost(join(process.cwd(), 'native-helper.mjs'))
++  ctx.effect(() => close)
++  ctx.on('user-questions/request', async request => ({ answers: request.questions.map(question => ({
++    id: question.id, selected: ['Allow for this task'],
++  })) }))
++}

@@ -4,7 +4,7 @@ import { publishedTeamSchema } from '@deepseek-harness/product/company-team'
 import { AGENCY_TEAM_SERVICE, type AgencyTeamLibrary } from './team-library.ts'
 import { teamText } from './team-i18n.ts'
 import type { TeamInput } from '@deepseek-harness/product/company-team'
-import type { TeamSnapshot } from './team-contract.ts'
+import { teamHasPinnedMembers, type TeamSnapshot } from './team-contract.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -113,9 +113,9 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     if (!team || snapshot.revision !== expectedRevision) throw new Error(teamText(readHostLocale(this.ctx), '专家团已更新，请刷新后提交'))
     const catalog = await this.library().catalog(signal)
     signal.throwIfAborted()
-    for (const member of team.members) {
-      const expert = catalog.experts.find(item => item.slug === member.expertSlug && !item.conflict && !item.teamMember)
-      if (!expert?.company || !member.expertVersion || !member.expertSha256) throw new Error(teamText(readHostLocale(this.ctx), '发布团队前，请先发布成员专家并选择公司专家版本。'))
+    const published = new Set(catalog.experts.filter(item => item.company && !item.conflict && !item.teamMember).map(item => item.slug))
+    if (!teamHasPinnedMembers(team) || team.members.some(member => !published.has(member.expertSlug))) {
+      throw new Error(teamText(readHostLocale(this.ctx), '发布团队前，请先发布成员专家并选择公司专家版本。'))
     }
     signal.throwIfAborted()
     const latest = await this.teams().snapshot(undefined, signal)

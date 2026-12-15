@@ -1,6 +1,5 @@
-import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
+import z from '@deepseek-ai/schemastery'
 import { EXPERT_PACKAGE_SOURCE, readExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
-export { default as AgencyAgentsRemote } from './remote.ts'
 import { registerCreationTools } from './creation-tools.ts'
 import { localizeTeamTool } from './team-tool-locale.ts'
 import { bindExpertPresets } from './expert-presets.ts'
@@ -13,6 +12,24 @@ import { teamCollaboration } from './team-collaboration.ts'
 import { createTeamLibrary, AGENCY_TEAM_SERVICE } from './team-library.ts'
 import { effectiveCoordinator, resolveEnabledTeam } from './team-contract.ts'
 import { TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
+import { type Context, type Volatile } from '@deepseek-ai/cordis'
+import { type CompanyContentSource } from '@deepseek-harness/product/protocol'
+import { errorMessage } from '@deepseek-ai/dsh-error'
+import { requireAgentTeam, createTeamDispatcher, blocksNativeDelegation } from './team-engine.ts'
+import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { join } from 'node:path'
+import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from './names.ts'
+import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
+import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
+import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
+import { SUMMON_TASK_MAX_CHARS, summonTaskDescription, normalizeTask, validateSummonSpecs } from './summon-specs.ts'
+import { type Expert, truncate, readExpertPrompt, loadCatalog, resolveExpert, resolveCatalogRoot } from './expert-catalog.ts'
+import type {} from '@deepseek-ai/dsh-subagent'
+
+export { SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, validateSummonSpecs } from './summon-specs.ts'
+export { truncate, readExpertPrompt, loadCatalog, resolveExpert } from './expert-catalog.ts'
+
+export { default as AgencyAgentsRemote } from './remote.ts'
 /**
  * Agency Experts — a summonable specialist roster for DSH.
  *
@@ -28,21 +45,6 @@ import { TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
  * @module @deepseek-harness/product-experts
  */
 
-import type { Context, Volatile } from '@deepseek-ai/cordis'
-import type { CompanyContentSource } from '@deepseek-harness/product/protocol'
-import { errorMessage } from '@deepseek-ai/dsh-error'
-import { requireAgentTeam, createTeamDispatcher, blocksNativeDelegation } from './team-engine.ts'
-import z from '@deepseek-ai/schemastery'
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-subagent'
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from './names.ts'
-import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
-import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
-import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
-
 export const name = 'agency-agents'
 export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webServer']
 
@@ -51,85 +53,6 @@ export const DEFAULT_DIVISIONS = [...EXPERT_DIVISION_ORDER]
 
 /** 描述截断上限，避免无过滤列出全量智能体时 token 开销过大。 */
 const DESCRIPTION_LIMIT = 120
-
-/** 一次批量召唤的专家数量上限，避免无界并行拖垮宿主。 */
-export const SUMMON_EXPERTS_MAX = 8
-/** 单条任务的 Unicode 码点上限。本机实测单条约 3200 字时工具 JSON 仍合法，约 7200 字时未转义引号会让宿主在专家启动前结束回合。2000 是给目标、约束和路径留的余量，不是算出的安全边界。 */
-export const SUMMON_TASK_MAX_CHARS = 2000
-
-/** 召唤参数说明。模型把带引号的源码写进工具 JSON 时，宿主会在执行前拒绝整轮。 */
-function summonTaskDescription(scope: 'single' | 'member'): string {
-  const shared = `Short brief only: the user goal, constraints, and file paths. Do not paste source, CSS, HTML, or quoted code; an unescaped quote makes the tool JSON invalid and no expert starts. At most ${SUMMON_TASK_MAX_CHARS} characters. The expert reads the files itself.`
-  return scope === 'member'
-    ? `${shared} One sentence of this expert's role is enough; do not repeat a long brief for every expert.`
-    : shared
-}
-
-/** 已校验的批量召唤条目。 */
-interface SummonExpertSpec {
-  readonly expert: string
-  readonly task: string
-}
-
-
-/**
- * 校验并规范化任务文本：非空且不超过码点上限。
- * index 存在时使用带序号的批量文案，否则使用单条召唤文案；返回规范化后的字符串。
- */
-function normalizeTask(task: unknown, locale: LocaleId, index?: number): string {
-  const text = task === undefined || task === null ? '' : String(task)
-  const length = Array.from(text).length
-  if (text.trim() === '') {
-    throw new Error(index === undefined
-      ? formatHost(locale, 'error.taskRequired')
-      : formatHost(locale, 'error.taskEmpty', { index }))
-  }
-  if (length > SUMMON_TASK_MAX_CHARS) {
-    throw new Error(index === undefined
-      ? formatHost(locale, 'error.taskLimit', { length, max: SUMMON_TASK_MAX_CHARS })
-      : formatHost(locale, 'error.taskTooLong', { index, length, max: SUMMON_TASK_MAX_CHARS }))
-  }
-  return text
-}
-
-/** 校验批量召唤入参：非空、数量上限、专家名非空、任务非空且不超过码点上限。
- * @param specs - 待校验的模型工具参数。
- * @param locale - 当前界面语言。
- * @returns 通过数量、名称和长度检查的专家任务。
- */
-export function validateSummonSpecs(specs: unknown, locale: LocaleId): SummonExpertSpec[] {
-  if (!Array.isArray(specs) || specs.length === 0) {
-    throw new Error(formatHost(locale, 'error.expertsEmpty'))
-  }
-  if (specs.length > SUMMON_EXPERTS_MAX) {
-    throw new Error(formatHost(locale, 'error.expertsTooMany', { max: SUMMON_EXPERTS_MAX, count: specs.length }))
-  }
-  return specs.map((item, index) => {
-    const record = item as { expert?: unknown; task?: unknown } | null | undefined
-    const expert = record === null || record === undefined ? undefined : record.expert
-    if (typeof expert !== 'string' || expert.trim() === '') {
-      throw new Error(formatHost(locale, 'error.expertEmpty', { index: index + 1 }))
-    }
-    const task = normalizeTask(record?.task, locale, index + 1)
-    return { expert, task }
-  })
-}
-
-interface Expert {
-  readonly slug: string
-  readonly packageVersion?: string
-  readonly packageSha256?: string
-  readonly packageSlug?: string
-  readonly company?: boolean
-  readonly teamMember?: boolean
-  readonly name: string
-  readonly nameEn: string
-  readonly description: string
-  readonly descriptionEn: string
-  readonly emoji: string
-  readonly division: string
-  readonly divisionZh: string
-}
 
 /** AgentSpec root, native subagent provider, and available expert categories. */
 export interface Config {
@@ -145,8 +68,6 @@ export interface Config {
   personalLibraries?: Volatile<Record<string, unknown>>
 }
 
-/** 可显式配置本地目录；未配置时仅加载团队共享与个人内容。 */
-const ROOT_ENV = 'AGENCY_AGENTS_ROOT'
 /** 按需读取专家正文的服务标识。 */
 export const AGENCY_PERSONA_SERVICE = 'agencyAgentsPersona'
 
@@ -159,101 +80,9 @@ export const Config = z.object({
   personalLibraries: z.any().default({}).volatile(),
 })
 
-/** 解析智能体根目录：显式配置优先，其次读取环境变量，未配置时不加载基础目录。
- * @param root - 受控专家目录。
- * @returns 显式或环境变量指定的目录；未配置时为空。
- */
-function resolveCatalogRoot(root: string): string | undefined {
-  if (root.trim() !== '') return root
-  const environmentRoot = process.env[ROOT_ENV]?.trim()
-  return environmentRoot === '' ? undefined : environmentRoot
-}
-
-/** Truncate a description by Unicode code points.
- * @param text - Display description.
- * @param limit - Maximum code points before the ellipsis.
- * @returns Bounded display text.
- */
-export function truncate(text: string, limit: number): string {
-  const chars = Array.from(text)
-  return chars.length <= limit ? text : chars.slice(0, limit).join('') + '…'
-}
-/** Read one AgentSpec package from a trusted installed catalog.
- * @param root - Installed expert catalog directory.
- * @param slug - Package identifier.
- * @param signal - Persona request lifetime.
- * @returns Literal instructions and the resource directory.
- */
-export async function readExpertPrompt(root: string, slug: string, signal?: AbortSignal): Promise<{ prompt: string }> {
-  if (!agentSpecSlugSchema.safeParse(slug).success) throw new Error('Invalid expert identifier')
-  return readPackagePrompt(join(root, slug), signal)
-}
-
 /** 会话固定版本的专家说明读取接口。 */
 export interface AgencyPersonaSource {
   getPrompt(slug: string, division: string, locale: LocaleId, sessionId?: string, signal?: AbortSignal, sha256?: string): Promise<{ prompt: string }>
-}
-
-/** 校验 root 目录存在且为目录，否则抛出明确错误（避免静默得到空列表）。 */
-async function assertDirectory(root: string, locale: LocaleId): Promise<void> {
-  const info = await stat(root).catch((error: unknown) => {
-    if (isMissingPath(error)) return undefined
-    throw error
-  })
-  if (info === undefined) {
-    throw new Error(formatHost(locale, 'error.rootMissing', { root, env: ROOT_ENV }))
-  }
-  if (!info.isDirectory()) {
-    throw new Error(formatHost(locale, 'error.rootNotDir', { root }))
-  }
-}
-
-function isMissingPath(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-}
-
-/** Load AgentSpec directory metadata without reading reference materials.
- * @param root - Installed expert directory.
- * @param locale - Locale for diagnostic messages.
- * @returns Expert metadata indexed by package identifier.
- */
-export async function loadCatalog(root: string, locale: LocaleId = 'zh'): Promise<Map<string, Expert>> {
-  await assertDirectory(root, locale)
-  const experts = await readPackageCatalog(root)
-  if (new Set([...experts.values()].map(expert => expert.name.toLowerCase())).size !== experts.size) {
-    throw new Error('Duplicate expert names')
-  }
-  return experts
-}
-
-/** 统一专家名称的比较规则，避免名册校验和运行时查询出现不一致。 */
-function normalizeExpertName(value: unknown): string {
-  return String(value ?? '').trim().toLowerCase()
-}
-
-/** 仅按本地化名称解析智能体；名称重名时拒绝调用，防止召唤到错误角色。
- * @param experts - 已加载的候选专家。
- * @param query - 用户或模型提供的专家查询。
- * @param locale - 当前界面语言。
- * @returns 唯一匹配的专家；缺失或歧义时抛错。
- */
-export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
-  const q = normalizeExpertName(query)
-  if (q.length === 0) throw new Error(formatHost(locale, 'error.expertRequired'))
-  const exactNames = experts.filter((expert) => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
-  if (exactNames.length === 1) return exactNames[0]
-  const matches = exactNames.length > 1
-    ? exactNames
-    : experts.filter((expert) => normalizeExpertName(expert.name).includes(q) || normalizeExpertName(expert.nameEn).includes(q))
-  if (matches.length === 1) return matches[0]
-  if (matches.length > 1) {
-    const preview = [...new Set(matches
-      .map((expert) => localizedExpertName(expert, locale)))]
-      .slice(0, 12)
-      .join(', ')
-    throw new Error(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }))
-  }
-  throw new Error(formatHost(locale, 'error.expertMissing', { query: String(query) }))
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {

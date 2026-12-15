@@ -40,6 +40,27 @@ async function fixture(cacheOld = false) {
   return { root, sync, create, loadResource, oldRef, original }
 }
 
+it('shares a version install between readers without sharing caller cancellation', async () => {
+  const { sync, oldRef, original, loadResource } = await fixture()
+  const entered = Promise.withResolvers<AbortSignal>(), resume = Promise.withResolvers<void>()
+  loadResource.mockImplementationOnce(async (ref, signal) => {
+    entered.resolve(signal)
+    await resume.promise
+    return { ...ref, files: original }
+  })
+  const caller = new AbortController()
+  const first = sync.expertVersion('orders', oldRef.sha256, caller.signal)
+  const signal = await entered.promise
+  const second = sync.expertVersion('orders', oldRef.sha256)
+  try {
+    caller.abort(new Error('Reader closed'))
+    await expect(first).rejects.toThrow('Reader closed')
+    expect(signal.aborted).toBe(false)
+  } finally { resume.resolve() }
+  await expect(second).resolves.toContain('orders')
+  expect(loadResource).toHaveBeenCalledOnce()
+})
+
 it('uses the cached fixed version after a catalog update without changing the catalog or Session binding', async () => {
   const { sync, root, oldRef, loadResource } = await fixture(true)
   const catalog = sync.read()

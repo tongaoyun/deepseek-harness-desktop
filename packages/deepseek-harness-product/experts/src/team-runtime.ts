@@ -3,7 +3,7 @@ import type { ExpertSummary } from './expert-contract.ts';
 import type { LocaleId } from './i18n.ts';
 import { localizedExpertName } from './names.ts';
 import { teamCollaboration } from './team-collaboration.ts';
-import { effectiveCoordinator, executableTeamSchema, teamHasPinnedMembers, type ExpertTeam, } from './team-contract.ts';
+import { effectiveCoordinator, executableTeamSchema, findTeamMember, teamHasPinnedMembers, type ExpertTeam, } from './team-contract.ts';
 interface PreparedMember {
     slug: string;
     name: string;
@@ -41,7 +41,7 @@ export async function dispatchTeamMembers(args: {
     if (!teamHasPinnedMembers(roster))
         throw new Error(tx("团队成员需要重新选择并保存。"));
     const selected = roster.members.map((member) => {
-        const expert = experts.find((e) => e.slug === member.expertSlug && !e.conflict && (!e.teamMember || team.company === true));
+        const expert = findTeamMember(team, experts, member.expertSlug);
         if (!expert || !args.enabled.includes(expert.slug))
             throw new Error(tx("团队成员不存在、冲突或已停用，请修复后重新召唤。"));
         return { member, sha256: member.expertSha256, expert: { ...expert, packageVersion: member.expertVersion, packageSha256: member.expertSha256 } };

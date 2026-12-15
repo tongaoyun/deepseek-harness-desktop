@@ -3,14 +3,13 @@
 import { useState } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { apply, inject } from '../src/client/index.ts'
 import type { DocumentPreviewFile, DocumentPreviewInput } from '../src/client/document/surface-contract.ts'
 import { OFFICE_BODY_ID } from '../src/client/office/fallback.ts'
-import { createResources, byteResult } from './fixtures.client.ts'
+import { createResources, byteResult, unservedConfigForms } from './fixtures.client.ts'
 
 const parseWorkbook = vi.hoisted(() => vi.fn(async () => ({
   sheets: [{ name: 'Report', celldata: [] }], missingResults: 0, unsupportedFeatures: [],
@@ -30,16 +29,13 @@ async function boot(input: DocumentPreviewInput) {
   rt.ctx.provide('locale', locale)
   rt.slots.installLocale(locale)
   rt.ctx.provide('resources', createResources())
-  rt.ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(false) } } as never)
+  rt.ctx.provide('configForms', unservedConfigForms())
   rt.ctx.provide('sidebarRightTabs', { register: () => () => {} } as never)
   rt.ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
   const workspaceRead = vi.fn()
   const workspaceBytes = vi.fn(async () => byteResult())
   rt.remote.provideNamespaces({ workspaceFiles: { read: workspaceRead, readBytes: workspaceBytes } })
-  const fiber = await rt.mount({ inject: [...inject], apply }, {
-    office: { get: () => undefined },
-    excel: { get: () => undefined },
-  })
+  const fiber = await rt.mount({ inject: [...inject], apply }, syncedConfig({}))
   let update: (next: DocumentPreviewInput | undefined) => void = () => { throw new Error('Root has not rendered.') }
   await rt.root.declare({}, ({ renderFactorySlot }: PropsRuntime<'root'> & PropsRenderFactories) => {
     const [current, setCurrent] = useState<DocumentPreviewInput | undefined>(input)

@@ -1,0 +1,779 @@
+diff --git a/apps/web/tests/office-fixture.ts b/apps/web/tests/office-fixture.ts
+index 9d4614b6e0c5ec2dbd98bdbab4bf202e7c3cca74..53357b6487cb445c77b8ed3a20383cdef715a029 100644
+--- a/apps/web/tests/office-fixture.ts
++++ b/apps/web/tests/office-fixture.ts
+@@ -50,5 +50,7 @@ export function realOfficeBytes(extension: 'doc' | 'docx' | 'xls' | 'xlsx' | 'pp
+   }
+   files['_rels/.rels'] = `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="${main}"/></Relationships>`
+   files['[Content_Types].xml'] = `<Types xmlns="${CONTENT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${Object.entries(parts).map(([part, type]) => `<Override PartName="/${part}" ContentType="${type}"/>`).join('')}</Types>`
+-  return zipSync(Object.fromEntries(Object.entries(files).map(([path, content]) => [path, strToU8(content)])))
++  return zipSync(Object.fromEntries(Object.entries(files).map(([path, content]) => [path, strToU8(content)])), {
++    mtime: new Date(2000, 0, 1),
++  })
+ }
+diff --git a/apps/web/tests/support.ts b/apps/web/tests/support.ts
+index a1a017311b1e97be7cf5e3b65e79ffe1ce14ad93..6f57f53f2c53a59bf7f810c1a4a30ecd940912c4 100644
+--- a/apps/web/tests/support.ts
++++ b/apps/web/tests/support.ts
+@@ -13,6 +13,22 @@ export const DIST_INDEX = fileURLToPath(new URL('../dist/index.html', import.met
+ 
+ export const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
+ 
++/** Check the full control against viewport and ancestor scroll clipping.
++ * @param control Visible product control, sampled without scrolling it into view.
++ * @returns Whether its bounds fit all clipping ancestors and the viewport.
++ */
++export function controlIsUnclipped(control: Locator): Promise<boolean> {
++  return control.evaluate((node) => {
++    const rect = node.getBoundingClientRect()
++    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
++      const style = getComputedStyle(parent), bounds = parent.getBoundingClientRect()
++      if (/auto|scroll|hidden|clip/.test(style.overflowY) && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false
++      if (/auto|scroll|hidden|clip/.test(style.overflowX) && (rect.left < bounds.left || rect.right > bounds.right)) return false
++    }
++    return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
++  })
++}
++
+ /** A visible control, including controls that declare no native window region. */
+ interface WindowControlBox extends Omit<RegionRect, 'draggable'> {
+   /** Sample points where the browser hit test reaches this control or its content. */
+diff --git a/apps/web/tsconfig.json b/apps/web/tsconfig.json
+index f82ede0ee3e714a38749a72ea3e4954e480cc3a6..5abc3c182374e687a06cf0bb50019dfdcae97353 100644
+--- a/apps/web/tsconfig.json
++++ b/apps/web/tsconfig.json
+@@ -23,6 +23,8 @@
+   // this client-registered project must not also hold them (one program
+   // cannot see both sides of the cordis Context merges).
+   "exclude": [
++    "tests/deepseek-harness-*.e2e.ts",
++    "tests/product-support.ts",
+     "tests/browser-device-profiles.e2e.ts",
+     "tests/device-pairing.e2e.ts",
+     "tests/pairing-completion.e2e.ts",
+diff --git a/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.i18n.yaml b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.i18n.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..16ec06e2f7365c0aa0eaebbc8de774bdd86f8ef1
+--- /dev/null
++++ b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.i18n.yaml
+@@ -0,0 +1,16 @@
++# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
++# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
++# After editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.md
++/:
++  en: ec5a417eaedb6661
++  zh: b5adde6bf6c32fd0
++/reasoning-body-slot-text-fields:
++  en: fa1d18044c27df35
++  zh: b6e77ab0f411e4e6
++/reasoning-body-slot-text-fields/change:
++  en: ff40c45f886d47f5
++  zh: 18d7bb5456b048e6
++/reasoning-body-slot-text-fields/migration:
++  en: 49cd6281b4aef73a
++  zh: 6bdf66c3f82bfa8b
+diff --git a/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.md b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..1aac0161729544417218b3aafb40cd3e3b14bdc3
+--- /dev/null
++++ b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.md
+@@ -0,0 +1,20 @@
++---
++kind: upgrade-guide
++description: "Reasoning Body Slot text carries display-ready content, with original output in rawText."
++---
++
++# Reasoning Body Slot text fields
++
++English | [中文](guide.zh.md)
++
++## Change
++
++Contributions to `conversation.chat.reasoning.body` receive the model output in the new `rawText` field. The existing `text` field supplies Chat's prepared display text instead of the original output. `running` is unchanged. This affects custom reasoning renderers and translation wrappers.
++
++The `conversation.chat.reasoning.content` Factory still accepts `text`, `running`, and optional `labels`. It renders the caller-selected Markdown. The [Chat README](../../../../packages/client/ui-chat/README.md#grouped-rendering) documents the Slot.
++
++## Migration
++
++1. Keep reading `text` for ordinary rendering, translation requests, and untranslated views. Update extensions that need the full model output to read `rawText`.
++2. Pass the selected `text`, or its translation, to the Content Factory without repeating Chat's display processing.
++3. Rebuild the extension and verify streamed and settled rendering, translation, and the untranslated view with each supported model format.
+diff --git a/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.zh.md b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.zh.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9ebc9146c956d184429a3fd6a8ee3d76a3670878
+--- /dev/null
++++ b/docs/upgrade-guide/v0.2.2-alpha.2/reasoning-body-props/guide.zh.md
+@@ -0,0 +1,20 @@
++---
++kind: upgrade-guide
++description: "推理 Body Slot 的 text 提供显示文本，rawText 保留原始输出。"
++---
++
++# 推理 Body Slot 的文本字段
++
++[English](guide.md) | 中文
++
++## 变更
++
++`conversation.chat.reasoning.body` 扩展通过新增的 `rawText` 字段接收模型输出。现有的 `text` 字段提供 Chat 处理后的显示文本，替代原始输出。`running` 保持不变。这会影响自定义推理渲染器和翻译包装组件。
++
++`conversation.chat.reasoning.content` Factory 仍接收 `text`、`running` 和可选的 `labels`。它渲染调用方选定的 Markdown。[Chat README](../../../../packages/client/ui-chat/README.zh.md#grouped-rendering) 介绍了该 Slot。
++
++## 迁移
++
++1. 在普通渲染、翻译请求和未翻译视图中继续读取 `text`。需要完整模型输出的扩展改为读取 `rawText`。
++2. 向 Content Factory 传入选定的 `text` 或其译文，不要重复执行 Chat 的显示处理。
++3. 重新构建扩展，使用每种支持的模型格式验证流式与完成后的渲染、翻译和未翻译视图。
+diff --git a/packages/client/ui-chat/src/client/chat/running-whale@2x.png b/packages/client/ui-chat/src/client/chat/running-whale@2x.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..daa680536c0a2b9044adc5b310a396deb0308a80
+GIT binary patch
+literal 21631
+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
+VIf49`8l<8V<>&41Rp$w&{ueIB7OemP
+
+literal 0
+HcmV?d00001
+
+diff --git a/packages/client/ui-chat/tests/process-groups.client.spec.ts b/packages/client/ui-chat/tests/process-groups.client.spec.ts
+index e4db23c088438a2350fa3e976ea42974c30fb70e..35eddcd8e51eb3ad95734d2d0779d5722e75fd9d 100644
+--- a/packages/client/ui-chat/tests/process-groups.client.spec.ts
++++ b/packages/client/ui-chat/tests/process-groups.client.spec.ts
+@@ -88,6 +88,14 @@ describe('Definition-owned Chat process groups', () => {
+     expect(processActivity([{ ...node, data: { root } }]).runningDetail).toBe(expected)
+   })
+ 
++  it.each([
++    ['<signature>private', ''],
++    ['<signature>private</signature>\n', ''],
++    ['<signature>private</signature>\nVisible detail', 'Visible detail'],
++  ])('omits signature metadata from running process detail %j', (text, expected) => {
++    expect(processActivity([assistant(text)]).runningDetail).toBe(expected)
++  })
++
+   it('names a group by its Context only when no tool or Assistant evidence exists', () => {
+     const context: ChatNode<'context'> = {
+       key: 'context', id: 'context', kind: 'context', target: 'chat', anchorSeq: 1,
+diff --git a/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx b/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
+index 6494ce61c5a6fa809804f44c98dbf87dd22ae4c9..bcff30c695b4d6ab94b107a7102576d16f269c31 100644
+--- a/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
++++ b/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
+@@ -149,6 +149,35 @@ describe('ReasoningRow', () => {
+     expect(view.getAllByRole('button')).toHaveLength(1)
+   })
+ 
++  it('hides signature metadata and retains expansion while the body streams', () => {
++    const calls = vi.fn()
++    const extension: AssistantMarkdownProps['renderSlot'] = (key, owner, options) => {
++      calls(key, owner)
++      return renderSlot(key, owner, options)
++    }
++    const props = { useDisclosure, usePresentation: useDetailedPresentation, renderSlot: extension, t }
++    const view = render(<ReasoningRow {...props} text="<sig" running />)
++    for (const text of ['<signature>private', '<signature>private</signature>\n']) {
++      view.rerender(<ReasoningRow {...props} text={text} running />)
++      expect(view.queryByRole('button')).toBeNull()
++      expect(view.container.textContent).not.toContain('private')
++    }
++    const prefix = '<signature>private</signature>\n'
++    view.rerender(<ReasoningRow {...props} text={prefix + 'Visible summary\nBody'} running />)
++    const toggle = view.getByRole('button')
++    expect(view.getByText('Visible summary')).toBeTruthy()
++    fireEvent.click(toggle)
++    view.rerender(<ReasoningRow {...props} text={prefix + 'Visible summary\nBody\n\nUpdate'} running={false} textInteractionSource />)
++    expect(view.getByRole('button')).toBe(toggle)
++    expect(toggle.getAttribute('aria-expanded')).toBe('true')
++    expect(view.getByText('Update')).toBeTruthy()
++    expect(view.container.querySelector('[data-text-interaction-source]')).not.toBeNull()
++    expect(view.container.textContent).not.toContain('private')
++    expect(calls).toHaveBeenLastCalledWith('conversation.chat.reasoning.body', {
++      rawText: prefix + 'Visible summary\nBody\n\nUpdate', text: 'Visible summary\nBody\n\nUpdate', running: false,
++    })
++  })
++
+   it.each([
+     ['', ''],
+     ['An unfinished line', ''],
+diff --git a/packages/client/ui-chat/tests/reasoning-text.client.spec.ts b/packages/client/ui-chat/tests/reasoning-text.client.spec.ts
+index 9e8a7b18741fc780bbfeae4b7ce1edd6c3d1b2f9..fc7eb49c64e09338144591b54c8b86f4c99fdcb8 100644
+--- a/packages/client/ui-chat/tests/reasoning-text.client.spec.ts
++++ b/packages/client/ui-chat/tests/reasoning-text.client.spec.ts
+@@ -8,7 +8,23 @@ describe('reasoning display text', () => {
+     '普通思考正文',
+     '\n  Original text  \n',
+     '<note>Original text</note>',
++    'Body <signature>literal</signature>',
++    ' <signature>literal</signature>',
+   ])('preserves ordinary reasoning %j', (text) => {
+     expect(reasoningText(text)).toBe(text)
+   })
++
++  it.each(['<', '<sig', '<signature>', '<signature>opaque', '<signature>opaque</sig',
++    '<signature>opaque</signature>', '<signature>opaque</signature>\r\n\n'])('hides metadata-only streaming text %j', (text) => {
++    expect(reasoningText(text)).toBe('')
++  })
++
++  it.each([
++    ['<signature>opaque</signature>Body', 'Body'],
++    ['<signature>opaque</signature>\n\r\n\n  Body  \n', '  Body  \n'],
++    ['<signature>opaque</signature>\rBody', '\rBody'],
++    ['<signature>opaque</signature>\nBody <signature>literal</signature>', 'Body <signature>literal</signature>'],
++  ])('removes only leading signature metadata from %j', (text, expected) => {
++    expect(reasoningText(text)).toBe(expected)
++  })
+ })
+diff --git a/scripts/locale-dictionary-parity.spec.ts b/scripts/locale-dictionary-parity.spec.ts
+index 572e2391a2ea26d1913fa50850a9b3006b702921..aeca0f40277d3a838c02db5bce6c74564052d66f 100644
+--- a/scripts/locale-dictionary-parity.spec.ts
++++ b/scripts/locale-dictionary-parity.spec.ts
+@@ -94,10 +94,10 @@ interface Dictionary {
+  * name identifies a locale dictionary, plus inline `register(ns, locale, {...})`
+  * literals. Read from the AST so the gate never executes package code.
+  * @param file - absolute path of a candidate module.
++ * @param text - source text; omitted reads the candidate module.
+  * @returns discovered dictionaries, keyed by locale-bearing name.
+  */
+-function dictionariesIn(file: string): Dictionary[] {
+-  const text = readFileSync(file, 'utf8')
++function dictionariesIn(file: string, text = readFileSync(file, 'utf8')): Dictionary[] {
+   // Cheap pre-filter: parsing every package source is wasteful. The pattern
+   // must admit every shape `localeOf` accepts, or a file would be skipped
+   // before parsing — the silent narrowing this gate exists to prevent. A bare
+@@ -113,7 +113,12 @@ function dictionariesIn(file: string): Dictionary[] {
+   // e.g. a local dictionary variable rather than an inline literal — resolves
+   // through here so the gate still verifies its symmetry.
+   const moduleConsts = new Map<string, ts.Expression>()
++  const imported = new Set<string>()
+   for (const statement of source.statements) {
++    if (ts.isImportDeclaration(statement) && statement.importClause?.namedBindings !== undefined) {
++      const bindings = statement.importClause.namedBindings
++      if (ts.isNamedImports(bindings)) for (const binding of bindings.elements) imported.add(binding.name.text)
++    }
+     if (!ts.isVariableStatement(statement)) continue
+     for (const decl of statement.declarationList.declarations) {
+       if (ts.isIdentifier(decl.name) && decl.initializer !== undefined) {
+@@ -122,6 +127,13 @@ function dictionariesIn(file: string): Dictionary[] {
+     }
+   }
+ 
++  const dictionary = (name: string, literal: ts.ObjectLiteralExpression): Dictionary => {
++    const members = dictionaryMembers(literal, moduleConsts, imported)
++    return { file: rel, name, keys: [...members.keys()].sort(), templates: Object.fromEntries(
++      [...members].flatMap(([key, value]) => ts.isStringLiteralLike(value) ? [[key, value.text]] : []),
++    ) }
++  }
++
+   for (const statement of source.statements) {
+     if (!ts.isVariableStatement(statement)) continue
+     if (statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) !== true) continue
+@@ -130,7 +142,7 @@ function dictionariesIn(file: string): Dictionary[] {
+       const literal = unwrap(decl.initializer)
+       if (literal === undefined || !ts.isObjectLiteralExpression(literal)) continue
+       if (localeOf(decl.name.text) === undefined) continue
+-      found.push({ file: rel, name: decl.name.text, keys: keysOf(literal), templates: templatesOf(literal) })
++      found.push(dictionary(decl.name.text, literal))
+     }
+   }
+ 
+@@ -172,11 +184,11 @@ function dictionariesIn(file: string): Dictionary[] {
+           // silently narrows.
+           refuse(ns.getText(source), tag.text, why)
+         }
+-        const dictionary: ts.ObjectLiteralExpression = literal as ts.ObjectLiteralExpression
++        const registration: ts.ObjectLiteralExpression = literal as ts.ObjectLiteralExpression
+         // The namespace expression's source text identifies the pair, so the
+         // zh and en calls for one namespace meet and calls for different
+         // namespaces stay apart.
+-        found.push({ file: rel, name: `${tag.text}@register:${ns.getText(source)}`, keys: keysOf(dictionary), templates: templatesOf(dictionary) })
++        found.push(dictionary(`${tag.text}@register:${ns.getText(source)}`, registration))
+       }
+     }
+     if (ts.isArrayLiteralExpression(node) && node.elements.length >= 2) {
+@@ -188,7 +200,7 @@ function dictionariesIn(file: string): Dictionary[] {
+         if (tag === undefined || !ts.isStringLiteral(tag)) continue
+         if (literal === undefined || !ts.isObjectLiteralExpression(literal)) continue
+         if (!SHIPPED_LOCALE_IDS.some(id => id === tag.text)) continue
+-        found.push({ file: rel, name: `${tag.text}@inline:${site}`, keys: keysOf(literal), templates: templatesOf(literal) })
++        found.push(dictionary(`${tag.text}@inline:${site}`, literal))
+       }
+     }
+     ts.forEachChild(node, visit)
+@@ -197,26 +209,35 @@ function dictionariesIn(file: string): Dictionary[] {
+   return found
+ }
+ 
+-/** Literal templates; shared spread dictionaries are checked at their own declaration. */
+-function templatesOf(literal: ts.ObjectLiteralExpression): Readonly<Record<string, string>> {
+-  const templates: Record<string, string> = {}
++/** Expand local dictionary spreads in runtime order; imported dictionaries are checked at their declaring module. */
++function dictionaryMembers(
++  literal: ts.ObjectLiteralExpression,
++  locals: ReadonlyMap<string, ts.Expression>,
++  imported: ReadonlySet<string>,
++  active: ReadonlySet<string> = new Set(),
++): Map<string, ts.Expression> {
++  const members = new Map<string, ts.Expression>()
+   for (const property of literal.properties) {
+-    if (!ts.isPropertyAssignment(property) || !ts.isStringLiteralLike(property.initializer)) continue
+-    if (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) {
+-      templates[property.name.text] = property.initializer.text
++    if (ts.isSpreadAssignment(property)) {
++      let value = unwrap(property.expression)
++      const seen = new Set(active)
++      while (value !== undefined && ts.isIdentifier(value)) {
++        const name = value.text
++        if (seen.has(name)) throw new Error(`cyclic locale dictionary reference: ${name}`)
++        seen.add(name)
++        if (imported.has(name)) { value = undefined; break }
++        const declaration = locals.get(name)
++        if (declaration === undefined) throw new Error(`unknown locale dictionary reference: ${name}`)
++        value = unwrap(declaration)
++      }
++      if (value === undefined) continue
++      if (!ts.isObjectLiteralExpression(value)) throw new Error('locale dictionary spread must resolve to an object literal')
++      for (const [key, template] of dictionaryMembers(value, locals, imported, seen)) members.set(key, template)
++    } else if (ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))) {
++      members.set(property.name.text, property.initializer)
+     }
+   }
+-  return templates
+-}
+-
+-/** Declared property names of an object literal, sorted. */
+-function keysOf(literal: ts.ObjectLiteralExpression): string[] {
+-  const keys: string[] = []
+-  for (const prop of literal.properties) {
+-    if (!ts.isPropertyAssignment(prop)) continue
+-    if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) keys.push(prop.name.text)
+-  }
+-  return keys.sort()
++  return members
+ }
+ 
+ /** Look through `satisfies`/`as`/parenthesized wrappers to the literal. */
+@@ -308,6 +329,45 @@ function registrationProblems(file: string): string[] {
+   return problems
+ }
+ 
++describe('local dictionary spreads', () => {
++  const file = resolve(root, 'packages/fixture/locale/src/locales.ts')
++
++  it('checks inherited keys and templates after typed aliases and overrides', () => {
++    const dictionaries = dictionariesIn(file, [
++      'const base = { label: "Hello {name}", count: "{count} items" }',
++      'const alias = base as Record<string, string>',
++      'export const en = { ...alias, label: "Welcome {name}" } satisfies Record<string, string>',
++      'export const ja = { ...en }',
++    ].join('\n'))
++
++    expect(dictionaries.map(({ name, keys, templates }) => ({ name, keys, templates }))).toEqual([
++      { name: 'en', keys: ['count', 'label'], templates: { label: 'Welcome {name}', count: '{count} items' } },
++      { name: 'ja', keys: ['count', 'label'], templates: { label: 'Welcome {name}', count: '{count} items' } },
++    ])
++  })
++
++  it('removes an inherited literal template when a later value is computed', () => {
++    const dictionaries = dictionariesIn(file, 'const base = { label: "{name}" }; export const en = { ...base, label: render() }')
++
++    expect(dictionaries[0]).toMatchObject({ keys: ['label'], templates: {} })
++  })
++
++  it('rejects cyclic dictionary aliases', () => {
++    expect(() => dictionariesIn(file, 'const first = second; const second = first; export const en = { ...first }'))
++      .toThrow('cyclic locale dictionary reference: first')
++  })
++
++  it('rejects unknown local dictionary references', () => {
++    expect(() => dictionariesIn(file, 'export const en = { ...missing }'))
++      .toThrow('unknown locale dictionary reference: missing')
++  })
++
++  it('rejects spreads whose values cannot be inspected statically', () => {
++    expect(() => dictionariesIn(file, 'const values = build(); export const en = { ...values }'))
++      .toThrow('locale dictionary spread must resolve to an object literal')
++  })
++})
++
+ describe('shipped locale dictionaries', () => {
+   it('registers every shipped language alongside every object-form bilingual dictionary', () => {
+     expect(sourceFiles().flatMap(registrationProblems)).toEqual([])

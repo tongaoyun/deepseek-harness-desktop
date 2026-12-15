@@ -4,6 +4,7 @@ import { expertConflict, type CatalogSnapshot } from './expert-contract.ts'
 import { mutateExpertSettings, projectExpertCatalog, type ExpertSettingsStore } from './expert-library.ts'
 import {
   TEAM_CUSTOM_ID,
+  findTeamMember,
   teamInputSchema,
   teamSchema,
   teamHasPinnedMembers,
@@ -36,14 +37,7 @@ export function createTeamLibrary(
   }
   const teams = (): ExpertTeam[] => read().custom
   const requireMembers = (team: Pick<ExpertTeam, 'members' | 'company'>, snapshot: CatalogSnapshot) => {
-    if (
-      team.members.some(
-        (member) =>
-          !snapshot.experts.some(
-            (expert) => expert.slug === member.expertSlug && !expert.conflict && (!expert.teamMember || team.company === true),
-          ),
-      )
-    )
+    if (team.members.some(member => !findTeamMember(team, snapshot.experts, member.expertSlug)))
       throw new Error(tx('团队成员已删除或名称冲突，请替换后重试。'))
   }
   const enableMembers = (team: Pick<ExpertTeam, 'members'>) => ({

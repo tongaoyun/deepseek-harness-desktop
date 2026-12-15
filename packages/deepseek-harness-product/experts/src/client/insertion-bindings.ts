@@ -1,0 +1,55 @@
+import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
+import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ExpertTeam } from '../team-contract.ts'
+import type { ExpertClientState } from './client-state.ts'
+import { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
+import { confirmTeamAction } from './team-confirmation.tsx'
+import { insertTeamReference } from './team-reference.ts'
+
+/** Capture the editor and connection when selection starts, not when confirmation settles. */
+export function createInsertionBindings(
+  cache: ExpertClientState,
+  resolveTarget: (sessionId?: SessionId) => ReferenceInsertionTarget | undefined,
+  getActive: () => 'zh' | 'en',
+) {
+  function capture(sessionId: SessionId | undefined, signal: AbortSignal) {
+    const target = resolveTarget(sessionId)
+    if (!target) return undefined
+    const isCurrent = () => !signal.aborted && resolveTarget(sessionId) === target
+    return { target, isCurrent }
+  }
+
+  function captureTeam(sessionId?: SessionId) {
+    const signal = AbortSignal.any([cache.catalog.signal, cache.teams.signal])
+    const binding = capture(sessionId, signal)
+    if (!binding) return undefined
+    const { target, isCurrent } = binding
+    const guarded = {
+      state: target.state,
+      insertReference: (...args) => isCurrent() && target.insertReference(...args),
+      notify: (level, text) => { if (isCurrent()) target.notify?.(level, text) },
+    } satisfies ReferenceInsertionTarget
+    return {
+      notify: guarded.notify,
+      async insert(team: ExpertTeam, example?: string, span?: TokenSpan) {
+        if (!isCurrent()) return false
+        return insertTeamReference(guarded, team, example, span, getActive(),
+          (message, locale) => isCurrent() ? confirmTeamAction(message, locale, signal) : Promise.resolve(false))
+      },
+    }
+  }
+
+  function bindExpertInsertion(sessionId?: SessionId) {
+    return {
+      prepareTeamSelection() {
+        const selection = captureTeam(sessionId)
+        return (team: ExpertTeam, example?: string) => selection?.insert(team, example) ?? false
+      },
+      prepareInsertion() {
+        const binding = capture(sessionId, cache.catalog.signal)
+        return (reference: ReferenceInsert) => !!binding && binding.isCurrent() && insertExpertReference(binding.target, reference)
+      },
+    }
+  }
+  return { bindExpertInsertion, captureTeam }
+}

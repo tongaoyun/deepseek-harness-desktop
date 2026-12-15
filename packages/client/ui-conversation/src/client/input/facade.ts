@@ -637,15 +637,16 @@ export class SessionInputShell implements SessionInput {
    * body): the editor replaces the span with one chip node, followed by a
    * separating space unless one is already next.
    * @param ref - the reference insertion from the pick path.
+   * @param appendText - optional plain text for the end of this draft.
    * @param span - pick-time span snapshot (detect coordinates).
    * @returns whether the edit applied.
    */
-  insertReference(ref: ReferenceInsert, span: TokenSpan): boolean {
+  insertReference(ref: ReferenceInsert, span: TokenSpan, appendText?: string): boolean {
     const phase = this.core.state.phase
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
     const tail = this.projection.detectText.slice(span.end, span.end + 1)
-    return this.draftEditor.insertReference(span, ref, tail)
+    return this.draftEditor.insertReference(span, ref, tail, appendText)
   }
 
   /**
@@ -695,13 +696,11 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
-   * Return the keyboard to the composer with the caret it last held. Lexical's
-   * own focus restores its stored selection; a bare DOM focus on the
-   * contenteditable would land the caret at the start instead.
+   * Return the keyboard to the composer with the caret its editor last held;
+   * a bare DOM focus on the contenteditable would land the caret at the start instead.
    */
   focus(): void {
-    this.editor.getRootElement()?.focus({ preventScroll: true })
-    this.editor.focus()
+    this.draftEditor.focus()
   }
 
   // ---- wiring-layer extras (not on the frozen SessionInput face) ----

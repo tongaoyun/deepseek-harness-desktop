@@ -146,6 +146,14 @@ export async function readLibraryTrail(
   signal.throwIfAborted()
   return ancestors
 }
+/** Identify the same version for preview, conversion, download and attachment admission.
+ * @param entry Selected library record.
+ * @returns File identity and its digest when supplied by the server.
+ */
+export function libraryFileIdentity(entry: Pick<LibraryEntry, 'libraryId' | 'id' | 'sha256'>) {
+  return { libraryId: entry.libraryId, entryId: entry.id, ...(entry.sha256 ? { sha256: entry.sha256 } : {}) }
+}
+
 /** Read a bounded private file transfer and release its handle on every outcome.
  * @param request Cancellable library transport with independent cleanup requests.
  * @param payload Authorized resource identity and requested representation.

@@ -4,7 +4,7 @@ import type { LexicalEditor, NodeKey } from 'lexical'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   $addUpdateTag, $createParagraphNode, $createTextNode, $getAdjacentNode, $isTextNode,
-  $getRoot, $getSelection, $getNodeByKey, $isRangeSelection,
+  $getRoot, $getSelection, $getNodeByKey, $isRangeSelection, $setSelection,
   BLUR_COMMAND, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_BEFORE_CRITICAL, COMMAND_PRIORITY_CRITICAL, createEditor,
   HISTORY_MERGE_TAG, PASTE_TAG,
   RootNode, SELECTION_CHANGE_COMMAND, SKIP_DOM_SELECTION_TAG, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, HISTORY_PUSH_TAG,
@@ -163,6 +163,24 @@ export class DraftEditorRuntime {
   }
 
   /**
+   * Focus the editor and restore its stored selection. Edits made while the
+   * editor is unfocused skip the DOM selection, and Lexical begins a focus made
+   * inside a drop event or outside any event from that stale DOM selection, so
+   * an editor that was unfocused has its stored selection applied again.
+   * Called from inside an update of this editor, it focuses without restoring.
+   */
+  focus(): void {
+    const root = this.editor.getRootElement()
+    // Reading through the editor commits a pending update first, so this is its newest selection.
+    const stored = !this.editor._updating && root?.contains(root.ownerDocument.activeElement) === false
+      ? this.editor.read($getSelection)
+      : null
+    root?.focus({ preventScroll: true })
+    this.editor.focus()
+    if (stored !== null) this.editor.update(() => { $setSelection(stored.clone()) })
+  }
+
+  /**
    * Run a top-level edit now, or in a microtask when called from inside an
    * update of this editor (a key command handler). Nested edits and update
    * callbacks both run while the editor still counts as updating, so the
@@ -309,16 +327,18 @@ export class DraftEditorRuntime {
    * Insert a reference chip with the existing trailing-space rule.
    * @param span - detect-coordinate range.
    * @param ref - reference fields.
+   * @param appendText - optional draft suffix committed with the chip.
    * @param tail - the character following the range before editing.
    * @returns whether the range mapped and the edit applied.
    */
-  insertReference(span: DetectSpan, ref: ReferenceInsert, tail: string): boolean {
+  insertReference(span: DetectSpan, ref: ReferenceInsert, tail: string, appendText?: string): boolean {
     let applied = false
     this.applyEdit(() => {
       const nodes = tail === ' '
         ? [$createReferenceChipNode(ref)]
         : [$createReferenceChipNode(ref), $createTextNode(' ')]
       applied = $replaceDetectSpanWithNodes(span, nodes)
+      if (applied && appendText) $getRoot().selectEnd().insertText(appendText)
     })
     return applied
   }

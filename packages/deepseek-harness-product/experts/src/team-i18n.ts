@@ -114,8 +114,6 @@ export const TEAM_EN = {
   '草稿已有专家团，请先移除原团队再通过 @ 选择。': 'A team is already selected. Remove it before choosing another with @.',
   '草稿已有专家团，是否替换为当前团队？正文和附件将保留。': 'Replace the team already in this draft? Text and attachments will be preserved.',
   '草稿已有正文，是否保留正文并追加所选示例？取消则仅选择团队。': 'Keep the existing text and append this example? Cancel to select only the team.',
-  '专家团已选择，但示例填入失败，请补充任务。': 'Team selected, but the example could not be inserted. Enter your task.',
-  '示例追加失败，草稿已保留。': 'Could not append the example. Your draft is preserved.',
   '已移除团队（请重新选择）': 'Removed team (select again)', '团队已停用或成员失效，请修复后再发送。': 'The team is disabled or has unavailable members. Fix it before sending.',
 } as const
 

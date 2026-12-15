@@ -10,6 +10,17 @@ export interface ExpertClientState {
   readonly teams: ExpertTeams
 }
 
+/** Refresh in the background without reporting cancellation as a failed request.
+ * @param source Snapshot owner for the current connection.
+ */
+export function preload(source: ExpertCatalog | ExpertTeams): void {
+  const { signal } = source
+  void source.refresh().catch((error: unknown) => {
+    if (!signal.aborted) console.warn(source instanceof ExpertCatalog
+      ? '[agency-agents] 名册刷新失败：' : '[agency-agents] 专家团预加载失败：', error)
+  })
+}
+
 /** Publish enabled experts from the team revision accepted by the live cache. */
 export async function acceptTeamMutation(cache: ExpertClientState, value: TeamSnapshot, started: TeamSnapshot | null, signal: AbortSignal) {
   signal.throwIfAborted()

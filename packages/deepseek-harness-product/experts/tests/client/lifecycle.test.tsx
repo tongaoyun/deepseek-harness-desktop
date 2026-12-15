@@ -368,6 +368,46 @@ it('preserves the editable expert draft and ignores its save result after Host r
     canSave: !dialog.getByRole<HTMLButtonElement>('button', { name: t('custom.saveChanges') }).disabled }).toMatchSnapshot()
 })
 
+it.each(['current', 'reset'] as const)('reports team menu failures only to the original connection: %s', async change => {
+  const { ctx, scope, inputFor, sources, cache, getTeams } = await fixture('picker')
+  scope.mockReturnValue(ctx)
+  const notify = vi.fn()
+  inputFor.mockReturnValue({ state: { getSnapshot: () => ({ draft: '@', draftRev: 1 }) }, notify,
+    insertReference: () => { throw new Error('editor failed') } })
+  const team = TEST_TEAMS[0]
+  if (!team) throw new Error('Team fixture missing')
+  getTeams.mockResolvedValue({ ok: true, value: { teams: [team], enabledTeams: [team.id], enabledExperts: [], revision: 99 } })
+  await cache.teams.refresh()
+  const source = sources.get('agency-agents:teams')
+  if (!source) throw new Error('Team source missing')
+  expect(source.onPick({ candidate: { name: team.name, hint: team.id }, session, position: 'inline', via: 'menu', action: 'pick',
+    span: { start: 0, end: 1, draftRev: 1 } })).toBe('handled')
+  if (change === 'reset') ctx.emit('connection/reset')
+  await new Promise(resolve => setTimeout(resolve, 0))
+  if (change === 'reset') expect(notify).not.toHaveBeenCalled()
+  else expect(notify).toHaveBeenCalledWith('error', 'editor failed')
+})
+
+it.each(['reset', 'dispose'] as const)('rejects prepared picks after %s even when the input instance is reused', async change => {
+  const { ctx, slots, scope, inputFor, owner } = await fixture('picker')
+  scope.mockReturnValue(ctx)
+  const insertReference = vi.fn(() => true)
+  inputFor.mockReturnValue({ state: { getSnapshot: () => ({ draft: '', draftRev: 1 }) }, insertReference })
+  const inject = slots.entries('conversation.input.left')[0]?.inject as
+    (id: SessionId) => Pick<Parameters<typeof Experts.AgentsButton>[0], 'prepareTeamSelection' | 'prepareInsertion'>
+  const actions = inject(session.sessionId)
+  const expert = actions.prepareInsertion?.()
+  const team = actions.prepareTeamSelection?.()
+  if (!expert || !team) throw new Error('Composer contribution missing')
+  if (change === 'reset') ctx.emit('connection/reset')
+  else await owner.dispose()
+  const ref = { source: 'agency', ref: 'review', label: 'Reviewer', clipboardText: '@Reviewer' }
+  expect(expert(ref)).toBe(false)
+  expect(await team(TEST_TEAMS[0])).toBe(false)
+  expect(insertReference).not.toHaveBeenCalled()
+  if (change === 'reset') expect(actions.prepareInsertion?.()(ref)).toBe(true)
+})
+
 it('resolves the composer through the injected conversation service for a separate Session scope', async () => {
   const { slots, scope, inputFor } = await fixture('picker')
   const sessionContext = new Context()
@@ -468,7 +508,8 @@ it.each(['reset', 'dispose', 'replace'] as const)('completes the confirmed team 
   vi.useFakeTimers()
   try {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '确认' })); expect(await pending).toBe(true) })
-    expect(insertText).toHaveBeenCalledOnce()
+    expect(insertText).not.toHaveBeenCalled()
+    expect(input.snapshot.draftRev).toBe(original.draftRev + 1)
     expect(input.snapshot.draft).toContain('保留原始正文\n\n待追加的示例')
     expect(input.snapshot.occurrences.filter(occurrence => occurrence.source === 'file')).toEqual(original.occurrences)
     expect(input.snapshot.occurrences.filter(occurrence => occurrence.source === 'agency-agents:teams')).toHaveLength(1)
@@ -502,7 +543,7 @@ it.each(['reset', 'dispose', 'replace'] as const)('completes the confirmed team 
       else inputFor.mockReturnValue({ state: { getSnapshot: () => ({ draft: '当前正文', draftRev: 1 }) }, insertReference: vi.fn() })
       await vi.runAllTimersAsync()
     })
-    expect(insertText).toHaveBeenCalledOnce()
+    expect(insertText).not.toHaveBeenCalled()
     expect(input.snapshot).toEqual(selected)
   } finally { vi.useRealTimers() }
 })
@@ -903,6 +944,82 @@ it('keeps native reference ownership and session warmup independent of menu cate
   expect(owner?.showGroupTitle).toBe(false)
   await expect(owner?.candidates(session, request)).resolves.toEqual([])
   expect(ctx.inputTriggers.sessionOf(ctx)).toBe(input)
+})
+
+it.each(['invalid-version', 'personal', 'company'] as const)('checks team member eligibility before sending: %s', async mode => {
+  const { ctx, getCatalog, getTeams } = await fixture()
+  const team = structuredClone(TEST_TEAMS[0])
+  if (mode === 'company') team.company = true
+  if (mode === 'invalid-version') team.members[0]!.expertVersion = 'reselect-required'
+  const experts = team.members.map(member => ({ ...compliance, slug: member.expertSlug, teamMember: mode !== 'invalid-version' }))
+  const enabled = experts.map(expert => expert.slug)
+  getCatalog.mockResolvedValue({ ok: true, value: { experts, enabled, revision: 9 } })
+  getTeams.mockResolvedValue({ ok: true, value: { teams: [team], enabledTeams: [team.id], enabledExperts: enabled, revision: 9 } })
+  const input = ctx.inputTriggers.sessionOf(ctx)
+  const result = input.serializeReference('agency-agents:teams', team.id, request.signal)
+  if (mode === 'company') await expect(result).resolves.toContain(team.name)
+  else await expect(result).rejects.toThrow('The team is disabled or has unavailable members')
+})
+
+it('filters warm expert and team menus locally as the query grows', async () => {
+  const { cache, getCatalog, getTeams, sources } = await fixture()
+  const team = TEST_TEAMS[0]
+  const expert = { ...compliance, division: 'engineering' }
+  getCatalog.mockResolvedValue({ ok: true, value: { experts: [expert], enabled: [expert.slug], revision: 9 } })
+  getTeams.mockResolvedValue({ ok: true, value: { teams: [team], enabledTeams: [team.id], enabledExperts: [], revision: 9 } })
+  await Promise.all([cache.catalog.refresh(true), cache.teams.refresh()])
+  const experts = sources.get(Experts.inputTriggerSourceId(expert.division))
+  const teams = sources.get('agency-agents:teams')
+  if (!experts || !teams) throw new Error('Missing menu sources')
+  getCatalog.mockClear()
+  getTeams.mockClear()
+  for (const length of [1, 2, 3]) {
+    expect(await experts.candidates(session, { ...request, query: expert.nameEn.slice(0, length) })).toHaveLength(1)
+    expect(await teams.candidates(session, { ...request, query: team.name.slice(0, length) })).toHaveLength(1)
+  }
+  expect(getCatalog).not.toHaveBeenCalled()
+  expect(getTeams).not.toHaveBeenCalled()
+  await Promise.all([experts.candidates(session, request), teams.candidates(session, request)])
+  expect(getCatalog).toHaveBeenCalledOnce()
+  expect(getTeams).toHaveBeenCalledOnce()
+})
+
+it('delegates expert menu edits to the native trigger even with a mounted composer', async () => {
+  const { ctx, scope, inputFor, cache, getCatalog, sources } = await fixture('picker')
+  scope.mockReturnValue(ctx)
+  const insertReference = vi.fn(() => true)
+  inputFor.mockReturnValue({ state: { getSnapshot: () => ({ draft: '@', draftRev: 1 }) }, insertReference })
+  const expert = { ...compliance, division: 'engineering' }
+  getCatalog.mockResolvedValue({ ok: true, value: { experts: [expert], enabled: [expert.slug], revision: 9 } })
+  await cache.catalog.refresh(true)
+  const source = sources.get(Experts.inputTriggerSourceId(expert.division))
+  if (!source) throw new Error('Engineering source missing')
+  const [candidate] = await source.candidates(session, request)
+  if (!candidate) throw new Error('Expert candidate missing')
+  expect(source.onPick({ candidate, session, position: 'inline', via: 'menu', action: 'pick',
+    span: { start: 0, end: 1, draftRev: 1 } })).toMatchObject({ insert: { ref: expert.slug } })
+  expect(insertReference).not.toHaveBeenCalled()
+})
+
+it.each(['teamMember', 'conflict'] as const)('invalidates standalone mentions when an enabled expert becomes %s', async flag => {
+  const { ctx, cache, getCatalog, sources } = await fixture()
+  const input = ctx.inputTriggers.sessionOf(ctx)
+  const expert = { ...compliance, division: 'engineering' }
+  const value = { experts: [expert], enabled: [expert.slug], revision: 9 }
+  getCatalog.mockResolvedValue({ ok: true, value })
+  await cache.catalog.refresh(true)
+  const source = sources.get(Experts.inputTriggerSourceId(expert.division))
+  if (!source) throw new Error('Engineering source missing')
+  const [candidate] = await source.candidates(session, request)
+  if (!candidate) throw new Error('Initial candidate missing')
+  getCatalog.mockResolvedValue({ ok: true, value: { ...value, experts: [{ ...expert, [flag]: true }], revision: 10 } })
+  await cache.catalog.refresh(true)
+  expect(source.lexicon?.(session)).toEqual([])
+  expect(source.onPick({ candidate, session, position: 'inline', via: 'menu', action: 'pick',
+    span: { start: 0, end: 1, draftRev: 0 } })).toBeUndefined()
+  await expect(source.candidates(session, request)).resolves.toEqual([])
+  const ref = Experts.buildExpertReference(expert, 'en')
+  await expect(input.serializeReference(ref.source, ref.ref, request.signal)).rejects.toThrow(ctx.locale.bind('agency')('custom.unavailable'))
 })
 
 it('uses committed catalog notifications for the expert lexicon and releases its subscribers', async () => {

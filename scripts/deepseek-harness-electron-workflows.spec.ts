@@ -67,7 +67,7 @@ describe('DeepSeekHarness Electron workflows', () => {
 
   it('collects each expert specification exactly once in the root CI configuration', { timeout: 90_000 }, () => {
     const root = resolve(import.meta.dirname, '..')
-    const expected = globSync('packages/deepseek-harness-product/experts/tests/**/*.spec.{ts,tsx}', { cwd: root })
+    const expected = globSync('packages/deepseek-harness-product/experts/{src,tests}/**/*.{spec,test}.{ts,tsx}', { cwd: root })
       .map(path => path.replaceAll('\\', '/')).sort()
     expect(expected).toContain('packages/deepseek-harness-product/experts/tests/market.spec.tsx')
     const temporary = mkdtempSync(join(tmpdir(), 'dsh-product-test-inventory-'))
@@ -215,7 +215,7 @@ describe('DeepSeekHarness Electron workflows', () => {
   it('packages product resources through the application-owned assembly entry', () => {
     const entry = readFileSync(resolve(import.meta.dirname, '..', 'apps/product-desktop/scripts/package.ts'), 'utf8')
     expect(entry).toContain('DSH_DESKTOP_ASSEMBLY_MANIFEST: manifest')
-    expect(entry).toContain('packages/deepseek-harness-product/desktop/assembly.json')
+    expect(entry).toContain("import.meta.resolve('@deepseek-harness/product-desktop/assembly.json')")
     const manifest = resolve(import.meta.dirname, '..', 'packages/deepseek-harness-product/desktop/assembly.json')
     const assembly = readDesktopAssembly({ DSH_DESKTOP_ASSEMBLY_MANIFEST: manifest }, 'win32')
     expect(assembly.runtimePackages).toContain('@deepseek-harness/product-desktop')
