@@ -711,7 +711,8 @@ it('does not focus the login window or launch a browser after shutdown during na
     return fixture.session
   })
   vi.mocked(shell.openExternal).mockClear()
-  const extension = createExtension({ getWindow: () => window as unknown as BrowserWindow,
+  const browserWindow: Partial<BrowserWindow> = window
+  const extension = createExtension({ getWindow: () => browserWindow as BrowserWindow,
     isQuitting: () => false, requestHost: async () => ({}) })
   const prepared = extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
   await loading.promise
