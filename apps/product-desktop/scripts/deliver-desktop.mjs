@@ -15,6 +15,7 @@ import { productSigningMode } from './update-release.mjs'
 import { apiClient, giteaReleaseConnection, releaseRepository, requiredReleaseSetting as required, retryReleaseRead } from './release-api.mjs'
 
 const root = resolve(import.meta.dirname, '../../..')
+export const SOURCE_CI_TIMEOUT_MINUTES = 45
 /** @param {string} name Destination label. @param {object} client HTTP adapter. @param {string} repository Owner/repo. @param {object} options API and tag target. @returns {object} Release adapter. */
 export function releaseDestination(name, client, repository, { github = false, target, base, staged = false }) {
   if (staged && !github) throw new Error('Only hosted GitHub drafts support digest verification')
@@ -185,7 +186,7 @@ async function main() {
   if ((await gitea.request('GET', `/repos/${internal}/git/commits/${commit}`)).sha !== commit) {
     throw new Error('Requested source is not stored in Gitea')
   }
-  const deadline = Date.now() + 20 * 60_000
+  const deadline = Date.now() + SOURCE_CI_TIMEOUT_MINUTES * 60_000
   for (const source of new Set([head, commit])) {
     while (true) {
       if (Date.now() >= deadline) throw new Error('Timed out waiting for exact source main CI')
@@ -204,7 +205,7 @@ async function main() {
         break
       }
       if (Date.now() >= deadline) throw new Error('Timed out waiting for exact source main CI')
-      await new Promise(resolve => setTimeout(resolve, 15_000))
+      await new Promise(resolve => setTimeout(resolve, Math.min(15_000, deadline - Date.now())))
     }
   }
   console.log(`Delivery code ${head}; desktop source ${commit}`)

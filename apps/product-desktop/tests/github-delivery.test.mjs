@@ -4,10 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import yaml from 'js-yaml'
+import { SOURCE_CI_TIMEOUT_MINUTES } from '../scripts/deliver-desktop.mjs'
 import { artifactManifest, githubBuildVersion } from '../scripts/github-package.mjs'
 import { gitPushFailureCode, githubSyncRequest, PACKAGE_WORKFLOW, selectPackagingWorkflow, synchronizeDesktop } from '../scripts/sync-github.mjs'
 import { selectInstaller } from '../scripts/test-installed.mjs'
 import { apply as recordHostModules } from './fixtures/desktop-module-diagnostics.mjs'
+
+test('runs push CI only on main and waits for its full timeout before delivery', () => {
+  const ci = yaml.load(readFileSync(new URL('../../../.gitea/workflows/electron-ci.yml', import.meta.url), 'utf8'))
+  assert.deepEqual(ci.on.push.branches, ['main'])
+  assert.ok(Object.hasOwn(ci.on, 'pull_request'))
+  assert.ok(Object.hasOwn(ci.on, 'workflow_dispatch'))
+  assert.equal(SOURCE_CI_TIMEOUT_MINUTES, ci.jobs.desktop['timeout-minutes'])
+})
 
 const commit = 'a'.repeat(40)
 const tag = 'dsh-v0.2.1-alpha.2'
