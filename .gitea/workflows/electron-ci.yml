@@ -41,19 +41,7 @@ jobs:
         env:
           HTTPS_PROXY: ${{ secrets.DESKTOP_GITHUB_PROXY_URL }}
           NODE_USE_ENV_PROXY: '1'
-        run: |
-          # Keep the internal package registry outside the GitHub download proxy.
-          export NO_PROXY="${NO_PROXY:-${no_proxy:-localhost,127.0.0.1,::1}},192.168.2.9"
-          export no_proxy="$NO_PROXY"
-          npm install -g pnpm@11.28.5 --no-audit --fund=false
-          pnpm config set store-dir /tmp/ci-pnpm-store
-          # Use the verified Yunxiao copy for the locked installation.
-          sed -i 's#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#http://192.168.2.9:18082/xlsx/-/xlsx-0.20.3.tgz#g' \
-            packages/client/ui-sidebar-documentpreview/package.json pnpm-lock.yaml
-          pnpm install --frozen-lockfile
-          # Source-boundary verification must see the reviewed, portable dependency URLs.
-          sed -i 's#http://192.168.2.9:18082/xlsx/-/xlsx-0.20.3.tgz#https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz#g' \
-            packages/client/ui-sidebar-documentpreview/package.json pnpm-lock.yaml
+        run: sh .gitea/install-dependencies.sh
       - name: Verify upstream and product contracts
         run: |
           pnpm run verify:upstream

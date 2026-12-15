@@ -164,11 +164,16 @@ describe('DeepSeekHarness Electron workflows', () => {
       expect(source).not.toContain('secrets.YUNXIAO_NPM_TOKEN')
       expect(source).not.toContain('registry.npmjs.org')
       expect(source).not.toContain('/data/ci-cache/')
-      expect(source).toContain('store-dir /tmp/ci-pnpm-store')
-      expect(source).toMatch(/export NO_PROXY="[^"\n]*,192\.168\.2\.9"/)
-      expect(source).toContain('pnpm install --frozen-lockfile')
+      expect(source).toContain('run: sh .gitea/install-dependencies.sh')
       expect(workflow(name).env?.pnpm_config_verify_deps_before_run).toBe('false')
     }
+    const install = readFileSync(resolve(import.meta.dirname, '../.gitea/install-dependencies.sh'), 'utf8')
+    expect(install).toContain('store-dir /tmp/ci-pnpm-store')
+    expect(install).toMatch(/export NO_PROXY="[^"\n]*,192\.168\.2\.9"/)
+    expect(install).toContain('pnpm install --frozen-lockfile')
+    expect(install).toContain("require('./package.json').engines.node")
+    expect(install).toContain("require('./package.json').packageManager")
+    expect(install).toContain('trap restore EXIT')
   })
 
   it('limits the existing authenticated proxy to dependency installation and GitHub synchronization', () => {
