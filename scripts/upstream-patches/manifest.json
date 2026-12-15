@@ -1158,16 +1158,6 @@
           "after": "18c48583cc3a750458b7b031c4173f3da08a5a109e3786ecb632643507191338"
         },
         {
-          "path": "docs/event-producer-consumer.md",
-          "before": null,
-          "after": "54e06792404246cd4cbf5f790851d5a8aa3875f153a8ff2d85e34cf6ba9174ce"
-        },
-        {
-          "path": "docs/event-producer-consumer.zh.md",
-          "before": null,
-          "after": "def4055122e321debb7486504cefd2282fe6cec86d63816fc710f86ab78377a8"
-        },
-        {
           "path": "docs/persistence-changes/2026-10-09-product-installed-skill-attribution.i18n.yaml",
           "before": null,
           "after": "52c6eb1d39b813c08097b7c6e49b61579c11fc24218c62568e3eb9c928cdb61b"
