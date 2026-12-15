@@ -156,7 +156,7 @@ index fd45f0cb3292f6e47a3feab4284c78fd4e95b5db..91d766cdd5c8b6c57cdc7fe450fd3b9e
  DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=
  # Set approved login origins for test builds; omit allowedAuthOrigins for production.
 diff --git a/apps/desktop/README.i18n.yaml b/apps/desktop/README.i18n.yaml
-index 794de1a1561aa77b522f7e21d1d421afc9535d8a..a43020b9fb9c50bf5a019cc775f95c82122d9c52 100644
+index 794de1a1561aa77b522f7e21d1d421afc9535d8a..ce32ec66b39f5ab297fbfc88e532384521b62eef 100644
 --- a/apps/desktop/README.i18n.yaml
 +++ b/apps/desktop/README.i18n.yaml
 @@ -12,8 +12,8 @@
@@ -170,6 +170,21 @@ index 794de1a1561aa77b522f7e21d1d421afc9535d8a..a43020b9fb9c50bf5a019cc775f95c82
  /deepseek-harness-desktop/application-overview:
    en: 74773b0bb2257cb1
    zh: c96a0024bf6e17c1
+@@ -23,10 +23,10 @@
+ /deepseek-harness-desktop/closing-the-window-and-quitting:
+   en: bb35a022c37955c9
+   zh: ab2ef22d398d83a0
+-/deepseek-harness-desktop/key-technical-decisions:
+-  en: c4352414bfb711ae
+-  zh: 7ecdc0cf2a308505
+-/deepseek-harness-desktop/key-technical-decisions/bundled-workspace-dependencies:
++/deepseek-harness-desktop/technical-overview:
++  en: 76acc094bfdc01a5
++  zh: e397f28df4648240
++/deepseek-harness-desktop/technical-overview/bundled-workspace-dependencies:
+   en: 8d3bd80438842e9b
+   zh: f3449ac8742aec5a
+ /deepseek-harness-desktop/bundled-command-runtime:
 @@ -51,8 +51,8 @@
    en: 33f9a804c5b58f5b
    zh: e07ad738d58b53d3

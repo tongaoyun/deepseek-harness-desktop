@@ -395,7 +395,7 @@
         {
           "path": "apps/desktop/README.i18n.yaml",
           "before": "565008df8191be2df2008d079b954a0bba2a28b56b066f0d191ff719336da5da",
-          "after": "650843700ab2d015e7a55ca2cc5d18e932857a2c000c2f746b8d23aaf5a70dfc"
+          "after": "0e4f2cbfb7709e92face1fe34d413098b75346e013f46b5ddd95126aad948972"
         },
         {
           "path": "apps/desktop/README.md",
@@ -1073,16 +1073,6 @@
           "after": "eb0bd5c1d27348a19091ecc2cc30d3fe3028014347bc65dcd41fa29dfa25f69b"
         },
         {
-          "path": ".agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.i18n.yaml",
-          "before": null,
-          "after": "b7e86cdc0423e663956657da68c1f90300f2296a0b45e3eeaa3c9b36d5b2af50"
-        },
-        {
-          "path": ".agents/notes/implemented/feature/2026-08-05-context-form-vocabulary.i18n.yaml",
-          "before": null,
-          "after": "39e6c06f72f3aa086af00c0df1e1c2d07eb0d739ceff716fb33d01aae808683d"
-        },
-        {
           "path": ".agents/notes/implemented/feature/2026-10-14-built-in-plugin-feature-previews.i18n.yaml",
           "before": null,
           "after": "440301c430302d4ee3cc7e0b647df397e4ffd77255e1d874a59c4b7d1dbfaa1f"
@@ -1126,6 +1116,11 @@
           "path": "README.zh.md",
           "before": "8f19db1b217e8ef30cf413b07056cc791048bc2ba2ec51ba104e383dcfb43c61",
           "after": "766bf2c677d2c8dfca0f12101db4af8a8c7e28e57a189553d2b74d25442097dd"
+        },
+        {
+          "path": "docs/capability-seams.i18n.yaml",
+          "before": "d06823d3ff6acc4f354034a455d50a27ba88d9ac36f6063a229a1def12ac52dd",
+          "after": "3dbcfcbc4202360040b58cd6bf4696f629f02cb24111e0104f2899fbfcf81a0e"
         },
         {
           "path": "docs/capability-seams.md",
@@ -1188,6 +1183,11 @@
           "after": "d2ec0337ae7f799920d8e7c97f195ecf9497552c2796438f79cab8323f61ac54"
         },
         {
+          "path": "docs/subsystems/README.i18n.yaml",
+          "before": "a0607f7e00d0144a1933f88f0420674e4294b0d726607cf11cfab8d9f6a18e1f",
+          "after": "a1d4dcbe90dbe3291cf371163553c850936eb9710b7867908563b430fa278b29"
+        },
+        {
           "path": "docs/subsystems/README.md",
           "before": "4683d50397bdc0b6086b30d90a7907e1d1d1d162c0055471fe7d715e13e66f0f",
           "after": "9d0fda9ab79e369e02f782e007a1ead2e3020655e1977bf44619adcf084be0c8"
@@ -1216,6 +1216,11 @@
           "path": "docs/subsystems/session.zh.md",
           "before": "236232ee13e8fec37eef423c3ee2e599aa78700facf07e46e35498307da0db01",
           "after": "b12fc55d3d3a88ee5d8242858926a35b33f719e4b5ecdb4839fb8d768093be51"
+        },
+        {
+          "path": "packages/boot/app-boot/README.i18n.yaml",
+          "before": "316a2daf1b3bab06ecf0ba2d36c377f04843c53b9259fc9e2529f79a38a3fb6b",
+          "after": "3efdbdd567cdd20d0184b79ea8305696f52261df69f691a59474b1b3ab63a41c"
         },
         {
           "path": "scripts/doc-standard.spec.ts",
