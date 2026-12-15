@@ -12,12 +12,14 @@ import { invokeContentSubmission } from './content-submission-bridge.ts'
 
 /** Main-process-only inference bootstrap. Secrets in this object never cross the preload bridge. */
 export interface ProductRuntimeBootstrap {
+  readonly macArm64Build?: number
   readonly modelApiKey: string
   readonly modelBaseURL: string
   readonly models: readonly string[]
 }
 
 const runtimeBootstrapSchema = z.object({
+  macArm64Build: z.number().int().positive().max(999999999999).optional().catch(undefined),
   modelApiKey: z.string().regex(/^[\x21-\x7e]+$/u),
   models: z.array(z.string().regex(/^[^\x00-\x20\x7f]+$/u).refine(model => model.trim() === model))
     .nonempty().refine(models => new Set(models).size === models.length),
@@ -42,7 +44,8 @@ function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
   }
   // The Messages adapter appends /messages, not /v1/messages.
   if (endpoint.pathname === '/') endpoint.pathname = '/v1'
-  return { modelApiKey, models, modelBaseURL: endpoint.href }
+  return { modelApiKey, models, modelBaseURL: endpoint.href,
+    ...(parsed.data.macArm64Build ? { macArm64Build: parsed.data.macArm64Build } : {}) }
 }
 
 /** Main-process dependencies used to construct the product bridge. */

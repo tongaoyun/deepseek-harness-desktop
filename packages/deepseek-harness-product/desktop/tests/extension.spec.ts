@@ -1,4 +1,4 @@
-import { shell, type BrowserWindow } from 'electron'
+import { app, shell, type BrowserWindow } from 'electron'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
 import { ModelAccessUnavailableError, type ProductBridgeOptions } from '@deepseek-harness/product/bridge'
@@ -326,6 +326,54 @@ it('exits without writing inference configuration when startup retry is declined
     expect(fixture.bootstrap).not.toHaveBeenCalled()
     expect(fixture.writeFile).not.toHaveBeenCalled()
   } finally { await extension.close() }
+})
+
+it('offers a newer Mac build once and opens only the release page', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
+  try {
+    await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    Object.defineProperty(process, 'arch', { value: 'arm64' })
+    Object.assign(app, { isPackaged: true })
+    vi.mocked(shell.openExternal).mockClear()
+    fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
+    for (const macArm64Build of [2026121501, 2026121502, 2026121502]) {
+      const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'], macArm64Build }
+      fixture.bootstrap.mockResolvedValueOnce(bootstrap)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fixture.dialog).toHaveBeenCalledTimes(macArm64Build === 2026121501 ? 0 : 1)
+    }
+    expect(shell.openExternal).toHaveBeenCalledWith('http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases')
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    Object.defineProperty(process, 'arch', arch)
+    Object.assign(app, { isPackaged: false })
+    vi.useRealTimers()
+    await extension.close()
+  }
+})
+
+it.each(['rotation', 'revocation', 'expired'])('rechecks access after transient failures and quits on %s', async change => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  try {
+    await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
+    fixture.bootstrap.mockRejectedValueOnce(new Error('offline'))
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(fixture.quit).not.toHaveBeenCalled()
+    if (change === 'rotation') fixture.bootstrap.mockResolvedValueOnce({ modelApiKey: 'new', modelBaseURL: 'https://example.test/v1', models: ['chat'] })
+    else if (change === 'expired') fixture.bootstrap.mockRejectedValueOnce(new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'expired'))
+    else fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fixture.quit).toHaveBeenCalledOnce()
+    await extension.close()
+    const calls = fixture.bootstrap.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fixture.bootstrap).toHaveBeenCalledTimes(calls)
+  } finally { vi.useRealTimers(); await extension.close() }
 })
 
 it('offers a retry after the administrator assigns model access', async () => {
