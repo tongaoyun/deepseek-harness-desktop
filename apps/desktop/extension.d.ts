@@ -10,6 +10,7 @@ export interface DesktopExtensionContext {
 export interface DesktopExtension {
   readonly namespace: string
   readonly ownsStartupDocument: boolean
+  readonly updateMenu?: { label: string; click(): void }
   prepareHost(profile: { readonly directory: string; readonly installAnchor: string }): Promise<NodeJS.ProcessEnv | undefined>
   invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
   invokeRuntime(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>

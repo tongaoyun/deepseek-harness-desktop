@@ -1,4 +1,5 @@
 import { app, shell, type BrowserWindow } from 'electron'
+import { currentBuild } from '../src/updates.ts'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
 import { ModelAccessUnavailableError, type ProductBridgeOptions } from '@deepseek-harness/product/bridge'
@@ -340,13 +341,21 @@ it('offers a newer Mac build once and opens only the release page', async () => 
     Object.assign(app, { isPackaged: true })
     vi.mocked(shell.openExternal).mockClear()
     fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
-    for (const macArm64Build of [2026121501, 2026121502, 2026121502]) {
-      const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'], macArm64Build }
+    for (const macArm64Build of [currentBuild, currentBuild + 1, currentBuild + 1]) {
+      const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['deepseek-v4-flash', 'gpt-example'], macArm64Build }
       fixture.bootstrap.mockResolvedValueOnce(bootstrap)
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(fixture.dialog).toHaveBeenCalledTimes(macArm64Build === 2026121501 ? 0 : 1)
+      expect(fixture.dialog).toHaveBeenCalledTimes(macArm64Build === currentBuild ? 0 : 1)
     }
-    expect(shell.openExternal).toHaveBeenCalledWith('http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases')
+    expect(shell.openExternal).toHaveBeenCalledWith(`http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases/tag/internal-mac-${currentBuild + 1}`)
+    fixture.dialog.mockResolvedValueOnce({ response: 0 })
+    extension.updateMenu?.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fixture.dialog).toHaveBeenCalledTimes(2)
+    fixture.bootstrap.mockResolvedValueOnce({ modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'] })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fixture.dialog).toHaveBeenCalledTimes(3)
+    expect(fixture.quit).not.toHaveBeenCalled()
   } finally {
     Object.defineProperty(process, 'platform', platform)
     Object.defineProperty(process, 'arch', arch)

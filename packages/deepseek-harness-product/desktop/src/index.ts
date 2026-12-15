@@ -3,7 +3,8 @@ import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, dialog, Notification, safeStorage, screen, shell } from 'electron'
+import { app, dialog, safeStorage, screen, shell } from 'electron'
+import { createUpdates, currentBuild } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
@@ -104,27 +105,26 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   let hostEmployeeId: string | undefined
   let accessTimer: ReturnType<typeof setInterval> | undefined
   let checkingAccess = false
-  const currentBuild = 2026121501
-  let notifiedBuild = currentBuild
-  const offerUpdate = (build?: number): void => {
-    if (!build || build <= notifiedBuild || process.platform !== 'darwin' || process.arch !== 'arm64' || !app.isPackaged) return
-    notifiedBuild = build
-    void dialog.showMessageBox({ type: 'info', message: `DPH 企业版有新版本（${build}）`,
-      detail: '请在内网页核对版本、下载并校验安装包。', buttons: ['查看内网发布页', '稍后'], cancelId: 1,
-    }).then(({ response }) => {
-      if (response === 0 && !closed && !context.isQuitting()) return shell.openExternal('http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases')
-      return undefined
-    }).catch(() => { if (notifiedBuild === build) notifiedBuild = currentBuild })
-  }
-  const watchAccess = (key: string, identity: AbortSignal): void => {
+  const updates = createUpdates(() => closed || context.isQuitting(), async () => (await productBridge.loadRuntimeBootstrap()).macArm64Build)
+  const watchAccess = (initial: ProductRuntimeBootstrap, identity: AbortSignal): void => {
+    let warned = false
     clearInterval(accessTimer)
     const check = async (): Promise<void> => {
       if (checkingAccess || closed || identity.aborted || context.isQuitting()) return
       checkingAccess = true
       try {
         const current = await productBridge.loadRuntimeBootstrap()
-        if (current.modelApiKey === key) {
-          if (!closed && !identity.aborted && timer === accessTimer) offerUpdate(current.macArm64Build)
+        if (current.modelApiKey === initial.modelApiKey) {
+          if (closed || identity.aborted || timer !== accessTimer || context.isQuitting()) return
+          if (current.modelBaseURL !== initial.modelBaseURL || JSON.stringify(current.models) !== JSON.stringify(initial.models)) {
+            if (!warned) {
+              warned = true
+              void dialog.showMessageBox({ message: '模型配置已更新，请保存工作后重新打开 DPH。' }).catch(() => { warned = false })
+            }
+          } else {
+            warned = false
+            updates.offer(current.macArm64Build)
+          }
           return
         }
       } catch (error) {
@@ -135,12 +135,16 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       }
       if (closed || identity.aborted || context.isQuitting() || timer !== accessTimer) return
       clearInterval(timer)
-      try {
-        if (app.isPackaged && Notification.isSupported()) {
-          new Notification({ title: '模型授权已变化', body: 'DPH 将退出，请重新打开以加载最新授权。' }).show()
-        }
-      } catch { /* Notifications may be unavailable on internal builds. */ }
-      app.quit()
+      if (app.isPackaged) {
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 15_000)
+        try {
+          await dialog.showMessageBox({ type: 'warning', signal: controller.signal, message: '模型授权已变化或登录已过期',
+            detail: 'DPH 将在 15 秒后退出，请重新打开以加载最新授权。', buttons: ['立即退出'] })
+        } catch { /* Continue quitting if the dialog is unavailable. */ }
+        finally { clearTimeout(timeout) }
+      }
+      if (!closed && !identity.aborted && timer === accessTimer && !context.isQuitting()) app.quit()
     }
     const timer = setInterval(() => { void check() }, 60_000)
     timer.unref()
@@ -378,6 +382,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   return {
     namespace: 'product',
     get ownsStartupDocument() { return deepseekHarnessAuthenticationVisible },
+    updateMenu: { label: `检查更新…（${currentBuild}）`, click: () => { void updates.manual() } },
     prepareHost(profile): Promise<NodeJS.ProcessEnv | undefined> {
       if (preparePromise !== undefined) return preparePromise
       const operation = track(undefined, async (signal) => {
@@ -406,8 +411,8 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/inference-default')))), { mode: 0o600, signal: identitySignal })
         identitySignal.throwIfAborted()
         hostEmployeeId = employeeId
-        watchAccess(bootstrap.modelApiKey, prepared.signal)
-        offerUpdate(bootstrap.macArm64Build)
+        watchAccess(bootstrap, prepared.signal)
+        updates.offer(bootstrap.macArm64Build)
         return {
           DSH_COMPANY_EXPERTS_ROOT: roots.expertsRoot,
           DEEPSEEK_HARNESS_SESSION_TOKEN: undefined,
