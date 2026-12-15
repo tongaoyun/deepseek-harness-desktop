@@ -417,14 +417,24 @@ test('internal synchronization fetches main and its own baseline without disclos
   assert.match(source, /deliver-desktop\.mjs/u)
   assert.match(source, /vars\.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY/u)
   assert.equal(workflow.jobs.sync['timeout-minutes'], 180)
-  const sync = workflow.jobs.sync.steps.find(step => step.name === 'Verify source and synchronize')
+  const steps = workflow.jobs.sync.steps
+  assert.equal(steps[0].with['persist-credentials'], false)
+  const verify = steps.find(step => step.name === 'Verify delivery source')
+  const sync = steps.find(step => step.name === 'Synchronize desktop')
+  assert.ok(steps.indexOf(verify) < steps.indexOf(sync))
+  assert.equal(verify.env, undefined)
+  assert.match(verify.run, /node --test/u)
+  assert.equal(sync.run, 'node apps/product-desktop/scripts/deliver-desktop.mjs')
+  for (const key of ['GITHUB_DESKTOP_TOKEN', 'GITEA_USERNAME', 'GITEA_PASSWORD']) {
+    assert.deepEqual(steps.filter(step => step.env?.[key]), [sync])
+  }
   assert.equal(sync.env.HTTPS_PROXY, '${{ secrets.DESKTOP_GITHUB_PROXY_URL }}')
   assert.equal(sync.env.NODE_USE_ENV_PROXY, '1')
   assert.equal(sync.env.DESKTOP_SOURCE_SHA, '${{ inputs.source_sha }}')
   assert.equal(sync.env.GIT_CONFIG_KEY_0, 'http.https://github.com/.version')
   assert.equal(sync.env.GIT_CONFIG_VALUE_0, 'HTTP/1.1')
   assert.deepEqual(workflow.jobs.sync.steps.filter(step => step.env?.HTTPS_PROXY !== undefined).map(step => step.name),
-    ['Install locked dependencies', 'Verify source and synchronize'])
+    ['Install locked dependencies', 'Synchronize desktop'])
 })
 
 
