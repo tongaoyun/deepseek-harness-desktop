@@ -1,6 +1,6 @@
 import { app, dialog, shell } from 'electron'
 
-export const currentBuild = 2026121505
+export const currentBuild = 2026121506
 
 export function createUpdates(closed: () => boolean, latest: () => Promise<number | undefined>) {
   let notifiedBuild = currentBuild
