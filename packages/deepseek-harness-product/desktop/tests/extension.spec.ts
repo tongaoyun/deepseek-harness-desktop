@@ -66,6 +66,7 @@ vi.mock('@deepseek-harness/product/bridge', () => ({ ModelAccessUnavailableError
   getSession = () => fixture.session
   subscribe = () => () => {}
   loadRuntimeBootstrap = fixture.bootstrap
+  loadMacBuild = vi.fn(async () => currentBuild)
   loadCompanyContent = fixture.companyContent
 } }))
 beforeEach(() => {
@@ -189,10 +190,10 @@ it('does not open a late direct authorization after cancellation', async () => {
 })
 
 it('stops shared browser authorization on sign-out and permits another login', async () => {
-  const entered = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<undefined>()
   fixture.authenticate.mockImplementationOnce(async (_bridge, _open, options) => {
     const signal = options!.signal!
-    entered.resolve()
+    entered.resolve(undefined)
     return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
   })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
@@ -350,7 +351,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     fixture.dialog.mockResolvedValueOnce({ response: 0 })
     extension.updateMenu?.click()
     await vi.advanceTimersByTimeAsync(0)
-    expect(fixture.bootstrap).toHaveBeenCalledTimes(2)
+    expect(fixture.bootstrap).toHaveBeenCalledOnce()
     expect(fixture.dialog).toHaveBeenCalledTimes(2)
     expect(fixture.quit).not.toHaveBeenCalled()
   } finally {
@@ -700,9 +701,9 @@ it.each(['save', 'remove'] as const)('invalidates employee resources and joins c
 })
 
 it('does not focus the login window or launch a browser after shutdown during navigation', async () => {
-  const loading = Promise.withResolvers<void>()
-  const loaded = Promise.withResolvers<void>()
-  const window = { loadURL: () => { loading.resolve(); return loaded.promise }, isDestroyed: () => false,
+  const loading = Promise.withResolvers<undefined>()
+  const loaded = Promise.withResolvers<undefined>()
+  const window = { loadURL: () => { loading.resolve(undefined); return loaded.promise }, isDestroyed: () => false,
     isMinimized: () => false, show: vi.fn(), focus: vi.fn() }
   fixture.authenticate.mockImplementation(async (_bridge, open, options) => {
     await open('https://example.test/authorize', options!.signal!)
@@ -714,7 +715,7 @@ it('does not focus the login window or launch a browser after shutdown during na
   const prepared = extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
   await loading.promise
   const closing = extension.close()
-  loaded.resolve()
+  loaded.resolve(undefined)
   await Promise.all([prepared, closing])
   expect(window.show).not.toHaveBeenCalled()
   expect(window.focus).not.toHaveBeenCalled()

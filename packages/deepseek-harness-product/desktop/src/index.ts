@@ -103,7 +103,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   let libraryFileEmployeeId = storedDeepSeekHarnessSession?.session.employeeId
   let employeeLifecycle = new AbortController()
   let hostEmployeeId: string | undefined
-  const updates = createUpdates(() => closed || context.isQuitting(), async () => (await productBridge.loadRuntimeBootstrap()).macArm64Build)
+  const updates = createUpdates(() => closed || context.isQuitting(), () => productBridge.loadMacBuild())
   let companyContent: { readonly sync: CompanyContentSync; readonly ready: Promise<void> } | undefined
   let companyContentCleanup = Promise.resolve()
   const closeCompanyContent = (): Promise<void> => {

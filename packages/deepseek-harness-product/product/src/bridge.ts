@@ -104,6 +104,16 @@ export class DeepSeekHarnessProductBridge {
    */
   getSession(): ProductSession { return this.session }
 
+  /** Fetch only the published Mac build for a manual update check. */
+  async loadMacBuild(): Promise<number | undefined> {
+    const api = this.api
+    if (!api) throw new Error('Product server is unavailable')
+    return this.withEmployeeSession(undefined, async (signal) => {
+      const build = await api.request<unknown>('/api/v1/bootstrap/build', { signal })
+      return z.number().int().nonnegative().max(999999999999).parse(build) || undefined
+    })
+  }
+
   /** Read inference configuration for the Electron main process only.
    * @returns Employee-scoped model configuration kept outside the Renderer.
    */

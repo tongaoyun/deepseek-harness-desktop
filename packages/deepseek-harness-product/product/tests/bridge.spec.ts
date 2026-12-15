@@ -141,7 +141,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     { sub2api: 'https://MODELS.example.test', litellm: 'https://old.example.test/v1' },
     { sub2api: 'https://MODELS.example.test/v1' },
     { sub2api: 'https://MODELS.example.test/v1', litellm: 'https://old.example.test/v1' },
-  ])('keeps inference credentials on the main-process bootstrap boundary: %j', async endpoints => {
+  ])('keeps inference credentials on the main-process bootstrap boundary: %j', async (endpoints) => {
     const bridge = new DeepSeekHarnessProductBridge({
       serverUrl: 'https://deepseek-harness.test',
       sessionToken: 'employee-session',
@@ -153,6 +153,16 @@ describe('DeepSeekHarnessProductBridge', () => {
       modelApiKey: 'virtual-key', modelBaseURL: 'https://models.example.test/v1', models: ['deepseek-v4-pro'],
     })
     await bridge.dispose()
+  })
+
+  it('requests only the published build when checking for updates', async () => {
+    const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
+      fetch: async (input) => {
+        expect(String(input)).toBe('https://deepseek-harness.test/api/v1/bootstrap/build')
+        return Response.json({ success: true, data: 2026121505 })
+      } })
+    try { await expect(bridge.loadMacBuild()).resolves.toBe(2026121505) }
+    finally { await bridge.dispose() }
   })
 
   it('reports missing model access separately from invalid configuration', async () => {
