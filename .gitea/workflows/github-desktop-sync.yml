@@ -47,9 +47,7 @@ jobs:
           ref: ${{ inputs.github_run_id && 'main' || inputs.source_sha || 'main' }}
           fetch-depth: 0
       - name: Fetch stored Harness baseline
-        run: |
-          tag="$(cat UPSTREAM_TAG)"
-          git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
+        run: sh .gitea/fetch-baseline.sh
       - name: Configure internal npm
         uses: http://192.168.2.67:30330/instudio/ci-templates/.gitea/actions/instudio-npm@ca2540cd9ece92752f3677bb21c3ae5eaa63d5db
       - name: Install locked dependencies

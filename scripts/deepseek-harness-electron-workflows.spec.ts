@@ -183,18 +183,18 @@ describe('DeepSeekHarness Electron workflows', () => {
 
   it('fetches the pinned baseline from the desktop repository before verifying its commit', () => {
     const steps = workflow('electron-ci.yml').jobs.desktop?.steps ?? []
-    const fetch = steps.find(step => step.name === 'Fetch stored Harness baseline')?.run ?? ''
-    expect(fetch).toContain('UPSTREAM_TAG="$(cat UPSTREAM_TAG)"')
-    expect(fetch).toContain('for attempt in 1 2 3')
-    expect(fetch).toContain('timeout 120 git -c http.version=HTTP/1.1 fetch --depth=1 origin')
-    expect(fetch).toContain('if [ "$attempt" -eq 3 ]')
-    expect(fetch).toContain('"refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}"')
+    const fetch = readFileSync(resolve(import.meta.dirname, '../.gitea/fetch-baseline.sh'), 'utf8')
+    expect(fetch).toContain('tag=$(cat UPSTREAM_TAG)')
+    expect(fetch).toContain('fetch_tag origin || fetch_tag origin || fetch_tag https://github.com/deepseek-ai/deepseek-harness.git')
+    expect(fetch).toContain('timeout 180 git -c http.version=HTTP/1.1 fetch --depth=1')
+    expect(fetch).toContain('"$ref:$ref"')
+    expect(fetch).toContain('"$actual" != "$(cat UPSTREAM_COMMIT)"')
     expect(fetch).not.toContain('dsh-v0.1.7-rc.2')
     expect(steps.indexOf(steps.find(step => step.name === 'Fetch stored Harness baseline')!))
       .toBeLessThan(steps.findIndex(step => step.name === 'Verify upstream and product contracts'))
   })
 
-  it('keeps baseline verification independent of GitHub and a mirror repository', () => {
+  it('uses the same origin-first baseline check in both workflows', () => {
     for (const name of ['electron-ci.yml', 'github-desktop-sync.yml']) {
       const source = readFileSync(resolve(import.meta.dirname, '..', '.gitea', 'workflows', name), 'utf8')
       expect(source).not.toContain('UPSTREAM_REPOSITORY')
@@ -203,6 +203,7 @@ describe('DeepSeekHarness Electron workflows', () => {
       expect(source).not.toContain('--force')
       for (const job of Object.values(workflow(name).jobs)) {
         const fetch = job.steps.findIndex(step => step.name === 'Fetch stored Harness baseline')
+        expect(job.steps[fetch]?.run).toBe('sh .gitea/fetch-baseline.sh')
         const install = job.steps.findIndex(step => step.name?.startsWith('Install '))
         const verify = job.steps.findIndex(step => (step.run ?? '').includes('pnpm run verify:upstream'))
         expect(fetch).toBeGreaterThanOrEqual(0)

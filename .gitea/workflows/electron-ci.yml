@@ -34,21 +34,7 @@ jobs:
       - name: Checkout
         uses: http://192.168.2.67:30330/instudio/checkout@v4
       - name: Fetch stored Harness baseline
-        run: |
-          UPSTREAM_TAG="$(cat UPSTREAM_TAG)"
-          for attempt in 1 2 3; do
-            if timeout 120 git -c http.version=HTTP/1.1 fetch --depth=1 origin \
-              "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}"; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              timeout 240 git -c http.version=HTTP/1.1 fetch --depth=1 --no-tags \
-                https://github.com/deepseek-ai/deepseek-harness.git \
-                "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}" || exit 1
-              break
-            fi
-            sleep "$((attempt * 5))"
-          done
+        run: sh .gitea/fetch-baseline.sh
       - name: Configure internal npm
         uses: http://192.168.2.67:30330/instudio/ci-templates/.gitea/actions/instudio-npm@ca2540cd9ece92752f3677bb21c3ae5eaa63d5db
       - name: Install dependencies
