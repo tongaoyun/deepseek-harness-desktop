@@ -408,7 +408,7 @@ test('isolates reusable downloads by native target before packaging', () => {
 test('internal synchronization fetches main and its own baseline without disclosing the token', () => {
   const source = readFileSync(new URL('../../../.gitea/workflows/github-desktop-sync.yml', import.meta.url), 'utf8')
   const workflow = yaml.load(source)
-  assert.equal(workflow.jobs.sync.steps[0].with.ref, "${{ inputs.github_run_id && 'main' || inputs.source_sha || 'main' }}")
+  assert.equal(workflow.jobs.sync.steps[0].with.ref, 'refs/heads/main')
   assert.equal(workflow.jobs.sync.steps[0].with['fetch-depth'], 0)
   assert.doesNotMatch(source, /--depth[= ]/u)
   assert.match(source, /secrets\.DESKTOP_GITHUB_TOKEN/u)

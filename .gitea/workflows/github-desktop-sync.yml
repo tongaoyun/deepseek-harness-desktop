@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: 源码提交（留空使用 main）
+        description: 新构建留空或填写当前 main 提交，重试可填写原构建提交
         required: false
         type: string
       github_run_id:
@@ -44,7 +44,7 @@ jobs:
       - name: Checkout delivery code
         uses: http://192.168.2.67:30330/instudio/checkout@v4
         with:
-          ref: ${{ inputs.github_run_id && 'main' || inputs.source_sha || 'main' }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Fetch stored Harness baseline
