@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, dialog, safeStorage, screen, shell } from 'electron'
+import { app, dialog, Notification, safeStorage, screen, shell } from 'electron'
 import { createUpdates, currentBuild } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
@@ -135,16 +135,13 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       }
       if (closed || identity.aborted || context.isQuitting() || timer !== accessTimer) return
       clearInterval(timer)
-      if (app.isPackaged) {
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 15_000)
-        try {
-          await dialog.showMessageBox({ type: 'warning', signal: controller.signal, message: '模型授权已变化或登录已过期',
-            detail: 'DPH 将在 15 秒后退出，请重新打开以加载最新授权。', buttons: ['立即退出'] })
-        } catch { /* Continue quitting if the dialog is unavailable. */ }
-        finally { clearTimeout(timeout) }
-      }
-      if (!closed && !identity.aborted && timer === accessTimer && !context.isQuitting()) app.quit()
+      try {
+        if (app.isPackaged && Notification.isSupported()) {
+          new Notification({ title: '模型授权变化或登录已过期', body: 'DPH 正在退出，请重新打开以加载最新授权。' }).show()
+        }
+      } catch { /* Notifications are optional during shutdown. */ }
+      if (context.quitForAccessLoss) context.quitForAccessLoss()
+      else app.quit()
     }
     const timer = setInterval(() => { void check() }, 60_000)
     timer.unref()

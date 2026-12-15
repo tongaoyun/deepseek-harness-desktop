@@ -367,7 +367,8 @@ it('offers a newer Mac build once and opens only the release page', async () => 
 
 it.each(['rotation', 'revocation', 'expired'])('rechecks access after transient failures and quits on %s', async change => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  const quitForAccessLoss = vi.fn()
+  const extension = createExtension({ quitForAccessLoss, getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     fixture.bootstrap.mockRejectedValueOnce(new Error('offline'))
@@ -377,7 +378,8 @@ it.each(['rotation', 'revocation', 'expired'])('rechecks access after transient 
     else if (change === 'expired') fixture.bootstrap.mockRejectedValueOnce(new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'expired'))
     else fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError())
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(fixture.quit).toHaveBeenCalledOnce()
+    expect(quitForAccessLoss).toHaveBeenCalledOnce()
+    expect(fixture.quit).not.toHaveBeenCalled()
     await extension.close()
     const calls = fixture.bootstrap.mock.calls.length
     await vi.advanceTimersByTimeAsync(60_000)

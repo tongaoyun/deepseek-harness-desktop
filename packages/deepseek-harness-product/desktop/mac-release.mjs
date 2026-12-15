@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, rmdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -17,9 +19,22 @@ if (process.argv[2] === 'bump') {
   if (files.length !== 1) throw Error('Expected one DMG')
   const [name] = files
   const run = (cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8' })
-  const asar = readFileSync(cwd + 'mac-arm64/DeepSeek Harness.app/Contents/Resources/app.asar')
-  if (!asar.includes(String(build))) throw Error('Build mismatch')
   run('hdiutil', ['verify', name])
+  const mount = mkdtempSync(join(tmpdir(), 'dph-verify-'))
+  let attached = false
+  try {
+    run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, name])
+    attached = true
+    const app = join(mount, 'DeepSeek Harness.app')
+    run('codesign', ['--verify', '--deep', '--strict', app])
+    const asar = readFileSync(join(app, 'Contents/Resources/app.asar'))
+    if (!asar.includes(String(build))) throw Error('DMG build mismatch')
+    const changes = run('rsync', ['-rclni', '--delete', '--exclude=.DS_Store', 'mac-arm64/DeepSeek Harness.app/', app + '/'])
+    if (changes.trim()) throw Error('DMG contents differ from the packaged application')
+  } finally {
+    if (attached) run('hdiutil', ['detach', mount])
+    rmdirSync(mount)
+  }
   const sum = run('shasum', ['-a', '256', name])
   writeFileSync(cwd + 'SHA256SUMS.txt', sum)
   console.log(run('shasum', ['-a', '256', '-c', 'SHA256SUMS.txt']))
