@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, dialog, Notification, safeStorage, screen, shell } from 'electron'
+import { app, dialog, safeStorage, screen, shell } from 'electron'
 import { createUpdates, currentBuild } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from '@deepseek-ai/dsh-desktop/extension'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
@@ -103,50 +103,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   let libraryFileEmployeeId = storedDeepSeekHarnessSession?.session.employeeId
   let employeeLifecycle = new AbortController()
   let hostEmployeeId: string | undefined
-  let accessTimer: ReturnType<typeof setInterval> | undefined
-  let checkingAccess = false
   const updates = createUpdates(() => closed || context.isQuitting(), async () => (await productBridge.loadRuntimeBootstrap()).macArm64Build)
-  const watchAccess = (initial: ProductRuntimeBootstrap, identity: AbortSignal): void => {
-    let warned = false
-    clearInterval(accessTimer)
-    const check = async (): Promise<void> => {
-      if (checkingAccess || closed || identity.aborted || context.isQuitting()) return
-      checkingAccess = true
-      try {
-        const current = await productBridge.loadRuntimeBootstrap()
-        if (current.modelApiKey === initial.modelApiKey) {
-          if (closed || identity.aborted || timer !== accessTimer || context.isQuitting()) return
-          if (current.modelBaseURL !== initial.modelBaseURL || JSON.stringify(current.models) !== JSON.stringify(initial.models)) {
-            if (!warned) {
-              warned = true
-              void dialog.showMessageBox({ message: '模型配置已更新，请保存工作后重新打开 DPH。' }).catch(() => { warned = false })
-            }
-          } else {
-            warned = false
-            updates.offer(current.macArm64Build)
-          }
-          return
-        }
-      } catch (error) {
-        if (!(error instanceof ModelAccessUnavailableError)
-          && !(error instanceof DeepSeekHarnessApiError && error.status === 401 && error.code === 'EMPLOYEE_UNAUTHORIZED')) return
-      } finally {
-        checkingAccess = false
-      }
-      if (closed || identity.aborted || context.isQuitting() || timer !== accessTimer) return
-      clearInterval(timer)
-      try {
-        if (app.isPackaged && Notification.isSupported()) {
-          new Notification({ title: '模型授权变化或登录已过期', body: 'DPH 正在退出，请重新打开以加载最新授权。' }).show()
-        }
-      } catch { /* Notifications are optional during shutdown. */ }
-      if (context.quitForAccessLoss) context.quitForAccessLoss()
-      else app.quit()
-    }
-    const timer = setInterval(() => { void check() }, 60_000)
-    timer.unref()
-    accessTimer = timer
-  }
   let companyContent: { readonly sync: CompanyContentSync; readonly ready: Promise<void> } | undefined
   let companyContentCleanup = Promise.resolve()
   const closeCompanyContent = (): Promise<void> => {
@@ -408,7 +365,6 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           fileURLToPath(import.meta.resolve('@deepseek-harness/product-runtime/inference-default')))), { mode: 0o600, signal: identitySignal })
         identitySignal.throwIfAborted()
         hostEmployeeId = employeeId
-        watchAccess(bootstrap, prepared.signal)
         updates.offer(bootstrap.macArm64Build)
         return {
           DSH_COMPANY_EXPERTS_ROOT: roots.expertsRoot,
@@ -489,7 +445,6 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       if (closePromise !== undefined) return closePromise
       closePromise = (async () => {
         closed = true
-        clearInterval(accessTimer)
         if (supportTimer !== undefined) clearInterval(supportTimer)
         lifecycle.abort(new Error('Product extension is closed'))
         const errors: unknown[] = []

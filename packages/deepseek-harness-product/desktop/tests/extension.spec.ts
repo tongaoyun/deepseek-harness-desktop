@@ -329,62 +329,37 @@ it('exits without writing inference configuration when startup retry is declined
   } finally { await extension.close() }
 })
 
-it('offers a newer Mac build once and opens only the release page', async () => {
+it('checks updates at startup and on demand without polling access', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
+  const packaged = app.isPackaged
   try {
-    await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     Object.defineProperty(process, 'arch', { value: 'arm64' })
     Object.assign(app, { isPackaged: true })
     vi.mocked(shell.openExternal).mockClear()
     fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
-    for (const macArm64Build of [currentBuild, currentBuild + 1, currentBuild + 1]) {
-      const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['deepseek-v4-flash', 'gpt-example'], macArm64Build }
-      fixture.bootstrap.mockResolvedValueOnce(bootstrap)
-      await vi.advanceTimersByTimeAsync(60_000)
-      expect(fixture.dialog).toHaveBeenCalledTimes(macArm64Build === currentBuild ? 0 : 1)
-    }
+    const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'], macArm64Build: currentBuild + 1 }
+    fixture.bootstrap.mockClear().mockResolvedValueOnce(bootstrap)
+    await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(fixture.bootstrap).toHaveBeenCalledOnce()
     expect(shell.openExternal).toHaveBeenCalledWith(`http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases/tag/internal-mac-${currentBuild + 1}`)
     fixture.dialog.mockResolvedValueOnce({ response: 0 })
     extension.updateMenu?.click()
     await vi.advanceTimersByTimeAsync(0)
+    expect(fixture.bootstrap).toHaveBeenCalledTimes(2)
     expect(fixture.dialog).toHaveBeenCalledTimes(2)
-    fixture.bootstrap.mockResolvedValueOnce({ modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'] })
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(fixture.dialog).toHaveBeenCalledTimes(3)
     expect(fixture.quit).not.toHaveBeenCalled()
   } finally {
     Object.defineProperty(process, 'platform', platform)
     Object.defineProperty(process, 'arch', arch)
-    Object.assign(app, { isPackaged: false })
+    Object.assign(app, { isPackaged: packaged })
     vi.useRealTimers()
     await extension.close()
   }
-})
-
-it.each(['rotation', 'revocation', 'expired'])('rechecks access after transient failures and quits on %s', async change => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const quitForAccessLoss = vi.fn()
-  const extension = createExtension({ quitForAccessLoss, getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
-  try {
-    await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
-    fixture.bootstrap.mockRejectedValueOnce(new Error('offline'))
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(fixture.quit).not.toHaveBeenCalled()
-    if (change === 'rotation') fixture.bootstrap.mockResolvedValueOnce({ modelApiKey: 'new', modelBaseURL: 'https://example.test/v1', models: ['chat'] })
-    else if (change === 'expired') fixture.bootstrap.mockRejectedValueOnce(new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'expired'))
-    else fixture.bootstrap.mockRejectedValueOnce(new ModelAccessUnavailableError())
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(quitForAccessLoss).toHaveBeenCalledOnce()
-    expect(fixture.quit).not.toHaveBeenCalled()
-    await extension.close()
-    const calls = fixture.bootstrap.mock.calls.length
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(fixture.bootstrap).toHaveBeenCalledTimes(calls)
-  } finally { vi.useRealTimers(); await extension.close() }
 })
 
 it('offers a retry after the administrator assigns model access', async () => {

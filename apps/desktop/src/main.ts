@@ -507,7 +507,6 @@ async function main(): Promise<void> {
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
   const extension = await loadDesktopExtension({
     getWindow: () => mainWindow, isQuitting: () => quitting,
-    quitForAccessLoss: quitWithoutConfirmation,
     requestHost: (namespace, method, payload, signal, timeoutMs) => {
       const host = backend.host
       if (host === undefined) throw new Error('Desktop Host is unavailable')

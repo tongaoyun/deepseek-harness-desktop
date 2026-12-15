@@ -2,7 +2,6 @@
 import type { BrowserWindow } from 'electron'
 
 export interface DesktopExtensionContext {
-  readonly quitForAccessLoss?: () => void
   readonly getWindow: () => BrowserWindow | undefined
   readonly isQuitting: () => boolean
   readonly requestHost: (namespace: string, method: string, payload?: unknown, signal?: AbortSignal, timeoutMs?: number) => Promise<unknown>
