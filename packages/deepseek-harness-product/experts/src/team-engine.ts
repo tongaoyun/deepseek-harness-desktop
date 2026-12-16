@@ -80,6 +80,7 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
 
     const team = structuredClone(args.team);
     const launched: { childId: SessionId; taskId: TeamTaskId; revision: number }[] = [];
+    const cleanupErrors: unknown[] = [];
     async function readRoster() {
         const descendants = await args.subagents.listDescendants(args.agent.id, args.signal);
         const children = descendants.filter(item => item.kind === 'child');
@@ -141,7 +142,10 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
                             tasks.delete(member.slug);
                         }
                         catch (cleanup) {
-                            throw new AggregateError([error, cleanup], tx("委派失败且任务 {0} 清理失败，请检查任务板。", [task.id]));
+                            const failure = new AggregateError([error, cleanup], tx("委派失败且任务 {0} 清理失败，请检查任务板。", [task.id]));
+                            // Cancellation discards individual dispatch results.
+                            cleanupErrors.push(failure);
+                            throw failure;
                         }
                     }
                     throw error;
@@ -156,7 +160,7 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
     }
     catch (error) {
         if (args.signal.aborted) {
-            const errors: unknown[] = [];
+            const errors = cleanupErrors;
             const cleanup = [];
             for (const { childId, taskId, revision } of launched) {
                 try {

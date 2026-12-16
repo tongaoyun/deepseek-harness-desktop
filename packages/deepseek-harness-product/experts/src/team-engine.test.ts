@@ -175,6 +175,22 @@ describe('原生专家团启动语义', () => {
     const result = await dispatchNativeTeam({ ...await input(), service, subagents })
     expect(result.dispatch.members.every(member => member.status === 'failed' && member.taskId === '1' && member.error?.includes('清理失败'))).toBe(true)
   })
+  it('取消期间保留未启动成员的启动及任务清理错误', async () => {
+    const { service, subagents } = native()
+    const controller = new AbortController()
+    const start = new Error('start failed')
+    const cleanup = new Error('cleanup failed')
+    subagents.startActivation.mockImplementation(async () => {
+      await Promise.resolve()
+      controller.abort()
+      throw start
+    })
+    service.updateTask.mockRejectedValueOnce(cleanup)
+    await expect(dispatchNativeTeam({ ...await input(), service, subagents, signal: controller.signal }))
+      .rejects.toMatchObject({ errors: expect.arrayContaining([expect.objectContaining({ errors: [start, cleanup] })]) })
+    expect(service.updateTask).toHaveBeenCalledTimes(service.createTask.mock.calls.length)
+    expect(subagents.interrupt).not.toHaveBeenCalled()
+  })
   it('启动前取消不创建任何队友', async () => {
     const { service, subagents } = native()
     await expect(dispatchNativeTeam({ ...await input(), service, subagents, signal: AbortSignal.abort() })).rejects.toThrow()
