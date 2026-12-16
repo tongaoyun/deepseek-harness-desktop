@@ -40,7 +40,7 @@ export const TEAM_EN = {
   '本次任务编号：{0}。使用 team_task_update 领取此任务，再阅读与你职责相关的材料并完成分析。': 'Task ID: {0}. Claim this task using team_task_update, then read the relevant material and complete your analysis.',
   '完成后先用 send_message 将完整结论发送给 lead，再将任务标记完成。任务缺少资料时报告具体缺口，不伪造结论。不创建额外子代理、不自动追加轮次。': 'Send the complete findings to lead with send_message before marking the task complete. Report specific missing materials instead of inventing conclusions. Do not create more subagents or start additional rounds.',
   '委派失败且任务 {0} 清理失败，请检查任务板。': 'Dispatch and cleanup of task {0} failed. Check the task board.',
-  '已取消委派，但部分队友中断失败，请检查团队状态。': 'Dispatch was cancelled, but some teammates could not be interrupted. Check team status.',
+  '已取消委派，部分队友未能中断或任务未能清理，请检查团队状态和任务板。': 'Dispatch was cancelled. Some teammates could not be interrupted or tasks could not be removed. Check team status and the task board.',
   '团队任务必须为 1～{0} 字。请压缩为摘要（目标、约束和文件路径）后重试，不要粘贴源码。': 'The task must contain 1–{0} characters. Summarize as goal, constraints, and file paths, then retry. Do not paste source code.',
   '团队成员不存在、冲突或已停用，请修复后重新召唤。': 'Some members are missing, conflicting or disabled. Fix them before running the team.',
   '专家团：{0}\n共同目标：{1}\n共同约束：{2}': 'Team: {0}\nShared goal: {1}\nConstraints: {2}',

@@ -79,7 +79,18 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
     const tx = (key: string, values?: readonly unknown[]) => teamText(args.locale ?? 'zh', key, values);
 
     const team = structuredClone(args.team);
-    const launched: SessionId[] = [];
+    const launched: { childId: SessionId; taskId: TeamTaskId; revision: number }[] = [];
+    async function readRoster() {
+        const descendants = await args.subagents.listDescendants(args.agent.id, args.signal);
+        const children = descendants.filter(item => item.kind === 'child');
+        const roster = new Map<string, typeof children[number]>();
+        for (const child of children) {
+            if (child.parentId === args.agent.id && child.mode !== 'one-shot' && child.name && !roster.has(child.name))
+                roster.set(child.name, child);
+        }
+        return roster;
+    }
+    let roster: ReturnType<typeof readRoster> | undefined;
     const tasks = new Map<string, {
         name: string;
         taskId: TeamTaskId;
@@ -88,10 +99,11 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
         const report = await dispatchTeamMembers({ ...args, team, dispatch: async (member) => {
                 args.signal.throwIfAborted();
                 const name = nativeTeamMemberName(team.id, member.slug, member.sha256, member.agentPreset);
-                const descendants = await args.subagents.listDescendants(args.agent.id, args.signal);
-                const existing = descendants.find(item => item.parentId === args.agent.id && item.kind === 'child' && item.mode !== 'one-shot' && item.name === name);
-                if (existing && (existing.kind !== 'child' || existing.activity !== 'inactive' || existing.mode !== 'continuable'))
-                    throw new Error(tx("专家队友仍在运行或不可恢复：{0}", [existing.kind === 'child' ? existing.activity : existing.reason]));
+                roster ??= readRoster();
+                const existing = (await roster).get(name);
+                args.signal.throwIfAborted();
+                if (existing && (existing.activity !== 'inactive' || existing.mode !== 'continuable'))
+                    throw new Error(tx("专家队友仍在运行或不可恢复：{0}", [existing.activity]));
                 const task = await args.service.createTask(args.agent, {
                     subject: `${team.name}：${member.name}`.slice(0, 180),
                     // 原生任务板描述最多 16384 个字符；完整说明仍原样传给队友，不在此截断执行输入。
@@ -119,7 +131,7 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
                         childId = started.childId;
                     }
                     accepted = true;
-                    launched.push(childId);
+                    launched.push({ childId, taskId: task.id, revision: task.revision });
                     args.signal.throwIfAborted();
                 }
                 catch (error) {
@@ -145,16 +157,21 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
     catch (error) {
         if (args.signal.aborted) {
             const errors: unknown[] = [];
-            for (const name of launched) {
+            const cleanup = [];
+            for (const { childId, taskId, revision } of launched) {
                 try {
-                    args.subagents.interrupt(name, { kind: 'ancestor', agent: args.agent });
+                    args.subagents.interrupt(childId, { kind: 'ancestor', agent: args.agent });
+                    cleanup.push(args.service.updateTask(args.agent, { taskId, expectedRevision: revision, action: 'delete' }));
                 }
                 catch (cause) {
                     errors.push(cause);
                 }
             }
+            for (const result of await Promise.allSettled(cleanup)) {
+                if (result.status === 'rejected') errors.push(result.reason);
+            }
             if (errors.length)
-                throw new AggregateError([error, ...errors], tx("已取消委派，但部分队友中断失败，请检查团队状态。"));
+                throw new AggregateError([error, ...errors], tx("已取消委派，部分队友未能中断或任务未能清理，请检查团队状态和任务板。"));
         }
         throw error;
     }

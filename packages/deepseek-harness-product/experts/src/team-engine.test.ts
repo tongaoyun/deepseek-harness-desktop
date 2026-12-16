@@ -180,7 +180,7 @@ describe('原生专家团启动语义', () => {
     await expect(dispatchNativeTeam({ ...await input(), service, subagents, signal: AbortSignal.abort() })).rejects.toThrow()
     expect(subagents.startActivation).not.toHaveBeenCalled()
   })
-  it('启动中取消会等待在途调用收敛并中断已启动队友', async () => {
+  it.each([false, true])('启动中取消会中断队友并按原版本清理任务，版本冲突=%s', async (conflict) => {
     const { service, subagents } = native()
     const args = await input()
     const controller = new AbortController()
@@ -190,7 +190,13 @@ describe('原生专家团启动语义', () => {
       const member = nativeTeamMember(request.name!, request.parent.id)
       return { childId: member.id, name: request.name!, messageId: MessageId('native-message'), result: Promise.resolve({ stopReason: 'completed' as const, output: [] }), dispose: async () => {} }
     })
-    await expect(dispatchNativeTeam({ ...args, service, subagents, signal: controller.signal })).rejects.toThrow()
+    if (conflict) service.updateTask.mockRejectedValueOnce(new Error('stale revision'))
+    const cancelled = dispatchNativeTeam({ ...args, service, subagents, signal: controller.signal })
+    if (conflict) await expect(cancelled).rejects.toThrow(AggregateError)
+    else await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
+    expect(subagents.listDescendants).toHaveBeenCalledTimes(1)
+    expect(service.updateTask).toHaveBeenCalledTimes(service.createTask.mock.calls.length)
+    expect(service.updateTask).toHaveBeenCalledWith(args.agent, { taskId: '1', expectedRevision: 1, action: 'delete' })
     expect(subagents.interrupt.mock.calls.length).toBe(subagents.startActivation.mock.calls.length)
     expect(subagents.interrupt).toHaveBeenCalled()
     await expect(dispatchNativeTeam({ ...args, ...native() })).resolves.toMatchObject({ dispatch: { started: 3 } })
