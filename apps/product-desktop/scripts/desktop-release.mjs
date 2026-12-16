@@ -228,10 +228,17 @@ export async function waitForDesktopBuild({ request, repository, commit, deliver
     try {
       if (selected) run = await request('GET', `/repos/${repository}/actions/runs/${selected}`)
       else {
-        const result = await request('GET', `/repos/${repository}/actions/workflows/product-desktop-package.yml/runs?event=workflow_dispatch&head_sha=${commit}&per_page=100`)
-        const matches = result.workflow_runs.filter(item => item.display_title === `Desktop ${commit} / ${deliveryId}`)
-        if (matches.length > 1) throw new Error('Ambiguous delivery build; select an explicit run ID')
-        run = matches[0]
+        const path = `/repos/${repository}/actions/workflows/product-desktop-package.yml/runs?event=workflow_dispatch&head_sha=${commit}&per_page=100`
+        for (let page = 1; ; page++) {
+          if (now() >= deadline) throw new Error('Timed out looking up GitHub build; retry with its run ID')
+          const { workflow_runs: runs, total_count: total } = await request('GET', `${path}&page=${page}`)
+          for (const item of runs) {
+            if (item.display_title !== `Desktop ${commit} / ${deliveryId}`) continue
+            if (run && run.id !== item.id) throw new Error('Ambiguous delivery build; select an explicit run ID')
+            run = item
+          }
+          if (runs.length < 100 || page * 100 >= total) break
+        }
         selected = run?.id
       }
     } catch (error) {

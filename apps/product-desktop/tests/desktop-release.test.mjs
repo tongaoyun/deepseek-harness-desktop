@@ -532,6 +532,20 @@ test('keeps the original deadline through repeated read outages and rejects perm
   }
 })
 
+test('finds hosted builds beyond 100 runs and rejects duplicates across pages', async () => {
+  const target = { ...run, display_title: `Desktop ${commit} / delivery` }
+  const first = Array.from({ length: 100 }, (_, i) => ({ id: i + 200, display_title: 'other' }))
+  const lookup = () => waitForDesktopBuild({ repository: 'test/build', commit, deliveryId: 'delivery',
+    progress: () => {}, request: async (method, path) => {
+      const page = new URL(path, 'https://example.org').searchParams.get('page')
+      assert.ok(page === '1' || page === '2')
+      return { workflow_runs: page === '1' ? first : [target], total_count: 101 }
+    } })
+  assert.equal(await lookup(), target)
+  first[0] = { ...target, id: 200 }
+  await assert.rejects(lookup(), /Ambiguous/u)
+})
+
 test('rejects ambiguous, cancelled, unauthorized-source and timed-out hosted runs', async () => {
   for (const patch of [{ conclusion: 'cancelled' }, { head_sha: 'b'.repeat(40) }, { event: 'push' }, { path: 'unrelated.yml' }]) {
     await assert.rejects(waitForDesktopBuild({ repository: 'test/build', commit, runId: 99,

@@ -33,7 +33,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ci-node
-    timeout-minutes: 180
+    timeout-minutes: 240
     container:
       image: ci-node:1.0.1
     env:

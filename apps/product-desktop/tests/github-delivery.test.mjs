@@ -464,7 +464,7 @@ test('internal synchronization fetches main and its own baseline without disclos
   assert.match(source, /verify:upstream/u)
   assert.match(source, /deliver-desktop\.mjs/u)
   assert.match(source, /vars\.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY/u)
-  assert.equal(workflow.jobs.sync['timeout-minutes'], 180)
+  assert.equal(workflow.jobs.sync['timeout-minutes'], 240)
   const steps = workflow.jobs.sync.steps
   assert.equal(steps[0].with['persist-credentials'], false)
   const verify = steps.find(step => step.name === 'Verify delivery source')
