@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
 import { controlIsUnclipped, PRODUCT_PACKAGES, waitForInitialComposer } from './product-support.ts'
 import { newEnglishPage, REPO_ROOT } from './support.ts'
@@ -409,6 +410,9 @@ it.each([{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as cons
         await candidateList.evaluate((node) => { node.scrollTop = 70 })
         const scrollTop = await candidateList.evaluate(node => node.scrollTop)
         await trigger.press('Enter')
+        if (action === 'remove') {
+          await page.getByRole('dialog', { name: 'Remove member', exact: true }).getByRole('button', { name: 'Remove', exact: true }).click()
+        }
         if (action === 'access') await page.getByRole('menuitem', { name: 'Can edit', exact: true }).click()
         await expect.poll(() => writes).toBe(beforeWrites + 1)
         if (outcome === 'failure') await page.screenshot({ path: join(screenshots, `member-${action}-${theme}-${width}.png`) })
@@ -841,7 +845,9 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
   const chosen = files.length - 1
   for (let index = 0; index < chosen; index++) await checkbox(index).check()
   const search = dialog.getByRole('searchbox')
+  const searchReads = fileReads
   await search.fill('Selection')
+  await expect.poll(() => fileReads).toBeGreaterThan(searchReads)
   if (limit === 'count') await dialog.getByRole('button', { name: 'Next', exact: true }).click()
   const toggle = checkbox(chosen)
   await toggle.waitFor()
@@ -1494,3 +1500,99 @@ it.each([{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as cons
     }
   },
 )
+
+it('filters recent files and deletes a selection without moving the list, keeping only failed files', async () => {
+  const now = '2026-12-01T01:00:00Z'
+  const library = { id: '11111111-1111-4111-8111-111111111111', name: 'My files', scope: 'PERSONAL',
+    ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true, version: 1, createdAt: now, updatedAt: now }
+  let files = ['Plan.docx', 'Prices.xlsx', 'Notes.md'].map((name, index) => ({
+    entry: { id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id, parentId: null, name, kind: 'FILE',
+      sha256: 'a'.repeat(64), mediaType: 'application/octet-stream', sizeBytes: 2048, version: 1, createdAt: now, updatedAt: now },
+    libraryName: library.name, canManage: true, lastAccessedAt: now, sourceKind: 'UPLOAD', sourceSessionId: null,
+  }))
+  const listing = (data: readonly unknown[]) => ({ data, pageIndex: 1, pageSize: 20,
+    totalCount: data.length, totalPages: data.length ? 1 : 0 })
+  const reads: unknown[] = [], deletes: string[] = []
+  let refuse = true
+  const page = await boot(async (method, payload) => {
+    const input = z.object({ entryId: z.string().optional() }).loose().parse(payload ?? {})
+    switch (method) {
+      case 'library.files.list': reads.push(payload); return listing(files)
+      case 'library.list': return listing([library])
+      case 'library.personal.ensure': case 'library.get': return library
+      case 'library.entries.list': return listing([])
+      case 'library.entries.get': return files.find(file => file.entry.id === input.entryId)?.entry
+      case 'library.entries.delete': {
+        const target = files.find(file => file.entry.id === input.entryId)!.entry
+        deletes.push(target.name)
+        if (target.name === 'Prices.xlsx' && refuse) {
+          return { fixtureFailure: { code: 'LIBRARY_CONFLICT', message: 'Private conflict diagnostic', retryable: true, resources: [] } }
+        }
+        files = files.filter(file => file.entry.id !== target.id)
+        return true
+      }
+      default: throw new Error(`Unexpected library batch method: ${method}`)
+    }
+  })
+  await waitForInitialComposer(page)
+  await page.getByRole('button', { name: 'Libraries', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Library navigation', exact: true }).getByRole('button', { name: 'Recent', exact: true }).click()
+  const list = page.getByRole('list', { name: 'Files', exact: true })
+  await list.getByRole('checkbox', { name: /Plan\.docx/u }).waitFor()
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await page.getByRole('menu').getByText('Sort: Name', { exact: true }).click()
+  await expect.poll(() => reads.at(-1)).toMatchObject({ sort: 'name', direction: 'asc' })
+  const before = await list.boundingBox()
+  await list.getByRole('checkbox', { name: /Plan\.docx/u }).check()
+  const second = list.getByRole('checkbox', { name: /Prices\.xlsx/u })
+  await second.focus(); await second.press('Space')
+  expect(await list.boundingBox()).toEqual(before)
+  await capture(page, 'library-selection-toolbar', page.locator('body'), second)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('group', { name: 'Batch actions', exact: true }).getByRole('button', { name: 'Delete', exact: true }).click()
+  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('list', { name: 'Files', exact: true }) })
+  const confirm = dialog.getByRole('button', { name: 'Delete', exact: true })
+  expect(deletes).toEqual([])
+  await confirm.click()
+  await dialog.getByText(/LIBRARY_CONFLICT/u).waitFor()
+  expect(deletes).toEqual(['Plan.docx', 'Prices.xlsx'])
+  await confirm.focus()
+  await capture(page, 'library-batch-failure', dialog, confirm)
+  refuse = false
+  await confirm.press('Enter')
+  await dialog.waitFor({ state: 'detached' })
+  expect(deletes).toEqual(['Plan.docx', 'Prices.xlsx', 'Prices.xlsx'])
+  await expect.poll(() => list.getByRole('checkbox').count()).toBe(1)
+})
+
+it('shows the review status and note of the employee\'s submissions', async () => {
+  const submission = (id: string, name: string, status: string, reviewNote = '') =>
+    ({ id, name, resourceKey: `experts/${id}`, status, reviewNote, submittedAt: '2026-12-01T01:00:00Z' })
+  let fail = true
+  const page = await bootWithExpert('Submission history', async (method) => {
+    if (method !== 'content.submissions.list') throw new Error(`Unexpected submission history method: ${method}`)
+    if (fail) return { fixtureFailure: { code: 'SERVER_ERROR', message: 'Private history diagnostic', retryable: true, resources: [] } }
+    return { data: [submission('listing', 'Listing editor', 'SUBMITTED'), submission('pricing', 'Pricing analyst', 'PUBLISHED'),
+      submission('support', 'Support writer', 'REJECTED', 'Add an example of a refund reply.')],
+    pageIndex: 1, pageSize: 20, totalCount: 3, totalPages: 1 }
+  })
+  await waitForInitialComposer(page)
+  await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
+  const trigger = page.getByRole('button', { name: 'Submissions', exact: true })
+  await trigger.focus()
+  await capture(page, 'submissions-trigger', page.locator('body'), trigger)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Submissions', exact: true })
+  await dialog.getByRole('alert').waitFor()
+  expect(await dialog.textContent()).not.toContain('Private history diagnostic')
+  fail = false
+  await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
+  await dialog.getByRole('listitem').filter({ hasText: 'Support writer' }).getByText('Review note: Add an example of a refund reply.', { exact: true }).waitFor()
+  expect(await dialog.getByRole('listitem').count()).toBe(3)
+  const close = dialog.getByRole('button', { name: 'Close', exact: true })
+  await close.focus()
+  await capture(page, 'submissions', dialog, close)
+  await close.press('Enter')
+  await dialog.waitFor({ state: 'detached' })
+})

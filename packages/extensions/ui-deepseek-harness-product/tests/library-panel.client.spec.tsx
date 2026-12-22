@@ -6,6 +6,9 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import { EmployeeContent } from '../src/client/EmployeeContent.tsx'
 import { LibraryPanel } from '../src/client/LibraryPanel.tsx'
 import { zh } from '../src/locales.ts'
+// Load the shared select from source, as the product bundle does.
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client/category-select.tsx'))
 
 const t = makeTranslate(zh, commonZh)
 const alice = { authenticated: true, employeeId: 'alice' }

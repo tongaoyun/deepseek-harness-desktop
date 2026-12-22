@@ -293,6 +293,8 @@ export function LibraryCard<T>(props: {
   using: boolean
   onUse: (item: T) => void
   viewLabel: string
+  /** The details are being read after the view button was used. */
+  viewing?: boolean
   onView: (item: T) => void
   moreItems: readonly LibraryMenuItem[]
   moreLabel: string
@@ -319,7 +321,7 @@ export function LibraryCard<T>(props: {
         <Button variant="outline" size="sm" disabled={props.disabled} aria-disabled={props.disabled || locked} aria-busy={props.using}
           className={clsx(locked && !props.disabled && 'product-control-pending')}
           onClick={use}>{props.useLabel}</Button>
-        <Button size="sm" icon={<IconEyeOutlineMedium size={16} />} aria-haspopup="dialog" onClick={view}>{props.viewLabel}</Button>
+        <Button size="sm" icon={<IconEyeOutlineMedium size={16} />} aria-haspopup="dialog" aria-busy={props.viewing ?? false} onClick={view}>{props.viewLabel}</Button>
         <LibraryMoreMenu label={props.moreLabel} items={props.moreItems} locked={locked} />
         <div className={css.cardSwitch} aria-disabled={props.disabled || locked || props.pending || false}
           aria-busy={props.pending || false}>

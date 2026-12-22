@@ -3,16 +3,21 @@ import { z } from 'zod'
 import { fitsEncodedContentLimits } from './content-paths.ts'
 import { companyResourceRevision, companyResourceVersionSchema, contentDigest, filesBelongToResource, validateContentFiles } from './company-content.ts'
 import { ProductInternalError } from './errors.ts'
+import type { DeepSeekHarnessApiClient } from './http-client.ts'
 
-/** Validate one resource and either read its review status or submit it idempotently.
+/** List the employee's own submissions, or validate one resource and read its review status or submit it idempotently.
  * @param method - Product-owned submission operation.
- * @param input - Renderer files and native resource key, without identity claims.
+ * @param input - Page number, or renderer files and native resource key, without identity claims.
  * @param api - Main-process authenticated client.
  * @param lifetime - Caller and employee-identity cancellation.
- * @returns Review status and safe business results.
+ * @returns A page of submissions, or review status and safe business results.
  */
 export async function invokeContentSubmission(method: string, input: Readonly<Record<string, unknown>>,
-  api: { request(path: string, init?: RequestInit): Promise<unknown> }, lifetime: AbortSignal): Promise<unknown> {
+  api: Pick<DeepSeekHarnessApiClient, 'request' | 'list'>, lifetime: AbortSignal): Promise<unknown> {
+  if (method === 'content.submissions.list') {
+    const { page } = z.object({ page: z.number().int().min(1) }).strict().parse(input)
+    return api.list('/api/v1/company-content/submissions', page, 20, lifetime)
+  }
   const candidate = z.object({ resourceKey: companyResourceVersionSchema.shape.resourceKey,
     files: z.record(z.string(), z.string()), catalog: companyResourceVersionSchema.shape.catalog.optional() }).strict().parse(input)
   if (!fitsEncodedContentLimits(candidate.files)) throw new ProductInternalError('提交内容超过大小限制', 'PRODUCT_LIMIT_REACHED')

@@ -1,5 +1,5 @@
 /** File-first product navigation, backed by employee-authorized server pagination. */
-import { type ChangeEvent, Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { type ChangeEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, IconSearchOutlineRegular, Input, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Library, LibraryEntry } from '@deepseek-harness/product/library'
@@ -14,6 +14,8 @@ import { LibraryFileList, type LibraryItem } from './LibraryFileList.tsx'
 import { LibraryMembers } from './LibraryMembers.tsx'
 import { LibrarySidebar } from './LibrarySidebar.tsx'
 import { LibraryPageHeader } from './LibraryPageHeader.tsx'
+import { LibraryBatch, type LibraryBatchKind } from './LibraryBatch.tsx'
+import { DEFAULT_LIBRARY_FILTER, LibraryListToolbar, type LibraryListFilter } from './LibraryListToolbar.tsx'
 import { LibraryEmpty } from './LibraryEmpty.tsx'
 import { LibraryLoading } from './LibraryLoading.tsx'
 import { useNativeFileDrop } from './useNativeFileDrop.ts'
@@ -22,6 +24,7 @@ import { productErrorMessage, type ProductFailureReport } from './product-errors
 import { listLibraryEntries, listRecentFiles, readLibrary, readLibraryEntry, readLibraryTrail, useLibraryRequests } from './library-data.ts'
 import { useLibraryListing } from './useLibraryListing.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { useSearchText } from './useSearchText.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 /** Native navigation actions supplied at the slot boundary. */
 export interface LibraryNavigation {
@@ -43,6 +46,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const [view, setView] = useState<View>('recent')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [filter, setFilter] = useState(DEFAULT_LIBRARY_FILTER)
   const [result, setResult] = useState<Result>()
   const directoryPages = useRef(new Map<string, { readonly revision: number; readonly result: Result }>())
   const confirmedLibraries = useRef(new Map<string, Library>())
@@ -76,13 +80,17 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   }, [captureClose])
   const directoryId = directory?.location.library.id
   const directoryParentId = directory?.location.parentId
+  const { applied: appliedQuery, change: changeSearch, compositionProps } = useSearchText({
+    query, onQuery: setQuery, onSettle: () => { setPage(1) },
+  })
+  const identity = JSON.stringify([view, directoryId, directoryParentId, appliedQuery, view === 'recent' ? filter : null])
   const { pending, failure, revision, cancel, leave, reload, retry } = useLibraryListing<Result>({
-    identity: JSON.stringify([view, directoryId, directoryParentId, query]), page, onPage: setPage, capture,
+    identity, page, onPage: setPage, capture,
     read: async (signal, revision) => {
       activeOpen.current?.abort()
       if (view !== 'mine') {
         const baseline = new Map(confirmedLibraries.current)
-        const recent = await listRecentFiles(request, page, query, signal)
+        const recent = await listRecentFiles(request, page, appliedQuery, signal, filter)
         return { ...recent, data: recent.data.map((file) => {
           const library = confirmedLibraries.current.get(file.entry.libraryId)
           return library && library !== baseline.get(file.entry.libraryId)
@@ -124,7 +132,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         return trail
       }
       const [entries, trail] = await Promise.all([
-        listLibraryEntries(request, { libraryId: library.id, parentId, query, page }, signal),
+        listLibraryEntries(request, { libraryId: library.id, parentId, query: appliedQuery, page }, signal),
         readTrail(),
       ])
       const latestLibrary = confirmedLibraries.current.get(library.id) ?? library
@@ -135,7 +143,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         directory: { location: { library: latestLibrary, parentId, ...(parentName ? { parentName } : {}) }, trail } }
     },
     accept: (next, revision) => {
-      if (next.directory && query === '' && page === 1) {
+      if (next.directory && appliedQuery === '' && page === 1) {
         const { library, parentId } = next.directory.location
         directoryPages.current.set(`${library.id}/${parentId ?? ''}`, { revision, result: next })
       }
@@ -150,6 +158,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     onFailure: (failure) => { setWriteError({ failure, fallback: 'saveFailed' }) },
     onFinish: () => { writing.current = false; setBusyId(undefined) },
   })
+  // The recent list reorders after a preview; folders did not change, so the tree keeps its rows.
+  const [listOnlyReloads, setListOnlyReloads] = useState(0)
   const refresh = useCallback(() => { if (!writing.current) retry() }, [retry])
   const visibleDirectory = result?.directory ?? directory
   const teamConfirmed = useCallback((library: Library) => {
@@ -180,9 +190,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     }
     return library
   }, [capture])
-  const edit = useCallback(async (file: LibraryItem, kind: Edit['kind']) => {
-    if (writing.current) return
-    if (kind !== 'move') { setEditor({ file, kind }); return }
+  /** Confirm that the library still allows moving before its folders are offered. */
+  const openMove = useCallback(async (file: LibraryItem): Promise<LibraryLocation | undefined> => {
     writing.current = true
     setBusyId(file.entry.id)
     const controller = new AbortController()
@@ -192,9 +201,12 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       controller.signal.throwIfAborted()
       const library = teamConfirmed(received)
       if (!library.canManage) throw new ProductError('LIBRARY_MANAGEMENT_FORBIDDEN', 'Library management unavailable', false)
-      setEditor({ file, kind, location: { library, parentId: file.entry.parentId } })
       setWriteError(undefined)
-    } catch (error) { if (!controller.signal.aborted) setWriteError({ failure: error, fallback: 'saveFailed' }) }
+      return { library, parentId: file.entry.parentId }
+    } catch (error) {
+      if (!controller.signal.aborted) setWriteError({ failure: error, fallback: 'saveFailed' })
+      return undefined
+    }
     finally {
       if (activeOpen.current === controller) {
         activeOpen.current = undefined
@@ -202,6 +214,12 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       }
     }
   }, [request, teamConfirmed])
+  const edit = useCallback(async (file: LibraryItem, kind: Edit['kind']) => {
+    if (writing.current) return
+    if (kind !== 'move') { setEditor({ file, kind }); return }
+    const location = await openMove(file)
+    if (location) setEditor({ file, kind, location })
+  }, [openMove])
   const allowNavigation = useCallback(() => {
     if (activeOpen.current) {
       activeOpen.current.abort(); activeOpen.current = undefined
@@ -353,21 +371,58 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const openRoot = useCallback(() => {
     if (visibleDirectory) navigate({ library: visibleDirectory.location.library, parentId: null,
     }, []) }, [navigate, visibleDirectory])
-  const searchFiles = useCallback((event: ChangeEvent<HTMLInputElement>) => { setQuery(event.target.value); setPage(1) }, [])
+  const searchFiles = useCallback((event: ChangeEvent<HTMLInputElement>) => { changeSearch(event.target.value) }, [changeSearch])
   // The empty message disappears once a file exists, so the dialog returns focus to the header button.
   const uploadFirst = useCallback(() => {
     if (uploadButton.current) focusWithoutRing(uploadButton.current)
     create('upload')
   }, [create])
   const clearSearch = useCallback(() => {
-    setQuery(''); setPage(1)
+    setFilter(DEFAULT_LIBRARY_FILTER); setQuery(''); setPage(1)
     if (search.current) focusWithoutRing(search.current)
   }, [])
+  const changeFilter = useCallback((next: LibraryListFilter) => { setFilter(next); setPage(1) }, [])
+  // A selection belongs to the page it was made on.
+  const selectionKey = JSON.stringify([identity, page])
+  const [selection, setSelection] = useState<{ readonly key: string; readonly ids: ReadonlySet<string> }>({ key: '', ids: new Set() })
+  const selected = useMemo(() => result?.data.filter(file => selection.key === selectionKey && selection.ids.has(file.entry.id)) ?? [],
+    [result, selection, selectionKey])
+  const selectedIds = new Set(selected.map(file => file.entry.id))
+  const toggleFile = useCallback((file: LibraryItem) => {
+    setSelection((current) => {
+      const ids = new Set(current.key === selectionKey ? current.ids : [])
+      if (!ids.delete(file.entry.id)) ids.add(file.entry.id)
+      return { key: selectionKey, ids }
+    })
+  }, [selectionKey])
+  const selectAll = useCallback(() => {
+    setSelection({ key: selectionKey, ids: new Set(result?.data.map(file => file.entry.id)) })
+  }, [result, selectionKey])
+  const clearSelection = useCallback(() => { setSelection({ key: '', ids: new Set() }) }, [])
+  const [batch, setBatch] = useState<{
+    readonly kind: LibraryBatchKind
+    readonly items: readonly LibraryItem[]
+    readonly location?: LibraryLocation
+  }>()
+  const runBatch = useCallback(async (kind: LibraryBatchKind) => {
+    const first = selected[0]
+    if (writing.current || !first) return
+    if (kind !== 'move') { setBatch({ kind, items: selected }); return }
+    const location = await openMove(first)
+    if (location) setBatch({ kind, items: selected, location })
+  }, [openMove, selected])
+  const startBatch = useCallback((kind: LibraryBatchKind) => { void runBatch(kind) }, [runBatch])
+  const closeBatch = useCallback((changed: boolean) => {
+    prepareClose(); setBatch(undefined)
+    if (changed) { clearSelection(); reload() }
+  }, [clearSelection, prepareClose, reload])
   const closeTeam = useCallback(() => { prepareClose(); setTeamEditor(undefined) }, [prepareClose])
   const closeMembers = useCallback(() => { prepareClose(); setMembersLibrary(undefined) }, [prepareClose])
-  const closePreview = useCallback(() => {
-    prepareClose(); setPreview(undefined); reload()
-  }, [prepareClose, reload])
+  const closePreview = useCallback((failed: boolean) => {
+    prepareClose(); setPreview(undefined)
+    if (failed) reload()
+    else if (view === 'recent') { setListOnlyReloads(value => value + 1); reload() }
+  }, [prepareClose, reload, view])
   const closeEditor = useCallback(() => {
     prepareClose(); setEditor(undefined)
   }, [prepareClose])
@@ -387,7 +442,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     </Fragment>)}
   </>
   return <section ref={root} className={css.libraryHome} aria-label={t('libraryFiles')}>
-    <LibrarySidebar t={t} view={view} revision={revision} renderFactorySlot={renderFactorySlot}
+    <LibrarySidebar t={t} view={view} revision={revision - listOnlyReloads} renderFactorySlot={renderFactorySlot}
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
       {...(view === 'mine' && visibleDirectory ? { location: visibleDirectory.location, trail: visibleDirectory.trail } : {})}
       onCreateTeam={createTeam}
@@ -411,7 +466,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         {...(startLibraryCreation ? { onGenerate: startLibraryCreation } : {})}>
         <Input ref={search} type="search" className={css.libraryHomeSearch as string} icon={<IconSearchOutlineRegular size={16} />}
           aria-label={t('librarySearch')} placeholder={t('librarySearch')}
-          maxLength={180} value={query} onChange={searchFiles} />
+          maxLength={180} value={query} onChange={searchFiles} {...compositionProps} />
       </LibraryPageHeader>
       <div {...dragProps(view === 'mine' ? visibleDirectory?.location : undefined, undefined, visibleDirectory?.trail?.map(folder => folder.id))}
         role="region" aria-label={t('libraryFiles')} aria-busy={pending}>
@@ -433,9 +488,15 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
           {failure !== undefined && <Button variant="outline" aria-disabled={pending} aria-busy={pending} onClick={refresh}>{t('retry')}</Button>}
         </div>
         {result === undefined && pending && failure === undefined && <LibraryLoading label={t('loading')} />}
-        {result?.data.length === 0 && <LibraryEmpty t={t} searching={query !== ''} onClear={clearSearch}
+        {result !== undefined && (result.data.length > 0 || view === 'recent' && filter.category !== 'all')
+          && <LibraryListToolbar t={t} files={result.data} selected={selected} busy={busyId !== undefined}
+            {...(view === 'recent' ? { filter } : {})} onFilter={changeFilter} onSelectAll={selectAll} onClear={clearSelection}
+            onRun={startBatch} />}
+        {result?.data.length === 0 && <LibraryEmpty t={t} onClear={clearSearch}
+          searching={appliedQuery !== '' || view === 'recent' && filter.category !== 'all'}
           {...(canUploadHere ? { onUpload: uploadFirst } : {})} />}
         {result !== undefined && <LibraryFileList files={result.data} t={t} pending={busyId !== undefined}
+          selected={selectedIds} onSelect={toggleFile}
           {...(result.directory ? { location: result.directory.location, trail: result.directory.trail ?? [] } : {})} dragProps={dragProps}
           directory={result.directory !== undefined} onOpen={open} {...(openLibrarySource ? { onSource: openLibrarySource } : {})}
           onEdit={editFile} />}
@@ -450,6 +511,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     {preview && <LibraryPreview entry={preview.entry} t={t} renderFactorySlot={renderFactorySlot} onClose={closePreview} />}
     {editor && <LibraryMutation renderFactorySlot={renderFactorySlot} kind={editor.kind} entry={editor.file.entry}
       {...(editor.location ? { location: editor.location } : {})} t={t} onClose={closeEditor} onCommitted={committed} />}
+    {batch && <LibraryBatch kind={batch.kind} items={batch.items} {...(batch.location ? { location: batch.location } : {})}
+      t={t} renderFactorySlot={renderFactorySlot} onClose={closeBatch} />}
     {creating && <LibraryDestination kind={creating.kind} t={t} renderFactorySlot={renderFactorySlot}
       {...(creating.location ? { initialLocation: creating.location } : {})}
       {...(creating.paths ? { paths: creating.paths } : {})} onClose={closeCreation} onCommitted={committed} />}

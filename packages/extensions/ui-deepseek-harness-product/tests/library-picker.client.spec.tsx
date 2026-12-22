@@ -6,6 +6,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import { LibraryFilePicker } from '../src/client/LibraryFilePicker.tsx'
+import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
 
 const t = makeTranslate(zh, commonZh)
@@ -81,6 +82,7 @@ it.each(['retry', 'error', 'other'] as const)('retains rows, search selection an
   f.read.mockImplementationOnce(() => read.promise)
   fireEvent.change(input, { target: { value: '中文' } })
   input.focus(); input.setSelectionRange(0, 1)
+  await settleSearch()
   expect(screen.getByRole('button', { name: file.name })).toBe(row)
   await act(async () => { read.reject(new Error('Search unavailable')) })
   const error = await screen.findByRole('alert'), retry = screen.getByRole('button', { name: zh.retry })
@@ -113,6 +115,7 @@ it('ignores a late source reply and keeps the current source search and file sel
   fireEvent.click(await screen.findByRole('checkbox', { name: file.name }))
   f.read.mockImplementationOnce(() => late.promise)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '旧搜索' } })
+  await settleSearch()
   fireEvent.click(screen.getByRole('tab', { name: zh.libraryShared }))
   await screen.findByRole('button', { name: shared.name })
   await act(async () => { late.reject(new Error('Old source unavailable')) })
@@ -182,11 +185,13 @@ it('retains a directory error and retry control while the search changes', async
   f.read.mockImplementationOnce(() => failed.promise)
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: '读取失败' } })
+  await settleSearch()
   await act(async () => { failed.reject(new Error('Search unavailable')) })
   const alert = await screen.findByRole('alert'), retry = screen.getByRole('button', { name: zh.retry })
   const recovery = Promise.withResolvers<unknown>()
   f.read.mockImplementationOnce(() => recovery.promise)
   search.focus(); fireEvent.change(search, { target: { value: '新搜索' } }); search.setSelectionRange(0, 1)
+  await settleSearch()
   expect(screen.getByRole('alert')).toBe(alert)
   expect(screen.getByRole('button', { name: zh.retry })).toBe(retry)
   expect(document.activeElement).toBe(search)
@@ -211,6 +216,7 @@ it.each(['success', 'failure'] as const)('keeps a newer folder-opening failure a
   fireEvent.click(await screen.findByRole('button', { name: shared.name }))
   const folderButton = await screen.findByRole('button', { name: ancestor.name })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '较新的搜索' } })
+  await settleSearch()
   fireEvent.click(folderButton)
   const error = await screen.findByRole('alert')
   await act(async () => {

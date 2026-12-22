@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The mounted expert plugin owns and resets the same data used by its UI contributions. */
+import type { TeamInsertion } from '../../src/client/team-reference.ts'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -199,7 +200,9 @@ it.each(['edit', 'prompt'] as const)('retains expert %s read feedback until the 
   const notice = await screen.findByRole('alert')
   expect(notice.textContent).toContain('Read unavailable')
   open()
-  open()
+  // The card that asked shows progress and ignores a repeated request.
+  if (action === 'prompt') { expect(button.getAttribute('aria-busy')).toBe('true'); open() }
+  else expect(screen.getAllByRole('button', { name: /^更多操作: / }).map(more => more.getAttribute('aria-busy'))).toContain('true')
   expect(read).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('alert')).toBe(notice)
   expect(button.isConnected).toBe(true)
@@ -456,7 +459,7 @@ it.each([
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
   render(slots.renderSlot('root', {}))
-  let pending!: boolean | Promise<boolean>
+  let pending!: TeamInsertion | Promise<TeamInsertion>
   await act(async () => { pending = select(TEST_TEAMS[0], kind === 'append' ? '待追加的示例' : undefined) })
   await screen.findByRole('dialog', { name: '确认选择专家团' })
   await act(async () => {
@@ -466,7 +469,7 @@ it.each([
   const remaining = screen.queryByRole('dialog', { name: '确认选择专家团' })
   // Settle an unfixed confirmation so the regression never leaves an extra React root behind.
   if (remaining) await act(async () => { fireEvent.click(within(remaining).getByRole('button', { name: '确认' })) })
-  let selected!: boolean
+  let selected!: TeamInsertion
   await act(async () => { selected = await pending })
   expect({ confirmationClosed: remaining === null, selected, insertions: insertReference.mock.calls.length }).toMatchInlineSnapshot(`
     {
@@ -488,11 +491,11 @@ it('rechecks the current composer after confirming a team example', async () => 
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
   render(slots.renderSlot('root', {}))
-  let pending!: boolean | Promise<boolean>
+  let pending!: TeamInsertion | Promise<TeamInsertion>
   await act(async () => { pending = select(TEST_TEAMS[0], '待追加的示例') })
   const dialog = await screen.findByRole('dialog', { name: '确认选择专家团' })
   inputFor.mockReturnValue({ state: { getSnapshot: () => ({ draft: '当前正文', draftRev: 1 }) }, insertReference: current })
-  let selected!: boolean
+  let selected!: TeamInsertion
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '确认' })); selected = await pending })
   expect(selected).toBe(false)
   expect(previous).not.toHaveBeenCalled()
@@ -520,7 +523,7 @@ it.each(['reset', 'dispose', 'replace'] as const)('completes the confirmed team 
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
   render(slots.renderSlot('root', {}))
-  let pending!: boolean | Promise<boolean>
+  let pending!: TeamInsertion | Promise<TeamInsertion>
   await act(async () => { pending = select(TEST_TEAMS[0], '待追加的示例') })
   const dialog = await screen.findByRole('dialog', { name: '确认选择专家团' })
   vi.useFakeTimers()

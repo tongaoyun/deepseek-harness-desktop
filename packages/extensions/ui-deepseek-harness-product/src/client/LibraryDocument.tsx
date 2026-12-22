@@ -22,6 +22,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         /** Changing the revision reads the file again. */
         readonly revision: string
         readonly failureText: (error: unknown) => string
+        /** Failures that reading again cannot fix show no retry. */
+        readonly isPermanentFailure: (error: unknown) => boolean
       }
       locale: 'sidebarDocumentPreview'
       inject: { readonly documents: OfficialDocuments }
@@ -80,10 +82,10 @@ function Body({ body, content, wrap }: {
 
 /** Render a library file with the viewer the official registry selects.
  * @param props Authorized readers, localized failure text and the official registrations.
- * @returns The preview, its loading state or a retryable failure.
+ * @returns The preview, its loading state or a failure, with retry when reading again can succeed.
  */
 export function LibraryDocument({
-  fileName, read, renderOffice, revision, failureText, documents, t,
+  fileName, read, renderOffice, revision, failureText, isPermanentFailure, documents, t,
 }: LibraryDocumentProps): ReactNode {
   const subscribe = useCallback((listener: () => void) => documents.definitions.subscribe(listener), [documents])
   const definitions = useSyncExternalStore(subscribe, () => documents.definitions.getSnapshot())
@@ -116,7 +118,7 @@ export function LibraryDocument({
   if (loaded === undefined) return <div className={css.libraryDocumentStatus} role="status">{t('loading')}</div>
   if ('error' in loaded) return <div className={css.libraryDocumentStatus} role="alert">
     <span>{failureText(loaded.error)}</span>
-    <Button size="sm" onClick={retry}>{t('retry')}</Button>
+    {!isPermanentFailure(loaded.error) && <Button size="sm" onClick={retry}>{t('retry')}</Button>}
   </div>
   if (viewer === undefined || body === undefined || content === undefined) {
     return <div className={css.libraryDocumentStatus} role="alert">{t('unsupportedFile')}</div>

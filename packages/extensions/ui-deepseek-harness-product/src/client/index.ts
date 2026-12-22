@@ -18,6 +18,7 @@ import { DeepSeekHarnessSettingsMenu } from './DeepSeekHarnessSettingsMenu.tsx'
 import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
 import { LibraryArchive } from './LibraryArchive.tsx'
+import { CompanySubmissions } from './CompanySubmissions.tsx'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
 import { LibraryDocument } from './LibraryDocument.tsx'
@@ -41,9 +42,11 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
   let openSubmission: Experts.SubmitContent | undefined
+  let openSubmissions: (() => void) | undefined
   ctx.plugin(Experts, {
     PageAccess: EmployeeAccess,
     submitContent: productApi() ? (submission: Experts.ContentSubmission) => { openSubmission?.(submission) } : undefined,
+    openSubmissions: productApi() ? () => { openSubmissions?.() } : undefined,
   })
   const employeeSignIn = createEmployeeSignInActions(ctx)
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
@@ -92,6 +95,13 @@ export function apply(ctx: ClientContext): void {
       return () => { if (openSubmission === listener) openSubmission = undefined }
     } }),
   }, CompanyContentSubmission))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'product-content-submissions', locale: NS,
+    inject: () => ({ subscribeSubmissions: (listener: () => void) => {
+      openSubmissions = listener
+      return () => { if (openSubmissions === listener) openSubmissions = undefined }
+    } }),
+  }, CompanySubmissions))
 
   for (const [index, panel] of EXTENSION_PANELS.entries()) {
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

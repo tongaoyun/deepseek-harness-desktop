@@ -7,7 +7,7 @@ import type { LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryText } from './library-data.ts'
 import { libraryFileIdentity, readLibraryFile, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
-import { productErrorMessage } from './product-errors.ts'
+import { isPermanentPreviewFailure, productErrorMessage } from './product-errors.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 /** Preview an immutable selected file without replacing the original preview implementation.
  * @param props Exact library entry and native document factory.
@@ -21,7 +21,8 @@ export function LibraryPreview({
 }: PropsRenderFactories & {
   readonly entry: LibraryEntry
   readonly t: LibraryText
-  readonly onClose: () => void
+  /** `failed` reports that the file could not be read, so the listing may be outdated. */
+  readonly onClose: (failed: boolean) => void
 }): ReactNode {
   const request = useLibraryRequests()
   const [pending, setPending] = useState(false)
@@ -32,13 +33,22 @@ export function LibraryPreview({
   const captureFeedback = useResultFocus(feedback, downloadButton)
   const { libraryId, id, sha256 } = entry
   const file = useMemo(() => libraryFileIdentity({ libraryId, id, sha256 }), [libraryId, id, sha256])
-  const read = useCallback(
-    (signal: AbortSignal) => readLibraryFile(request, file, signal),
-    [request, file],
-  )
+  const failed = useRef(false)
+  const load = useCallback(async (payload: Parameters<typeof readLibraryFile>[1], signal: AbortSignal) => {
+    try {
+      const loaded = await readLibraryFile(request, payload, signal)
+      failed.current = false
+      return loaded
+    } catch (failure) {
+      if (!signal.aborted) failed.current = true
+      throw failure
+    }
+  }, [request])
+  const read = useCallback((signal: AbortSignal) => load(file, signal), [file, load])
+  const close = useCallback(() => { onClose(failed.current) }, [onClose])
   const renderOffice = useCallback(
-    (signal: AbortSignal) => readLibraryFile(request, { ...file, rendered: true }, signal),
-    [request, file],
+    (signal: AbortSignal) => load({ ...file, rendered: true }, signal),
+    [file, load],
   )
   const failureText = useCallback((failure: unknown) => productErrorMessage(failure, t, 'libraryReadFailed'), [t])
   const download = useCallback(async () => {
@@ -64,7 +74,7 @@ export function LibraryPreview({
       open
       title={entry.name}
       closeLabel={t('close')}
-      onClose={onClose}
+      onClose={close}
       className={`${css.detailModal} ${css.libraryPreview}`}
       contentClassName={css.detailModalContent as string}
       footer={
@@ -83,7 +93,7 @@ export function LibraryPreview({
             >
               {t('libraryDownload')}
             </Button>
-            <Button variant="primary" onClick={onClose}>
+            <Button variant="primary" onClick={close}>
               {t('close')}
             </Button>
           </div>
@@ -92,7 +102,7 @@ export function LibraryPreview({
     >
       {renderFactorySlot(
         'product.library.document',
-        { fileName: entry.name, read, renderOffice, revision: entry.sha256 ?? '', failureText },
+        { fileName: entry.name, read, renderOffice, revision: entry.sha256 ?? '', failureText, isPermanentFailure: isPermanentPreviewFailure },
         { fallback: <p role="alert">{t('unavailable')}</p> },
       )}
     </Modal>

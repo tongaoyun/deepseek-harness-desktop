@@ -12,6 +12,7 @@ export const libraryFilePolicySchema = z.strictObject({
   uploadMaxBytes: boundedInteger.default(50 * 1024 * 1024),
   transferLifetimeMs: boundedInteger.default(15 * 60_000),
   fileRequestTimeoutMs: boundedInteger.max(1_800_000).default(5 * 60_000),
+  accessCheckIntervalMs: boundedInteger.max(60_000).default(5000),
   maxTransfers: boundedInteger.max(64).default(8),
 }).prefault({})
 

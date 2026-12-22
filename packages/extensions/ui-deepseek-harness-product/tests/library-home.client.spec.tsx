@@ -4,7 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { LibraryHome } from '../src/client/LibraryHome.tsx'
+import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
+// Load the shared select from source, as the product bundle does.
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client/category-select.tsx'))
 vi.mock('../src/client/LibrarySidebar.tsx', () => ({
   LibrarySidebar: (props: Parameters<typeof import('../src/client/LibrarySidebar.tsx').LibrarySidebar>[0]) => <nav aria-label={props.t('libraryNavigation')}>
     <h1>{props.t('library')}</h1>
@@ -283,6 +287,7 @@ it('retains controls, rows, selection and errors through refresh failure and ret
   const gate = Promise.withResolvers<unknown>()
   f.read.mockImplementationOnce(() => gate.promise)
   fireEvent.change(search, { target: { value: '产品方案' } })
+  await settleSearch()
   expect(screen.getByRole('button', { name: zh.libraryUpload })).toBe(upload)
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
   await act(async () => { gate.reject(new Error('offline')) })
@@ -305,6 +310,7 @@ it('applies search and view filters before asking for a server page and ignores 
   const older = Promise.withResolvers<unknown>()
   f.read.mockImplementationOnce(() => older.promise)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '产品' } })
+  await settleSearch()
   fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
   await waitFor(() => { expect(f.read).toHaveBeenLastCalledWith('library.entries.list', expect.objectContaining({ libraryId: personal.id, parentId: null, view: 'folder', query: '产品', page: 1 })) })
   await act(async () => { older.resolve(page([{ ...file, entry: { ...file.entry, name: '过期.html' } }])) })
@@ -840,9 +846,10 @@ it('refreshes a renamed folder path and reuses the confirmed path while searchin
   fireEvent.click(await screen.findByRole('button', { name: /^原目录/ }))
   const row = await screen.findByRole('button', { name: /^产品方案/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
-  fireEvent.click(row)
-  const preview = await screen.findByRole('dialog', { name: child.name })
-  fireEvent.click(within(preview).getAllByRole('button', { name: zh.close }).at(-1)!)
+  fireEvent.click(screen.getByRole('button', { name: `${zh.libraryRename}: 原目录` }))
+  const rename = await screen.findByRole('dialog', { name: zh.libraryRename })
+  fireEvent.change(within(rename).getByRole('textbox'), { target: { value: '更新后的目录' } })
+  fireEvent.click(within(rename).getByRole('button', { name: zh.saveResource }))
   await screen.findByRole('heading', { name: '更新后的目录' })
   expect(within(screen.getByRole('navigation', { name: zh.libraryPath })).getByRole('heading', { name: '更新后的目录' })).toBeDefined()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
@@ -985,6 +992,7 @@ it('retains member-dialog permissions when closing into an unavailable directory
   expect(document.activeElement).toBe(members)
   expect(f.read.mock.calls).toHaveLength(readsBeforeClose)
   fireEvent.change(search, { target: { value: '产品' } })
+  await settleSearch()
   await act(async () => { metadata.reject(new Error('Directory unavailable')) })
   await screen.findByRole('alert')
   expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
@@ -1217,4 +1225,42 @@ it('uploads files dropped on the list into the open directory', async () => {
   await within(await screen.findByRole('dialog', { name: zh.libraryUpload })).findByText(/合同.md/)
   expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload.select'))
     .toEqual([['library.files.upload.select', { paths: ['/tmp/合同.md'] }]])
+})
+
+it('sends search text once typing or input-method composition settles', async () => {
+  const f = fixture()
+  await screen.findByRole('button', { name: /^产品方案/ })
+  const search = screen.getByRole<HTMLInputElement>('searchbox')
+  const queries = () => f.read.mock.calls.filter(([method]) => method === 'library.files.list').map(([, input]) => (input as { query: string }).query)
+  fireEvent.compositionStart(search)
+  for (const value of ['c', 'ch', 'chan']) fireEvent.change(search, { target: { value } })
+  await settleSearch()
+  expect(queries()).toEqual([''])
+  fireEvent.change(search, { target: { value: '产' } })
+  fireEvent.compositionEnd(search)
+  fireEvent.change(search, { target: { value: '产品' } })
+  await settleSearch()
+  expect(queries()).toEqual(['', '产品'])
+  fireEvent.change(search, { target: { value: '' } })
+  await waitFor(() => { expect(queries()).toEqual(['', '产品', '']) })
+})
+
+it('keeps the folder tree and an open folder unread when a preview closes', async () => {
+  const f = fixture()
+  await screen.findByRole('button', { name: /^产品方案/ })
+  const count = (method: string) => f.read.mock.calls.filter(([name]) => name === method).length
+  const preview = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^产品方案/ }))
+    const dialog = await screen.findByRole('dialog', { name: file.entry.name })
+    fireEvent.click(within(dialog).getAllByRole('button', { name: zh.close }).at(-1)!)
+    await settleSearch()
+  }
+  const libraries = count('library.list')
+  await preview()
+  expect([count('library.files.list'), count('library.list')]).toEqual([2, libraries])
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
+  await waitFor(() => { expect(screen.getByRole('region', { name: zh.libraryFiles, busy: false })).toBeDefined() })
+  const calls = f.read.mock.calls.length
+  await preview()
+  expect(f.read.mock.calls).toHaveLength(calls)
 })

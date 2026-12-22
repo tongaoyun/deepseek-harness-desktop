@@ -1,3 +1,4 @@
+import type { TeamInsertion } from './team-reference.ts'
 import React from 'react'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { canMention, expertSearchKeys } from './catalog-search.ts'
@@ -36,7 +37,7 @@ type ButtonProps = PropsLocale<'agency'> & {
   /** 异步启用前锁定目标编辑器，避免切换会话后把标签插入其他草稿。 */
   readonly prepareInsertion?: () => (reference: ReferenceInsert) => boolean
   /** 当前 locale 读取器（locale 切换后框架以新 t 重渲染，名称随之刷新）。 */
-  readonly prepareTeamSelection?: () => (team: ExpertTeam, example?: string) => boolean | Promise<boolean>
+  readonly prepareTeamSelection?: () => (team: ExpertTeam, example?: string) => TeamInsertion | Promise<TeamInsertion>
   readonly getActive: () => 'zh' | 'en'
 }
 

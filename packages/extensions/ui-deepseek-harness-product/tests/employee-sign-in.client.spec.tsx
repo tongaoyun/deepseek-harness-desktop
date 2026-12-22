@@ -14,6 +14,9 @@ import { DeepSeekHarnessSettingsMenu } from '../src/client/DeepSeekHarnessSettin
 import { createEmployeeSignInActions } from '../src/client/employee-sign-in.ts'
 import { EmployeeContent } from '../src/client/EmployeeContent.tsx'
 import { en, zh } from '../src/locales.ts'
+// Load the shared select from source, as the product bundle does.
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client/category-select.tsx'))
 
 const contexts: Context[] = []
 afterEach(async () => {

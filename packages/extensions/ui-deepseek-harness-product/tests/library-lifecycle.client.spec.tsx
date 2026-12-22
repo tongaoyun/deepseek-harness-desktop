@@ -9,6 +9,7 @@ import { LibraryArchive } from '../src/client/LibraryArchive.tsx'
 import { TaskLibraryInput } from '../src/client/TaskLibraryInput.tsx'
 import { useLibraryRequests } from '../src/client/library-data.ts'
 import { en, zh } from '../src/locales.ts'
+import { settleSearch } from './search.client.ts'
 
 const t = makeTranslate(zh, commonZh)
 const renderFactorySlot = () => null
@@ -174,6 +175,7 @@ it.each(['count', 'bytes'] as const)('explains the attachment %s limit and recov
   for (let index = 0; index < chosen; index++) fireEvent.click(firstPageChoices[index]!)
   const dialog = screen.getByRole('dialog'), search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: '资料' } })
+  await settleSearch()
   await waitFor(() => { expect(screen.getByRole('region', { name: zh.library }).querySelector('[aria-busy="true"]')).toBeNull() })
   if (limit === 'count') {
     fireEvent.click(screen.getByRole('button', { name: zh.libraryNext }))

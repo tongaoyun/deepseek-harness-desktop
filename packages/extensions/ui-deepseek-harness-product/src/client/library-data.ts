@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { z } from 'zod'
-import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, LibrarySelectionResultSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, type LibraryFileQuerySchema, LibraryPageSchema, LibrarySchema, LibrarySelectionResultSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
@@ -19,6 +19,11 @@ export interface LibraryLocation {
   /** Display name of the confirmed destination folder; absent for a library root. */
   readonly parentName?: string
 }
+
+/** File types offered by the recent-file filter. */
+export type LibraryFileCategory = z.infer<typeof LibraryFileQuerySchema>['category']
+/** Orders offered by the recent-file list. */
+export type LibraryFileSort = z.infer<typeof LibraryFileQuerySchema>['sort']
 
 type LibraryRequest = ReturnType<typeof useLibraryRequests>
 
@@ -92,12 +97,15 @@ export async function listLibraryEntries(request: LibraryRequest, input: {
  * @param page Requested page number.
  * @param query Search text.
  * @param signal Navigation lifetime.
+ * @param filter File type and order; every type in latest-access order by default.
  * @returns A validated page of recently accessed files.
  */
 export async function listRecentFiles(
   request: LibraryRequest, page: number, query: string, signal: AbortSignal,
+  filter: { readonly category: LibraryFileCategory; readonly sort: LibraryFileSort } = { category: 'all', sort: 'accessed' },
 ): Promise<z.infer<typeof LibraryFilePageSchema>> {
-  const result = await request('library.files.list', { view: 'recent', query, sort: 'accessed', direction: 'desc', page, size: 20 }, signal)
+  const result = await request('library.files.list', { view: 'recent', query, category: filter.category,
+    sort: filter.sort, direction: filter.sort === 'name' ? 'asc' : 'desc', page, size: 20 }, signal)
   signal.throwIfAborted()
   return LibraryFilePageSchema.parse(result)
 }
@@ -179,6 +187,7 @@ export async function invokeLibraryRequest(
   const timeoutMs = [
     'library.files.preview.open',
     'library.files.download',
+    'library.files.download.directory',
     'library.files.upload',
     'library.files.upload.select',
     'library.files.archive.select',

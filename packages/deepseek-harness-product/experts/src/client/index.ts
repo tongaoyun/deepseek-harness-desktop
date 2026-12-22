@@ -1,6 +1,7 @@
 import React from 'react'
 import { createExpertClientState, preload } from './client-state.ts'
 import { type ReferenceInsertionTarget } from './reference-insertion.ts'
+import type { TeamInsertion } from './team-reference.ts'
 import { createInsertionBindings } from './insertion-bindings.ts'
 import { type Context as CordisClientContext } from '@deepseek-ai/cordis'
 import { type ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -31,6 +32,7 @@ export { writeErrorKey, writeErrorMessage, writeEnabled } from './expert-mutatio
 export { keepComposerFocus, AgentsButton } from './expert-picker.tsx'
 export { AgencySettingsPanel } from './expert-settings.tsx'
 
+export { CategorySelect } from './category-select.tsx'
 export type { ContentSubmission, SubmitContent } from './content-submission.ts'
 export { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -75,6 +77,8 @@ export interface ExpertClientConfig {
   readonly PageAccess?: React.ComponentType<React.PropsWithChildren>
   /** 提交企业发布；未提供时不显示提交入口。 */
   readonly submitContent?: SubmitContent | undefined
+  /** 打开提交记录；未提供时不显示入口。 */
+  readonly openSubmissions?: (() => void) | undefined
 }
 
 /** 注册专家页、聊天选择器和 @ 引用来源。
@@ -146,14 +150,14 @@ export async function apply(ctx: ClientContext, config: ExpertClientConfig = {})
   const prepareTeamUse = () => {
     const sessionId = resolveTargetSessionId(sessions)
     const insert = bindExpertInsertion(sessionId).prepareTeamSelection()
-    return async (team: ExpertTeam, example?: string): Promise<boolean> => {
+    return async (team: ExpertTeam, example?: string): Promise<TeamInsertion> => {
       if (sessionId === undefined) {
         const mention = t('team.mention', { name: team.name })
         startWithPrompt(example === undefined ? mention : `${mention}\n\n${example}`)
         return true
       }
       const inserted = await insert(team, example)
-      if (inserted) ctx.uiWorkspace.openSession(sessionId)
+      if (inserted === true) ctx.uiWorkspace.openSession(sessionId)
       return inserted
     }
   }
@@ -162,7 +166,7 @@ export async function apply(ctx: ClientContext, config: ExpertClientConfig = {})
     { name: 'main', key: 'deepseek-harness-experts', locale: NS,
       inject: () => ({
         fileActions: ctx.fileActions, remote, cache, getActive, startCreation, prepareExpertUse, prepareTeamSelection: prepareTeamUse,
-        submitContent: config.submitContent,
+        submitContent: config.submitContent, openSubmissions: config.openSubmissions,
         hooks: { expertCatalog: cache.catalog, expertTeams: cache.teams } }),
     },
     props => React.createElement(config.PageAccess ?? React.Fragment, null, React.createElement(AgencySettingsPage, props)),

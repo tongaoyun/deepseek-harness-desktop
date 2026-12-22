@@ -1,7 +1,8 @@
 /** Employee-bound original files in private main-process storage. */
 import { createHash, randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type FileHandle } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { extname, join, parse } from 'node:path'
 import { decodeCanonicalBase64, readLibraryEntry, recordLibraryAccess, waitForProductOperation, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
@@ -32,6 +33,8 @@ interface Transfer {
   ready: boolean
   missingFonts?: readonly string[]
   writing: boolean
+  /** Time of the latest confirmed server permission and version check. */
+  authorizedAt: number
 }
 
 /** Native interactions stay in Electron main; paths never cross product IPC. */
@@ -41,6 +44,8 @@ export interface LibraryFilesOptions {
   readonly getEmployeeId: () => string | undefined
   readonly renderOffice: (identity: Identity, signal: AbortSignal) => Promise<unknown>
   readonly saveDialog: (filename: string) => Promise<string | undefined>
+  /** Choose the folder that receives several downloads. */
+  readonly directoryDialog: () => Promise<string | undefined>
 }
 
 /** Own file transfers; originals match metadata and disk reads assemble complete ranges or fail on early EOF. */
@@ -51,6 +56,8 @@ export class LibraryFiles {
   private readonly lifecycle = new AbortController()
   private initialization: Promise<void> | undefined
   private preparing = 0
+  /** Latest folder chosen for several downloads; only its opaque ID leaves the main process. */
+  private downloadDirectory: { readonly id: string; readonly employeeId: string; readonly path: string } | undefined
 
   constructor(private readonly options: LibraryFilesOptions) {}
 
@@ -84,6 +91,7 @@ export class LibraryFiles {
 
   /** Invalidate prior transfers and join removals; report failures after every removal settles. */
   async resetIdentity(): Promise<void> {
+    this.downloadDirectory = undefined
     const pending = [...this.removals.values(), ...[...this.entries.values()].map(entry => this.remove(entry))]
     const results = await Promise.allSettled(pending)
     const errors: unknown[] = []
@@ -141,23 +149,38 @@ export class LibraryFiles {
       }
       return descriptor(await this.original(api, source, employeeId, input.attachment === true, signal))
     }
+    if (method === 'library.files.download.directory') {
+      only(input, [])
+      const path = await waitForProductOperation(() => this.options.directoryDialog(), signal)
+      signal.throwIfAborted()
+      this.currentEmployee(employeeId)
+      if (path === undefined) return { cancelled: true }
+      this.downloadDirectory = { id: randomUUID(), employeeId, path }
+      return { cancelled: false, directoryId: this.downloadDirectory.id }
+    }
     if (method === 'library.files.download') {
-      only(input, ['libraryId', 'entryId', 'sha256'])
+      only(input, ['libraryId', 'entryId', 'sha256', 'directoryId'])
+      const directory = this.downloadDirectory
+      if (input.directoryId !== undefined && (directory?.id !== input.directoryId || directory.employeeId !== employeeId)) {
+        throw new ProductError('LIBRARY_DOWNLOAD_DIRECTORY_EXPIRED', 'Choose the download folder again', false)
+      }
       const source = await this.authorize(api, ids(input), employeeId, signal)
       if (input.sha256 !== undefined && input.sha256 !== source.contentVersion) {
         throw new ProductError('LIBRARY_PREVIEW_SOURCE_CHANGED', 'Selected file changed', true)
       }
       const entry = await this.original(api, source, employeeId, true, signal)
       try {
-        const destination = await waitForProductOperation(() => this.options.saveDialog(entry.source.exportFilename), signal)
+        const destination = input.directoryId === undefined
+          ? await waitForProductOperation(() => this.options.saveDialog(entry.source.exportFilename), signal) : undefined
         signal.throwIfAborted()
-        if (destination === undefined) return { cancelled: true }
+        if (input.directoryId === undefined && destination === undefined) return { cancelled: true }
         await this.reauthorize(entry, api, employeeId, signal)
         const acknowledged = await recordLibraryAccess(api, source, signal)
         signal.throwIfAborted()
         if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_REVOKED', 'Employee changed', false)
         if (!acknowledged) throw new ProductError('INVALID_SERVER_RESPONSE', 'File access was not acknowledged', true)
-        await copyFile(entry.path, destination)
+        if (destination !== undefined) await copyFile(entry.path, destination)
+        else if (directory !== undefined) await copyWithoutReplacing(entry.path, directory.path, entry.source.exportFilename)
         return { cancelled: false }
       } finally {
         await this.remove(entry)
@@ -175,7 +198,7 @@ export class LibraryFiles {
     const entry = this.lookup(transferId(input.transferId), employeeId)
     const lifetime = AbortSignal.any([signal, entry.controller.signal])
     try {
-      await this.reauthorize(entry, api, employeeId, lifetime)
+      if (this.accessCheckDue(method, input.offset, entry)) await this.reauthorize(entry, api, employeeId, lifetime)
       if (method === 'runtime.library.preview.write.append') {
         const offset = position(input.offset)
         const data = decodeCanonicalBase64(input.dataBase64, LIBRARY_FILE_CHUNK_BYTES)
@@ -270,6 +293,14 @@ export class LibraryFiles {
     const limit = entry.kind === 'download' ? this.options.policy.downloadMaxBytes : this.options.policy.previewMaxBytes
     const transferred = entry.kind === 'rendered' ? 0 : entry.byteLength
     if (Math.max(source.sizeBytes, transferred) > limit) tooLarge()
+    entry.authorizedAt = Date.now()
+  }
+  /** Opening, completing and long transfers check the server; chunks in between rely on the local identity check. */
+  private accessCheckDue(method: LibraryFileMethod, offset: unknown, entry: Transfer): boolean {
+    if (method === 'runtime.library.preview.write.commit') return true
+    if (Date.now() - entry.authorizedAt >= this.options.policy.accessCheckIntervalMs) return true
+    return method !== 'runtime.library.preview.write.append'
+      && typeof offset === 'number' && offset + LIBRARY_FILE_CHUNK_BYTES >= entry.byteLength
   }
   private currentEmployee(employeeId: string): void {
     if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_DENIED', 'Employee identity changed', false)
@@ -303,7 +334,7 @@ export class LibraryFiles {
       }, this.options.policy.transferLifetimeMs)
       timer.unref()
       const entry: Transfer = { id, employeeId, source, directory, path, handle, timer, limit, mediaType, kind,
-        controller: new AbortController(), byteLength: 0, ready: false, writing: false }
+        controller: new AbortController(), byteLength: 0, ready: false, writing: false, authorizedAt: Date.now() }
       this.entries.set(id, entry)
       return entry
     } catch (cause) {
@@ -338,6 +369,19 @@ export class LibraryFiles {
     this.removals.set(entry.id, pending)
     void pending.finally(() => this.removals.delete(entry.id)).catch(() => undefined)
     return pending
+  }
+}
+
+/** Add a number to the filename while the folder already holds that name. */
+async function copyWithoutReplacing(source: string, directory: string, filename: string): Promise<void> {
+  const { name, ext } = parse(filename)
+  for (let copy = 0; ; copy++) {
+    try {
+      await copyFile(source, join(directory, copy === 0 ? filename : `${name} (${copy})${ext}`), constants.COPYFILE_EXCL)
+      return
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+    }
   }
 }
 

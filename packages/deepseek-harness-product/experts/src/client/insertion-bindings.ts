@@ -4,7 +4,7 @@ import type { ExpertTeam } from '../team-contract.ts'
 import type { ExpertClientState } from './client-state.ts'
 import { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
 import type { ConfirmTeamAction } from './team-confirmation.tsx'
-import { insertTeamReference } from './team-reference.ts'
+import { insertTeamReference, type TeamInsertion } from './team-reference.ts'
 
 /** Capture the editor and connection when selection starts, not when confirmation settles. */
 export function createInsertionBindings(
@@ -34,10 +34,12 @@ export function createInsertionBindings(
     } satisfies ReferenceInsertionTarget
     return {
       notify: guarded.notify,
-      async insert(team: ExpertTeam, example?: string, span?: TokenSpan) {
+      async insert(team: ExpertTeam, example?: string, span?: TokenSpan): Promise<TeamInsertion> {
         if (!isCurrent()) return false
-        return insertTeamReference(guarded, team, example, span, getActive(),
+        const inserted = await insertTeamReference(guarded, team, example, span, getActive(),
           message => isCurrent() ? confirm(message, signal) : Promise.resolve(false))
+        // Losing the input also closes the confirmation; only the user's own refusal is a cancellation.
+        return inserted === 'cancelled' && !isCurrent() ? false : inserted
       },
     }
   }

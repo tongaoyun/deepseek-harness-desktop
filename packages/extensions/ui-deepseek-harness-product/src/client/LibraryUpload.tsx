@@ -6,7 +6,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { useLibraryRequests } from './library-data.ts'
 import type { LibraryLocation, LibraryText } from './library-data.ts'
-import { productErrorMessage } from './product-errors.ts'
+import { productErrorMessage, stopsBatch } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { useNativeFileDrop } from './useNativeFileDrop.ts'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
@@ -21,7 +21,8 @@ function skipReason(reason: LibrarySkippedFile['reason'], t: LibraryText): strin
   }
 }
 
-/** Retry uses the original key for the same selected file; confirmed files are never submitted twice.
+/** Each file settles on its own: failures stay listed while the rest continue.
+ * Retry uses the original key for the same selected file; confirmed files are never submitted twice.
  * @param props Authorized destination, files dropped before opening, and close/commit callbacks.
  * @returns Upload modal without document parsing or indexing settings.
  */
@@ -45,9 +46,9 @@ export function LibraryUpload({
   const [skipped, setSkipped] = useState<readonly LibrarySkippedFile[]>([])
   const [progress, setProgress] = useState<{ readonly done: number; readonly total: number }>()
   const [selectionError, setSelectionError] = useState<unknown>()
-  const [uploadError, setUploadError] = useState<unknown>()
+  const [failures, setFailures] = useState<ReadonlyMap<string, unknown>>(new Map())
   const busy = useRef(false)
-  const writing = useRef(false)
+  const writing = useRef<AbortController>(undefined)
   const lifetime = useRef(new AbortController())
   const owned = useRef<readonly LibrarySelection[]>([])
   const keys = useRef(new Map<string, string>())
@@ -109,24 +110,39 @@ export function LibraryUpload({
       if (!signal.aborted) setPending(undefined)
     }
   }, [captureFeedback, request])
-  const upload = useCallback(async () => {
-    const signal = lifetime.current.signal
-    if (busy.current || files.length === 0) return
+  const settleFailure = useCallback((ids: Iterable<string>, failure?: unknown) => {
+    captureFeedback()
+    setFailures((current) => {
+      const next = new Map(current)
+      for (const id of ids) {
+        if (failure === undefined) next.delete(id)
+        else next.set(id, failure)
+      }
+      return next
+    })
+  }, [captureFeedback])
+  const upload = useCallback(async (selectionId?: string) => {
+    const owner = lifetime.current.signal
+    const selected = owned.current.filter(file => selectionId === undefined || file.selectionId === selectionId)
+    if (busy.current || owner.aborted || selected.length === 0) return
+    const cancellation = new AbortController()
+    const signal = AbortSignal.any([owner, cancellation.signal])
+    const closed = (): boolean => owner.aborted
+    // A folder that fails once fails for its whole contents in this run.
+    const failedFolders = new Map<string, unknown>()
     busy.current = true
-    writing.current = true
-    try {
-      signal.throwIfAborted()
-      for (const [done, file] of files.entries()) {
-        setProgress({ done, total: files.length })
-        setPending(file.selectionId)
-        let parentId = location.parentId
-        const segments: string[] = []
-        for (const name of [...file.folders ?? [], ...(file.kind === 'FOLDER' ? [file.name] : [])]) {
-          segments.push(name)
-          const path = JSON.stringify(segments)
-          let folder = folders.current.get(path)
-          if (!folder) { folder = { key: randomUUID() }; folders.current.set(path, folder) }
-          if (!folder.id) {
+    writing.current = cancellation
+    const send = async (file: LibrarySelection): Promise<void> => {
+      let parentId = location.parentId
+      const segments: string[] = []
+      for (const name of [...file.folders ?? [], ...(file.kind === 'FOLDER' ? [file.name] : [])]) {
+        segments.push(name)
+        const path = JSON.stringify(segments)
+        if (failedFolders.has(path)) throw failedFolders.get(path)
+        let folder = folders.current.get(path)
+        if (!folder) { folder = { key: randomUUID() }; folders.current.set(path, folder) }
+        if (!folder.id) {
+          try {
             const entry = LibraryEntrySchema.parse(await request('library.folders.create', {
               libraryId: location.library.id, parentId, name, key: folder.key,
             }, signal))
@@ -135,37 +151,52 @@ export function LibraryUpload({
               throw new ProductInternalError('Invalid folder creation receipt', 'PRODUCT_INVALID_RESPONSE')
             folder.id = entry.id
             confirmed.current = true
+          } catch (failure) {
+            failedFolders.set(path, failure)
+            throw failure
           }
-          parentId = folder.id
         }
-        if (file.kind === 'FILE') {
-          const key = keys.current.get(file.selectionId) ?? randomUUID()
-          keys.current.set(file.selectionId, key)
-          await request(
-            'library.files.upload',
-            { selectionId: file.selectionId, libraryId: location.library.id, parentId, key },
-            signal,
-          )
-        }
-        signal.throwIfAborted()
-        void request('library.files.upload.discard', { selectionId: file.selectionId }).catch((failure: unknown) => {
-          console.warn('Library selection cleanup failed', failure)
-        })
-        confirmed.current = true
-        capture()
-        owned.current = owned.current.filter(value => value.selectionId !== file.selectionId)
-        setFiles(owned.current)
+        parentId = folder.id
+      }
+      if (file.kind === 'FILE') {
+        const key = keys.current.get(file.selectionId) ?? randomUUID()
+        keys.current.set(file.selectionId, key)
+        await request(
+          'library.files.upload',
+          { selectionId: file.selectionId, libraryId: location.library.id, parentId, key },
+          signal,
+        )
       }
       signal.throwIfAborted()
-      onCommitted()
-    } catch (failure) {
-      if (!signal.aborted) setUploadError(failure)
-    } finally {
-      busy.current = false
-      writing.current = false
-      if (!signal.aborted) { setPending(undefined); setProgress(undefined) }
+      void request('library.files.upload.discard', { selectionId: file.selectionId }).catch((failure: unknown) => {
+        console.warn('Library selection cleanup failed', failure)
+      })
+      confirmed.current = true
+      capture()
+      owned.current = owned.current.filter(value => value.selectionId !== file.selectionId)
+      setFiles(owned.current)
     }
-  }, [capture, files, location, onCommitted, request])
+    for (const [done, file] of selected.entries()) {
+      setProgress({ done, total: selected.length })
+      setPending(file.selectionId)
+      try {
+        await send(file)
+        settleFailure([file.selectionId])
+      } catch (failure) {
+        if (signal.aborted) break
+        settleFailure([file.selectionId], failure)
+        if (stopsBatch(failure)) break
+      }
+    }
+    busy.current = false
+    writing.current = undefined
+    if (closed()) return
+    // The server may have stored the file whose request was cancelled.
+    if (cancellation.signal.aborted) confirmed.current = true
+    setPending(undefined)
+    setProgress(undefined)
+    if (owned.current.length === 0) onCommitted()
+  }, [capture, location, onCommitted, request, settleFailure])
   const remove = useCallback((selectionId: string) => {
     if (busy.current) return
     const selected = owned.current.find(file => file.selectionId === selectionId)
@@ -177,10 +208,11 @@ export function LibraryUpload({
     owned.current = owned.current.filter(file => !ids.has(file.selectionId))
     for (const id of ids) keys.current.delete(id)
     setFiles(owned.current)
+    settleFailure(ids)
     for (const id of ids) void request('library.files.upload.discard', { selectionId: id }).catch((failure: unknown) => {
       console.warn('Library selection cleanup failed', failure)
     })
-  }, [capture, request])
+  }, [capture, request, settleFailure])
   const close = useCallback(() => {
     if (!writing.current) {
       lifetime.current.abort()
@@ -189,9 +221,13 @@ export function LibraryUpload({
     }
   }, [onClose, onCommitted])
   const selecting = pending === 'select' || pending === 'folder' || pending === 'drop'
-  const startUpload = useCallback(() => {
-    void upload()
-  }, [upload])
+  const startUpload = useCallback(() => { void upload() }, [upload])
+  const retry = useCallback((selectionId: string) => { void upload(selectionId) }, [upload])
+  const uploading = pending !== undefined && !selecting
+  const closeOrCancel = useCallback(() => {
+    if (writing.current) writing.current.abort()
+    else close()
+  }, [close])
   const chooseFiles = useCallback(() => { void choose() }, [choose])
   const chooseFolder = useCallback(() => { void choose({ mode: 'folder' }) }, [choose])
   const { dragging, dropProps } = useNativeFileDrop({
@@ -205,6 +241,8 @@ export function LibraryUpload({
     const timer = setTimeout(() => { void choose({ paths: initialPaths }) })
     return () => { clearTimeout(timer) }
   }, [choose, initialPaths])
+  const failureSummary = (count: number) => t('libraryUploadFailures').replace('{count}', String(count))
+  const closeLabel = t(uploading ? 'libraryUploadCancel' : 'close')
   return (
     <Modal
       open
@@ -213,7 +251,7 @@ export function LibraryUpload({
       onClose={close}
       className={`${css.detailModal} ${css.libraryModal} ${css.libraryUploadDialog}`}
       contentClassName={css.detailModalContent as string}
-      footer={!reviewing && selectionError === undefined && uploadError === undefined ? undefined :
+      footer={!reviewing && selectionError === undefined ? undefined :
         <div className={css.libraryMutationFooter}>
           <div ref={feedback} className={css.libraryErrorStack}>
             <div className={css.feedbackResult}>
@@ -222,19 +260,19 @@ export function LibraryUpload({
                 <p role="alert">{productErrorMessage(selectionError, t, 'librarySelectionFailed')}</p></div>}
             </div>
             <div className={css.feedbackResult}>
-              <span aria-hidden="true">{t('saveFailed')}</span>
-              {uploadError !== undefined && <div role="region" aria-label={t('saveFailed')} tabIndex={0} className={css.catalogError}>
-                <p role="alert">{productErrorMessage(uploadError, t, 'saveFailed')}</p></div>}
+              <span aria-hidden="true">{failureSummary(files.length)}</span>
+              {failures.size > 0 && <div role="region" aria-label={t('libraryUploadFailed')} tabIndex={0} className={css.catalogError}>
+                <p role="alert">{failureSummary(failures.size)}</p></div>}
             </div>
           </div>
           <div className={css.detailActions}>
-            <Button variant="outline" aria-disabled={pending !== undefined && !selecting} onClick={close}>
-              {t('close')}
+            <Button variant="outline" onClick={closeOrCancel}>
+              {closeLabel}
             </Button>
             <Button
               variant="primary"
               aria-disabled={pending !== undefined || files.length === 0}
-              aria-busy={pending !== undefined && !selecting}
+              aria-busy={uploading}
               onClick={startUpload}
             >
               {t('libraryUpload')}
@@ -263,7 +301,14 @@ export function LibraryUpload({
         {files.map(file => (
           <li key={file.selectionId} aria-busy={pending === file.selectionId}>
             <span>{file.kind === 'FOLDER' && <IconFolderCloseRegular size={16} />}
-              {[...file.folders ?? [], file.name].join('/')}{file.kind === 'FILE' && ` · ${fileSizeText(file.sizeBytes)}`}</span>
+              {[...file.folders ?? [], file.name].join('/')}{file.kind === 'FILE' && ` · ${fileSizeText(file.sizeBytes)}`}
+              {failures.has(file.selectionId) && <span className={css.libraryUploadReason}>
+                {productErrorMessage(failures.get(file.selectionId), t, 'libraryUploadFailed')}</span>}
+            </span>
+            {failures.has(file.selectionId) && <LibraryItemButton variant="ghost" size="sm" aria-label={`${t('retry')}: ${file.name}`}
+              aria-disabled={pending !== undefined} item={file.selectionId} onActivate={retry}>
+              {t('retry')}
+            </LibraryItemButton>}
             <LibraryItemButton variant="ghost" size="sm" aria-label={`${t('remove')}: ${file.name}`} aria-disabled={pending !== undefined}
               item={file.selectionId} onActivate={remove}>
               {t('remove')}

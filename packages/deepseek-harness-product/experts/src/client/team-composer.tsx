@@ -5,6 +5,7 @@ import React from 'react'
 import clsx from 'clsx'
 import css from './Experts.module.css'
 import { teamHasPinnedMembers, type ExpertTeam, type TeamSnapshot } from '../team-contract.ts'
+import type { TeamInsertion } from './team-reference.ts'
 import { TeamDetails, unwrap, type TeamRemote } from './team-ui.tsx'
 import { TeamAvatars, TeamConfirm, teamIssue } from './team-shared.tsx'
 import { useTeamDirectoryView, useTeamOperation } from './team-directory.ts'
@@ -17,7 +18,7 @@ import { ExpertError } from '../expert-error.ts'
 export function TeamMenu(props: {
   cache: ExpertClientState
   remote: TeamRemote
-  prepareSelect?: () => (team: ExpertTeam, example?: string) => boolean | Promise<boolean>
+  prepareSelect?: () => (team: ExpertTeam, example?: string) => TeamInsertion | Promise<TeamInsertion>
   onSelected: () => void
   /** Reports an open details or confirmation dialog, which sits outside the picker. */
   onDialogChange?: (open: boolean) => void
@@ -100,6 +101,7 @@ export function TeamMenu(props: {
       if (isAborted(signal)) return
       if (!inserted) throw new ExpertError(t('team.insertFailed'), 'EXPERT_UNAVAILABLE')
       setError(null)
+      if (inserted === 'cancelled') return
       props.onSelected()
     }
     catch (cause) {

@@ -206,7 +206,7 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
       deliveryRequirements: 'Return findings', examples: ['Review the task'], coordinatorMode: 'template',
       coordinatorTemplateId: 'general', coordinatorTemplateVersion: 1, coordinatorPrompt: '',
       members: catalog.experts.map(item => ({ expertSlug: item.slug, duty: 'Review', instructions: 'Read the references.' })),
-    }, true, revision)).revision
+    }, surface === 'menu' || index !== 1, revision)).revision
     const snapshot = teams.snapshot.bind(teams)
     const browser = await chromium.launch()
     onTestFinished(() => browser.close())
@@ -220,11 +220,12 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
     await trigger.click()
     const picker = page.getByRole('dialog', { name: 'Experts', exact: true })
     await picker.getByRole('tab', { name: 'Expert teams', exact: true }).click()
-    await picker.getByRole('button', { name: /^Feedback team 1/ }).click()
+    const drafted = surface === 'menu' ? 'Feedback team 1' : 'Feedback team 2'
+    await picker.getByRole('button', { name: new RegExp(`^${drafted}`) }).click()
     await picker.waitFor({ state: 'hidden' })
     const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
-    await expect.poll(() => composer.textContent()).toContain('Feedback team 1')
-    const draft = await composer.textContent()
+    await expect.poll(() => composer.textContent()).toContain(drafted)
+    let draft = await composer.textContent()
     const pending = Promise.withResolvers<undefined>()
     let reads = 0
     const delayed = vi.spyOn(teams, 'snapshot').mockImplementation(async (...args) => {
@@ -234,7 +235,8 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
       }
       return snapshot(...args)
     })
-    const writes = vi.spyOn(teams, 'setEnabled')
+    // The panel enables the team before inserting it; the menu fails without any write.
+    const writes = vi.spyOn(teams, 'setEnabled').mockRejectedValue(new Error('Team enable failed'))
     onTestFinished(() => { pending.resolve(undefined); delayed.mockRestore(); writes.mockRestore() })
     if (surface === 'menu') await trigger.click()
     else {
@@ -255,8 +257,16 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
         .getByRole('button', { name: 'Use team', exact: true }).click()
     }
     const confirmation = page.getByRole('dialog', { name: 'Confirm team selection', exact: true })
-    await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await confirmation.waitFor({ state: 'hidden' })
+    if (surface === 'menu') {
+      // A draft edited while the confirmation is open makes the insertion fail.
+      await confirmation.waitFor()
+      await composer.evaluate((node) => { node.focus() })
+      await page.keyboard.insertText(' edited')
+      await expect.poll(() => composer.textContent()).toContain('edited')
+      draft = await composer.textContent()
+      await confirmation.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await confirmation.waitFor({ state: 'hidden' })
+    }
     const feedback = surface === 'menu' ? area : page.getByRole('dialog', { name: 'Feedback team 1 · Details', exact: true })
     const notice = feedback.getByRole('alert'), retry = feedback.getByRole('button', { name: surface === 'menu' ? 'Refresh' : 'Refresh and retry', exact: true })
     await retry.waitFor()
@@ -304,7 +314,7 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
       .evaluate(node => node === document.activeElement)).toBe(true)
     expect(await search.evaluate((node, previous) => node === previous && node instanceof HTMLInputElement
       && [node.value, node.selectionStart, node.selectionEnd], originalSearch)).toEqual(['Feedback', 1, 4])
-    expect(writes).not.toHaveBeenCalled()
+    expect(writes).toHaveBeenCalledTimes(surface === 'panel' ? 1 : 0)
     expect((await snapshot()).revision).toBe(revision)
     if (surface === 'panel') {
       await feedback.getByRole('button', { name: 'Close', exact: true }).click()

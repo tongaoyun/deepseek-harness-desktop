@@ -8,6 +8,9 @@ import { insertReferenceWithExample, referenceEdit, type ReferenceInsertionTarge
 /** 专家团在原生输入引用中的来源标识。 */
 export const TEAM_REFERENCE_SOURCE = 'agency-agents:teams'
 
+/** 写入成功为 true；用户在确认时取消为 cancelled，不作为失败提示。 */
+export type TeamInsertion = boolean | 'cancelled'
+
 /**
  * 创建专家团的原生输入引用。
  * @param team - 要选择的专家团。
@@ -30,7 +33,7 @@ export const teamReference = (team: ExpertTeam, locale: TeamLocale = 'zh'): Refe
  * @param triggerSpan - 要替换的 @ 触发区间及草稿修订号。
  * @param locale - 确认与错误提示语言。
  * @param confirm - 异步确认，未提供时视为取消；挂载方负责取消和核对当前输入目标。
- * @returns 团队引用和需要追加的示例是否在同一次编辑中写入。
+ * @returns 团队引用和需要追加的示例是否在同一次编辑中写入；未确认替换时为 cancelled。
  */
 export async function insertTeamReference(
   target: ReferenceInsertionTarget | undefined,
@@ -39,7 +42,7 @@ export async function insertTeamReference(
   triggerSpan?: TokenSpan,
   locale: TeamLocale = 'zh',
   confirm: (message: string) => Promise<boolean> = () => Promise.resolve(false),
-): Promise<boolean> {
+): Promise<TeamInsertion> {
   if (!target) return false
   const state = target.state.getSnapshot()
   const unchanged = () => {
@@ -53,7 +56,8 @@ export async function insertTeamReference(
       target.notify?.('error', agencyText(locale, 'team.mentionExists'))
       return false
     }
-    if (!await confirm(agencyText(locale, 'team.replaceDraft')) || !unchanged()) return false
+    if (!await confirm(agencyText(locale, 'team.replaceDraft'))) return 'cancelled'
+    if (!unchanged()) return false
   }
   const { span, hasBody } = referenceEdit(state, triggerSpan, TEAM_REFERENCE_SOURCE)
   let suffix = hasBody ? example : example ?? team.examples[0]

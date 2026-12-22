@@ -97,6 +97,12 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
       return result.canceled ? undefined : result.filePath
     },
+    directoryDialog: async () => {
+      const window = context.getWindow()
+      const options: import('electron').OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] }
+      const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+      return result.canceled ? undefined : result.filePaths[0]
+    },
   })
   let libraryFileEmployeeId = storedDeepSeekHarnessSession?.session.employeeId
   let employeeLifecycle = new AbortController()

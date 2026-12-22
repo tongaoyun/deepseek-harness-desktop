@@ -1,6 +1,6 @@
 /** Stable file rows with native icons and authorized actions. */
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { FileTypeIcon, IconEllipsisOutlineRegular, Menu, fileSizeText, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Checkbox, FileTypeIcon, IconEllipsisOutlineRegular, Menu, fileSizeText, focusWithoutRing, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry, LibraryFile } from '@deepseek-harness/product/library'
 import type { LibraryText } from './library-data.ts'
 import type { LibraryLocation } from './library-data.ts'
@@ -17,11 +17,26 @@ export interface LibraryItem {
   readonly sourceKind?: LibraryFile['sourceKind']
   readonly sourceSessionId?: string | null
 }
+/** Selection box of one row. */
+function LibraryFileCheck({ file, checked, disabled, t, onSelect }: {
+  readonly file: LibraryItem
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly t: LibraryText
+  readonly onSelect: (file: LibraryItem) => void
+}): ReactNode {
+  const select = useCallback(() => { onSelect(file) }, [file, onSelect])
+  return <Checkbox className={css.libraryPickerCheck} checked={checked} disabled={disabled}
+    label={`${t('libraryChoose')}: ${file.entry.name}`} onChange={select} />
+}
+
 /** Native file icons, metadata and row menus retain identity across reads.
  * @param props Authorized files and owner actions.
  * @returns Authorized files and folders in a list.
  */
-export function LibraryFileList({ files, t, pending, directory = false, location, trail = [], dragProps, onOpen, onSource, onEdit }: {
+export function LibraryFileList({
+  files, t, pending, directory = false, location, trail = [], dragProps, selected, onSelect, onOpen, onSource, onEdit,
+}: {
   readonly files: readonly LibraryItem[]
   readonly t: LibraryText
   readonly pending: boolean
@@ -29,6 +44,8 @@ export function LibraryFileList({ files, t, pending, directory = false, location
   readonly location?: LibraryLocation
   readonly trail?: readonly LibraryEntry[]
   readonly dragProps?: LibraryDragProps
+  readonly selected: ReadonlySet<string>
+  readonly onSelect: (file: LibraryItem) => void
   readonly onOpen: (file: LibraryItem) => void
   readonly onSource?: (sessionId: string) => void
   readonly onEdit: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
@@ -36,13 +53,14 @@ export function LibraryFileList({ files, t, pending, directory = false, location
   if (files.length === 0) return null
   return (
     <div>
-      <div className={css.libraryFileHead} data-directory={directory || undefined} aria-hidden="true"><span>{t('libraryName')}</span><span>{t(directory ? 'updatedAt' : 'libraryAccessed')}</span><span>{t('librarySize')}</span>{!directory && <span>{t('librarySource')}</span>}<span /></div>
+      <div className={css.libraryFileHead} data-directory={directory || undefined} aria-hidden="true"><span /><span>{t('libraryName')}</span><span>{t(directory ? 'updatedAt' : 'libraryAccessed')}</span><span>{t('librarySize')}</span>{!directory && <span>{t('librarySource')}</span>}<span /></div>
       <ul className={css.libraryFileRows} aria-label={t('libraryFiles')}>
         {files.map(file => <li key={file.entry.id} className={css.libraryFileRow} data-directory={directory || undefined}
           {...(file.entry.kind === 'FOLDER' && location ? dragProps?.(
             { library: location.library, parentId: file.entry.id, parentName: file.entry.name },
             undefined, trail.map(folder => folder.id),
           ) : {})}>
+          <LibraryFileCheck file={file} checked={selected.has(file.entry.id)} disabled={pending} t={t} onSelect={onSelect} />
           <button type="button" className={css.libraryFileName}
             {...dragProps?.(undefined, file)}
             onClick={() => { onOpen(file) }}>

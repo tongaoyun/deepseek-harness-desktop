@@ -10,6 +10,7 @@ import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { productErrorMessage } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { useSearchText } from './useSearchText.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 
 type Source = 'recent' | 'mine' | 'shared'
@@ -61,17 +62,19 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
   }>>>({})
   const capture = useResultFocus(root, search)
   const directory = result?.directory ?? target
+  const { applied: appliedQuery, change: changeSearch, compositionProps } = useSearchText({ query, scope: directoryKey,
+    onQuery: (value) => { setQueries(current => ({ ...current, [source]: value })) }, onSettle: () => { setPage(1) } })
   const { pending, failure, leave, report, retry } = useLibraryListing<Result>({
-    identity: JSON.stringify([directoryKey, query]), page, onPage: setPage, capture,
+    identity: JSON.stringify([directoryKey, appliedQuery]), page, onPage: setPage, capture,
     read: async (signal) => {
       if (source === 'recent') {
-        const value = await listRecentFiles(request, page, query, signal)
+        const value = await listRecentFiles(request, page, appliedQuery, signal)
         return { totalPages: value.totalPages, rows: value.data.map(file => ({
           entry: file.entry, libraryName: file.libraryName, date: file.lastAccessedAt,
         })) }
       }
       if (source === 'shared' && !target) {
-        const value = await listLibraries(request, page, query, signal)
+        const value = await listLibraries(request, page, appliedQuery, signal)
         return { totalPages: value.totalPages, rows: value.data.filter(library => library.scope === 'TEAM').map(library => ({ library })) }
       }
       const known = target?.location.library ?? personal.current
@@ -79,7 +82,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
       signal.throwIfAborted()
       if (source === 'mine') personal.current = library
       const parentId = target?.location.parentId ?? null
-      const value = await listLibraryEntries(request, { libraryId: library.id, parentId, query, page }, signal)
+      const value = await listLibraryEntries(request, { libraryId: library.id, parentId, query: appliedQuery, page }, signal)
       return { totalPages: value.totalPages,
         directory: { location: { library, parentId }, trail: target?.trail ?? [] },
         rows: value.data.map(entry => ({ entry, libraryName: target?.trail.at(-1)?.name ?? library.name, date: entry.updatedAt })) }
@@ -120,10 +123,8 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
   }, [source])
   const searchFiles = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     if (locked) return
-    const value = event.target.value
-    setQueries(current => ({ ...current, [source]: value }))
-    setPage(1)
-  }, [locked, source])
+    changeSearch(event.target.value)
+  }, [changeSearch, locked])
   const openAncestor = useCallback((index: number) => {
     const folder = directory?.trail[index]
     if (locked || !directory || !folder) return
@@ -151,7 +152,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
         icon={<IconSearchOutlineRegular size={16} />} aria-label={t('librarySearch')} placeholder={t('librarySearch')}
         onBlur={saveSelection}
         onFocus={restoreSelection}
-        onChange={searchFiles} />
+        onChange={searchFiles} {...compositionProps} />
     </div>
     <nav className={css.libraryPickerPath} aria-label={t('libraryPath')}
       hidden={!directory?.trail.length && !(source === 'shared' && directory)}>
@@ -192,7 +193,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
               <td><time dateTime={date ?? undefined}>{date ? new Date(date).toLocaleDateString() : '—'}</time></td>
             </tr>
           })}
-          {result?.rows.length === 0 && <tr><td colSpan={3}><p className={css.libraryHomeEmpty}>{query ? t('libraryNoMatches') : emptyText}</p></td></tr>}
+          {result?.rows.length === 0 && <tr><td colSpan={3}><p className={css.libraryHomeEmpty}>{appliedQuery ? t('libraryNoMatches') : emptyText}</p></td></tr>}
         </tbody>
       </table>
     </div>

@@ -8,6 +8,8 @@ import { LibraryUpload } from '../src/client/LibraryUpload.tsx'
 import { LibraryDestination } from '../src/client/LibraryDestination.tsx'
 import { zh } from '../src/locales.ts'
 import { ProductError } from '@deepseek-harness/product/errors'
+import { LIBRARY_UPLOAD_LIMITS } from '@deepseek-harness/product/library'
+import { en } from '../src/locales.ts'
 
 const t = makeTranslate(zh, commonZh)
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '资料库', scope: 'PERSONAL' as const,
@@ -113,7 +115,8 @@ it('removes an invalid selection without closing the upload and preserves other 
   f.read.mockImplementation(async (method) => {
     if (method === 'library.files.upload.select') return ++selections === 1 ? [first, second] : [replacement]
     if (method === 'library.files.upload' && ++attempts === 1) throw new ProductError('LIBRARY_FILE_INVALID', 'Selected file changed', false)
-    if (method === 'library.files.upload' && attempts === 2) return uploading.promise
+    if (method === 'library.files.upload' && attempts === 2) throw new Error('upload offline')
+    if (method === 'library.files.upload' && attempts === 3) return uploading.promise
     return true
   })
   const choose = screen.getByRole('button', { name: zh.libraryChooseLocalFiles })
@@ -121,13 +124,16 @@ it('removes an invalid selection without closing the upload and preserves other 
   await screen.findByText(/第一份.md/)
   const upload = screen.getByRole('button', { name: zh.libraryUpload })
   fireEvent.click(upload)
-  const alert = await screen.findByRole('alert'), retained = screen.getByText(/第二份.md/)
-  expect(alert.textContent).toContain(zh.libraryFileInvalid)
+  await screen.findByText('2 项上传失败，原因见列表')
+  const alert = screen.getByRole('alert'), retained = screen.getByText(/第二份.md/)
+  expect(screen.getByText(/第一份.md/).textContent).toContain(zh.libraryFileInvalid)
+  expect(retained.textContent).toContain(zh.libraryUploadFailed)
   const remove = screen.getByRole('button', { name: `${zh.remove}: ${first.name}` })
   remove.focus(); fireEvent.click(remove)
   expect(screen.queryByText(/第一份.md/)).toBeNull()
   expect(screen.getByText(/第二份.md/)).toBe(retained)
   expect(screen.getByRole('alert')).toBe(alert)
+  expect(alert.textContent).toBe('1 项上传失败，原因见列表')
   expect(document.activeElement).toBe(choose)
   await waitFor(() => { expect(f.read.mock.calls).toContainEqual(['library.files.upload.discard', { selectionId: first.selectionId }]) })
   fireEvent.click(choose)
@@ -145,7 +151,8 @@ it('removes an invalid selection without closing the upload and preserves other 
   await act(async () => { uploading.resolve(true) })
   await waitFor(() => { expect(f.committed).toHaveBeenCalledOnce() })
   expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload').map(([, payload]) =>
-    (payload as { selectionId: string }).selectionId)).toEqual([first.selectionId, second.selectionId, replacement.selectionId])
+    (payload as { selectionId: string }).selectionId))
+    .toEqual([first.selectionId, second.selectionId, second.selectionId, replacement.selectionId])
   expect(f.closed).not.toHaveBeenCalled()
 })
 
@@ -282,7 +289,7 @@ it('retains an upload failure through additional selection failure and recovery 
   const upload = screen.getByRole('button', { name: zh.libraryUpload })
   fireEvent.click(upload)
   const uploadError = await screen.findByRole('alert')
-  expect(uploadError.textContent).toBe(zh.saveFailed)
+  expect(uploadError.textContent).toBe('1 项上传失败，原因见列表')
   fireEvent.click(choose)
   await waitFor(() => { expect(screen.getAllByRole('alert')).toHaveLength(2) })
   expect(screen.getAllByRole('alert')).toContain(uploadError)
@@ -379,13 +386,13 @@ it('uploads the selected root and empty subfolders, retaining folder keys throug
   upload.focus(); fireEvent.click(upload)
   const error = await screen.findByRole('alert')
   expect(f.committed).not.toHaveBeenCalled()
-  expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload')).toHaveLength(0)
+  expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload')).toHaveLength(1)
   const remaining = screen.getByText('整个项目/空目录')
   expect(document.activeElement).toBe(upload)
   fireEvent.click(upload); fireEvent.click(upload)
   await waitFor(() => { expect(f.committed).toHaveBeenCalledOnce() })
   expect(screen.getByRole('dialog', { name: zh.libraryUpload })).toBe(dialog)
-  expect(error.isConnected).toBe(true)
+  expect(error.isConnected).toBe(false)
   expect(remaining.isConnected).toBe(false)
   expect(document.activeElement).toBe(upload)
   const folders = f.read.mock.calls.filter(([method]) => method === 'library.folders.create')
@@ -465,4 +472,78 @@ it('lists skipped files with their reasons and reports progress inside the drop 
   await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('正在上传，已完成 1 / 2') })
   await act(async () => { uploads[1]!.resolve(true) })
   await waitFor(() => { expect(f.committed).toHaveBeenCalledOnce() })
+})
+
+it('continues past a failed file and retries it alone with its original key', async () => {
+  const f = fixture()
+  let fail = true
+  f.read.mockImplementation(async (method, payload) => {
+    if (method === 'library.files.upload.select') return [first, second]
+    if (method === 'library.files.upload' && fail && (payload as { selectionId: string }).selectionId === first.selectionId) throw new Error('offline')
+    return true
+  })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryChooseLocalFiles }))
+  await screen.findByText(/第一份.md/)
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryUpload }))
+  await waitFor(() => { expect(screen.queryByText(/第二份.md/)).toBeNull() })
+  expect(screen.getByText(/第一份.md/).textContent).toContain(zh.libraryUploadFailed)
+  expect(f.committed).not.toHaveBeenCalled()
+  fail = false
+  fireEvent.click(screen.getByRole('button', { name: `重试: ${first.name}` }))
+  await waitFor(() => { expect(f.committed).toHaveBeenCalledOnce() })
+  const writes = f.read.mock.calls.filter(([method]) => method === 'library.files.upload')
+  expect(writes).toHaveLength(3)
+  expect(writes[2]).toEqual(writes[0])
+})
+
+it('cancels a running upload, keeps unsent files and refreshes the list on close', async () => {
+  const f = fixture(), uploading = Promise.withResolvers<unknown>()
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.files.upload.select') return [first, second]
+    if (method === 'library.files.upload') return uploading.promise
+    return true
+  })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryChooseLocalFiles }))
+  await screen.findByText(/第一份.md/)
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryUpload }))
+  const cancel = await screen.findByRole('button', { name: zh.libraryUploadCancel })
+  cancel.focus(); fireEvent.click(cancel)
+  await waitFor(() => { expect(screen.queryByRole('progressbar')).toBeNull() })
+  expect(f.cancel).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText(/第一份.md/)).toBeTruthy()
+  expect(screen.getByText(/第二份.md/)).toBeTruthy()
+  expect(cancel.textContent).toBe(zh.close)
+  expect(document.activeElement).toBe(cancel)
+  expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload')).toHaveLength(1)
+  fireEvent.click(cancel)
+  expect(f.committed).toHaveBeenCalledOnce()
+})
+
+it('stops the batch when access to the library is denied', async () => {
+  const f = fixture()
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.files.upload.select') return [first, second]
+    if (method === 'library.files.upload') throw new ProductError('LIBRARY_ACCESS_DENIED', 'Denied', false)
+    return true
+  })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryChooseLocalFiles }))
+  await screen.findByText(/第一份.md/)
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryUpload }))
+  await screen.findByRole('alert')
+  expect(screen.getByText(/第一份.md/).textContent).toContain(zh.libraryAccessDenied)
+  expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload')).toHaveLength(1)
+})
+
+it.each([
+  ['LIBRARY_UPLOAD_TOO_MANY_FILES', 'libraryUploadTooManyFiles', LIBRARY_UPLOAD_LIMITS.files],
+  ['LIBRARY_UPLOAD_TOO_MANY_FOLDERS', 'libraryUploadTooManyFolders', LIBRARY_UPLOAD_LIMITS.folders],
+  ['LIBRARY_UPLOAD_TOO_DEEP', 'libraryUploadTooDeep', LIBRARY_UPLOAD_LIMITS.depth],
+  ['LIBRARY_UPLOAD_TOTAL_TOO_LARGE', 'libraryUploadTotalTooLarge', LIBRARY_UPLOAD_LIMITS.bytes / 1024 / 1024],
+] as const)('states the enforced limit for %s', async (code, key, limit) => {
+  const f = fixture()
+  f.read.mockRejectedValueOnce(new ProductError(code, 'Limit', false))
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryChooseLocalFolder }))
+  expect((await screen.findByRole('alert')).textContent).toBe(zh[key])
+  for (const copy of [zh[key], en[key]]) expect(copy).toContain(` ${limit} `)
 })

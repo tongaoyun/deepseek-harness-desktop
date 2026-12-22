@@ -13,6 +13,7 @@ import css from '../DeepSeekHarnessProduct.module.css'
 import { type LibraryText, type LibraryLocation, listLibraries, listLibraryEntries, readLibrary, useLibraryRequests } from './library-data.ts'
 import { useLibraryFolderOpening, useLibraryListing } from './useLibraryListing.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { useSearchText } from './useSearchText.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { LibraryLoading } from './LibraryLoading.tsx'
 import { LibraryPagination } from './LibraryPagination.tsx'
@@ -67,8 +68,12 @@ export function LibraryDirectoryPicker({
   useEffect(() => {
     onLocation?.(location)
   }, [location, onLocation])
+  const { applied: appliedQuery, change: changeSearch, compositionProps } = useSearchText({
+    query, scope: JSON.stringify([location?.library.id, location?.parentId]),
+    onQuery: location === undefined ? setLibraryQuery : setEntryQuery,
+    onSettle: () => { if (location === undefined) setLibraryPage(1); else setPage(1) } })
   const { pending, failure, leave, report, reload, retry } = useLibraryListing<Listing>({
-    identity: JSON.stringify([personalReady, location?.library.id, location?.parentId, query]),
+    identity: JSON.stringify([personalReady, location?.library.id, location?.parentId, appliedQuery]),
     page: location === undefined ? libraryPage : page,
     onPage: location === undefined ? setLibraryPage : setPage,
     capture,
@@ -82,7 +87,7 @@ export function LibraryDirectoryPicker({
         return undefined
       }
       if (location === undefined) {
-        const result = await listLibraries(request, libraryPage, query, signal)
+        const result = await listLibraries(request, libraryPage, appliedQuery, signal)
         return { totalPages: result.totalPages, libraries: result.data }
       }
       const [, result] = await Promise.all([
@@ -92,7 +97,7 @@ export function LibraryDirectoryPicker({
           setLocation(current => (current?.library.id === library.id ? { ...current, library } : current))
         }),
         listLibraryEntries(request,
-          { libraryId: location.library.id, parentId: location.parentId, page, size: 20, query, view: 'folders' }, signal),
+          { libraryId: location.library.id, parentId: location.parentId, page, size: 20, query: appliedQuery, view: 'folders' }, signal),
       ])
       return { totalPages: result.totalPages, entries: result.data }
     },
@@ -150,14 +155,8 @@ export function LibraryDirectoryPicker({
   const changeQuery = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     if (navigationLocked) return
     cancelOpening()
-    if (location === undefined) {
-      setLibraryQuery(event.target.value)
-      setLibraryPage(1)
-    } else {
-      setEntryQuery(event.target.value)
-      setPage(1)
-    }
-  }, [cancelOpening, location, navigationLocked])
+    changeSearch(event.target.value)
+  }, [cancelOpening, changeSearch, navigationLocked])
   const createFolder = useCallback(() => { if (!locked) setCreatingFolder(true) }, [locked])
   const retryRead = useCallback(() => {
     if (pending || locked) return
@@ -216,6 +215,7 @@ export function LibraryDirectoryPicker({
           aria-label={t('librarySearch')}
           placeholder={t('librarySearch')}
           onChange={changeQuery}
+          {...compositionProps}
         />
         {location?.library.canManage && <Button variant="outline" size="sm" aria-disabled={locked}
           onClick={createFolder}>{t('libraryNewFolder')}</Button>}

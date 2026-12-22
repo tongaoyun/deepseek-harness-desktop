@@ -84,3 +84,18 @@ it('requires a real employee identity and cancels status requests with the calle
     expect(signal?.aborted).toBe(true)
   } finally { await bridge.dispose() }
 })
+
+it('lists the signed-in employee submissions page by page', async () => {
+  const paths: string[] = []
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', sessionToken: 'secret',
+    initialSession: { authenticated: true, employeeId: 'alice' }, fetch: async (url) => {
+      const request = new URL(url instanceof Request ? url.url : url)
+      paths.push(request.pathname + request.search)
+      return Response.json({ success: true, data: [], pageIndex: 2, pageSize: 20, totalCount: 21, totalPages: 2 })
+    } })
+  try {
+    expect(await bridge.invoke('content.submissions.list', { page: 2 })).toMatchObject({ pageIndex: 2, totalPages: 2 })
+    expect(paths).toContain('/api/v1/company-content/submissions?page=2&size=20')
+    await expect(bridge.invoke('content.submissions.list', { page: 1, employeeId: 'bob' })).rejects.toThrow()
+  } finally { await bridge.dispose() }
+})

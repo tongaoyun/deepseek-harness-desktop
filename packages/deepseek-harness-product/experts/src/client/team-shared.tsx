@@ -4,6 +4,7 @@ import { agencyText, type AgencyKey } from './locales.ts'
 import type { TeamLocale } from './team-locale.ts'
 import { LibraryConfirm } from './library-ui.tsx'
 import React from 'react'
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ExpertSummary } from '../expert-contract.ts'
 import { findTeamMember, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts'
 import type { ExpertClientState } from './client-state.ts'
@@ -65,11 +66,28 @@ export function MemberList({ team, experts }: {
         <Avatar expert={expert} size={40}/>
         <span>
           <strong>{expert ? localizedExpertName(expert, locale) : t('team.memberUnavailable')}</strong>
+          {memberIsOutdated(team, experts, member) && <Tag>{t('team.memberNewer')}</Tag>}
           <small>{member.duty}</small>
         </span>
       </li>)
     })}
   </ul>)
+}
+/** Compare a personal team's pinned member with the current expert; marketplace teams are updated by publication. */
+function memberIsOutdated(
+  team: Pick<ExpertTeam, 'company' | 'members'>, experts: readonly ExpertSummary[], member: ExpertTeam['members'][number],
+): boolean {
+  const current = findTeamMember(team, experts, member.expertSlug)?.packageVersion
+  return !team.company && current !== undefined && member.expertVersion !== undefined && current !== member.expertVersion
+}
+
+/** Report experts changed since the team was saved; the team keeps running its saved versions.
+ * @param team Saved team.
+ * @param experts Current expert directory.
+ * @returns Whether saving the team again would pin newer member versions.
+ */
+export function teamHasNewerMembers(team: ExpertTeam, experts: readonly ExpertSummary[]): boolean {
+  return teamHasPinnedMembers(team) && team.members.some(member => memberIsOutdated(team, experts, member))
 }
 export const teamIssue = (team: ExpertTeam, experts: readonly ExpertSummary[], enabled: readonly string[]): AgencyKey | undefined => {
   if (team.members.some(member => !findTeamMember(team, experts, member.expertSlug)))

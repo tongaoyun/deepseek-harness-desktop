@@ -8,7 +8,7 @@ it('submits one self-contained team through the authenticated product bridge and
   const files = { 'teams/orders.json': Buffer.from(document).toString('base64') }
   expect(companyContentRelease({ version: '1.0.0', files, sha256: contentDigest(files) }).files).toEqual(files)
   const request = vi.fn(async () => ({ status: 'SUBMITTED' }))
-  const api = { request }
+  const api = { request, list: vi.fn() } as never
   const signal = new AbortController().signal
   await invokeContentSubmission('content.submissions.submit', { resourceKey: 'teams/orders', files }, api, signal)
   expect(request).toHaveBeenCalledWith('/api/v1/company-content/submissions', expect.objectContaining({ method: 'POST', signal }))

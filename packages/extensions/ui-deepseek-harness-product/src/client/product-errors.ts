@@ -35,6 +35,45 @@ const messageKeys: Readonly<Record<string, DeepSeekHarnessProductKey>> = {
   LIBRARY_NOT_EMPTY: 'libraryNotEmpty',
   LIBRARY_FILE_INVALID: 'libraryFileInvalid',
   LIBRARY_SELECTION_CONFLICT: 'librarySelectionConflict',
+  LIBRARY_UPLOAD_TOO_MANY_FILES: 'libraryUploadTooManyFiles',
+  LIBRARY_UPLOAD_TOO_MANY_FOLDERS: 'libraryUploadTooManyFolders',
+  LIBRARY_UPLOAD_TOO_DEEP: 'libraryUploadTooDeep',
+  LIBRARY_UPLOAD_TOTAL_TOO_LARGE: 'libraryUploadTotalTooLarge',
+  LIBRARY_PREVIEW_TOO_LARGE: 'libraryPreviewTooLarge',
+  LIBRARY_PREVIEW_INVALID: 'libraryPreviewInvalid',
+  LIBRARY_PREVIEW_UNAVAILABLE: 'libraryPreviewUnavailable',
+  LIBRARY_OFFICE_PREVIEW_UNAVAILABLE: 'libraryPreviewUnavailable',
+  LIBRARY_PREVIEW_BUSY: 'libraryPreviewBusy',
+  LIBRARY_PREVIEW_TIMEOUT: 'extensionRequestTimeout',
+  LIBRARY_PREVIEW_EXPIRED: 'libraryPreviewExpired',
+  LIBRARY_DOWNLOAD_DIRECTORY_EXPIRED: 'libraryDownloadDirectoryExpired',
+}
+
+/** Limits and conditions the message states completely; a diagnostic code would add nothing. */
+const plainCodes: ReadonlySet<string> = new Set([
+  'EMPLOYEE_UNAUTHORIZED', 'PRODUCT_HOST_IDENTITY_CHANGED', 'LIBRARY_UPLOAD_TOO_MANY_FILES', 'LIBRARY_UPLOAD_TOO_MANY_FOLDERS',
+  'LIBRARY_UPLOAD_TOO_DEEP', 'LIBRARY_UPLOAD_TOTAL_TOO_LARGE', 'LIBRARY_PREVIEW_TOO_LARGE',
+])
+
+const batchFailures: ReadonlySet<string> = new Set([
+  'EMPLOYEE_UNAUTHORIZED', 'PRODUCT_HOST_IDENTITY_CHANGED', 'LIBRARY_ACCESS_DENIED', 'LIBRARY_ACCESS_REVOKED',
+  'LIBRARY_MANAGEMENT_FORBIDDEN', 'LIBRARY_DOWNLOAD_DIRECTORY_EXPIRED',
+])
+
+/** Whether a failure applies to every remaining item, so a batch stops instead of repeating it.
+ * @param error - Failure of one item.
+ * @returns True for lost sign-in, permission or destination.
+ */
+export function stopsBatch(error: unknown): boolean {
+  return batchFailures.has(productFailure(error).code)
+}
+
+/** Whether reading the same file again can only fail the same way.
+ * @param error - Preview failure returned by product transport.
+ * @returns True for files over the preview limit or with invalid content.
+ */
+export function isPermanentPreviewFailure(error: unknown): boolean {
+  return ['LIBRARY_PREVIEW_TOO_LARGE', 'LIBRARY_PREVIEW_INVALID'].includes(productFailure(error).code)
 }
 
 /** Format recognized public failures without displaying remote exception text.
@@ -48,6 +87,6 @@ export function productErrorMessage(error: unknown, t: (key: DeepSeekHarnessProd
   const failure = productFailure(error)
   const key = Object.hasOwn(messageKeys, failure.code) ? messageKeys[failure.code] : undefined
   const message = key === undefined ? t(fallback) : t(key)
-  if (failure.code === 'EMPLOYEE_UNAUTHORIZED' || failure.code === 'PRODUCT_HOST_IDENTITY_CHANGED') return message
+  if (plainCodes.has(failure.code)) return message
   return `${message}${key === undefined ? '' : ` (${failure.code})`}`
 }

@@ -1363,7 +1363,8 @@ it('keeps team toggle progress local and retains controls through failure and re
   expect(value.setTeamEnabled).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('alert').textContent).toContain('Settings offline')
   await act(async () => { retried.resolve({ ok: true, value: { ...snapshot, enabledTeams: [], revision: 2 } }) })
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(failureAlerts()).toEqual([])
+  expect(toastText()).toContain('成员专家保持启用')
   expect(document.activeElement).toBe(toggle)
   expect(screen.getAllByRole('switch')).toEqual([toggle, neighbor])
   expect([search.value, search.selectionStart, search.selectionEnd]).toEqual(['team', 1, 3])
@@ -1403,4 +1404,40 @@ it.each(['error', 'close'] as const)('retains team detail controls and recovers 
   expect(screen.getByRole('textbox', { name: 'Coordinator prompt text' })).toBe(prompt)
   expect([prompt.selectionStart, prompt.selectionEnd]).toEqual([1, 6])
   expect(props.onSelect).not.toHaveBeenCalled()
+})
+
+it('marks a personal team whose members changed after it was saved', async () => {
+  const value = fixture()
+  const pin = (version: string) => ({ expertVersion: version, expertSha256: 'a'.repeat(64) })
+  const mine = { ...team, company: undefined, members: team.members.map(member => ({ ...member, ...pin('0.0.0-old') })) }
+  const market = { ...mine, id: 'market-team', name: 'Market team', company: true as const }
+  const snapshot = { ...original, teams: [mine, market] }
+  const catalog = value.cache.catalog.getSnapshot()
+  const experts = catalog.experts.map((expert, index) => ({ ...expert, packageVersion: index === 0 ? '0.0.0-new' : '0.0.0-old' }))
+  value.getCatalog.mockResolvedValue({ ok: true, value: { experts, enabled: original.enabledExperts, revision: 2 } })
+  value.getTeams.mockResolvedValue({ ok: true, value: snapshot })
+  const view = render(<TeamsPanel {...value} />)
+  onTestFinished(() => { view.unmount(); value.cache.catalog.dispose(); value.cache.teams.dispose() })
+  await act(async () => { await value.cache.catalog.refresh(); await value.cache.teams.refresh() })
+  expect(screen.getAllByText('成员有新版本')).toHaveLength(1)
+  const card = screen.getByRole('article', { name: mine.name })
+  fireEvent.click(within(card).getByRole('button', { name: '查看' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getAllByText('有新版本')).toHaveLength(1)
+  expect(dialog.textContent).toContain('团队仍使用保存时的成员版本')
+})
+
+it.each(['panel', 'menu'] as const)('shows no failure when the user declines to replace the draft from the %s', async (surface) => {
+  const value = fixture()
+  const select = vi.fn(async () => 'cancelled' as const), selected = vi.fn()
+  const view = render(surface === 'panel' ? <TeamsPanel {...value} prepareSelect={() => select} />
+    : <TeamMenu {...value} prepareSelect={() => select} onSelected={selected} />)
+  onTestFinished(() => { view.unmount(); value.cache.catalog.dispose(); value.cache.teams.dispose() })
+  await act(async () => { await value.cache.teams.refresh() })
+  const button = surface === 'panel' ? screen.getByRole('button', { name: '使用' }) : screen.getByRole('button', { name: /^Original team/ })
+  await act(async () => { fireEvent.click(button) })
+  expect(select).toHaveBeenCalledOnce()
+  expect(failureAlerts()).toEqual([])
+  expect(selected).not.toHaveBeenCalled()
+  expect(button.getAttribute('aria-disabled')).not.toBe('true')
 })

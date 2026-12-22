@@ -165,10 +165,24 @@ it('accepts empty folders, reports unusable files and rejects oversized trees wi
     ['empty/link.md', 'NOT_FILE'], ['empty/空白.md', 'EMPTY'], ['empty/过大.bin', 'TOO_LARGE']].sort())
   for (const item of mixed) if (item.kind !== 'SKIPPED') await f.invoke('library.files.upload.discard', { selectionId: item.selectionId })
   for (let i = 0; i <= LIBRARY_UPLOAD_LIMITS.files; i++) await writeFile(join(empty, `${i}.md`), 'x')
-  await expect(f.invoke('library.files.upload.select', { paths: [empty] })).rejects.toMatchObject({ code: 'LIBRARY_FILE_INVALID' })
+  await expect(f.invoke('library.files.upload.select', { paths: [empty] })).rejects.toMatchObject({ code: 'LIBRARY_UPLOAD_TOO_MANY_FILES' })
+  await expect(f.invoke('library.files.upload.select', { paths: Array.from({ length: LIBRARY_UPLOAD_LIMITS.files + 1 }, () => f.path) }))
+    .rejects.toMatchObject({ code: 'LIBRARY_UPLOAD_TOO_MANY_FILES' })
   await expect(f.invoke('library.files.upload.select', { paths: ['relative.md'] })).rejects.toThrow()
   await expect(f.invoke('library.files.upload.select', { paths: [f.path] }))
     .resolves.toEqual([expect.objectContaining({ name: '中文资料.md' })])
+})
+
+it('names the folder count, depth or total size limit that a selection exceeds', async () => {
+  const f = await fixture()
+  const wide = join(f.directory, 'wide'), deep = join(f.directory, 'deep'), large = join(f.directory, 'large')
+  for (let i = 0; i < LIBRARY_UPLOAD_LIMITS.folders; i++) await mkdir(join(wide, String(i)), { recursive: true })
+  await mkdir(join(deep, ...Array.from({ length: LIBRARY_UPLOAD_LIMITS.depth }, () => 'n')), { recursive: true })
+  await mkdir(large)
+  for (const name of ['1', '2', '3']) await writeFile(join(large, name), Buffer.alloc(1000))
+  for (const [path, code] of [[wide, 'LIBRARY_UPLOAD_TOO_MANY_FOLDERS'], [deep, 'LIBRARY_UPLOAD_TOO_DEEP'],
+    [large, 'LIBRARY_UPLOAD_TOTAL_TOO_LARGE']] as const)
+    await expect(f.invoke('library.files.upload.select', { paths: [path] })).rejects.toMatchObject({ code })
 })
 
 it('selects more than twenty files and deduplicates overlapping folder roots without flattening them', async () => {

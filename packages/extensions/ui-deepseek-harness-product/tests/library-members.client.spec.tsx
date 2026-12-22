@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { Library } from '@deepseek-harness/product/library'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { LibraryMembers } from '../src/client/LibraryMembers.tsx'
+import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
 const t = makeTranslate(zh, commonZh)
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '团队', scope: 'TEAM',
@@ -17,6 +18,10 @@ function page(data: readonly unknown[]) {
   return { data, pageIndex: 1, pageSize: 20, totalCount: data.length, totalPages: data.length ? 1 : 0 }
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+function confirmRemoval() {
+  const dialog = screen.getByRole('dialog', { name: zh.libraryMemberRemoveTitle })
+  fireEvent.click(within(dialog).getByRole('button', { name: zh.libraryMemberRemove }))
+}
 function fixture(meta: Library = library) {
   const read = vi.fn(async (method: string, _payload?: unknown): Promise<unknown> => {
     if (method === 'library.get') return meta
@@ -53,6 +58,7 @@ it.each([
     return page([{ id: 'bob', name: 'Bob' }])
   })
   search.focus(); fireEvent.change(search, { target: { value: 'Bob' } }); search.setSelectionRange(0, 2)
+  await settleSearch()
   await act(async () => { metadata.resolve(next) })
   if (fail) await screen.findByRole('alert')
   else await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.members.list', expect.objectContaining({
@@ -87,6 +93,7 @@ it('keeps controls and focus through failed and retried reads, and recovers focu
   const search=screen.getByRole<HTMLInputElement>('searchbox')
   expect(document.activeElement).toBe(search)
   search.focus(); fireEvent.change(search,{ target:{ value:'Bob' } }); search.setSelectionRange(0,2)
+  await settleSearch()
   await waitFor(()=>{expect(f.read).toHaveBeenCalledWith('library.members.list',expect.objectContaining({ query:'' }))})
   expect(screen.getByRole('button',{ name:`${zh.libraryMemberRole}: Bob` })).toBe(role)
   expect(document.activeElement).toBe(search); expect(search.selectionEnd).toBe(2)
@@ -98,7 +105,9 @@ it('keeps controls and focus through failed and retried reads, and recovers focu
     return page([alice])
   })
   const remove=screen.getByRole('button',{ name:`${zh.libraryMemberRemove}: Bob` })
-  remove.focus(); fireEvent.click(remove); fireEvent.click(remove)
+  remove.focus(); fireEvent.click(remove)
+  expect(f.read.mock.calls.some(([method])=>method==='library.members.remove')).toBe(false)
+  confirmRemoval(); fireEvent.click(remove)
   expect(f.read.mock.calls.filter(([method])=>method==='library.members.remove')).toHaveLength(1)
   await act(async()=>{ gate.resolve({ ...library,version:2 }) })
   await waitFor(()=>{ expect(screen.queryByRole('button',{ name:`${zh.libraryMemberRole}: Bob` })).toBeNull() })
@@ -126,7 +135,7 @@ it.each([
     if (method === 'library.members.list') return page([alice])
     return [{ id: 'sales', name: '销售部' }]
   })
-  remove.focus(); fireEvent.click(remove)
+  remove.focus(); fireEvent.click(remove); confirmRemoval()
   if (action === 'retry') {
     await screen.findByRole('alert')
     expect(document.activeElement).toBe(remove)
@@ -154,7 +163,7 @@ it.each(['libraryDepartment', 'libraryCompany'] as const)('keeps user-moved focu
     if (method === 'library.members.list') return page([alice])
     return [{ id: 'sales', name: '销售部' }]
   })
-  remove.focus(); fireEvent.click(remove)
+  remove.focus(); fireEvent.click(remove); confirmRemoval()
   const close = screen.getAllByRole('button', { name: commonZh.close }).at(-1)!
   close.focus()
   await act(async () => { gate.resolve({ ...library, version: 2 }) })
@@ -240,6 +249,7 @@ it.each(['invite', 'remove', 'transfer'] as const)('locks a conflicted %s until 
     return page([{ id: 'bob', name: 'Bob' }])
   })
   fireEvent.click(submit)
+  if (action === 'remove') confirmRemoval()
   await screen.findByRole('alert')
   fireEvent.click(submit)
   expect(f.read.mock.calls.filter(([name]) => name === method)).toHaveLength(1)
@@ -268,6 +278,7 @@ it.each(['invite', 'remove', 'transfer'] as const)('locks a conflicted %s until 
     return page([{ id: 'bob', name: 'Bob' }])
   })
   fireEvent.click(submit)
+  if (action === 'remove') confirmRemoval()
   await waitFor(() => { expect(f.changed).toHaveBeenCalledOnce() })
   expect(f.read.mock.calls.filter(([name]) => name === method).at(-1)?.[1]).toMatchObject({ version: 3 })
 })
@@ -344,6 +355,7 @@ it.each(['invite', 'access', 'remove'] as const)('keeps $action progress local a
   await waitFor(() => { expect(access.getAttribute('aria-disabled')).toBe('false') })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   fireEvent.change(search, { target: { value: 'Bob' } }); search.setSelectionRange(0, 2)
+  await settleSearch()
   await waitFor(() => { expect(access.getAttribute('aria-disabled')).toBe('false') })
   const candidate = screen.getByRole('button', { name: 'Bob' })
   fireEvent.click(candidate)
@@ -366,6 +378,7 @@ it.each(['invite', 'access', 'remove'] as const)('keeps $action progress local a
   })
   const start = () => {
     trigger.focus(); fireEvent.click(trigger)
+    if (action === 'remove') confirmRemoval()
     if (action === 'access') fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryEditor }))
   }
   for (const outcome of ['failure', 'success'] as const) {
@@ -464,6 +477,7 @@ it('retains the chosen person and native access menu through failed search and r
     return gate.promise
   })
   search.focus(); fireEvent.change(search, { target: { value: 'missing' } }); search.setSelectionRange(1, 4)
+  await settleSearch()
   expect(screen.getByRole('button', { name: 'Bob' })).toBe(candidate)
   expect(candidate.getAttribute('aria-pressed')).toBe('true')
   await act(async () => { gate.reject(new Error('search failed')) })
@@ -573,4 +587,17 @@ it.each(['error', 'close'] as const)('recovers removed member feedback focus wit
   expect([search.value, search.selectionStart, search.selectionEnd, search.selectionDirection]).toEqual(['Bob', 1, 2, 'backward'])
   expect(screen.getByRole('button', { name: 'Bob' })).toBe(candidate)
   expect(f.changed).not.toHaveBeenCalled()
+})
+
+it('keeps a member when removal is not confirmed', async () => {
+  const f = fixture()
+  const remove = await screen.findByRole('button', { name: `${zh.libraryMemberRemove}: Bob` })
+  await waitFor(() => { expect(remove.getAttribute('aria-disabled')).toBe('false') })
+  remove.focus(); fireEvent.click(remove)
+  const dialog = screen.getByRole('dialog', { name: zh.libraryMemberRemoveTitle })
+  expect(dialog.textContent).toContain('确定移除“Bob”吗？')
+  fireEvent.click(within(dialog).getByRole('button', { name: commonZh.cancel }))
+  expect(screen.queryByRole('dialog', { name: zh.libraryMemberRemoveTitle })).toBeNull()
+  expect(document.activeElement).toBe(remove)
+  expect(f.read.mock.calls.some(([method]) => method === 'library.members.remove')).toBe(false)
 })

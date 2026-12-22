@@ -38,13 +38,17 @@ import { isAborted } from './abort.ts'
 import { useEventHandler } from './use-event-handler.ts'
 import css from './Experts.module.css'
 
+/** Detail read started by one card action. */
+interface DetailRead { readonly kind: 'view' | 'edit'; readonly slug: string }
+
 type SavingAction = { kind: 'toggle' | 'use' | 'delete'; slug: string } | { kind: 'bulk' }
 
 /** One expert in the library list. */
-function ExpertCard({ expert, enabled, saving, locale, t, moreItems, onToggle, onUse, onView }: {
+function ExpertCard({ expert, enabled, saving, reading, locale, t, moreItems, onToggle, onUse, onView }: {
   readonly expert: ExpertView
   readonly enabled: ReadonlySet<string>
   readonly saving: SavingAction | null
+  readonly reading: DetailRead | null
   readonly locale: 'zh' | 'en'
   readonly t: PropsLocale<'agency'>['t']
   readonly moreItems: (expert: ExpertView) => React.ComponentProps<typeof LibraryMoreMenu>['items']
@@ -64,6 +68,7 @@ function ExpertCard({ expert, enabled, saving, locale, t, moreItems, onToggle, o
     enabled={enabled.has(expert.slug)} disabled={expert.conflict === true} locked={saving !== null} pending={isSaving('toggle')}
     enabledLabel={t('settings.enabled')} disabledLabel={t('settings.disabled')} toggle={onToggle}
     useLabel={t('expert.use')} using={isSaving('use')} onUse={onUse} viewLabel={t('settings.viewPrompt')} onView={onView}
+    viewing={reading?.kind === 'view' && reading.slug === expert.slug}
     moreLabel={`${t('settings.more')}: ${name}`} moreItems={moreItems(expert)} />
 }
 
@@ -144,7 +149,8 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   const [status, setStatus] = React.useState('')
   const [details, setDetails] = React.useState<{ readonly expert: ExpertView; readonly prompt: string } | null>(null)
   const detailRequest = React.useRef<AbortController | null>(null)
-  const cancelDetail = React.useCallback(() => { detailRequest.current?.abort(); detailRequest.current = null }, [])
+  const [reading, setReading] = React.useState<DetailRead | null>(null)
+  const cancelDetail = React.useCallback(() => { detailRequest.current?.abort(); detailRequest.current = null; setReading(null) }, [])
   React.useEffect(() => cancelDetail, [props.remote, props.cache, props.source, props.active, cancelDetail])
   const lifetime = React.useRef<AbortController | undefined>(undefined)
   React.useEffect(() => {
@@ -195,14 +201,16 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   }
   const openEditor = (expert?: ExpertView): void => {
     const current = fresh()
-    if (current === null || isSaving || detailRequest.current) return
+    if (current === null || isSaving) return
     if (expert === undefined) { setEditor({ enabled: false, revision: current.revision, importOnly: true }); return }
     const revision = current.revision
     const enabled = current.enabled.has(expert.slug)
+    const target = { kind: 'edit', slug: expert.slug } as const
     if (expert.custom) {
-      readDetail(signal => props.remote.getCustomExpert(expert.slug, signal), (expert) => { setEditor({ expert, enabled, revision }) })
+      readDetail(target, signal => props.remote.getCustomExpert(expert.slug, signal),
+        (expert) => { setEditor({ expert, enabled, revision }) })
     } else {
-      readDetail(signal => props.remote.importExpert(expert.slug, signal), (value) => {
+      readDetail(target, signal => props.remote.importExpert(expert.slug, signal), (value) => {
         const original = localizedExpertName(expert, props.getActive())
         const suffix = ` ${props.getActive() === 'zh' ? '副本' : 'copy'}`
         const name = customCopyName(original, suffix, current.experts.flatMap(item => [item.name, item.nameEn]))
@@ -314,10 +322,15 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     })
   }
 
-  const readDetail = <T,>(read: (signal: AbortSignal) => Promise<RemoteResult<T>>, accept: (value: T) => void): void => {
-    if (detailRequest.current || props.active === false) return
+  /** Show progress on the card that asked; asking for another card replaces the read. */
+  const readDetail = <T,>(
+    target: DetailRead, read: (signal: AbortSignal) => Promise<RemoteResult<T>>, accept: (value: T) => void,
+  ): void => {
+    if (props.active === false || deepEqualJson(reading, target)) return
+    cancelDetail()
     const controller = new AbortController()
     detailRequest.current = controller
+    setReading(target)
     void read(controller.signal).then((result) => {
       controller.signal.throwIfAborted()
       if (!result.ok) throw result.error
@@ -325,7 +338,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       setError(null)
     }).catch((err: unknown) => {
       if (!controller.signal.aborted) setError({ failure: err })
-    }).finally(() => { if (detailRequest.current === controller) detailRequest.current = null })
+    }).finally(() => { if (detailRequest.current === controller) { detailRequest.current = null; setReading(null) } })
   }
 
   const reload = useEventHandler((): void => {
@@ -375,7 +388,8 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   const toggleExpert = useEventHandler((expert: ExpertView) => { change(expert, 'toggle') })
   const selectExpert = useEventHandler((expert: ExpertView) => { change(expert, 'use') })
   const viewExpert = useEventHandler((expert: ExpertView) => {
-    readDetail(signal => props.remote.getPrompt(expert.slug, expert.division, signal), ({ prompt }) => { setDetails({ expert, prompt }) })
+    readDetail({ kind: 'view', slug: expert.slug },
+      signal => props.remote.getPrompt(expert.slug, expert.division, signal), ({ prompt }) => { setDetails({ expert, prompt }) })
   })
   const createExpert = useEventHandler(() => { props.startCreation?.('expert') })
   const clearNotice = useEventHandler(() => { setNotice(null) })
@@ -407,11 +421,12 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   }
   const cardItems = (expert: ExpertView) => {
     const { submitContent } = props
+    const pending = reading?.kind === 'edit' && reading.slug === expert.slug
     if (!expert.custom) return [
-      { id: 'copy', label: t('custom.copy'), icon: <IconCopyOutlineMedium size={16} />, onSelect: () => { openEditor(expert) } },
+      { id: 'copy', label: t('custom.copy'), icon: <IconCopyOutlineMedium size={16} />, pending, onSelect: () => { openEditor(expert) } },
     ]
     return [
-      { id: 'edit', label: t('custom.edit'), icon: <IconEditOutlineMedium size={16} />, onSelect: () => { openEditor(expert) } },
+      { id: 'edit', label: t('custom.edit'), icon: <IconEditOutlineMedium size={16} />, pending, onSelect: () => { openEditor(expert) } },
       ...(submitContent ? [{ id: 'submit-company', label: t('custom.submitCompany'), icon: <IconSendOutlineMedium size={16} />, onSelect: () => {
         submitContent({ name: localizedExpertName(expert, locale), prepare: async (signal) => {
           signal.throwIfAborted()
@@ -433,7 +448,8 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       <StateDot state="ongoing" size={14} className="product-read-indicator" />
     </div>
     if (filtered.length > 0) return <ExpertCardWindow items={filtered} card={{
-      enabled, saving: savingAction, locale, t, moreItems: cardItems, onToggle: toggleExpert, onUse: selectExpert, onView: viewExpert,
+      enabled, saving: savingAction, reading, locale, t, moreItems: cardItems,
+      onToggle: toggleExpert, onUse: selectExpert, onView: viewExpert,
     }} />
     if (hasFilter) return <LibraryEmpty title={t('settings.empty')} resetLabel={t('settings.empty.reset')} onReset={resetFilters} />
     return source === 'custom'
@@ -487,6 +503,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
 export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof ExpertCardsSettings>, 'source' | 'onSourceChange' | 'active'> & {
   useExpertCatalog: SnapshotSelectorHook<CatalogState>
   useExpertTeams: SnapshotSelectorHook<TeamSnapshot | null>
+  openSubmissions?: (() => void) | undefined
   prepareTeamSelection: NonNullable<React.ComponentProps<typeof TeamsPanel>['prepareSelect']>
 }) {
   const { t } = props
@@ -518,7 +535,9 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
     <header className="product-capability-header"><div className="product-capability-heading">
       <h1 className="product-capability-title">{t('settings.title')}</h1>
       <p className="product-capability-description">{t('settings.market.hint')}</p>
-    </div></header>
+    </div>
+    {props.openSubmissions && <Button variant="outline" onClick={props.openSubmissions}>{t('settings.submissions')}</Button>}
+    </header>
     {creationError && <p className={css.error} role="alert">{creationError}</p>}
     <div>
       <div className={css.navigation}>

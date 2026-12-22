@@ -7,6 +7,7 @@ import { productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryText } from './library-data.ts'
 import { readLibrary, useLibraryRequests } from './library-data.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { useSearchText } from './useSearchText.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
@@ -55,7 +56,11 @@ function MemberActions({ member, role, locked, mutation, t, write }: {
   const changeRole = useCallback((value: 'EDITOR' | 'VIEWER') => {
     void write('library.members.save', { subjectType, subjectId, role: value }, { kind: 'access', subjectType, subjectId })
   }, [subjectId, subjectType, write])
+  const [confirming, setConfirming] = useState(false)
+  const requestRemoval = useCallback(() => { if (!locked) setConfirming(true) }, [locked])
+  const cancelRemoval = useCallback(() => { setConfirming(false) }, [])
   const remove = useCallback(() => {
+    setConfirming(false)
     void write('library.members.remove', { subjectType, subjectId }, { kind: 'remove', subjectType, subjectId })
   }, [subjectId, subjectType, write])
   const active = mutation && 'subjectType' in mutation && mutation.subjectType === subjectType && mutation.subjectId === subjectId
@@ -63,7 +68,15 @@ function MemberActions({ member, role, locked, mutation, t, write }: {
     <MemberAccess value={role} label={`${t('libraryMemberRole')}: ${member.name}`} locked={locked} t={t}
       pending={Boolean(active && mutation.kind === 'access')} onChange={changeRole} />
     <Button variant="ghost" size="sm" aria-label={`${t('libraryMemberRemove')}: ${member.name}`} aria-disabled={locked}
-      aria-busy={Boolean(active && mutation.kind === 'remove')} onClick={remove}>{t('libraryMemberRemove')}</Button>
+      aria-busy={Boolean(active && mutation.kind === 'remove')} onClick={requestRemoval}>{t('libraryMemberRemove')}</Button>
+    {confirming && <Modal open title={t('libraryMemberRemoveTitle')} closeLabel={t('close')} onClose={cancelRemoval}
+      className={`${css.detailModal} ${css.libraryModal} ${css.libraryDialog}`} contentClassName={css.detailModalContent as string}
+      footer={<>
+        <Button variant="outline" onClick={cancelRemoval}>{t('cancel')}</Button>
+        <Button variant="primary" onClick={remove}>{t('libraryMemberRemove')}</Button>
+      </>}>
+      <p>{t('libraryMemberRemoveConfirm').replace('{name}', member.name)}</p>
+    </Modal>}
   </>
 }
 
@@ -109,6 +122,12 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
   })
   const capture = useCallback(() => { area.current = root.current?.closest<HTMLElement>('[role="dialog"]') ?? null; captureResult() }, [captureResult])
   const owner = current.role === 'OWNER'
+  const { applied: appliedQuery, change: changeSearch, compositionProps } = useSearchText({
+    query, scope: `${mode}/${type}`, onQuery: setQuery, onSettle: () => {
+      setPending(true)
+      if (!owner && mode === 'members') setPage(1)
+      else setCandidatePage(1)
+    } })
   useEffect(() => () => { writing.current?.abort() }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -121,7 +140,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
       if (meta.role !== 'OWNER' && mode !== 'members') { setMode('members'); return }
       if (mode === 'members') {
         const value = await request('library.members.list', {
-          libraryId: library.id, query: meta.role === 'OWNER' ? '' : query, page, size: 20,
+          libraryId: library.id, query: meta.role === 'OWNER' ? '' : appliedQuery, page, size: 20,
         }, controller.signal)
         controller.signal.throwIfAborted()
         const result = LibraryMemberPageSchema.parse(value)
@@ -131,7 +150,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
       if (meta.role === 'OWNER' && (type !== 'COMPANY' || mode === 'transfer')) {
         const value = await request(type === 'DEPARTMENT' && mode !== 'transfer'
           ? 'library.memberOptions.departments' : 'library.memberOptions.employees',
-        type === 'DEPARTMENT' && mode !== 'transfer' ? {} : { query, page: candidatePage, size: 20 }, controller.signal)
+        type === 'DEPARTMENT' && mode !== 'transfer' ? {} : { query: appliedQuery, page: candidatePage, size: 20 }, controller.signal)
         controller.signal.throwIfAborted()
         const result = type === 'DEPARTMENT' && mode !== 'transfer' ? { data: z.array(LibraryCandidateSchema).parse(value), totalPages: 1 }
           : LibraryCandidatePageSchema.parse(value)
@@ -144,7 +163,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
     void read().catch((error: unknown) => { if (!controller.signal.aborted) setReadError(error) })
       .finally(() => { if (reading.current === controller) reading.current = undefined; if (!controller.signal.aborted) setPending(false) })
     return () => { controller.abort(); if (reading.current === controller) reading.current = undefined }
-  }, [request, library.id, mode, query, page, revision, type, candidatePage, capture, onConfirmed])
+  }, [request, library.id, mode, appliedQuery, page, revision, type, candidatePage, capture, onConfirmed])
   const changeMode = useCallback((next: typeof mode) => {
     if (writing.current) return
     capture(); setPending(true); setMode(next); setSelected(undefined); setType('EMPLOYEE'); setCandidates(undefined); setCandidatePages(0)
@@ -185,12 +204,9 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
     capture(); setPending(true); setType(value); setSelected(undefined); setCandidates(undefined); setCandidatePages(0)
     setQuery(''); setCandidatePage(1); setReadError(undefined)
   }, [capture, type])
-  const searchMembers = useCallback((event: ChangeEvent<HTMLInputElement>) => { if (!writing.current) {
-    setPending(true)
-    setQuery(event.target.value)
-    if (!owner && mode === 'members') setPage(1)
-    else setCandidatePage(1)
-  } }, [mode, owner])
+  const searchMembers = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    if (!writing.current) changeSearch(event.target.value)
+  }, [changeSearch])
   const selectCandidate = useCallback((item: z.infer<typeof LibraryCandidateSchema>) => {
     if (!writing.current && !reading.current && !pending && readError === undefined) setSelected(item)
   }, [pending, readError])
@@ -240,7 +256,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
         <Input ref={search} data-modal-autofocus type="search" maxLength={180} icon={<IconSearchOutlineRegular size={16} />}
           aria-label={t('libraryMemberSearch')} placeholder={t('libraryMemberSearch')}
           value={query} readOnly={busy}
-          onChange={searchMembers} />
+          onChange={searchMembers} {...compositionProps} />
       </div>
       {owner && <div className={css.libraryMemberSelection}
         {...(mode === 'members' ? { id: `${subjectsId}-${type}-panel`, role: 'tabpanel', 'aria-labelledby': `${subjectsId}-${type}` } : {})}>

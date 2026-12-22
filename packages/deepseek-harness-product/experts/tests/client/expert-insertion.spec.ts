@@ -82,6 +82,15 @@ describe('选择专家时自动填入任务示例', () => {
     expect(result).toBe(false)
     expect(value.snapshot().draft).not.toContain('示例')
   })
+  it('用户拒绝替换团队时返回取消，不写入也不提示', async () => {
+    const value = input('原始需求')
+    const state = value.target.state.getSnapshot()
+    const target = { ...value.target, state: { getSnapshot: () => ({ ...state,
+      occurrences: [{ source: 'agency-agents:teams', offset: 0, length: 1 }] }) } }
+    expect(await insertTeamReference(target, TEST_TEAMS[0], undefined, undefined, 'zh', async () => false)).toBe('cancelled')
+    expect(value.snapshot().draft).toBe('原始需求')
+    expect(value.notices).toEqual([])
+  })
   it('团队使用独立的原生引用，空白草稿填入示例且不发送', async () => {
     const value = input('')
     expect(teamReference(TEST_TEAMS[0])).toMatchObject({ source: 'agency-agents:teams', ref: TEST_TEAMS[0].id, label: '产品方案评审团' })

@@ -16,6 +16,7 @@ import { LibraryFilePicker } from '../src/client/LibraryFilePicker.tsx'
 import { LibraryPreview } from '../src/client/LibraryPreview.tsx'
 import { LibraryMutation } from '../src/client/LibraryMutation.tsx'
 import { TaskLibraryInput } from '../src/client/TaskLibraryInput.tsx'
+import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '项目资料', scope: 'TEAM' as const,
   ownerId: 'employee', companyId: 'company', role: 'OWNER' as const, canManage: true, version: 1, createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
@@ -851,7 +852,8 @@ it('keeps confirmed root metadata and folder rows when clearing a query through 
     t={t} renderFactorySlot={renderFactorySlot} />)
   const row = await screen.findByRole('button', { name: /中文资料.md/ })
   const search = screen.getByRole<HTMLInputElement>('searchbox')
-  await act(async () => { fireEvent.change(search, { target: { value: '资料' } }) })
+  fireEvent.change(search, { target: { value: '资料' } })
+  await settleSearch()
   const root = screen.getByRole('button', { name: zh.library })
   const metadata = Promise.withResolvers<unknown>()
   let listing = Promise.withResolvers<unknown>()

@@ -24,8 +24,9 @@ import type { SubmitContent } from './content-submission.ts'
 import { effectiveCoordinator, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts'
 import type { ExpertSummary } from '../expert-contract.ts'
 import type { AgencyCatalogRemote, AgencyTeamsRemote } from './remote.ts'
+import type { TeamInsertion } from './team-reference.ts'
 import { TeamEditor } from './team-editor.tsx'
-import { TeamConfirm, TeamAvatars, MemberList, teamMemberName, teamIssue } from './team-shared.tsx'
+import { TeamConfirm, TeamAvatars, MemberList, teamMemberName, teamIssue, teamHasNewerMembers } from './team-shared.tsx'
 export type TeamRemote = AgencyCatalogRemote & AgencyTeamsRemote
 /** Read a native Remote result without discarding its structured failure.
  * @param promise Native expert or team call.
@@ -123,6 +124,7 @@ export function TeamDetails(props: {
           <IconUsersOutlineMedium />{t('team.members')}</h3>
         <MemberList team={props.team} experts={props.experts}/>
         <p className={css.note}>{t('team.membersHint')}</p>
+        {teamHasNewerMembers(props.team, props.experts) && <p className={css.note}>{t('team.membersNewerHint')}</p>}
         <details>
           <summary>{t('team.assignments')}</summary>
           {props.team.members.map(member => (<p key={member.expertSlug}>
@@ -154,8 +156,8 @@ export function TeamsPanel(props: {
   active?: boolean
   onSaved?: () => void
   submitContent?: SubmitContent | undefined
-  prepareSelect?: () => (team: ExpertTeam, example?: string) => boolean | Promise<boolean>
-  onSelect?: (team: ExpertTeam, example?: string) => boolean | Promise<boolean>
+  prepareSelect?: () => (team: ExpertTeam, example?: string) => TeamInsertion | Promise<TeamInsertion>
+  onSelect?: (team: ExpertTeam, example?: string) => TeamInsertion | Promise<TeamInsertion>
 }) {
   const { locale, t, error, setError, captureFeedback, directory, reload, snapshot, experts } = useTeamDirectoryView({
     cache: props.cache, remote: props.remote,
@@ -244,6 +246,8 @@ export function TeamsPanel(props: {
       setError(null)
       return
     }
+    const isListedEnabled = (slug: string) => snapshot.enabledExperts.includes(slug)
+      && experts.some(expert => expert.slug === slug && !expert.teamMember)
     const started = props.cache.teams.getSnapshot()
     if (action === 'enable') preserveActionFocus(returnFocus)
     start({ signal, teamId: team.id, action, example })
@@ -276,8 +280,9 @@ export function TeamsPanel(props: {
             setError({ key: 'team.insertAfterEnableFailed' })
             return
           }
-          setDetailsId(null)
+          if (inserted !== 'cancelled') setDetailsId(null)
         }
+        if (!enabling && team.members.some(member => isListedEnabled(member.expertSlug))) announce('team.disabledMembersKept')
       }
       setError(null)
       setConfirm(null)
@@ -397,6 +402,7 @@ export function TeamsPanel(props: {
           metadata={<>
             <Tag tone="neutral">{t('team.memberCount', { count: team.members.length })}</Tag>
             {issue && <Tag tone="warning">{t(issue)}</Tag>}
+            {!issue && teamHasNewerMembers(team, experts) && <Tag>{t('team.membersNewer')}</Tag>}
           </>}
           enabled={enabled} locked={busy} pending={active === 'enable'} enabledLabel={t('settings.enabled')} disabledLabel={t('settings.disabled')}
           toggle={toggleTeam} useLabel={t('expert.use')} using={active === 'select'} onUse={selectTeam}

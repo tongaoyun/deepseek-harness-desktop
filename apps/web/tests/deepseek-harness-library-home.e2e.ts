@@ -251,7 +251,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   expect(await page.getByRole('button', { name: 'Grid', exact: true }).count()).toBe(0)
   expect(await page.getByRole('button', { name: 'List', exact: true }).count()).toBe(0)
   expect(await page.getByRole('button', { name: 'Refresh', exact: true }).count()).toBe(0)
-  expect(await page.getByRole('button', { name: 'Sort', exact: true }).count()).toBe(0)
+  expect(await page.getByRole('button', { name: 'Sort', exact: true }).count()).toBe(1)
   const mineTab = page.getByRole('navigation', { name: 'Library navigation', exact: true }).getByRole('button', { name: 'My files', exact: true })
   const bounds = await upload.boundingBox()
   const gate = Promise.withResolvers<undefined>()
@@ -432,11 +432,11 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
       selectionCount = 0; failUpload = true
       const writesBefore = uploadWrites.length
       await chooseFiles.click()
-      const selectedFile = uploadDialog.getByText('中文参考资料.md · 12B', { exact: true })
+      const selectedFile = uploadDialog.getByText(/^中文参考资料\.md · 12B/u)
       await selectedFile.waitFor()
       const selectedNode = await selectedFile.elementHandle()
       await submitUpload.click()
-      const uploadError = uploadDialog.getByRole('region', { name: 'Save failed. Please retry.', exact: true })
+      const uploadError = uploadDialog.getByRole('region', { name: 'Upload failed. Retry.', exact: true })
       await uploadError.waitFor()
       const uploadErrorNode = await uploadError.elementHandle()
       await settleDialog(uploadDialog)

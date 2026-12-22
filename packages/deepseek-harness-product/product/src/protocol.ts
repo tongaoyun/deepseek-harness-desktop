@@ -102,7 +102,8 @@ export function isLibraryResourceId(value: unknown): value is string {
 
 const PREVIEW_HANDLES = ['library.files.preview.open', 'library.files.preview.close'] as const
 const DESKTOP_FILE_METHODS = [
-  ...PREVIEW_HANDLES, 'library.files.preview.read', 'library.files.download', 'library.files.archive.select',
+  ...PREVIEW_HANDLES, 'library.files.preview.read', 'library.files.download', 'library.files.download.directory',
+  'library.files.archive.select',
   'library.files.upload.select', 'library.files.upload', 'library.files.upload.discard',
 ] as const
 const HOST_CONVERSION_METHODS = [
@@ -116,7 +117,8 @@ export type LibraryFileMethod = typeof DESKTOP_FILE_METHODS[number] | typeof HOS
 /** Allowlisted product desktop operations. */
 export type ProductMethod = typeof PRODUCT_METHODS[number]
 const PRODUCT_METHODS = [
-  'support.device.report', 'support.feedback.submit', 'content.submissions.inspect', 'content.submissions.submit',
+  'support.device.report', 'support.feedback.submit', 'content.submissions.list',
+  'content.submissions.inspect', 'content.submissions.submit',
   'auth.getSession', 'auth.signOut', 'auth.ensureDingTalk', 'auth.beginDingTalk', 'auth.pollDingTalk', 'auth.refresh',
   'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create',
   'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer',

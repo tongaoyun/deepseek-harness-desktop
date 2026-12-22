@@ -100,12 +100,12 @@ export class LibraryUploads {
         } else {
           const selection = z.union([
             z.object({ mode: z.enum(['files', 'folder']).optional() }).strict(),
-            z.object({ paths: z.array(z.string().min(1).refine(isAbsolute)).min(1).max(LIBRARY_UPLOAD_LIMITS.files) }).strict(),
+            z.object({ paths: z.array(z.string().min(1).refine(isAbsolute)).min(1) }).strict(),
           ]).parse(input)
           const paths = 'paths' in selection ? selection.paths : await this.pick(signal, selection.mode)
           check()
           if (paths === undefined) return []
-          if (paths.length > LIBRARY_UPLOAD_LIMITS.files) throw new ProductError('LIBRARY_FILE_INVALID', 'Too many selected files', false)
+          if (paths.length > LIBRARY_UPLOAD_LIMITS.files) throw new ProductError('LIBRARY_UPLOAD_TOO_MANY_FILES', 'Too many selected files', false)
           let directories = 0, files = 0
           const collect = async (path: string, folders: readonly string[] = []): Promise<void> => {
             check()
@@ -118,8 +118,8 @@ export class LibraryUploads {
             }
             if (!librarySelectionName.safeParse(name).success) { skip('NAME'); return }
             if (info.isDirectory()) {
-              if (++directories > LIBRARY_UPLOAD_LIMITS.folders || folders.length >= LIBRARY_UPLOAD_LIMITS.depth)
-                throw new ProductError('LIBRARY_FILE_INVALID', 'Folder exceeds upload policy', false)
+              if (++directories > LIBRARY_UPLOAD_LIMITS.folders) throw new ProductError('LIBRARY_UPLOAD_TOO_MANY_FOLDERS', 'Too many selected folders', false)
+              if (folders.length >= LIBRARY_UPLOAD_LIMITS.depth) throw new ProductError('LIBRARY_UPLOAD_TOO_DEEP', 'Folder nesting exceeds upload policy', false)
               prepared.push({ kind: 'FOLDER', name, sizeBytes: 0, employee,
                 ...(folders.length ? { folders } : {}), source: { directory: true }, pending: false, touchedAt: Date.now() })
               for (const child of (await readdir(path)).sort()) await collect(join(path, child), [...folders, name])
@@ -128,7 +128,7 @@ export class LibraryUploads {
             if (!info.isFile()) { skip('NOT_FILE'); return }
             if (info.size < 1) { skip('EMPTY'); return }
             if (info.size > limit) { skip('TOO_LARGE'); return }
-            if (++files > LIBRARY_UPLOAD_LIMITS.files) throw new ProductError('LIBRARY_FILE_INVALID', 'Too many selected files', false)
+            if (++files > LIBRARY_UPLOAD_LIMITS.files) throw new ProductError('LIBRARY_UPLOAD_TOO_MANY_FILES', 'Too many selected files', false)
             prepared.push({
               kind: 'FILE', name, sizeBytes: info.size, employee,
               ...(folders.length ? { folders } : {}),
@@ -152,9 +152,10 @@ export class LibraryUploads {
           names.add(path)
         }
         const total = [...this.selections.values(), ...prepared].reduce((size, item) => size + item.sizeBytes, 0)
-        if (this.selections.size + prepared.length > LIBRARY_UPLOAD_LIMITS.files + LIBRARY_UPLOAD_LIMITS.folders
-          || total > Math.min(this.maxBytes * 2, LIBRARY_UPLOAD_LIMITS.bytes))
-          throw new ProductError('LIBRARY_FILE_INVALID', 'Selection exceeds upload policy', false)
+        if (this.selections.size + prepared.length > LIBRARY_UPLOAD_LIMITS.files + LIBRARY_UPLOAD_LIMITS.folders)
+          throw new ProductError('LIBRARY_UPLOAD_TOO_MANY_FILES', 'Too many selected files', false)
+        if (total > Math.min(this.maxBytes * 2, LIBRARY_UPLOAD_LIMITS.bytes))
+          throw new ProductError('LIBRARY_UPLOAD_TOTAL_TOO_LARGE', 'Selection exceeds the total upload size', false)
         const issued = prepared.map((selection) => {
           const selectionId = randomUUID()
           this.selections.set(selectionId, selection)
