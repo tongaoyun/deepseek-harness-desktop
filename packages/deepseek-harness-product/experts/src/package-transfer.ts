@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** AgentSpec package import and export over native Remote. */
 import { agentSpecManifest, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { validateContentFiles } from '@deepseek-harness/product/company-content'
@@ -24,7 +23,7 @@ export function expertPackageFields(files: Readonly<Record<string, string>>, pre
   const relative = Object.fromEntries(Object.entries(files).map(([path, value]) => [path.slice(prefix.length), value]))
   const { 'manifest.json': manifest, 'config/SOUL.md': soul, 'config/AGENTS.md': agents, ...resources } = relative
   const decode = (encoded: string) => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(encoded, 'base64'))
-  return { manifest: decode(manifest), prompt: decode(soul), ...(agents === undefined ? {} : { agents: decode(agents) }), resources }
+  return { manifest: decode(manifest), prompt: decode(soul), ...('config/AGENTS.md' in relative ? { agents: decode(agents) } : {}), resources }
 }
 
 /** Decode one validated AgentSpec package into editable fields.
@@ -39,8 +38,10 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
   const validated = validateContentFiles(files)
   const fields = expertPackageFields(validated, prefix)
   const manifest = agentSpecManifest(fields.manifest)
-  return customExpertInputSchema.parse({ name: manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
-    division: 'specialized', ...fields })
+  return customExpertInputSchema.parse({
+    name: manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
+    division: 'specialized', ...fields,
+  })
 }
 
 /** Read a complete immutable expert package without following symbolic links.
@@ -50,7 +51,9 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
  * @param expectedSha256 - Digest from the catalog when this is an indexed package.
  * @returns Validated base64-encoded package files.
  */
-export async function readExpertPackage(root: string, slug: string, signal?: AbortSignal, expectedSha256?: string): Promise<Record<string, string>> {
+export async function readExpertPackage(
+  root: string, slug: string, signal?: AbortSignal, expectedSha256?: string,
+): Promise<Record<string, string>> {
   if (!agentSpecSlugSchema.safeParse(slug).success) throw new ExpertError('专家标识无效', 'EXPERT_INVALID_INPUT')
   const { files } = await readContentTree(root, {}, signal)
   return validateContentFiles(Object.fromEntries(Object.entries(files).map(([path, value]) => [`experts/${slug}/${path}`, value])), expectedSha256)

@@ -6,15 +6,15 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import React from 'react'
 import { zipSync } from 'fflate'
 import { afterAll, afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { CustomExpertEditor } from '../../src/client/custom-editor.ts'
+import { CustomExpertEditor } from '../../src/client/custom-editor.tsx'
 import { en, zh } from '../../src/client/locales.ts'
 import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
 import { TeamConfirm } from '../../src/client/team-shared.tsx'
 import { TeamLocaleContext } from '../../src/client/team-locale.ts'
-import { TEAM_CSS } from '../../src/client/team-style.ts'
+import css from '../../src/client/Experts.module.css'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
-import { teamText } from '../../src/team-i18n.ts'
+import { agencyText, type AgencyKey } from '../../src/client/locales.ts'
 import type { TeamSnapshot } from '../../src/team-contract.ts'
 import * as packageFiles from '../../src/client/package-files.ts'
 
@@ -269,7 +269,7 @@ it('keeps an expert save error in place until the retry succeeds', async () => {
   onTestFinished(() => { view.unmount(); response.resolve({ ok: true, value: { experts: [], enabled: [], revision: 2 } }) })
   fireEvent.click(screen.getByRole('button', { name: zh['custom.save'] }))
   const notice = await screen.findByRole('alert')
-  const help = notice.parentElement!.querySelector('.aag-note')!
+  const help = notice.parentElement!.querySelector(`.${css.note}`)!
   expect(help.getAttribute('aria-hidden')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: zh['custom.save'] }))
   expect(screen.getByRole('alert')).toBe(notice)
@@ -569,33 +569,33 @@ it('retains the other example fields when removing or adding a team example', ()
 it.each(['zh', 'en'] as const)('keeps focus beside removed team members and in new or remaining examples in %s', (language) => {
   const view = teamEditor(unused, unused, { ...TEST_TEAMS[0], examples: ['First task', 'Second task', 'Third task'] })
   view.changeLanguage(language)
-  const text = (key: string) => teamText(language, key)
-  const members = screen.getAllByRole('button', { name: text('删除成员 {0}').replace('{0}', text('成员已失效')) })
-  const add = screen.getByRole('button', { name: text('添加成员') })
+  const text = (key: AgencyKey, params?: Record<string, string>) => agencyText(language, key, params)
+  const members = screen.getAllByRole('button', { name: text('team.removeMember', { name: text('team.memberUnavailable') }) })
+  const add = screen.getByRole('button', { name: text('team.addMember') })
   for (const [button, target] of [[members[1], members[2]], [members[2], members[0]], [members[0], add]]) {
     button.focus()
     fireEvent.click(button)
     expect(document.activeElement).toBe(target)
   }
-  const first = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('任务示例')}1` })
-  const last = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('任务示例')}3` })
+  const first = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('team.examples')}1` })
+  const last = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('team.examples')}3` })
   for (const target of [last, first]) {
-    const button = screen.getAllByRole('button', { name: text('移除此示例') })[1]
+    const button = screen.getAllByRole('button', { name: text('team.removeExample') })[1]
     button.focus()
     fireEvent.click(button)
     expect(document.activeElement).toBe(target)
   }
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: text('移除此示例') }).disabled).toBe(true)
-  const addExample = screen.getByRole('button', { name: text('添加示例') })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: text('team.removeExample') }).disabled).toBe(true)
+  const addExample = screen.getByRole('button', { name: text('team.addExample') })
   for (const index of [2, 3]) {
     addExample.focus()
     fireEvent.click(addExample)
-    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('任务示例')}${index}` })
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `${text('team.examples')}${index}` })
     expect(document.activeElement).toBe(field)
     expect(field.value).toBe('')
     fireEvent.change(field, { target: { value: `New task ${index}` } })
   }
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: text('添加示例') }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: text('team.addExample') }).disabled).toBe(true)
   expect({ focused: document.activeElement?.getAttribute('aria-label'), retained: first.value }).toMatchSnapshot()
 })
 
@@ -604,17 +604,15 @@ it.each([false, true])('marks only the submitted team save action as busy (enabl
   const retry = Promise.withResolvers<undefined>()
   const save = vi.fn<React.ComponentProps<typeof TeamEditor>['save']>().mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
   const view = teamEditor(save, unused, { ...TEST_TEAMS[0], id: undefined })
-  render(<style>{TEAM_CSS}</style>)
   onTestFinished(() => { view.unmount(); first.resolve(undefined); retry.resolve(undefined) })
-  const action = enabled ? '保存并启用' : '保存'
-  const other = enabled ? '保存' : '保存并启用'
-  const active = screen.getByRole<HTMLButtonElement>('button', { name: action })
-  const sibling = screen.getByRole<HTMLButtonElement>('button', { name: other })
+  const action = enabled ? 'custom.saveEnable' : 'custom.save'
+  const other = enabled ? 'custom.save' : 'custom.saveEnable'
+  const active = screen.getByRole<HTMLButtonElement>('button', { name: agencyText('zh', action) })
+  const sibling = screen.getByRole<HTMLButtonElement>('button', { name: agencyText('zh', other) })
   const preview = screen.getByRole<HTMLButtonElement>('button', { name: '预览' })
   const addExample = screen.getByRole<HTMLButtonElement>('button', { name: '添加示例' })
   const coordinator = screen.getByRole<HTMLButtonElement>('tab', { name: '自定义' })
   const fields = preview.closest('fieldset')!
-  const unavailableAppearance = { opacity: getComputedStyle(addExample).opacity, cursor: getComputedStyle(addExample).cursor }
   expect(preview.matches(':disabled')).toBe(false)
   expect(addExample.disabled).toBe(true)
   active.focus()
@@ -623,16 +621,13 @@ it.each([false, true])('marks only the submitted team save action as busy (enabl
   expect(fields.getAttribute('aria-busy')).toBe('true')
   for (const button of [preview, coordinator]) {
     expect(button.matches(':disabled')).toBe(true)
-    expect(getComputedStyle(button).opacity).toBe('1')
-    expect(getComputedStyle(button).cursor).toBe('progress')
   }
   expect(addExample.disabled).toBe(true)
-  expect({ opacity: getComputedStyle(addExample).opacity, cursor: getComputedStyle(addExample).cursor }).toEqual(unavailableAppearance)
   preview.click()
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(save.mock.calls[0]?.[1]).toBe(enabled)
   expect(screen.getByRole('button', { name: '正在保存…' })).toBe(active)
-  expect(screen.getByRole('button', { name: other })).toBe(sibling)
+  expect(screen.getByRole('button', { name: agencyText('zh', other) })).toBe(sibling)
   expect(active.getAttribute('aria-busy')).toBe('true')
   expect(sibling.getAttribute('aria-busy')).toBe('false')
   for (const button of [active, sibling]) {
@@ -642,8 +637,8 @@ it.each([false, true])('marks only the submitted team save action as busy (enabl
   }
   expect(document.activeElement).toBe(active)
   view.changeLanguage()
-  expect(screen.getByRole('button', { name: teamText('en', '正在保存…') })).toBe(active)
-  expect(screen.getByRole('button', { name: teamText('en', other) })).toBe(sibling)
+  expect(screen.getByRole('button', { name: agencyText('en', 'custom.saving') })).toBe(active)
+  expect(screen.getByRole('button', { name: agencyText('en', other) })).toBe(sibling)
   expect({ footer: active.closest('footer')!.textContent, focused: document.activeElement?.textContent }).toMatchSnapshot('pending team save actions')
   await act(async () => { first.reject(new Error('保存失败，请重试。')) })
   expect(document.activeElement).toBe(active)
@@ -653,12 +648,12 @@ it.each([false, true])('marks only the submitted team save action as busy (enabl
   const notice = screen.getByRole('alert')
   fireEvent.click(active)
   expect(screen.getByRole('alert')).toBe(notice)
-  expect(within(sibling).getByText(teamText('en', other)).getAttribute('aria-hidden')).toBe('false')
+  expect(within(sibling).getByText(agencyText('en', other)).getAttribute('aria-hidden')).toBe('false')
   expect(active.getAttribute('aria-busy')).toBe('true')
   expect(sibling.getAttribute('aria-busy')).toBe('false')
   await act(async () => { retry.resolve(undefined) })
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByRole('button', { name: teamText('en', action) })).toBe(active)
+  expect(screen.getByRole('button', { name: agencyText('en', action) })).toBe(active)
   expect(active.disabled).toBe(false)
   expect(sibling.disabled).toBe(false)
   expect(fields.getAttribute('aria-busy')).toBe('false')
@@ -674,12 +669,12 @@ it('keeps a team save error in place until the retry succeeds', async () => {
   onTestFinished(() => { view.unmount(); response.resolve(undefined) })
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
   const notice = await screen.findByRole('alert')
-  const help = notice.parentElement!.querySelector('.aag-note')!
+  const help = notice.parentElement!.querySelector(`.${css.note}`)!
   expect(help.getAttribute('aria-hidden')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
   expect(screen.getByRole('alert')).toBe(notice)
   view.changeLanguage()
-  expect(notice.textContent).toBe(teamText('en', '保存失败，请重试。'))
+  expect(notice.textContent).toBe('保存失败，请重试。')
   await act(async () => { response.resolve(undefined) })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(help.isConnected).toBe(true)
@@ -688,23 +683,23 @@ it('keeps a team save error in place until the retry succeeds', async () => {
 })
 
 it.each([
-  { field: '场景标签', value: '一,二,三,四', message: '场景标签：最多 3 个，每个标签最多 16 个字符。' },
-  { field: '团队名称', value: '   ', message: '请检查字段：{0}。', values: ['团队名称'] },
-])('translates team validation for $field while preserving the invalid draft', ({ field, value, message, values }) => {
+  { field: 'team.tags', value: '一,二,三,四', message: 'team.tagsHint' },
+  { field: 'team.name', value: '   ', message: 'team.fieldInvalid' },
+] as const)('translates team validation for $field while preserving the invalid draft', ({ field, value, message }) => {
   const save = vi.fn<React.ComponentProps<typeof TeamEditor>['save']>(unused)
   const view = teamEditor(save)
-  fireEvent.change(screen.getByRole('textbox', { name: field }), { target: { value } })
+  fireEvent.change(screen.getByRole('textbox', { name: agencyText('zh', field) }), { target: { value } })
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
-  expect(screen.getByRole('alert').textContent).toBe(teamText('zh', message, values))
+  expect(screen.getByRole('alert').textContent).toBe(agencyText('zh', message, { field: agencyText('zh', field) }))
   expect(screen.getByRole('alert').closest('footer')).not.toBeNull()
   view.changeLanguage()
-  expect(screen.getByRole('alert').textContent).toBe(teamText('en', message, values?.map(value => teamText('en', value))))
-  expect(screen.getByRole('textbox', { name: teamText('en', field) })).toHaveProperty('value', value)
+  expect(screen.getByRole('alert').textContent).toBe(agencyText('en', message, { field: agencyText('en', field) }))
+  expect(screen.getByRole('textbox', { name: agencyText('en', field) })).toHaveProperty('value', value)
   expect(save).not.toHaveBeenCalled()
   expect(screen.getByRole('alert').textContent).toMatchSnapshot()
 })
 
-it.each([new Error('保存失败，请重试。'), null])('translates a delayed team save failure in the current language: %s', async (cause) => {
+it('keeps a delayed team save failure readable through language changes', async () => {
   const pending = Promise.withResolvers<undefined>()
   const save = vi.fn<React.ComponentProps<typeof TeamEditor>['save']>(() => pending.promise)
   const view = teamEditor(save)
@@ -719,9 +714,9 @@ it.each([new Error('保存失败，请重试。'), null])('translates a delayed 
   expect(primary.getAttribute('aria-busy')).toBe('true')
   expect(primary.classList.contains('product-control-pending')).toBe(true)
   view.changeLanguage()
-  await act(async () => { pending.reject(cause) })
-  expect(screen.getByRole('alert').textContent).toBe(teamText('en', '保存失败，请重试。'))
-  expect(screen.getByRole('textbox', { name: teamText('en', '团队名称') })).toHaveProperty('value', TEST_TEAMS[0]?.name)
+  await act(async () => { pending.reject(new Error('保存失败，请重试。')) })
+  expect(screen.getByRole('alert').textContent).toBe('保存失败，请重试。')
+  expect(screen.getByRole('textbox', { name: agencyText('en', 'team.name') })).toHaveProperty('value', TEST_TEAMS[0]?.name)
   expect(save).toHaveBeenCalledOnce()
   expect(screen.getByRole('alert').textContent).toMatchSnapshot()
   view.changeLanguage('zh')
@@ -729,7 +724,7 @@ it.each([new Error('保存失败，请重试。'), null])('translates a delayed 
   expect(save).toHaveBeenCalledOnce()
 })
 
-it('translates a delayed team conflict and refresh failure without repeating either request', async () => {
+it('translates a delayed team conflict and keeps its refresh failure without repeating either request', async () => {
   const pending = Promise.withResolvers<undefined>()
   const reading = Promise.withResolvers<TeamSnapshot>()
   const save = vi.fn<React.ComponentProps<typeof TeamEditor>['save']>(() => pending.promise)
@@ -739,8 +734,8 @@ it('translates a delayed team conflict and refresh failure without repeating eit
   view.changeLanguage()
   await act(async () => { pending.reject(new RemoteError('experts/conflict', '配置已更新，请读取最新内容后重试。', {})) })
   const notice = screen.getByRole('alert')
-  expect(notice.textContent).toBe(teamText('en', '配置已更新，请读取最新内容后重试。'))
-  const retry = screen.getByRole<HTMLButtonElement>('button', { name: teamText('en', '读取最新配置') })
+  expect(notice.textContent).toBe(agencyText('en', 'custom.conflict'))
+  const retry = screen.getByRole<HTMLButtonElement>('button', { name: agencyText('en', 'custom.reviewLatest') })
   retry.focus()
   act(() => { retry.click(); retry.click() })
   expect(screen.getByRole('alert')).toBe(notice)
@@ -749,7 +744,7 @@ it('translates a delayed team conflict and refresh failure without repeating eit
   expect(document.activeElement).toBe(retry)
   expect(retry.getAttribute('aria-busy')).toBe('true')
   expect(retry.classList.contains('product-control-pending')).toBe(true)
-  const blockedSave = screen.getByRole<HTMLButtonElement>('button', { name: teamText('en', '保存修改') })
+  const blockedSave = screen.getByRole<HTMLButtonElement>('button', { name: agencyText('en', 'custom.saveChanges') })
   expect(blockedSave.disabled).toBe(true)
   expect(blockedSave.classList.contains('product-control-pending')).toBe(false)
   expect(blockedSave.getAttribute('aria-busy')).toBe('false')
@@ -757,8 +752,8 @@ it('translates a delayed team conflict and refresh failure without repeating eit
   await act(async () => { reading.reject(new Error('刷新失败。')) })
   expect(screen.getByRole('alert').textContent).toBe('刷新失败。')
   view.changeLanguage()
-  expect(screen.getByRole('alert').textContent).toBe(teamText('en', '刷新失败。'))
-  expect(screen.getByRole('button', { name: teamText('en', '读取最新配置') })).toHaveProperty('disabled', false)
+  expect(screen.getByRole('alert').textContent).toBe('刷新失败。')
+  expect(screen.getByRole('button', { name: agencyText('en', 'custom.reviewLatest') })).toHaveProperty('disabled', false)
   expect(document.activeElement).toBe(retry)
   expect(save).toHaveBeenCalledOnce()
   expect(refresh).toHaveBeenCalledOnce()
@@ -791,11 +786,11 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains team compariso
   onTestFinished(() => { view.unmount(); pending.resolve(latest) })
   fireEvent.change(screen.getByRole('textbox', { name: '团队名称' }), { target: { value: '保留的团队草稿' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })) })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '读取最新配置' })) })
-  const useLatest = screen.getByRole<HTMLButtonElement>('button', { name: '使用最新内容' })
-  const keep = screen.getByRole<HTMLButtonElement>('button', { name: '保留我的草稿' })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '读取最新内容' })) })
+  const useLatest = screen.getByRole<HTMLButtonElement>('button', { name: '载入最新内容' })
+  const keep = screen.getByRole<HTMLButtonElement>('button', { name: '继续使用我的草稿' })
   const content = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '最新主理人提示词' })
-  const read = screen.getByRole<HTMLButtonElement>('button', { name: '读取最新配置' })
+  const read = screen.getByRole<HTMLButtonElement>('button', { name: '读取最新内容' })
   read.focus()
   act(() => { read.click(); keep.click(); useLatest.click(); read.click() })
   expect(refresh).toHaveBeenCalledTimes(2)
@@ -808,7 +803,7 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains team compariso
   expect(document.activeElement).toBe(read)
   expect(screen.getByRole('button', { name: '保存修改' })).toHaveProperty('disabled', true)
   view.changeLanguage()
-  expect(screen.getByRole('textbox', { name: teamText('en', '最新主理人提示词') })).toBe(content)
+  expect(screen.getByRole('textbox', { name: agencyText('en', 'team.latestCoordinator') })).toBe(content)
   expect({ content: content.value, focused: document.activeElement === read,
     keep: keep.getAttribute('aria-disabled'), useLatest: useLatest.getAttribute('aria-disabled') }).toMatchSnapshot()
   content.focus()
@@ -817,8 +812,8 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains team compariso
     await act(async () => { pending.resolve(latest) })
     expect(document.activeElement).toBe(read)
     expect(content.isConnected).toBe(false)
-    expect(screen.queryByRole('button', { name: teamText('en', '使用最新内容') })).toBeNull()
-    expect(screen.getByRole('button', { name: teamText('en', '保存修改') })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: agencyText('en', 'custom.useLatest') })).toBeNull()
+    expect(screen.getByRole('button', { name: agencyText('en', 'custom.saveChanges') })).toHaveProperty('disabled', true)
     expect(save).toHaveBeenCalledOnce()
     return
   }
@@ -826,18 +821,18 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains team compariso
     await act(async () => { pending.reject(new Error('刷新失败。')) })
     expect(document.activeElement).toBe(read)
     expect(content.isConnected).toBe(false)
-    expect(screen.getByRole('alert').textContent).toBe(teamText('en', '刷新失败。'))
-    expect(screen.queryByRole('button', { name: teamText('en', '保留我的草稿') })).toBeNull()
-    expect(screen.getByRole('button', { name: teamText('en', '保存修改') })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('alert').textContent).toBe('刷新失败。')
+    expect(screen.queryByRole('button', { name: agencyText('en', 'custom.keepDraft') })).toBeNull()
+    expect(screen.getByRole('button', { name: agencyText('en', 'custom.saveChanges') })).toHaveProperty('disabled', true)
     await act(async () => { fireEvent.click(read) })
   } else {
     await act(async () => { pending.resolve(latest) })
     expect(document.activeElement).toBe(content)
   }
   expect(screen.getByText('Latest team description')).toBeDefined()
-  fireEvent.click(screen.getByRole('button', { name: teamText('en', '保留我的草稿') }))
-  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: teamText('en', '团队名称') }))
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: teamText('en', '保存修改') })) })
+  fireEvent.click(screen.getByRole('button', { name: agencyText('en', 'custom.keepDraft') }))
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: agencyText('en', 'team.name') }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: agencyText('en', 'custom.saveChanges') })) })
   expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ name: '保留的团队草稿' }), false, latest.revision)
 })
 

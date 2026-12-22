@@ -5,10 +5,11 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('react-dom', async original => ({ ...await original<typeof import('react-dom')>(), createPortal: (children: React.ReactNode) => children }))
 import { LibraryCard, LibraryConfirm } from '../../src/client/library-ui.tsx'
-import { PromptDialog } from '../../src/client/prompt-dialog.ts'
+import css from '../../src/client/Experts.module.css'
 
 test('专家开关把名称交给宿主 label，读屏能读到专家名', () => {
-  const html = renderToStaticMarkup(React.createElement(LibraryCard, {
+  const html = renderToStaticMarkup(React.createElement(LibraryCard<string>, {
+    item: 'review',
     name: '评审专家',
     avatar: null,
     metadata: '工程',
@@ -17,7 +18,12 @@ test('专家开关把名称交给宿主 label，读屏能读到专家名', () =>
     enabledLabel: '已启用',
     disabledLabel: '未启用',
     toggle: () => undefined,
-    actions: null,
+    testId: 'expert-card',
+    useLabel: '使用',
+    using: false,
+    onUse: () => undefined,
+    viewLabel: '查看',
+    onView: () => undefined,
     moreItems: [],
     moreLabel: '更多操作',
   }))
@@ -50,13 +56,5 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     close: () => undefined,
   }))
   assert.match(described, /class="[^" ]*description[^" ]*">删除后不能恢复。/)
-  assert.match(described, /is-danger/)
-  const prompt = renderToStaticMarkup(React.createElement(PromptDialog, {
-    dialogCloseLabel: '关闭弹窗',
-    value: { name: '专家', prompt: '正文' },
-    title: '提示词',
-    closeLabel: '关闭',
-    onClose: () => undefined,
-  }))
-  assert.equal(nameCount(prompt, '关闭'), 1, '× 不应复用页脚关闭文案')
+  assert.ok(css.danger && described.includes(css.danger))
 })

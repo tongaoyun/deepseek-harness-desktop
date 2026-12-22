@@ -7,6 +7,7 @@ import { createExpertClientState } from '../../src/client/client-state.ts'
 import { TeamMenu } from '../../src/client/team-composer.tsx'
 import { TeamDetails, TeamsPanel, type TeamRemote } from '../../src/client/team-ui.tsx'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
+import { failureAlerts, toastText } from './notices.ts'
 import { chooseMore } from './more-menu.ts'
 import type { TeamSnapshot } from '../../src/team-contract.ts'
 import { useTeamDirectory } from '../../src/client/team-directory.ts'
@@ -15,7 +16,7 @@ import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 const detailsButtonName = (kind: string, locale: 'zh' | 'en') => {
   if (kind === 'menu') return locale === 'zh' ? '查看Original team详情' : 'View Original team details'
-  return locale === 'zh' ? '查看详情' : 'View details'
+  return locale === 'zh' ? '查看' : 'View'
 }
 
 const team = { ...TEST_TEAMS[0], name: 'Original team' }
@@ -153,7 +154,7 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['zh', 'en'] as const)
     const trigger = screen.getByRole('button', { name: detailsButtonName(kind, locale) })
     act(() => { trigger.focus() })
     fireEvent.click(trigger)
-    const detailName = locale === 'zh' ? 'Original team详情' : 'Original team details'
+    const detailName = locale === 'zh' ? 'Original team · 详情' : 'Original team · Details'
     const details = screen.getByRole('dialog', { name: detailName })
     act(() => { within(details).getByRole('button', { name: locale === 'zh' ? '关闭' : 'Close' }).focus() })
     const other = screen.getByRole<HTMLInputElement>('textbox', { name: 'Other draft' })
@@ -174,6 +175,9 @@ it.each((['choice', 'details'] as const).flatMap(action => (['removed', 'disable
   .flatMap(change => [false, true].map(elsewhere => ({ action, change, elsewhere })))))(
   'returns a vanished team $action to search without taking another control (change=$change, elsewhere=$elsewhere)', async ({ action, change, elsewhere }) => {
     const value = fixture()
+    const remaining = { ...team, id: 'remaining-team', name: 'Remaining team' }
+    const directory = { ...original, teams: [team, remaining], enabledTeams: [team.id, remaining.id] }
+    value.getTeams.mockResolvedValue({ ok: true, value: directory })
     const view = render(<><TeamMenu {...value} onSelected={() => {}} /><button>Other action</button></>)
     onTestFinished(() => { view.unmount(); value.cache.catalog.dispose(); value.cache.teams.dispose() })
     await act(async () => { await value.cache.teams.refresh() })
@@ -186,7 +190,7 @@ it.each((['choice', 'details'] as const).flatMap(action => (['removed', 'disable
     const other = screen.getByRole('button', { name: 'Other action' })
     act(() => { choice.focus() })
     if (elsewhere) other.focus()
-    act(() => { value.cache.teams.accept({ ...original, teams: change === 'removed' ? [] : original.teams, enabledTeams: [], revision: 2 }) })
+    act(() => { value.cache.teams.accept({ ...original, teams: change === 'removed' ? [remaining] : directory.teams, enabledTeams: [remaining.id], revision: 2 }) })
     expect(choice.isConnected).toBe(false)
     expect(document.activeElement).toBe(elsewhere ? other : search)
     expect(screen.getByRole('textbox', { name: '搜索专家团' })).toBe(search)
@@ -215,7 +219,7 @@ it.each((['card', 'details'] as const).flatMap(source => [false, true].map(elsew
     other.setSelectionRange(2, 5)
     const card = screen.getByRole('article')
     if (source === 'details') {
-      fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+      fireEvent.click(screen.getByRole('button', { name: '查看' }))
       const trigger = within(screen.getByRole('dialog')).getByRole('button', { name: '删除专家团' })
       trigger.focus(); fireEvent.click(trigger)
     } else chooseMore('card', '删除专家团')
@@ -268,9 +272,9 @@ it.each((['menu', 'panel'] as const).flatMap(kind => [false, true].map(elsewhere
       view.unmount(); response.resolve({ ok: true, value: original }); value.cache.catalog.dispose(); value.cache.teams.dispose()
     })
     await act(async () => { await value.cache.teams.refresh() })
-    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
+    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
     const dialog = screen.getByRole('dialog')
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '召唤专家团' })) })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '使用专家团' })) })
     const notice = within(dialog).getByRole('alert')
     const retry = within(dialog).getByRole<HTMLButtonElement>('button', { name: kind === 'menu' ? '刷新' : '刷新重试' })
     const other = within(dialog).getByRole<HTMLButtonElement>('button', { name: '关闭' })
@@ -310,7 +314,7 @@ it('keeps AI team creation available throughout a team toggle', async () => {
   value.setTeamEnabled.mockReturnValueOnce(response.promise)
   const startCreation = vi.fn()
   await act(async () => { render(<TeamsPanel {...value} startCreation={startCreation} />) })
-  const create = screen.getByRole('button', { name: '通过对话创建专家团' })
+  const create = screen.getByRole('button', { name: '创建专家团' })
   const changes: MutationRecord[] = []
   const observer = new MutationObserver(records => changes.push(...records))
   observer.observe(create, { attributes: true, childList: true, subtree: true })
@@ -322,7 +326,7 @@ it('keeps AI team creation available throughout a team toggle', async () => {
     fireEvent.click(create)
     expect(startCreation).toHaveBeenCalledOnce()
     await act(async () => { response.resolve({ ok: true, value: { ...original, enabledTeams: [], revision: 2 } }); await response.promise })
-    expect(screen.getByRole('button', { name: '通过对话创建专家团' })).toBe(create)
+    expect(screen.getByRole('button', { name: '创建专家团' })).toBe(create)
     expect([...changes, ...observer.takeRecords()]).toEqual([])
   } finally {
     observer.disconnect()
@@ -385,7 +389,7 @@ it.each(['delete', 'enable', 'menu-enable'] as const)('keeps the %s team confirm
     await response.promise
   })
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(failureAlerts()).toEqual([])
   expect(insert).toHaveBeenCalledTimes(kind === 'menu-enable' ? 1 : 0)
   expect(onSelected).toHaveBeenCalledTimes(kind === 'menu-enable' ? 1 : 0)
 })
@@ -401,17 +405,17 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['example', 'summon'] as c
       render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={onSelected} />
         : <TeamsPanel {...value} prepareSelect={() => insert} />)
     })
-    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
+    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
     const dialog = screen.getByRole('dialog')
     const example = team.examples[0]
     if (example === undefined) throw new Error('Team example fixture missing')
-    const choice = within(dialog).getByRole<HTMLButtonElement>('button', { name: action === 'example' ? `“${example}”` : '召唤专家团' })
+    const choice = within(dialog).getByRole<HTMLButtonElement>('button', { name: action === 'example' ? `“${example}”` : '使用专家团' })
     choice.focus()
     await act(async () => { fireEvent.click(choice) })
     const error = within(dialog).getByRole('alert')
     expect(error.textContent).toContain('Draft unavailable')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
-    const other = within(dialog).getByRole<HTMLButtonElement>('button', { name: action === 'example' ? '召唤专家团' : `“${example}”` })
+    const other = within(dialog).getByRole<HTMLButtonElement>('button', { name: action === 'example' ? '使用专家团' : `“${example}”` })
     act(() => {
       fireEvent.click(choice); fireEvent.click(choice); fireEvent.click(other)
       fireEvent.keyDown(window, { key: 'Escape' })
@@ -447,9 +451,9 @@ it.each(['menu', 'panel'] as const)('retries a failed %s insertion after confirm
     render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={onSelected} />
       : <TeamsPanel {...value} prepareSelect={() => insert} />)
   })
-  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
   const details = screen.getByRole('dialog')
-  const summon = within(details).getByRole('button', { name: '召唤专家团' })
+  const summon = within(details).getByRole('button', { name: '使用专家团' })
   fireEvent.click(summon)
   const confirm = screen.getAllByRole('dialog').find(dialog => dialog !== details)
   if (!confirm) throw new Error('Enable confirmation missing')
@@ -478,7 +482,7 @@ it.each([
   const save = vi.fn<TeamRemote['saveTeam']>().mockResolvedValue({ ok: true, value: { ...directory, revision: 2 } })
   value.remote.saveTeam = save
   await act(async () => { render(<TeamLocaleContext.Provider value={locale}><TeamsPanel {...value} source="company" /></TeamLocaleContext.Provider>) })
-  fireEvent.click(screen.getByRole('button', { name: locale === 'zh' ? '查看详情' : 'View details' }))
+  fireEvent.click(screen.getByRole('button', { name: locale === 'zh' ? '查看' : 'View' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: locale === 'zh' ? '复制并自定义' : 'Copy and customize' }))
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: locale === 'zh' ? '团队名称' : 'Team name' })
   expect(input.value).toBe(expected)
@@ -502,8 +506,8 @@ it.each(['menu', 'panel'] as const)('does not insert a team after its pending %s
     render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={selected} />
       : <TeamsPanel {...value} prepareSelect={() => insert} />)
   })
-  if (kind === 'panel') fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '召唤专家团' }))
+  if (kind === 'panel') fireEvent.click(screen.getByRole('button', { name: '查看' }))
+  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '使用专家团' }))
   fireEvent.click(screen.getByRole('button', { name: '启用团队及所需成员' }))
   const catalog = value.cache.catalog.getSnapshot()
   const next = { ...original, revision: 0 }
@@ -513,7 +517,7 @@ it.each(['menu', 'panel'] as const)('does not insert a team after its pending %s
     value.cache.teams.accept(next)
     value.cache.catalog.accept({ experts: [...catalog.experts], enabled: [...catalog.enabled], revision: 0 })
   })
-  expect(screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '召唤专家团' })).toHaveProperty('disabled', false)
+  expect(screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '使用专家团' })).toHaveProperty('disabled', false)
   await act(async () => { response.resolve({ ok: true, value: { ...original, revision: 2 } }); await response.promise })
   expect(insert).not.toHaveBeenCalled()
   expect(selected).not.toHaveBeenCalled()
@@ -555,8 +559,8 @@ it.each(['menu', 'panel'] as const)('inserts a team once during repeated selecti
     render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={selected} />
       : <TeamsPanel {...value} prepareSelect={() => insert} />)
   })
-  if (kind === 'panel') fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-  const choice = screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '召唤专家团' })
+  if (kind === 'panel') fireEvent.click(screen.getByRole('button', { name: '查看' }))
+  const choice = screen.getByRole('button', { name: kind === 'menu' ? /^Original team/ : '使用专家团' })
   act(() => { fireEvent.click(choice); fireEvent.click(choice) })
   expect(insert).toHaveBeenCalledOnce()
   expect(choice).toHaveProperty('disabled', false)
@@ -587,8 +591,8 @@ it.each((['menu', 'panel'] as const).flatMap(kind => [true, false].map(enabled =
       if (!enabled) fireEvent.change(screen.getByRole('textbox', { name: '搜索专家团' }), { target: { value: team.name } })
       fireEvent.click(screen.getByRole('button', { name: /^Original team/ }))
     } else {
-      fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' }))
+      fireEvent.click(screen.getByRole('button', { name: '查看' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' }))
     }
     expect(screen.getByRole('alert').textContent).toContain('团队成员需要重新选择并保存。')
     expect(screen.queryByRole('button', { name: '启用团队及所需成员' })).toBeNull()
@@ -615,7 +619,7 @@ it('keeps a replacement menu operation reserved when an earlier insertion finish
   await act(async () => { earlier.resolve(true); await earlier.promise })
   expect(selected).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '查看Original team详情' }))
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '召唤专家团' })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '使用专家团' })) })
   expect(insert).toHaveBeenCalledTimes(2)
   await act(async () => { later.resolve(true); await later.promise })
   expect(selected).toHaveBeenCalledOnce()
@@ -742,8 +746,8 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['success', 'failure'] as 
     search.focus(); search.setSelectionRange(1, 3)
     if (kind === 'menu') fireEvent.click(screen.getByRole('button', { name: /^Original team/ }))
     else {
-      fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' }))
+      fireEvent.click(screen.getByRole('button', { name: '查看' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' }))
     }
     const error = await screen.findByRole('alert'), text = error.textContent
     const retry = screen.getByRole('button', { name: kind === 'menu' ? '刷新' : '刷新重试' })
@@ -782,8 +786,8 @@ it.each(['success', 'failure'] as const)('retains a newer selection error when t
   await act(async () => { await value.cache.teams.refresh() })
   value.getCatalog.mockReturnValueOnce(read.promise)
   view.rerender(<TeamsPanel {...value} prepareSelect={() => insert} source="custom" active />)
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' }))
   const error = await screen.findByRole('alert'), text = error.textContent
   const retry = screen.getByRole('button', { name: '刷新重试' })
   retry.focus()
@@ -947,7 +951,7 @@ it('opens refreshed team details for editing with the matching content and revis
   const save = vi.fn<TeamRemote['saveTeam']>().mockResolvedValue({ ok: true, value: current })
   value.remote.saveTeam = save
   render(<TeamsPanel {...value} />)
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
   await act(async () => { response.resolve({ ok: true, value: current }); await response.promise })
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '编辑专家团' }))
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
@@ -971,7 +975,7 @@ it.each((['menu', 'panel'] as const).flatMap(kind => [original.revision, current
       if (!button) throw new Error('Team choice missing')
       fireEvent.click(button)
     } else {
-      fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+      fireEvent.click(screen.getByRole('button', { name: '查看' }))
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除专家团' }))
     }
     const confirm = screen.getByRole('button', { name: kind === 'menu' ? '启用团队及所需成员' : '确认删除' })
@@ -981,7 +985,7 @@ it.each((['menu', 'panel'] as const).flatMap(kind => [original.revision, current
     expect(remove).not.toHaveBeenCalled()
     expect(insert).not.toHaveBeenCalled()
     expect(selected).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert').textContent).toContain('配置已更新')
+    expect(screen.getByRole('alert').textContent).toContain('配置已被其他窗口修改')
   },
 )
 
@@ -1000,7 +1004,7 @@ it.each(['menu', 'panel'] as const)('keeps a %s confirmation valid when only exe
     if (!button) throw new Error('Team choice missing')
     fireEvent.click(button)
   } else {
-    fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除专家团' }))
   }
   const unchanged = value.cache.teams.getSnapshot()!
@@ -1024,7 +1028,7 @@ it.each(['menu', 'panel'] as const)('retains a focused task example when the %s 
     render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={vi.fn()} />
       : <TeamsPanel {...value} prepareSelect={() => insert} />)
   })
-  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
   const dialog = within(screen.getByRole('dialog'))
   const example = dialog.getAllByRole('button', { name: `“${retained}”` })[0]
   act(() => { example.focus() })
@@ -1081,7 +1085,7 @@ it('shows each distinct task example once in team details', async () => {
   value.cache.teams.accept(repeated)
   value.getTeams.mockResolvedValue({ ok: true, value: repeated })
   await act(async () => { render(<TeamsPanel {...value} />) })
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
   expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: '“复核订单资料”' })).toHaveLength(1)
 })
 
@@ -1094,7 +1098,7 @@ it('selects the current team from refreshed compact-menu details', async () => {
   render(<TeamMenu {...value} prepareSelect={() => insert} onSelected={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: '查看Original team详情' }))
   await act(async () => { response.resolve({ ok: true, value: current }); await response.promise })
-  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' })) })
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' })) })
   expect(insert).toHaveBeenCalledWith(current.teams[0], undefined)
 })
 
@@ -1133,8 +1137,8 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['renamed', 'disabled', 'r
       if (!button) throw new Error('Team choice missing')
       fireEvent.click(button)
     } else {
-      fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' }))
+      fireEvent.click(screen.getByRole('button', { name: '查看' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' }))
     }
     fireEvent.click(screen.getByRole('button', { name: '启用团队及所需成员' }))
     expect(value.setTeamEnabled).toHaveBeenCalledOnce()
@@ -1163,7 +1167,7 @@ it('preserves an editable team draft without reporting a cancelled save after Ho
   value.remote.saveTeam = save
   const onSaved = vi.fn()
   await act(async () => { render(<TeamsPanel {...value} onSaved={onSaved} />) })
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '编辑专家团' }))
   fireEvent.change(screen.getByRole('textbox', { name: '团队名称' }), { target: { value: 'My unsaved draft' } })
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
@@ -1194,7 +1198,7 @@ it('closes a committed team editor when the follow-up directory read fails and r
   const search = screen.getByRole<HTMLInputElement>('textbox', { name: '搜索专家团' })
   fireEvent.change(search, { target: { value: 'Original' } })
   search.setSelectionRange(1, 3)
-  const details = screen.getByRole('button', { name: '查看详情' })
+  const details = screen.getByRole('button', { name: '查看' })
   details.focus()
   fireEvent.click(details)
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '编辑专家团' }))
@@ -1206,8 +1210,8 @@ it('closes a committed team editor when the follow-up directory read fails and r
   value.getTeams.mockRejectedValueOnce(new Error('Directory unavailable after commit'))
   await act(async () => { response.resolve({ ok: true, value: { ...original, revision: 2 } }); await response.promise })
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(screen.getByRole('status').textContent).toContain('专家团配置已保存')
-  expect(screen.getByRole('alert').textContent).toContain('Directory unavailable after commit')
+  expect(toastText()).toContain('专家团配置已保存')
+  expect(failureAlerts()[0].textContent).toContain('Directory unavailable after commit')
   expect(onSaved).toHaveBeenCalledOnce()
   expect(screen.getByRole('textbox', { name: '搜索专家团' })).toBe(search)
   expect({ query: search.value, selection: [search.selectionStart, search.selectionEnd],
@@ -1224,7 +1228,7 @@ it('closes a committed team editor when the follow-up directory read fails and r
     `)
   value.getTeams.mockResolvedValueOnce({ ok: true, value: current })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '刷新重试' })) })
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(failureAlerts()).toEqual([])
   expect(save).toHaveBeenCalledOnce()
   expect(onSaved).toHaveBeenCalledOnce()
 })
@@ -1241,8 +1245,8 @@ it.each(['menu', 'panel'] as const)('stops %s selection when the committed enabl
   render(kind === 'menu' ? <TeamMenu {...value} prepareSelect={() => insert} onSelected={selected} />
     : <TeamsPanel {...value} prepareSelect={() => insert} />)
   await act(async () => { await Promise.resolve() })
-  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '召唤专家团' }))
+  fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '使用专家团' }))
   fireEvent.click(screen.getByRole('button', { name: '启用团队及所需成员' }))
   act(() => { value.cache.teams.accept({ ...current, revision: 1 }) })
   value.getTeams.mockRejectedValueOnce(new Error('Directory unavailable after commit'))
@@ -1272,7 +1276,7 @@ it.each((['menu', 'panel'] as const).flatMap(kind => (['reset', 'removed'] as co
     onTestFinished(() => { value.cache.catalog.dispose(); value.cache.teams.dispose() })
     render(kind === 'menu' ? <TeamMenu {...value} onSelected={vi.fn()} /> : <TeamsPanel {...value} />)
     await act(async () => { await Promise.resolve() })
-    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看详情' }))
+    fireEvent.click(screen.getByRole('button', { name: kind === 'menu' ? '查看Original team详情' : '查看' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
     act(() => { if (update === 'reset') value.cache.teams.reset(); else value.cache.teams.accept({ ...current, teams: [] }) })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -1288,7 +1292,7 @@ it('retains an open editor draft and its reviewed revision when the directory ch
   value.remote.saveTeam = save
   render(<TeamsPanel {...value} />)
   await act(async () => { await Promise.resolve() })
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '编辑专家团' }))
   fireEvent.change(screen.getByRole('textbox', { name: '团队名称' }), { target: { value: 'My unsaved draft' } })
   act(() => { value.cache.teams.accept(current) })
@@ -1305,7 +1309,7 @@ it.each(['unmount', 'replace'] as const)('does not publish a save from the previ
   const onSaved = vi.fn()
   const panel = render(<TeamsPanel {...value} onSaved={onSaved} />)
   await act(async () => { await Promise.resolve() })
-  fireEvent.click(screen.getByRole('button', { name: '编辑专家团' }))
+  chooseMore('card', '编辑专家团')
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
   expect(save).toHaveBeenCalledOnce()
   if (change === 'unmount') panel.unmount()
@@ -1339,7 +1343,7 @@ it('keeps team toggle progress local and retains controls through failure and re
   fireEvent.change(search, { target: { value: 'team' } })
   search.setSelectionRange(1, 3)
   const [toggle, neighbor] = screen.getAllByRole<HTMLButtonElement>('switch')
-  const edit = within(neighbor.closest('article')!).getByRole<HTMLButtonElement>('button', { name: '编辑专家团' })
+  const edit = within(neighbor.closest('article')!).getByRole<HTMLButtonElement>('button', { name: /^更多操作: / })
   toggle.focus(); fireEvent.click(toggle)
   expect(value.setTeamEnabled).toHaveBeenCalledOnce()
   expect(toggle.disabled).toBe(false)

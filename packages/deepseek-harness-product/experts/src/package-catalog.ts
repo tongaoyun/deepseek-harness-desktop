@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** AgentSpec persona adapter; package installation declarations are never executed. */
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -43,8 +42,13 @@ export async function readPackageCatalog(root: string): Promise<Map<string, Expe
     const manifest = agentSpecManifest(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     if (manifest.worker.suggested_name !== entry.name) throw new ExpertError('AgentSpec 标识与目录不一致', 'EXPERT_INVALID_CONTENT')
     const ref = metadata.find(item => item.resourceKey === 'experts/' + entry.name)
-    experts.set(entry.name, { slug: entry.name, name: ref?.name ?? entry.name, nameEn: ref?.name ?? entry.name, description: manifest.description,
-      descriptionEn: '', ...(ref ? { packageVersion: ref.version, packageSha256: ref.sha256 } : {}), emoji: '🧩', division: ref?.catalog.division ?? 'specialized', divisionZh: ZH_DIVISION[ref?.catalog.division ?? 'specialized'] ?? 'specialized', avatar: Number(ref?.catalog.avatar ?? 0), custom: false })
+    const name = ref?.name ?? entry.name
+    const division = ref?.catalog.division ?? 'specialized'
+    experts.set(entry.name, {
+      slug: entry.name, name, nameEn: name, description: manifest.description, descriptionEn: '',
+      ...(ref ? { packageVersion: ref.version, packageSha256: ref.sha256 } : {}),
+      emoji: '🧩', division, divisionZh: ZH_DIVISION[division] ?? 'specialized', avatar: Number(ref?.catalog.avatar ?? 0), custom: false,
+    })
   }
   return experts
 }

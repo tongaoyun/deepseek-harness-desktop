@@ -102,7 +102,7 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   const query = 'ＳＴＢＬ fixture'
   await search.fill(query)
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-  const card = area.locator('.aag-expert-card').first()
+  const card = area.getByRole('article').first()
   await card.waitFor()
   const cardNode = await card.elementHandle(), searchNode = await search.elementHandle()
   const before = await card.boundingBox(), searchBefore = await search.boundingBox()
@@ -247,17 +247,17 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
     const search = area.getByRole('textbox', { name: 'Search teams', exact: true })
     await search.fill('Feedback')
     await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-    const list = area.locator(surface === 'menu' ? '.agt-compact-list' : '.aag-team-grid')
+    const list = area.locator(surface === 'menu' ? '[data-testid="picker-list"]' : '[data-testid="team-grid"]')
     if (surface === 'menu') await area.getByRole('button', { name: /^Feedback team 1/ }).click()
     else {
-      await area.getByRole('button', { name: 'View details', exact: true }).first().click()
-      await page.getByRole('dialog', { name: 'Feedback team 1 details', exact: true })
+      await area.getByRole('button', { name: 'View', exact: true }).first().click()
+      await page.getByRole('dialog', { name: 'Feedback team 1 · Details', exact: true })
         .getByRole('button', { name: 'Use team', exact: true }).click()
     }
     const confirmation = page.getByRole('dialog', { name: 'Confirm team selection', exact: true })
     await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
     await confirmation.waitFor({ state: 'hidden' })
-    const feedback = surface === 'menu' ? area : page.getByRole('dialog', { name: 'Feedback team 1 details', exact: true })
+    const feedback = surface === 'menu' ? area : page.getByRole('dialog', { name: 'Feedback team 1 · Details', exact: true })
     const notice = feedback.getByRole('alert'), retry = feedback.getByRole('button', { name: surface === 'menu' ? 'Refresh' : 'Refresh and retry', exact: true })
     await retry.waitFor()
     const text = await notice.textContent(), originalNotice = await notice.elementHandle(), originalRetry = await retry.elementHandle()
@@ -381,10 +381,10 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   const category = area.getByRole('button', { name: 'Category', exact: true })
   await category.click()
   await page.getByRole('menuitem', { name: 'Other', exact: true }).click()
-  const edit = area.getByRole('button', { name: 'Edit expert', exact: true })
+  const edit = area.getByRole('button', { name: /^More actions: /u })
   const original = { search: await search.elementHandle(), status: await status.elementHandle(),
     category: await category.elementHandle(), edit: await edit.elementHandle() }
-  await edit.click()
+  await chooseMore(area.getByRole('article'), 'Edit expert')
   const dialog = page.getByRole('dialog', { name: 'Edit expert', exact: true })
   const name = dialog.getByRole('textbox', { name: 'Expert name', exact: true })
   await name.fill(change === 'retained' ? 'Needle updated' : 'Updated reviewer')
@@ -474,16 +474,14 @@ it('keeps long expert prompt previews inside the viewport without rebuilding the
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
   await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  const trigger = page.getByRole('button', { name: 'View prompt', exact: true })
+  const trigger = page.getByRole('button', { name: 'View', exact: true })
   await trigger.click()
-  const dialog = page.getByRole('dialog', { name: `Prompt for ${name}`, exact: true })
-  const text = dialog.getByRole('textbox')
+  const dialog = page.getByRole('dialog', { name: `${name} · Details`, exact: true })
+  const text = dialog.locator('[class*="_modalContent"]')
   const close = dialog.getByRole('button', { name: 'Close', exact: true })
-  await expect.poll(() => text.inputValue()).toContain(prompt.trimEnd())
+  await dialog.getByRole('region', { name: 'Expert instructions', exact: true }).waitFor()
   const originalText = await text.elementHandle(), originalClose = await close.elementHandle()
-  await text.focus()
-  await text.evaluate((node) => { if (node instanceof HTMLTextAreaElement) { node.setSelectionRange(2, 17); node.scrollTop = 80 } })
-  const scroll = await text.evaluate(node => node.scrollTop)
+  await text.evaluate((node) => { node.scrollTop = 80 })
   const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-expert-retry')
   await mkdir(screenshots, { recursive: true })
   for (const theme of ['light', 'dark'] as const) {
@@ -491,14 +489,13 @@ it('keeps long expert prompt previews inside the viewport without rebuilding the
     for (const size of [{ width: 1440, height: 900 }, { width: 740, height: 400 }, { width: 390, height: 560 }]) {
       await page.setViewportSize(size)
       await page.screenshot({ path: join(screenshots, `prompt-layout-${theme}-${size.width}.png`), animations: 'disabled' })
-      expect(await controlIsUnclipped(dialog.getByRole('heading'))).toBe(true)
+      expect(await controlIsUnclipped(dialog.getByRole('heading', { name: `${name} · Details`, exact: true }))).toBe(true)
       expect(await controlIsUnclipped(close)).toBe(true)
       expect(await controlIsUnclipped(text)).toBe(true)
       expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().top >= 24
         && node.getBoundingClientRect().bottom <= innerHeight - 24)).toBe(true)
-      expect(await text.evaluate((node, previous) => node === previous && node === document.activeElement, originalText)).toBe(true)
-      expect(await text.evaluate(node => node instanceof HTMLTextAreaElement
-        && [node.selectionStart, node.selectionEnd, node.scrollTop])).toEqual([2, 17, scroll])
+      expect(await text.evaluate((node, previous) => node === previous, originalText)).toBe(true)
+      expect(await text.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
       expect(await close.evaluate((node, previous) => node === previous, originalClose)).toBe(true)
     }
   }
@@ -559,15 +556,16 @@ it.each((['prompt', 'editor'] as const).flatMap(surface => (['removed', 'moved',
   await search.fill('Return')
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
   const originalSearch = await search.elementHandle()
-  const trigger = area.getByRole('button', { name: surface === 'prompt' ? 'View prompt' : 'Edit expert', exact: true })
+  const trigger = area.getByRole('button', { name: surface === 'prompt' ? 'View' : /^More actions: /u, exact: true })
   const originalTrigger = await trigger.elementHandle()
-  await trigger.click()
+  if (surface === 'prompt') await trigger.click()
+  else await chooseMore(area.getByRole('article'), 'Edit expert')
   await expect.poll(() => reads).toBe(1)
   if (change === 'moved') await search.focus()
   response.resolve(undefined)
-  const dialog = page.getByRole('dialog', { name: surface === 'prompt' ? 'Prompt for Return reviewer' : 'Edit expert', exact: true })
-  const instructions = surface === 'prompt' ? dialog.getByRole('textbox') : dialog.getByRole('textbox', { name: 'Expert instructions', exact: true })
-  await expect.poll(() => instructions.inputValue()).toContain('Keep {{literal}}.')
+  const dialog = page.getByRole('dialog', { name: surface === 'prompt' ? 'Return reviewer · Details' : 'Edit expert', exact: true })
+  if (surface === 'prompt') await dialog.getByRole('region', { name: 'Expert instructions', exact: true }).getByText('Keep {{literal}}.').waitFor()
+  else await expect.poll(() => dialog.getByRole('textbox', { name: 'Expert instructions', exact: true }).inputValue()).toContain('Keep {{literal}}.')
   if (change === 'removed') {
     const current = await originalCatalog()
     await library.deleteCustom(expert.slug, current.revision)
@@ -640,7 +638,7 @@ it.each([
       await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
       await page.getByRole('tab', { name: 'Mine', exact: true }).click()
       await page.getByRole('tab', { name: /^Expert teams/ }).click()
-      await page.getByRole('button', { name: 'View details', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'View', exact: true }).waitFor()
       await page.getByRole('tab', { name: /^Experts/ }).click()
     } else {
       await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
@@ -662,8 +660,8 @@ it.each([
     await search.fill(query)
     await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
     const originalSearch = await search.elementHandle()
-    await area.getByRole('button', { name: surface === 'panel' ? 'View details' : 'View Example team details', exact: true }).click()
-    const details = page.getByRole('dialog', { name: 'Example team details', exact: true })
+    await area.getByRole('button', { name: surface === 'panel' ? 'View' : 'View Example team details', exact: true }).click()
+    const details = page.getByRole('dialog', { name: 'Example team · Details', exact: true })
     if (change === 'editor-close' || change === 'editor-discard' || change === 'editor-save' || change === 'editor-retained') {
       await details.getByRole('button', { name: 'Edit team', exact: true }).click()
       const editor = page.getByRole('dialog', { name: 'Edit team', exact: true })
@@ -673,7 +671,7 @@ it.each([
       await name.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(2, 5) })
       if (change === 'editor-close' || change === 'editor-discard') await teams.remove(saved.teams[0]!.id, (await library.catalog()).revision)
       pending.resolve(undefined)
-      if (change === 'editor-close' || change === 'editor-discard') await area.getByRole('button', { name: 'View details', exact: true }).waitFor({ state: 'hidden' })
+      if (change === 'editor-close' || change === 'editor-discard') await area.getByRole('button', { name: 'View', exact: true }).waitFor({ state: 'hidden' })
       if (change === 'editor-discard') {
         await name.focus()
         await page.keyboard.press('Escape')
@@ -698,10 +696,10 @@ it.each([
         else await action.click()
       }
       await editor.waitFor({ state: 'hidden' })
-      if (change === 'editor-save') await area.getByRole('button', { name: 'View details', exact: true }).waitFor({ state: 'hidden' })
+      if (change === 'editor-save') await area.getByRole('button', { name: 'View', exact: true }).waitFor({ state: 'hidden' })
       const targetForElsewhere = () => {
         if (elsewhere) return other
-        if (change === 'editor-retained') return area.getByRole('button', { name: 'View details', exact: true })
+        if (change === 'editor-retained') return area.getByRole('button', { name: 'View', exact: true })
         return search
       }
       const target = targetForElsewhere()
@@ -790,7 +788,7 @@ it.each([
     await page.keyboard.press('Escape')
     await details.waitFor({ state: 'hidden' })
     await expect.poll(() => area.getByRole('button', {
-      name: surface === 'panel' ? 'View details' : 'View Example team details', exact: true,
+      name: surface === 'panel' ? 'View' : 'View Example team details', exact: true,
     }).evaluate(node => node === document.activeElement)).toBe(true)
     expect(reads).toHaveBeenCalledTimes(1)
     expect(tripwire.pageErrors).toEqual([])
@@ -823,7 +821,10 @@ it.each((['expert-removed', 'expert-disabled', 'expert-category', 'team-removed'
       coordinatorMode: 'template', coordinatorTemplateId: 'general', coordinatorTemplateVersion: 1, coordinatorPrompt: '',
       members: initial.experts.map(item => ({ expertSlug: item.slug, duty: 'Review', instructions: 'Read the references.' })),
     }, true, initial.revision)
-    const team = saved.teams[0]!
+    const team = saved.teams.find(item => item.name === 'Refresh team')!
+    // Another enabled team keeps the enabled-only list in effect after this one is disabled.
+    const { id: _id, ...input } = team
+    if (surface === 'team-disabled') await teams.save({ ...input, name: 'Remaining team' }, true, saved.revision)
     const isTeam = surface.startsWith('team-')
     const browser = await chromium.launch()
     onTestFinished(() => browser.close())
@@ -938,7 +939,7 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
     await page.goto(scaffold.authenticatedUrl)
     await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
     await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-    await page.getByRole('button', { name: 'Edit expert', exact: true }).first().waitFor()
+    await page.getByRole('article').first().waitFor()
     const pending = Promise.withResolvers<undefined>()
     const snapshot = teams.snapshot.bind(teams)
     const reads = vi.spyOn(teams, 'snapshot').mockImplementation(async (...args) => {
@@ -948,7 +949,7 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
     onTestFinished(() => { pending.resolve(undefined); reads.mockRestore() })
     await page.getByRole('tab', { name: /^Expert teams/ }).click()
     await expect.poll(() => reads.mock.calls.length).toBe(1)
-    await page.getByRole('button', { name: 'Edit team', exact: true }).click()
+    await chooseMore(page.getByRole('article').first(), 'Edit team')
     const editor = page.getByRole('dialog', { name: 'Edit team', exact: true })
     const name = editor.getByRole('textbox', { name: 'Team name', exact: true })
     await name.fill('Unsubmitted team draft')
@@ -1049,7 +1050,7 @@ it.each((['expert', 'team-card', 'team-details'] as const).flatMap(surface => [f
     await card.waitFor()
     await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
     const original = await search.elementHandle()
-    if (surface === 'team-details') await area.getByRole('button', { name: 'View details', exact: true }).click()
+    if (surface === 'team-details') await area.getByRole('button', { name: 'View', exact: true }).click()
     const region = surface === 'team-details' ? page.getByRole('dialog') : card
     if (surface === 'team-details') await region.getByRole('button', { name: 'Delete team', exact: true }).click()
     else await chooseMore(region, surface === 'expert' ? 'Delete expert' : 'Delete team')
@@ -1059,7 +1060,7 @@ it.each((['expert', 'team-card', 'team-details'] as const).flatMap(surface => [f
     await expect.poll(() => writes).toBe(1)
     await page.keyboard.press('Enter')
     expect(writes).toBe(1)
-    const other = page.locator('.aag-library-tabs [role="tab"]').first()
+    const other = page.locator('[class*="_navigation"] [role="tab"]').first()
     if (elsewhere) await other.focus()
     pending.resolve(undefined)
     await dialog.waitFor({ state: 'hidden' })
@@ -1169,7 +1170,7 @@ it.each((['expert', 'team'] as const).flatMap(kind => [false, true].map(elsewher
             await search.focus()
           }
           await search.scrollIntoViewIfNeeded()
-          const tabs = page.locator('.aag-library-tabs')
+          const tabs = page.locator('[class*="_navigation"]')
           for (const tab of await tabs.getByRole('tab').all()) {
             expect(await tab.evaluate(node => node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth),
               `${kind} tab label fits at ${width}px`).toBe(true)
@@ -1223,8 +1224,8 @@ it.each((['expert-directory', 'team-directory', 'team-detail'] as const)
     onTestFinished(() => { write.mockRestore() })
     await directory.getByRole('switch').first().click()
     await directory.getByRole('alert').waitFor()
-    if (surface === 'team-detail') await directory.getByRole('button', { name: 'View details', exact: true }).click()
-    const region = surface === 'team-detail' ? page.getByRole('dialog', { name: 'Focus team details', exact: true }) : directory
+    if (surface === 'team-detail') await directory.getByRole('button', { name: 'View', exact: true }).click()
+    const region = surface === 'team-detail' ? page.getByRole('dialog', { name: 'Focus team · Details', exact: true }) : directory
     const search = directory.getByRole('textbox', { name: surface === 'expert-directory' ? 'Search' : 'Search teams', exact: true })
     if (surface !== 'team-detail') {
       await search.fill('Focus')
@@ -1338,8 +1339,8 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
   }, valueForFileAction())
   await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
   await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  if (importOnly) await chooseMore(page.locator('.aag-filter-actions:visible'), 'Import expert package')
-  else await page.getByRole('button', { name: 'Edit expert', exact: true }).click()
+  if (importOnly) await chooseMore(page.locator('[class*="_filterActions"]:visible'), 'Import expert package')
+  else await chooseMore(page.getByRole('article').first(), 'Edit expert')
   const dialog = page.getByRole('dialog', { name: importOnly ? 'Import expert package' : 'Edit expert', exact: true })
   await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
   const labelForFileAction = () => {
@@ -1361,7 +1362,7 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
   const originalTrigger = await trigger.elementHandle()
   const body = dialog.locator('form')
   const originalBody = await body.elementHandle()
-  const controls = dialog.locator('.aag-package-toolbar')
+  const controls = dialog.locator('[class*="_packageToolbar"]')
   const geometry = () => Promise.all([dialog.boundingBox(), controls.boundingBox(), trigger.boundingBox()])
   const initialBounds = await geometry()
   await select()
@@ -1542,7 +1543,7 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
   for (const control of [title, close, cancel, submit]) expect(await controlIsUnclipped(control)).toBe(true)
   expect(await withinFrame()).toBe(true)
   if (enabling) {
-    const description = dialog.locator('p').first()
+    const description = dialog.locator('[class*="_modalContent"]')
     expect(await description.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
     const titleBounds = await title.boundingBox(), actionBounds = await submit.boundingBox()
     await description.evaluate((node) => { node.scrollTop = node.scrollHeight - node.clientHeight })
@@ -1658,8 +1659,8 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     const team = action.startsWith('team')
     const deleting = action.endsWith('delete')
     if (team) await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()
-    if (deleting) await chooseMore(page.locator('.aag-expert-card:visible').first(), team ? 'Delete team' : 'Delete expert')
-    else await page.getByRole('button', { name: team ? 'Edit team' : 'Edit expert', exact: true }).first().click()
+    if (deleting) await chooseMore(page.getByRole('article').first(), team ? 'Delete team' : 'Delete expert')
+    else await chooseMore(page.getByRole('article').first(), team ? 'Edit team' : 'Edit expert')
     const dialogLabel = () => {
       if (deleting) {
         if (team) return 'Delete this team?'
@@ -1682,7 +1683,7 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
     const cancelBounds = await cancel.boundingBox()
     const footerBounds = deleting ? null : await dialog.locator('footer').boundingBox()
-    const body = dialog.locator('.aag-custom-body')
+    const body = dialog.locator('[class*="_modalContent"]')
     const draft = dialog.getByRole('textbox', { name: team ? 'Team name' : 'Expert name', exact: true })
     if (!deleting) {
       await draft.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
@@ -1799,7 +1800,7 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
   await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  await page.getByRole('button', { name: 'Edit expert', exact: true }).first().click()
+  await chooseMore(page.getByRole('article').first(), 'Edit expert')
   const expert = page.getByRole('dialog', { name: 'Edit expert', exact: true })
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -1836,7 +1837,7 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expert.waitFor({ state: 'hidden' })
   await page.getByRole('tab', { name: /^Expert teams/ }).click()
-  await page.getByRole('button', { name: 'Edit team', exact: true }).click()
+  await chooseMore(page.getByRole('article').first(), 'Edit team')
   const team = page.getByRole('dialog', { name: 'Edit team', exact: true })
   await team.getByRole('button', { name: /^Replace member / }).first().press('Enter')
   const picker = page.getByRole('dialog', { name: 'Choose team members', exact: true })
@@ -1859,7 +1860,7 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   expect(await addMember.isDisabled()).toBe(true)
   await capture('editor-eighth-member', team, team.getByRole('textbox', { name: 'Responsibility', exact: true }).last())
   for (const name of names.slice(3, 8)) await team.getByRole('button', { name: `Remove member ${name}`, exact: true }).press('Enter')
-  const reviewer = team.locator('.agt-edit-member').filter({ has: page.getByRole('button', { name: 'Replace member Ninth reviewer', exact: true }) })
+  const reviewer = team.locator('[data-testid="team-member"]').filter({ has: page.getByRole('button', { name: 'Replace member Ninth reviewer', exact: true }) })
   await reviewer.getByText('Expand assignment', { exact: true }).press('Enter')
   const assignment = reviewer.getByRole('textbox', { name: 'Detailed assignment', exact: true })
   await assignment.fill('保留详细分工 {{literal}}')
@@ -1876,10 +1877,10 @@ it('keeps editor focus at the current avatar, attachment, member and example act
     }
     expect(await move.getAttribute('aria-disabled')).toBe('true')
     expect(await move.evaluate(node => getComputedStyle(node).opacity)).toBe('0.4')
-    const order = await team.locator('.agt-edit-member strong').allTextContents()
+    const order = await team.locator('[data-testid="team-member"] strong').allTextContents()
     expect(order[label === 'Move down' ? 2 : 0]).toBe('Ninth reviewer')
     await page.keyboard.press('Enter')
-    expect(await team.locator('.agt-edit-member strong').allTextContents()).toEqual(order)
+    expect(await team.locator('[data-testid="team-member"] strong').allTextContents()).toEqual(order)
     expect(await move.evaluate(node => node === document.activeElement)).toBe(true)
     await capture(`editor-member-${label === 'Move down' ? 'last' : 'first'}`, team, move)
   }
@@ -2071,7 +2072,7 @@ it('returns focus to the same expert and team searches after clearing market and
           await search.scrollIntoViewIfNeeded()
           expect(await page.locator('body').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
           if (width === 390) {
-            const fields = page.locator('.aag-card-filters:visible .aag-field')
+            const fields = page.locator('[class*="_filters"]:visible [class*="_selectTrigger"]')
             expect(await fields.evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height <= 40))).toBe(true)
           }
           await page.screenshot({ path: join(screenshots, `clear-${kind}-${source.toLowerCase()}-${theme}-${width}.png`), animations: 'disabled' })
@@ -2128,7 +2129,7 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   if (surface === 'team') await tab.click()
   await expect.poll(() => reads).toBeGreaterThan(0)
   const search = region.getByRole(surface === 'team' ? 'textbox' : 'searchbox')
-  const list = region.locator(surface === 'team' ? '.agt-compact-list' : '.aag-discovery-results')
+  const list = region.getByTestId('picker-list')
   await search.fill('No match')
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
   const originalSearch = await search.elementHandle(), originalList = await list.elementHandle()
@@ -2140,7 +2141,7 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   expect(await geometry()).toEqual(bounds)
   expect(await region.getByRole('status').count()).toBe(0)
   expect(await region.getByText(surface === 'team' ? 'Loading…' : 'Working…', { exact: true }).count()).toBe(0)
-  expect(await region.getByText(surface === 'team' ? 'Search for a team to enable.' : /^No (enabled|matching) experts/).count()).toBe(0)
+  expect(await region.getByText(/^No (?:matching experts|teams found)/u).count()).toBe(0)
   expect(await search.evaluate((node, previous) => node === previous && node === document.activeElement, originalSearch)).toBe(true)
   const retry = region.getByRole('button', { name: 'Refresh', exact: true })
   const originalNotice = await notice.elementHandle()
@@ -2161,7 +2162,7 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   expect(await list.evaluate((node, previous) => node === previous, originalList)).toBe(true)
   expect(await search.evaluate((node, previous) => node === previous && node === document.activeElement
     && node instanceof HTMLInputElement && [node.value, node.selectionStart, node.selectionEnd], originalSearch)).toEqual(['No match', 1, 4])
-  const emptyText = surface === 'team' ? 'Search for a team to enable.' : 'No matching experts. Try a different keyword.'
+  const emptyText = surface === 'team' ? 'No teams found' : 'No matching experts. Try a different keyword.'
   await region.getByText(emptyText, { exact: true }).waitFor()
 })
 
@@ -2232,7 +2233,7 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     const search = region.getByRole(surface === 'team' ? 'textbox' : 'searchbox')
     await search.fill('Retry')
     await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-    const list = region.locator(surface === 'team' ? '.agt-compact-list' : '.aag-discovery-results')
+    const list = region.getByTestId('picker-list')
     await list.evaluate((node) => { node.scrollTop = 30 })
     const scroll = await list.evaluate(node => node.scrollTop)
     expect(scroll).toBeGreaterThan(0)
@@ -2359,13 +2360,13 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
     await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
     await page.getByRole('tab', { name: 'Mine', exact: true }).click()
     if (surface === 'team') await page.getByRole('tab', { name: /^Expert teams/ }).click()
-    await page.getByRole('button', { name: surface === 'expert' ? 'Edit expert' : 'Edit team', exact: true }).click()
+    await chooseMore(page.getByRole('article').first(), surface === 'expert' ? 'Edit expert' : 'Edit team')
     region = page.getByRole('dialog', { name: surface === 'expert' ? 'Edit expert' : 'Edit team', exact: true })
     await region.getByRole('textbox', { name: surface === 'expert' ? 'Expert name' : 'Team name', exact: true }).fill('Retained local draft')
     const current = await catalog()
     await library.setEnabled([expert.slug], current.revision)
     await region.getByRole('button', { name: 'Save changes', exact: true }).click()
-    retry = region.getByRole('button', { name: surface === 'expert' ? 'Read latest content' : 'Load latest settings', exact: true })
+    retry = region.getByRole('button', { name: 'Read latest content', exact: true })
   }
   await retry.waitFor()
   const comparisonForPicker = () => {
@@ -2376,7 +2377,7 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
   }
   const comparison = comparisonForPicker()
   const keep = region.getByRole('button', { name: 'Keep my draft', exact: true })
-  const adopt = region.getByRole('button', { name: surface === 'expert' ? 'Load latest content' : 'Use latest content', exact: true })
+  const adopt = region.getByRole('button', { name: 'Load latest content', exact: true })
   if (comparison) {
     await retry.click()
     await comparison.waitFor()
@@ -2547,12 +2548,12 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     const search = area.getByRole('textbox', { name: surface === 'team' ? 'Search teams' : 'Search', exact: true })
     await search.fill(surface === 'team' ? 'team' : 'reviewer')
     await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 3) })
-    const cards = area.locator('.aag-expert-card')
+    const cards = area.getByRole('article')
     await expect.poll(() => cards.count()).toBe(2)
     const toggle = cards.first().getByRole('switch'), neighbor = cards.nth(1).getByRole('switch')
-    const edit = cards.nth(1).getByRole('button', { name: surface === 'team' ? 'Edit team' : 'Edit expert', exact: true })
-    await toggle.scrollIntoViewIfNeeded()
+    const edit = cards.nth(1).getByRole('button', { name: /^More actions: /u })
     const scrollport = page.locator('.product-capability-page').filter({ has: area })
+    if (width === 390) await scrollport.evaluate((node) => { node.scrollTop = 80 })
     const scroll = await scrollport.evaluate(node => node.scrollTop)
     if (width === 390) expect(scroll).toBeGreaterThan(0)
     const original = await toggle.elementHandle(), originalNeighbor = await neighbor.elementHandle()
@@ -2591,7 +2592,7 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
       await page.keyboard.press('Enter'); await page.keyboard.press(' ')
       await neighbor.dispatchEvent('click'); await edit.dispatchEvent('click')
       expect(writes).toBe(attempt + 1)
-      expect(await page.locator('.aag-host-modal').count()).toBe(0)
+      expect(await page.locator('[class*="_wideModal"]').count()).toBe(0)
       if (attempt) {
         expect(await area.getByRole('alert').count()).toBe(1)
         await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.focus({ preventScroll: true }) })
@@ -2659,10 +2660,10 @@ it.each([{ theme: 'light', width: 1440, height: 900 }, { theme: 'dark', width: 3
     const area = page.locator('#aag-team-source-panel')
     const search = area.getByRole('textbox', { name: 'Search teams', exact: true })
     await search.fill('Stable detail')
-    await area.getByRole('button', { name: 'View details', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Stable detail team details', exact: true })
+    await area.getByRole('button', { name: 'View', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Stable detail team · Details', exact: true })
     const action = dialog.getByRole('button', { name: 'Use team', exact: true })
-    const body = dialog.locator('.agt-dialog.agt-detail')
+    const body = dialog.locator('[class*="_modalContent"]')
     const title = dialog.getByRole('heading', { name: 'Stable detail team', exact: true })
     await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width, height })
     await dialog.evaluate(async (node) => {

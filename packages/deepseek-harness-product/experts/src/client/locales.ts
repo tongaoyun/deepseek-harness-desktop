@@ -4,13 +4,15 @@
  * {word} 形式（locale 服务 translate 以 /\{(\w+)\}/g 替换）。
  */
 import { customEn, customZh } from './custom-locales.ts'
+import { teamEn, teamZh } from './team-locales.ts'
 
 /** 简体中文词条（key 集真相源）。 */
 export const zh = {
-  'card.edit': '编辑',
-  'card.copy': '复制',
-  'card.submit': '提交',
-  'card.delete': '删除',
+  'expert.use': '使用',
+  'expert.abilities': '能力',
+  'code.copy': '复制',
+  'code.copied': '已复制',
+  'markdown.footnotes': '脚注',
   'custom.importHint': '选择 AgentSpec 目录或 ZIP，导入后核对并保存。创建新专家请使用对话创建。',
   'custom.importPackage': '导入专家包',
   'creation.expert': '创建专家',
@@ -23,25 +25,25 @@ export const zh = {
   'bulk.enableVerb': '启用',
   'bulk.disableVerb': '停用',
   'bulk.confirm': '确认修改',
-  'bulk.cancel': '取消',
-
   'company.retry': '重试加载',
   ...customZh,
+  ...teamZh,
   'discovery.search': '搜索名称、领域或关键词',
   'discovery.refine': '仅显示最相关的 8 位专家，请补充关键词缩小范围。',
   'discovery.working': '正在处理…',
   'discovery.conflict': '名称冲突',
   'discovery.enableSelect': '启用并选择',
   'discovery.noResults': '没有匹配的专家，请尝试其他关键词。',
-  'discovery.empty': '暂无已启用专家，输入关键词查找。',
+  'discovery.browse': '还没有启用专家，可从下面直接选择。',
+  'discovery.empty': '还没有可用的专家。',
   'discovery.enabledInsertFailed': '专家已启用，但未能插入标签，请重试选择。',
   'settings.nav': '专家',
   'settings.title': '专家套件',
   'settings.loading': '正在加载专家…',
   'settings.enabled': '已启用',
-  'settings.disabled': '已停用',
+  'settings.disabled': '未启用',
   'settings.scope': '专家套件目录',
-  'settings.market.empty': '市场暂无专家套件，审核发布后会展示在这里。',
+  'settings.market.empty': '市场还没有专家，审核发布后会展示在这里。',
   'settings.market.hint': '在市场发现公司成员发布的专家套件，在「我的」管理个人专家和专家团。',
   'settings.source.company': '市场',
   'settings.more': '更多操作',
@@ -52,18 +54,16 @@ export const zh = {
   'settings.search': '搜索',
   'settings.search.placeholder': '搜索专家、职责或领域',
   'settings.viewPrompt': '查看',
-  'settings.viewPromptTitle': '查看提示词',
-  'settings.promptTitle': '{name} 的提示词',
   'settings.promptClose': '关闭',
   'dialog.close': '关闭弹窗',
-  'settings.empty': '没有匹配的专家。试试其他关键词，或切换到「{all}」。',
+  'settings.empty': '没有匹配的专家，请更换关键词或筛选条件。',
   'settings.empty.reset': '清除筛选',
   'error.conflict': '配置已被其他窗口修改。',
   'error.conflict.refreshed': '配置已被其他窗口修改，已为您刷新。',
   'error.conflict.refreshFailed': '配置已被其他窗口修改，但刷新失败，请手动刷新。',
   'error.insertFailed': '未能插入专家标签，请重试。',
   'btn.refresh': '刷新',
-  'summary.enabledPrefix': '已启用',
+  'summary.countEnabled': '{total} · 已启用 {enabled}',
   'button.title': '召唤专家',
 } satisfies Record<string, string>
 
@@ -72,10 +72,11 @@ export type AgencyKey = keyof typeof zh
 
 /** 英文词条，key 完整性由 satisfies 在编译期保证。 */
 export const en = {
-  'card.edit': 'Edit',
-  'card.copy': 'Copy',
-  'card.submit': 'Submit',
-  'card.delete': 'Delete',
+  'expert.use': 'Use',
+  'expert.abilities': 'What it does',
+  'code.copy': 'Copy',
+  'code.copied': 'Copied',
+  'markdown.footnotes': 'Footnotes',
   'custom.importHint': 'Choose an AgentSpec directory or ZIP, then review and save. Use chat to create a new expert.',
   'custom.importPackage': 'Import expert package',
   'creation.expert': 'Create expert',
@@ -88,17 +89,17 @@ export const en = {
   'bulk.enableVerb': 'Enable',
   'bulk.disableVerb': 'Disable',
   'bulk.confirm': 'Confirm changes',
-  'bulk.cancel': 'Cancel',
-
   'company.retry': 'Retry loading',
   ...customEn,
+  ...teamEn,
   'discovery.search': 'Search names, fields or keywords',
   'discovery.refine': 'Showing the 8 most relevant experts. Add keywords to narrow the results.',
   'discovery.working': 'Working…',
   'discovery.conflict': 'Name conflict',
   'discovery.enableSelect': 'Enable and select',
   'discovery.noResults': 'No matching experts. Try a different keyword.',
-  'discovery.empty': 'No enabled experts yet. Type a keyword to find one.',
+  'discovery.browse': 'No experts enabled yet. Choose one below.',
+  'discovery.empty': 'No experts available yet.',
   'discovery.enabledInsertFailed': 'The expert is enabled, but its reference could not be inserted. Try selecting it again.',
   'settings.nav': 'Experts',
   'settings.title': 'Expert Kits',
@@ -106,7 +107,7 @@ export const en = {
   'settings.enabled': 'Enabled',
   'settings.disabled': 'Disabled',
   'settings.scope': 'Expert kit catalog',
-  'settings.market.empty': 'No expert kits in the marketplace yet. Approved publications will appear here.',
+  'settings.market.empty': 'No experts in the marketplace yet. Approved publications will appear here.',
   'settings.market.hint': 'Discover expert kits published by colleagues, and manage personal experts and teams in Mine.',
   'settings.source.company': 'Marketplace',
   'settings.more': 'More actions',
@@ -117,17 +118,26 @@ export const en = {
   'settings.search': 'Search',
   'settings.search.placeholder': 'Search experts, roles, or domains',
   'settings.viewPrompt': 'View',
-  'settings.viewPromptTitle': 'View prompt',
-  'settings.promptTitle': 'Prompt for {name}',
   'settings.promptClose': 'Close',
   'dialog.close': 'Close dialog',
-  'settings.empty': 'No matching experts. Try another keyword, or switch to {all}.',
+  'settings.empty': 'No matching experts. Try another keyword or filter.',
   'settings.empty.reset': 'Clear filters',
   'error.conflict': 'Settings were changed in another window.',
   'error.conflict.refreshed': 'Settings were changed in another window and have been refreshed.',
   'error.conflict.refreshFailed': 'Settings were changed in another window, but refresh failed. Please refresh manually.',
   'error.insertFailed': 'The expert reference could not be inserted. Please try again.',
   'btn.refresh': 'Refresh',
-  'summary.enabledPrefix': 'Enabled',
+  'summary.countEnabled': '{total} · {enabled} enabled',
   'button.title': 'Summon expert',
 } satisfies Record<AgencyKey, string>
+
+/** 按指定语言读取词条，供没有 `t` 的引用、确认和草稿操作使用。
+ * @param locale 界面语言。
+ * @param key 词条键。
+ * @param params 占位符的值；缺少的占位符保留原样。
+ * @returns 替换占位符后的文案。
+ */
+export function agencyText(locale: 'zh' | 'en', key: AgencyKey, params: Readonly<Record<string, string | number>> = {}): string {
+  const text: string = (locale === 'en' ? en : zh)[key]
+  return text.replace(/\{(\w+)\}/gu, (match, name: string) => String(params[name] ?? match))
+}

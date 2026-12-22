@@ -22,6 +22,7 @@ import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
 import { LibraryDocument } from './LibraryDocument.tsx'
 import { officialDocuments } from './official-documents.ts'
+import { productApi } from './product-api.ts'
 import { createEmployeeSignInActions } from './employee-sign-in.ts'
 import { EmployeeContent } from './EmployeeContent.tsx'
 import { createElement, type PropsWithChildren } from 'react'
@@ -39,7 +40,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'deepseek-harness-product: dictionaries')
   const t = ctx.locale.bind(NS)
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
-  ctx.plugin(Experts, { PageAccess: EmployeeAccess })
+  let openSubmission: Experts.SubmitContent | undefined
+  ctx.plugin(Experts, {
+    PageAccess: EmployeeAccess,
+    submitContent: productApi() ? (submission: Experts.ContentSubmission) => { openSubmission?.(submission) } : undefined,
+  })
   const employeeSignIn = createEmployeeSignInActions(ctx)
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     // The browser slot facade assigns the product's shadowing rank. Supplying
@@ -82,6 +87,10 @@ export function apply(ctx: ClientContext): void {
   }, LibraryArchive))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'product-content-submission', locale: NS,
+    inject: () => ({ subscribeSubmission: (listener: Experts.SubmitContent) => {
+      openSubmission = listener
+      return () => { if (openSubmission === listener) openSubmission = undefined }
+    } }),
   }, CompanyContentSubmission))
 
   for (const [index, panel] of EXTENSION_PANELS.entries()) {

@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { formatHost, type LocaleId } from './i18n.ts'
 import { ExpertError } from './expert-error.ts'
 
@@ -27,7 +26,7 @@ interface SummonExpertSpec {
  * index 存在时使用带序号的批量文案，否则使用单条召唤文案；返回规范化后的字符串。
  */
 export function normalizeTask(task: unknown, locale: LocaleId, index?: number): string {
-  const text = task === undefined || task === null ? '' : String(task)
+  const text = typeof task === 'string' ? task : ''
   const length = Array.from(text).length
   if (text.trim() === '') {
     throw new ExpertError(index === undefined

@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** Bounded AgentSpec ZIP and directory transfer for the expert editor. */
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { unzipSync, zipSync } from 'fflate/browser'
@@ -20,10 +19,21 @@ export class PackageTransferError extends ExpertError {
     this.name = 'PackageTransferError'
   }
 }
+/** Set the package identifier of a manifest while keeping its other fields.
+ * @param manifest AgentSpec manifest JSON; the Host validates it when saving.
+ * @param slug Identifier stored as the worker's suggested name.
+ * @returns Updated manifest JSON.
+ */
+export function renamedManifest(manifest: string, slug: string): string {
+  const document = JSON.parse(manifest) as Record<string, unknown>
+  const worker = typeof document.worker === 'object' && document.worker !== null ? document.worker : {}
+  if ('suggested_name' in worker && worker.suggested_name === slug) return manifest
+  return JSON.stringify({ ...document, worker: { ...worker, suggested_name: slug } })
+}
 function packagePaths(entries: Record<string, Uint8Array>): Record<string, string> {
   const paths = Object.keys(entries)
   const entry = paths.filter(path => path === 'manifest.json' || path.endsWith('/manifest.json'))
-    .sort((left, right) => left.length - right.length)[0]
+    .sort((left, right) => left.length - right.length).at(0)
   if (entry === undefined) throw new PackageTransferError('custom.packageInvalid')
   const prefix = entry.slice(0, -'manifest.json'.length)
   let slug: string
@@ -77,7 +87,7 @@ export async function importPackageFiles(selection: readonly File[], signal: Abo
     for (const [path, bytes] of Object.entries(unpacked)) entries.set(path, bytes)
   } else {
     if (selection.length > MAX_FILES) throw new PackageTransferError('custom.packageTooLarge')
-    const files = selection.map(file => {
+    const files = selection.map((file) => {
       const path = file.webkitRelativePath || file.name
       if ((total += file.size) > MAX_BYTES) throw new PackageTransferError('custom.packageTooLarge')
       return { path, file }
@@ -110,10 +120,14 @@ export function draftPackageFiles(draft: CustomExpertInput): Record<string, stri
  * @param signal - Editor lifetime cancellation.
  * @returns Complete replacement resources; callers install only after every read succeeds.
  */
-export async function addPackageResources(draft: CustomExpertInput, selection: readonly File[], signal: AbortSignal): Promise<Record<string, string>> {
+export async function addPackageResources(
+  draft: CustomExpertInput, selection: readonly File[], signal: AbortSignal,
+): Promise<Record<string, string>> {
   const resources = { ...draft.resources }
   const files = draftPackageFiles(draft)
-  const root = Object.keys(files).find(path => /^experts\/[^/]+\/manifest\.json$/u.test(path))!.slice(0, -'manifest.json'.length)
+  const manifestPath = Object.keys(files).find(path => /^experts\/[^/]+\/manifest\.json$/u.test(path))
+  if (manifestPath === undefined) throw new PackageTransferError('custom.packageInvalid')
+  const root = manifestPath.slice(0, -'manifest.json'.length)
   const sizes = new Map(Object.entries(files).map(([path, value]) => [path, base64ByteLength(value)]))
   const selected = new Set<string>()
   for (const file of selection) {
@@ -152,5 +166,5 @@ export async function downloadPackage(files: Record<string, string>, actions: Pi
   const archive = zipSync(entries)
   const name = Object.keys(entries)[0].split('/')[0] + '.zip'
   const blob = new Blob([new Uint8Array(archive)], { type: 'application/zip' })
-  await actions.save({ name, url: name, mediaType: blob.type, read: async () => blob }, 'download')
+  await actions.save({ name, url: name, mediaType: blob.type, read: () => Promise.resolve(blob) }, 'download')
 }

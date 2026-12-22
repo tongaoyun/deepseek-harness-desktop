@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
 import { stat } from 'node:fs/promises'
@@ -93,7 +92,7 @@ export async function loadCatalog(root: string, locale: LocaleId = 'zh'): Promis
 
 /** 统一专家名称的比较规则，避免名册校验和运行时查询出现不一致。 */
 function normalizeExpertName(value: unknown): string {
-  return String(value ?? '').trim().toLowerCase()
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
 /** 仅按本地化名称解析智能体；名称重名时拒绝调用，防止召唤到错误角色。
@@ -105,15 +104,15 @@ function normalizeExpertName(value: unknown): string {
 export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
   const q = normalizeExpertName(query)
   if (q.length === 0) throw new ExpertError(formatHost(locale, 'error.expertRequired'), 'EXPERT_INVALID_INPUT')
-  const exactNames = experts.filter((expert) => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
+  const exactNames = experts.filter(expert => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
   if (exactNames.length === 1) return exactNames[0]
   const matches = exactNames.length > 1
     ? exactNames
-    : experts.filter((expert) => normalizeExpertName(expert.name).includes(q) || normalizeExpertName(expert.nameEn).includes(q))
+    : experts.filter(expert => normalizeExpertName(expert.name).includes(q) || normalizeExpertName(expert.nameEn).includes(q))
   if (matches.length === 1) return matches[0]
   if (matches.length > 1) {
     const preview = [...new Set(matches
-      .map((expert) => localizedExpertName(expert, locale)))]
+      .map(expert => localizedExpertName(expert, locale)))]
       .slice(0, 12)
       .join(', ')
     throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }), 'EXPERT_AMBIGUOUS')

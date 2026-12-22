@@ -52,7 +52,7 @@ function LibraryTree({
   readonly trail: readonly LibraryEntry[]
   readonly revision: number
   readonly t: LibraryText
-  readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => void
+  readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => unknown
   readonly onEdit?: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
   readonly onCreate: (kind: 'upload' | 'folder', location: LibraryLocation) => void
   readonly dragProps?: LibraryDragProps
@@ -255,7 +255,8 @@ export function LibrarySidebar({
   readonly trail?: readonly LibraryEntry[]
   readonly revision: number
   readonly onView: (view: View) => void
-  readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => void
+  /** Returns false when the page already shows this location without a search or later page. */
+  readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => boolean
   readonly onEdit?: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
   readonly onCreateFolder: (location?: LibraryLocation | 'personal') => void
   readonly onUpload: (location?: LibraryLocation | 'personal') => void
@@ -344,20 +345,32 @@ export function LibrarySidebar({
       return next?.some((library, index) => library !== current?.[index]) ? next : current
     })
   }, [confirmed, confirmedLibrary, capture])
-  const openLibrary = useCallback((library: Library) => { onNavigate({ library, parentId: null }, []) }, [onNavigate])
+  // A shared space reads its folders once it is opened; collapsed spaces send no requests.
+  const [opened, setOpened] = useState<readonly string[]>([])
+  const selectedId = view === 'mine' ? location?.library.id : undefined
+  useEffect(() => {
+    if (selectedId !== undefined) setOpened(current => current.includes(selectedId) ? current : [...current, selectedId])
+  }, [selectedId])
+  const openLibrary = useCallback((library: Library) => {
+    const atRest = !onNavigate({ library, parentId: null }, [])
+    setOpened((current) => {
+      if (!current.includes(library.id)) return [...current, library.id]
+      return atRest ? current.filter(id => id !== library.id) : current
+    })
+  }, [onNavigate])
   const draw = (library: Library) => {
     const selected = view === 'mine' && location?.library.id === library.id
     return <div key={library.id} data-library-branch className={css.libraryNavBranch}>
       <div className={css.libraryTeamRow}>
-        <LibraryItemButton variant="ghost" data-library-root aria-current={selected && location.parentId === null ? 'page' : undefined}
+        <LibraryItemButton variant="ghost" data-library-root aria-expanded={opened.includes(library.id)} aria-current={selected && location.parentId === null ? 'page' : undefined}
           {...dragProps?.({ library, parentId: null })} item={library} onActivate={openLibrary}>
           <IconFolderCloseRegular size={16} /><span>{library.name}</span></LibraryItemButton>
         {library.canManage && <LibraryCreateMenu t={t} label={`${t('libraryNew')}: ${library.name}`}
           target={{ library, parentId: null }} onCreate={createAt} />}
         <TeamActions library={library} t={t} {...(onMembers ? { onMembers } : {})} {...(onEditTeam ? { onEdit: onEditTeam } : {})} /></div>
-      <LibraryTree library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
+      {opened.includes(library.id) && <LibraryTree library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
         {...(selected ? { selected: location } : {})} trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate}
-        onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />
+        onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />}
     </div>
   }
   const incoming = [confirmed !== projectedLibrary.current ? confirmed : undefined,

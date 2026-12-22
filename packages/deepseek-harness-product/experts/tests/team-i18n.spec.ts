@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { effectiveCoordinator, teamSchema } from '../src/team-contract.ts'
+import { agencyText, en, zh } from '../src/client/locales.ts'
 import { TEAM_EN, teamText } from '../src/team-i18n.ts'
 
 describe('专家团完整国际化', () => {
@@ -10,15 +11,19 @@ describe('专家团完整国际化', () => {
     const custom = { ...TEST_TEAMS[0],  coordinatorMode: 'custom' as const, coordinatorPrompt: '我的中文工作方法' }
     expect(teamSchema.parse(custom).name).toBe(custom.name)
     expect(effectiveCoordinator(custom, 'en')).toBe(custom.coordinatorPrompt)
-    expect(teamText('en', '{0} 位专家', [3])).toBe('3 experts')
+    expect(teamText('en', '共同交付要求：{0}', ['Report'])).toBe('Deliverables: Report')
     expect(teamText('en', 'toString')).toBe('toString')
-    expect(teamText('zh', 'Some members are disabled')).toBe('有成员未启用')
+    expect(agencyText('en', 'team.memberCount', { count: 3 })).toBe('3 experts')
   })
   it('所有团队组件词条均有英文翻译，禁止遗漏占位符', () => {
     for (const [key, value] of Object.entries(TEAM_EN)) {
       expect([...value.matchAll(/\{\d+\}/gu)].map(m => m[0]).sort(), key).toEqual([...key.matchAll(/\{\d+\}/gu)].map(m => m[0]).sort())
     }
-    for (const file of ['client/index.ts', 'client/team-confirmation.tsx', 'client/team-ui.tsx', 'client/team-editor.tsx', 'client/team-composer.tsx', 'client/team-shared.tsx', 'client/team-reference.ts', 'team-library.ts', 'remote.ts', 'expert-library.ts', 'team-runtime.ts', 'team-engine.ts', 'index.ts']) {
+    for (const key of Object.keys(zh) as (keyof typeof zh)[]) {
+      const placeholders = (text: string) => [...text.matchAll(/\{\w+\}/gu)].map(m => m[0]).sort()
+      expect(placeholders(en[key]), key).toEqual(placeholders(zh[key]))
+    }
+    for (const file of ['team-library.ts', 'remote.ts', 'expert-library.ts', 'team-runtime.ts', 'team-engine.ts', 'index.ts']) {
       const source = ts.createSourceFile(file, readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
       const visit = (node: ts.Node) => {
         if (ts.isCallExpression(node) && ['tx', 'teamTx'].includes(node.expression.getText(source)) && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {

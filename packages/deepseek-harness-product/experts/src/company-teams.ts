@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -11,7 +10,8 @@ import { ExpertError } from './expert-error.ts'
 
 /** Team documents and members are read from the same immutable, main-verified release. */
 export async function readCompanyTeams(expertsRoot: string, directory?: ReadonlyMap<string, ExpertSummary>): Promise<{
-  teams: ExpertTeam[]; experts: Map<string, ExpertSummary & { prompt: string }>
+  teams: ExpertTeam[]
+  experts: Map<string, ExpertSummary & { prompt: string }>
 }> {
   const root = join(expertsRoot, '..', 'teams')
   let names: string[]
@@ -31,7 +31,8 @@ export async function readCompanyTeams(expertsRoot: string, directory?: Readonly
       const packageRoot = join(expertsRoot, '..', 'expert-versions', member.expertSlug, member.expertSha256)
       const expert = catalog.get(member.expertSlug)
       if (!expert) throw new ExpertError('专家团成员需要重新选择', 'EXPERT_INVALID_INPUT')
-      experts.set(slug(member.expertSlug), { ...expert, slug: slug(member.expertSlug), packageSlug: member.expertSlug, company: true, teamMember: true,
+      experts.set(slug(member.expertSlug), {
+        ...expert, slug: slug(member.expertSlug), packageSlug: member.expertSlug, company: true, teamMember: true,
         packageVersion: member.expertVersion, packageSha256: member.expertSha256, ...(await readPackagePrompt(packageRoot)) })
     }
   }

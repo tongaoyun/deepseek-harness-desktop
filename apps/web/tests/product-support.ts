@@ -1,6 +1,7 @@
 /** Synthetic employee access for product browser tests using real native Remote services. */
 import type { Browser, Locator, Page } from 'playwright'
 import { join } from 'node:path'
+import { expect } from 'vitest'
 import { newEnglishPage, REPO_ROOT } from './support.ts'
 
 /** Product interface bundle, enabled the way the desktop profile selects it. */
@@ -42,4 +43,12 @@ export function controlIsUnclipped(control: Locator): Promise<boolean> {
     }
     return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
   })
+}
+
+/** Wait until the first composer takes its automatic focus, which would otherwise close a dialog's path editor.
+ * @param page Loaded product page.
+ */
+export async function waitForInitialComposer(page: Page): Promise<void> {
+  await expect.poll(() => page.locator('[data-composer-input][contenteditable="true"]').evaluateAll(nodes =>
+    nodes.some(node => node === document.activeElement)), { timeout: 10_000 }).toBe(true)
 }

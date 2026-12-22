@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { z } from 'zod'
-import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, LibrarySelectionSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, LibrarySelectionResultSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
@@ -18,31 +18,6 @@ export interface LibraryLocation {
   readonly parentId: string | null
   /** Display name of the confirmed destination folder; absent for a library root. */
   readonly parentName?: string
-}
-
-/** Track the current page read across navigation and retries.
- * @returns Controls to begin, cancel and finish the active read.
- */
-export function useLibraryRead(): {
-  readonly pending: boolean
-  begin(): AbortController
-  cancel(): void
-  finish(controller: AbortController): void
-} {
-  const active = useRef<AbortController>(undefined)
-  return useMemo(() => ({
-    get pending() { return active.current !== undefined },
-    begin() {
-      active.current?.abort()
-      const controller = new AbortController()
-      active.current = controller
-      return controller
-    },
-    cancel() { active.current?.abort() },
-    finish(controller: AbortController) {
-      if (active.current === controller) active.current = undefined
-    },
-  }), [])
 }
 
 type LibraryRequest = ReturnType<typeof useLibraryRequests>
@@ -232,7 +207,7 @@ export async function invokeLibraryRequest(
             if (method === 'library.files.preview.open') {
               await api.invoke('library.files.preview.close', { transferId: libraryTransferHandle(value) })
             } else {
-              const selections = z.array(LibrarySelectionSchema).parse(value)
+              const selections = LibrarySelectionResultSchema.parse(value).filter(item => item.kind !== 'SKIPPED')
               const results = await Promise.allSettled(selections.map(({ selectionId }) =>
                 api.invoke('library.files.upload.discard', { selectionId })))
               const failures = results.filter(result => result.status === 'rejected')

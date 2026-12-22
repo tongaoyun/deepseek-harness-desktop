@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
 import { EXPERT_DIVISION_ORDER, localizedExpertName } from '../names.ts'
@@ -27,7 +26,7 @@ export function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, ac
     arr.push(e)
     groups.set(division, arr)
   }
-  return EXPERT_DIVISION_ORDER.filter((d) => groups.has(d)).map((d) => ({
+  return EXPERT_DIVISION_ORDER.filter(d => groups.has(d)).map(d => ({
     division: d,
     divisionZh: resolveContentCategory(d).zh,
     experts: (groups.get(d) ?? []).slice().sort((a, b) => compareExpertName(a, b, active)),

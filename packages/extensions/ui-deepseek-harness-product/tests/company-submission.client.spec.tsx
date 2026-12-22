@@ -5,6 +5,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en, zh } from '../src/locales.ts'
+import type { SubmitContent } from '@deepseek-harness/product-experts/client'
 import { CompanyContentSubmission } from '../src/client/CompanyContentSubmission.tsx'
 
 const t = makeTranslate(zh, commonZh)
@@ -13,6 +14,8 @@ const candidate = { resourceKey: 'experts/orders', files: {
   'experts/orders/manifest.json': btoa(JSON.stringify({ worker: { suggested_name: 'orders' }, description: 'Order review' })),
   'experts/orders/config/SOUL.md': btoa('Use approved tools.'),
 } }
+let submit: SubmitContent
+const subscribeSubmission = (listener: SubmitContent) => { submit = listener; return () => { submit = () => {} } }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function fixture(initialSession = Promise.resolve({ authenticated: true, employeeId: 'alice' })) {
   let listener: ((event: { type: string; payload?: unknown }) => void) | undefined
@@ -26,13 +29,13 @@ function fixture(initialSession = Promise.resolve({ authenticated: true, employe
   })
   const cancel = vi.fn()
   vi.stubGlobal('deepseekHarnessProduct', { invoke, cancel, subscribe: (next: typeof listener) => { listener = next; return () => { listener = undefined } } })
-  const view = render(<CompanyContentSubmission t={t} />)
+  const view = render(<CompanyContentSubmission subscribeSubmission={subscribeSubmission} t={t} />)
   return { invoke, cancel, view,
     changeSession: (payload: unknown) => listener?.({ type: 'session.changed', payload }),
     changeIdentity: () => listener?.({ type: 'session.changed', payload: { authenticated: true, employeeId: 'bob' } }) }
 }
 async function open(prepare: (signal: AbortSignal) => Promise<typeof candidate> = async () => candidate) {
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: { name: '订单核对', prepare } })))
+  await act(async () => { submit({ name: '订单核对', prepare }) })
   await screen.findByText('包含 2 个文件')
 }
 
@@ -46,9 +49,7 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
     if (stage === 'inspect') f.invoke.mockRejectedValueOnce(new Error('Inspection failed'))
     if (stage === 'submit') await open(prepare)
     else {
-      await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-        cancelable: true, detail: { name: '订单核对', prepare },
-      })))
+      await act(async () => { submit({ name: '订单核对', prepare }) })
       await screen.findByRole('alert')
     }
     f.invoke.mockImplementationOnce(async () => ({ ok: true, result: await response.promise }))
@@ -125,13 +126,11 @@ it.each(['prepare', 'inspect', 'submit'] as const)('localizes the %s failure wit
     fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))
   } else {
     if (stage === 'inspect') f.invoke.mockRejectedValueOnce(failure)
-    await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-      cancelable: true, detail: { name: '订单核对', prepare: async () => { if (stage === 'prepare') throw failure; return candidate } },
-    })))
+    await act(async () => { submit({ name: '订单核对', prepare: async () => { if (stage === 'prepare') throw failure; return candidate } }) })
   }
   expect((await screen.findByRole('alert')).textContent).toBe(zh.companySubmitFailed)
   const calls = f.invoke.mock.calls.length
-  f.view.rerender(<CompanyContentSubmission t={english} />)
+  f.view.rerender(<CompanyContentSubmission subscribeSubmission={subscribeSubmission} t={english} />)
   expect(screen.getByRole('alert').textContent).toBe(en.companySubmitFailed)
   expect(screen.getByRole('dialog').textContent).not.toContain('/private/content')
   expect(screen.getByRole('dialog').textContent).toContain('订单核对')
@@ -145,7 +144,7 @@ it('retains a recognized permission diagnostic when the submission language chan
     retryable: false, resources: [] } })
   fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))
   expect((await screen.findByRole('alert')).textContent).toBe(zh.employeeSignInRequired)
-  f.view.rerender(<CompanyContentSubmission t={english} />)
+  f.view.rerender(<CompanyContentSubmission subscribeSubmission={subscribeSubmission} t={english} />)
   expect(screen.getByRole('alert').textContent).toBe(en.employeeSignInRequired)
   expect(screen.getByRole('dialog').textContent).not.toContain('Private authentication diagnostic')
   expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.submit')).toHaveLength(1)
@@ -178,9 +177,7 @@ it.each(['prepare', 'inspect'] as const)('retries a failed %s without closing th
   const prepare = vi.fn(async () => candidate)
   if (stage === 'prepare') prepare.mockRejectedValueOnce(new Error('内容读取失败'))
   else f.invoke.mockImplementationOnce(async () => { throw new Error('审核状态读取失败') })
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '订单核对', prepare },
-  })))
+  await act(async () => { submit({ name: '订单核对', prepare }) })
   const notice = await screen.findByRole('alert')
   const retry = screen.getByRole<HTMLButtonElement>('button', { name: t('retry') })
   expect(screen.getByRole('dialog').textContent).toMatchSnapshot()
@@ -218,9 +215,7 @@ it('cancels a preparation retry on close and ignores its late result', async () 
   const f = fixture()
   const prepared = Promise.withResolvers<typeof candidate>()
   const prepare = vi.fn(async (_signal: AbortSignal) => prepared.promise).mockRejectedValueOnce(new Error('读取失败'))
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '订单核对', prepare },
-  })))
+  await act(async () => { submit({ name: '订单核对', prepare }) })
   fireEvent.click(await screen.findByRole('button', { name: t('retry') }))
   const signal = prepare.mock.calls[1]![0]
   expect(signal.aborted).toBe(false)
@@ -234,9 +229,7 @@ it('cancels a preparation retry on close and ignores its late result', async () 
 it('uses the review status recovered by a retry to prevent a duplicate submission', async () => {
   const f = fixture()
   f.invoke.mockImplementationOnce(async () => { throw new Error('状态读取失败') })
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '订单核对', prepare: async () => candidate },
-  })))
+  await act(async () => { submit({ name: '订单核对', prepare: async () => candidate }) })
   await screen.findByRole('alert')
   f.invoke.mockImplementationOnce(async () => ({ ok: true, result: { status: { status: 'SUBMITTED', reviewNote: '' } } }))
   fireEvent.click(screen.getByRole('button', { name: t('retry') }))
@@ -251,14 +244,10 @@ it('replaces a pending retry with a new content intent without accepting the old
   const next = Promise.withResolvers<typeof candidate>()
   onTestFinished(() => { f.view.unmount(); previous.resolve(candidate); next.resolve(candidate) })
   const prepare = vi.fn(async (_signal: AbortSignal) => previous.promise).mockRejectedValueOnce(new Error('读取失败'))
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '订单核对', prepare },
-  })))
+  await act(async () => { submit({ name: '订单核对', prepare }) })
   fireEvent.click(await screen.findByRole('button', { name: t('retry') }))
   const previousSignal = prepare.mock.calls[1]![0]
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '新内容', prepare: () => next.promise },
-  })))
+  await act(async () => { submit({ name: '新内容', prepare: () => next.promise }) })
   expect(previousSignal.aborted).toBe(true)
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('新内容')).toBeDefined()
@@ -274,7 +263,7 @@ it('replaces a pending retry with a new content intent without accepting the old
 it('cancels preparation when closed or unmounted without submitting', async () => {
   const f = fixture()
   let signal: AbortSignal | undefined
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { detail: { name: 'Slow', prepare: async (caller: AbortSignal) => { signal = caller; return new Promise(() => {}) } }, cancelable: true })))
+  await act(async () => { submit({ name: 'Slow', prepare: async (caller: AbortSignal) => { signal = caller; return new Promise(() => {}) } }) })
   fireEvent.click(screen.getAllByRole('button', { name: '关闭' }).at(-1)!)
   expect(signal?.aborted).toBe(true)
   f.view.unmount()
@@ -300,9 +289,7 @@ it('cancels a pending preparation when identity changes before the initial sessi
   const initialSession = Promise.withResolvers<{ authenticated: boolean; employeeId: string }>()
   const f = fixture(initialSession.promise)
   let preparation: AbortSignal | undefined
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: 'Pending', prepare: async (signal: AbortSignal) => { preparation = signal; return new Promise(() => {}) } },
-  })))
+  await act(async () => { submit({ name: 'Pending', prepare: async (signal: AbortSignal) => { preparation = signal; return new Promise(() => {}) } }) })
   await act(async () => f.changeIdentity())
   expect(preparation?.aborted).toBe(true)
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -337,10 +324,8 @@ it('keeps preparation and submission alive when the locale changes', async () =>
   const f = fixture()
   const prepared = Promise.withResolvers<typeof candidate>()
   let preparation: AbortSignal | undefined
-  await act(async () => document.dispatchEvent(new CustomEvent('dsh:company-content-submit', {
-    cancelable: true, detail: { name: '订单核对', prepare: (signal: AbortSignal) => { preparation = signal; return prepared.promise } },
-  })))
-  f.view.rerender(<CompanyContentSubmission t={(...args) => t(...args)} />)
+  await act(async () => { submit({ name: '订单核对', prepare: (signal: AbortSignal) => { preparation = signal; return prepared.promise } }) })
+  f.view.rerender(<CompanyContentSubmission subscribeSubmission={subscribeSubmission} t={(...args) => t(...args)} />)
   expect(preparation?.aborted).toBe(false)
   await act(async () => { prepared.resolve(candidate) })
   await screen.findByText('包含 2 个文件')
@@ -348,7 +333,7 @@ it('keeps preparation and submission alive when the locale changes', async () =>
   f.invoke.mockImplementationOnce(() => response.promise)
   fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))
   const cancellations = f.cancel.mock.calls.length
-  f.view.rerender(<CompanyContentSubmission t={(...args) => t(...args)} />)
+  f.view.rerender(<CompanyContentSubmission subscribeSubmission={subscribeSubmission} t={(...args) => t(...args)} />)
   expect(f.cancel).toHaveBeenCalledTimes(cancellations)
   await act(async () => { response.resolve({ ok: true, result: { status: 'SUBMITTED', reviewNote: '' } }) })
   expect(screen.getByText('已提交，等待管理员审核。')).toBeTruthy()

@@ -1,93 +1,99 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
-import { localizedExpertName } from '../names.ts';
-import { useTeamLocale } from './team-locale.ts';
-import { teamText, type TeamLocale } from '../team-i18n.ts';
-import { LibraryConfirm } from './library-ui.tsx';
-import React from 'react';
-import type { ExpertSummary } from '../expert-contract.ts';
-import { findTeamMember, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts';
-import type { ExpertClientState } from './client-state.ts';
-import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
-import { expertAvatarUrl } from './expert-avatar.ts';
-import { ExpertError } from '../expert-error.ts';
+import { localizedExpertName } from '../names.ts'
+import { useTeamLocale } from './team-locale.ts'
+import { agencyText, type AgencyKey } from './locales.ts'
+import type { TeamLocale } from './team-locale.ts'
+import { LibraryConfirm } from './library-ui.tsx'
+import React from 'react'
+import type { ExpertSummary } from '../expert-contract.ts'
+import { findTeamMember, teamHasPinnedMembers, type ExpertTeam, type TeamInput, type TeamSnapshot } from '../team-contract.ts'
+import type { ExpertClientState } from './client-state.ts'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { expertAvatarUrl } from './expert-avatar.ts'
+import { ExpertError } from '../expert-error.ts'
+import css from './Experts.module.css'
 export function teamMemberName(experts: readonly ExpertSummary[], slug: string, locale: TeamLocale): string | undefined {
-    const expert = experts.find(member => member.slug === slug);
-    return expert && localizedExpertName(expert, locale);
+  const expert = experts.find(member => member.slug === slug)
+  return expert && localizedExpertName(expert, locale)
 }
-export function Avatar({ expert, size = 40, }: {
-    expert?: ExpertSummary;
-    size?: number;
+export function Avatar({ expert, size = 40 }: {
+  expert?: ExpertSummary
+  size?: number
 }) {
-    return (<img className="agt-avatar" src={expertAvatarUrl(expert)} width={size} height={size} alt=""/>);
+  return (<img className={css.avatar} src={expertAvatarUrl(expert)} width={size} height={size} alt=""/>)
 }
-export function TeamAvatars({ team, experts, large = false, }: {
-    team: TeamInput;
-    experts: readonly ExpertSummary[];
-    large?: boolean;
+export function TeamAvatars({ team, experts, large = false }: {
+  team: TeamInput
+  experts: readonly ExpertSummary[]
+  large?: boolean
 }) {
-    return (<div className={`agt-stack ${large ? 'agt-stack-large' : ''}`} aria-hidden="true">
-      {team.members.slice(0, 3).map((member) => (<Avatar key={member.expertSlug} expert={experts.find((e) => e.slug === member.expertSlug)} size={large ? 80 : 54}/>))}
-    </div>);
+  return (<div className={css.stack} aria-hidden="true">
+    {team.members.slice(0, 3).map(member => (
+      <Avatar key={member.expertSlug} expert={experts.find(e => e.slug === member.expertSlug)} size={large ? 80 : 54}/>
+    ))}
+  </div>)
 }
-export function TeamConfirm({ title, description, children, label, onCancel, onConfirm, busy = false, cancelLabel, error, danger = false, }: {
-    cancelLabel?: string;
-    title: string;
-    description?: string;
-    children?: React.ReactNode;
-    label: string;
-    onCancel(): void;
-    onConfirm(): void;
-    busy?: boolean;
-    error?: string;
-    danger?: boolean;
+export function TeamConfirm({
+  title, description, children, label, onCancel, onConfirm, busy = false, cancelLabel, error, danger = false,
+}: {
+  cancelLabel?: string
+  title: string
+  description?: string
+  children?: React.ReactNode
+  label: string
+  onCancel: () => void
+  onConfirm: () => void
+  busy?: boolean
+  error?: string
+  danger?: boolean
 }) {
-    const { tx } = useTeamLocale();
-    return (<LibraryConfirm closeLabel={tx("关闭弹窗")} title={title} description={description} busy={busy} error={error} danger={danger} cancelLabel={cancelLabel ?? tx("取消")} confirmLabel={label} pendingLabel={tx("正在处理…")} close={onCancel} confirm={onConfirm}>
-      {children}
-    </LibraryConfirm>);
+  const { t } = useTeamLocale()
+  return (<LibraryConfirm closeLabel={t('dialog.close')} title={title} description={description} busy={busy} error={error} danger={danger}
+    cancelLabel={cancelLabel ?? t('custom.cancel')} confirmLabel={label} pendingLabel={t('discovery.working')} close={onCancel} confirm={onConfirm}>
+    {children}
+  </LibraryConfirm>)
 }
-export function MemberList({ team, experts, }: {
-    team: TeamInput;
-    experts: readonly ExpertSummary[];
+export function MemberList({ team, experts }: {
+  team: TeamInput
+  experts: readonly ExpertSummary[]
 }) {
-    const { locale, tx } = useTeamLocale();
+  const { locale, t } = useTeamLocale()
 
-    return (<ul className="agt-member-list">
-      {team.members.map((member) => {
-        const expert = experts.find((e) => e.slug === member.expertSlug);
-        return (<li key={member.expertSlug}>
-          <Avatar expert={expert} size={40}/>
-          <span>
-            <strong>{expert ? localizedExpertName(expert, locale) : tx("成员已失效")}</strong>
-            <small>{member.duty}</small>
-          </span>
-        </li>);
-      })}
-    </ul>);
+  return (<ul className={css.memberList}>
+    {team.members.map((member) => {
+      const expert = experts.find(e => e.slug === member.expertSlug)
+      return (<li key={member.expertSlug}>
+        <Avatar expert={expert} size={40}/>
+        <span>
+          <strong>{expert ? localizedExpertName(expert, locale) : t('team.memberUnavailable')}</strong>
+          <small>{member.duty}</small>
+        </span>
+      </li>)
+    })}
+  </ul>)
 }
-export const teamIssue = (team: ExpertTeam, experts: readonly ExpertSummary[], enabled: readonly string[]): string | undefined => {
-    if (team.members.some(member => !findTeamMember(team, experts, member.expertSlug)))
-        return "成员失效，需替换";
-    if (!teamHasPinnedMembers(team))
-        return "团队成员需要重新选择并保存。";
-    if (team.members.some((m) => !enabled.includes(m.expertSlug)))
-        return "有成员未启用";
-    return undefined;
-};
+export const teamIssue = (team: ExpertTeam, experts: readonly ExpertSummary[], enabled: readonly string[]): AgencyKey | undefined => {
+  if (team.members.some(member => !findTeamMember(team, experts, member.expertSlug)))
+    return 'team.memberUnavailable'
+  if (!teamHasPinnedMembers(team))
+    return 'team.membersOutdated'
+  if (team.members.some(m => !enabled.includes(m.expertSlug)))
+    return 'team.memberDisabled'
+  return undefined
+}
 
 /** Verify that the confirmation still describes this team and its enabled members. */
 export function teamReviewIsCurrent(team: ExpertTeam, reviewed: TeamSnapshot, current: TeamSnapshot): boolean {
-    return reviewed.revision === current.revision
+  return reviewed.revision === current.revision
         && deepEqualJson(team, current.teams.find(value => value.id === team.id) ?? null)
         && reviewed.enabledTeams.includes(team.id) === current.enabledTeams.includes(team.id)
-        && team.members.every(member => reviewed.enabledExperts.includes(member.expertSlug) === current.enabledExperts.includes(member.expertSlug));
+        && team.members.every(({ expertSlug: slug }) => reviewed.enabledExperts.includes(slug) === current.enabledExperts.includes(slug))
 }
 
 /** Resolve the enabled team against the live catalogs immediately before editing the draft. */
 export function teamForDraft(cache: ExpertClientState, id: string, locale: TeamLocale): ExpertTeam {
-    const current = cache.teams.getSnapshot();
-    const selected = current?.teams.find(team => team.id === id);
-    if (current && selected && current.enabledTeams.includes(id)
-        && !teamIssue(selected, cache.catalog.getSnapshot().experts, current.enabledExperts)) return selected;
-    throw new ExpertError(teamText(locale, "团队已停用或成员失效，请修复后再发送。"), 'EXPERT_DISABLED');
+  const current = cache.teams.getSnapshot()
+  const selected = current?.teams.find(team => team.id === id)
+  if (current && selected && current.enabledTeams.includes(id)
+        && !teamIssue(selected, cache.catalog.getSnapshot().experts, current.enabledExperts)) return selected
+  throw new ExpertError(agencyText(locale, 'team.unavailable'), 'EXPERT_DISABLED')
 }

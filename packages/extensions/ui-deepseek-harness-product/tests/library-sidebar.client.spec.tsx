@@ -41,6 +41,7 @@ async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<un
   runtime.slots.installLocale({ getSnapshot: () => localeRevision, subscribe: () => () => {}, bind: () => makeTranslate(treeZh) })
   runtime.slots.registerFactory({ name: 'sidebar.files.tree', scope: 'root', locale: 'sidebarFiles', slots: { accessory: { scope: 'root' } } }, FileTree)
   const navigate = vi.fn(), create = vi.fn(), upload = vi.fn(), generate = vi.fn(), edit = vi.fn()
+  const searching = vi.fn(() => false)
   let refresh = () => {}
   let confirmLocation = (_location: LibraryLocation | undefined) => {}
   let confirmMetadata = (_library: Library) => {}
@@ -57,12 +58,15 @@ async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<un
       {...(location ? { location } : {})} {...(dragProps ? { dragProps } : {})} trail={trail}
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
       onView={(value) => { setView(value); if (value === 'mine') { setLocation(undefined); setTrail([]) } }}
-      onNavigate={(next, ancestors) => { navigate(next, ancestors); setView('mine'); setLocation(next); setTrail(ancestors) }}
+      onNavigate={(next, ancestors) => {
+        navigate(next, ancestors); setView('mine'); setLocation(next); setTrail(ancestors)
+        return searching() || currentView !== 'mine' || location?.library.id !== next.library.id || location.parentId !== next.parentId
+      }}
       onEdit={edit} onCreateFolder={create} onUpload={upload} onGenerate={generate} /></>
   })
   const view = runtime.renderRoot()
   if (!initialCatalog) await act(async () => { await read.mock.results[0]?.value })
-  return { read, view, navigate, create, upload, generate, edit, refresh: () => { refresh() },
+  return { read, view, navigate, searching, create, upload, generate, edit, refresh: () => { refresh() },
     confirmMetadata: (library: Library) => { confirmMetadata(library) },
     confirmLocation: (location?: LibraryLocation) => { confirmLocation(location) } }
 }
@@ -175,7 +179,7 @@ it('expands the native tree lazily, lists folders only and retains nodes on coll
   const listings = f.read.mock.calls.filter(([method]) => method === 'library.entries.list')
   expect(listings.length).toBeGreaterThan(0)
   for (const [, input] of listings) expect(input).toMatchObject({ view: 'folders' })
-  expect(f.read.mock.calls.some(([method, input]) => method === 'library.entries.list' && input.libraryId === shared.id)).toBe(true)
+  expect(f.read.mock.calls.some(([method, input]) => method === 'library.entries.list' && input.libraryId === shared.id)).toBe(false)
   fireEvent.click(parent)
   await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.entries.list', expect.objectContaining({ parentId: folder.id })) })
   expect(parent.getAttribute('aria-expanded')).toBe('true')
@@ -193,14 +197,20 @@ it('expands the native tree lazily, lists folders only and retains nodes on coll
   fireEvent.click(parent)
   expect(f.read.mock.calls).toHaveLength(reads)
   expect(f.view.getByRole('button', { name: reference.name })).toBe(sibling)
-  await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.entries.list', expect.objectContaining({ libraryId: shared.id, parentId: null })) })
   fireEvent.click(f.view.getByRole('button', { name: shared.name }))
   expect(f.navigate).toHaveBeenLastCalledWith({ library: shared, parentId: null }, [])
+  await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.entries.list', expect.objectContaining({ libraryId: shared.id, parentId: null })) })
   fireEvent.click(f.view.getByRole('button', { name: zh.libraryRecent }))
   const sharedRoot = f.view.getByRole('button', { name: shared.name })
   fireEvent.click(sharedRoot)
   expect(sharedRoot.getAttribute('aria-current')).toBe('page')
+  expect(sharedRoot.getAttribute('aria-expanded')).toBe('true')
+  // Leaving a search first returns to the library; only a click at rest collapses its folders.
+  f.searching.mockReturnValueOnce(true)
   fireEvent.click(sharedRoot)
+  expect(sharedRoot.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(sharedRoot)
+  expect(sharedRoot.getAttribute('aria-expanded')).toBe('false')
 })
 it('retries the exact failed pagination request and retains folders, errors and focus while waiting', async () => {
   const f = await fixture()
@@ -317,8 +327,8 @@ it.each([false, true])('keeps shared pagination focus in its own branch unless f
     }
     return original(method, input)
   })
-  act(() => { f.refresh() })
-  const sharedRoot = f.view.getByRole('button', { name: shared.name })
+  const sharedRoot = await f.view.findByRole('button', { name: shared.name })
+  fireEvent.click(sharedRoot)
   const retained = await f.view.findByRole('button', { name: first.name })
   fireEvent.click(f.view.getByRole('button', { name: zh.libraryMore }))
   const retry = await f.view.findByRole('button', { name: zh.retry })
@@ -379,7 +389,7 @@ it('ignores a superseded shared tree read after a directory refresh', async () =
     }
     return original(method, input)
   })
-  act(() => { f.refresh() })
+  fireEvent.click(await f.view.findByRole('button', { name: shared.name }))
   await waitFor(() => { expect(attempts).toBe(1) })
   act(() => { f.refresh() })
   await f.view.findByRole('button', { name: current.name })
@@ -451,7 +461,7 @@ it('opens folder rename from a stable tree menu and omits write actions for view
   const sharedFolder = { ...folder, libraryId: shared.id, name: '只读目录' }
   f.read.mockImplementation(async (method, input) => method === 'library.entries.list' && input.libraryId === shared.id
     ? page([sharedFolder]) : original(method, input))
-  act(() => { f.refresh() })
+  fireEvent.click(f.view.getByRole('button', { name: shared.name }))
   await f.view.findByRole('button', { name: sharedFolder.name })
   expect(f.view.queryByRole('button', { name: `${zh.resourceActions} · ${sharedFolder.name}` })).toBeNull()
 })
@@ -472,6 +482,7 @@ it('offers the same rename flow to shared-space editors', async () => {
   fireEvent.click(add)
   fireEvent.click(within(await f.view.findByRole('menu')).getByRole('menuitem', { name: zh.libraryNewFolder }))
   expect(f.create).toHaveBeenLastCalledWith({ library: editable, parentId: null })
+  fireEvent.click(f.view.getByRole('button', { name: shared.name }))
   const trigger = await f.view.findByRole('button', { name: `${zh.resourceActions} · ${sharedFolder.name}` })
   fireEvent.click(trigger)
   fireEvent.click(within(await f.view.findByRole('menu')).getByRole('menuitem', { name: zh.libraryRename }))

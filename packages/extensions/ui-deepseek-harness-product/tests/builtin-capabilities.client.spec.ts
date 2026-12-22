@@ -83,18 +83,16 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
     await vi.waitFor(() => { expect(slots.entries('main').map(entry => entry.options.key).sort()).toEqual([
       'deepseek-harness-experts',
     ]) })
-    expect(locale.bind('agency')('card.copy')).toBe('Copy')
-    const removeFrench = locale.register('agency', 'fr', { 'card.copy': 'Copier' })
-    expect(locale.bind('agency')('card.copy')).toBe('Copier')
+    expect(locale.bind('agency')('code.copy')).toBe('Copy')
+    const removeFrench = locale.register('agency', 'fr', { 'code.copy': 'Copier' })
+    expect(locale.bind('agency')('code.copy')).toBe('Copier')
     removeFrench()
     expect(sources.size).toBeGreaterThan(0)
-    expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(1)
     expect(ctx.get('remote.agencyAgents')).toBeDefined()
     await owner.dispose()
     expect(slots.entries('main')).toHaveLength(0)
     expect(slots.entries('conversation.input.left')).toHaveLength(0)
     expect(sources.size).toBe(0)
-    expect(document.head.querySelectorAll('style[data-plugin="@deepseek-harness/product-experts"]')).toHaveLength(0)
     expect(ctx.get('remote.agencyAgents')).toBeUndefined()
   }
 })

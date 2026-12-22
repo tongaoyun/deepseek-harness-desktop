@@ -60,12 +60,13 @@ export const LibraryPageSchema = z.object({
 })
 /** Bounded server page of files and folders. */
 export const LibraryEntryPageSchema = LibraryPageSchema.extend({ data: z.array(LibraryEntrySchema).readonly() })
-const folderSegment = z.string().min(1).max(180).refine(name => name.trim().length > 0
+/** One file or folder name the library accepts. */
+export const librarySelectionName = z.string().min(1).max(180).refine(name => name.trim().length > 0
   && name.trim() !== '.' && name.trim() !== '..' && !/[\\/\x00-\x1f\x7f-\x9f]/u.test(name))
 /** Issued upload handle, including empty directories and paths below the chosen destination. */
 export const LibrarySelectionSchema = z
-  .object({ selectionId: id, name: folderSegment,
-    folders: z.array(folderSegment).max(LIBRARY_UPLOAD_LIMITS.depth).readonly().optional() })
+  .object({ selectionId: id, name: librarySelectionName,
+    folders: z.array(librarySelectionName).max(LIBRARY_UPLOAD_LIMITS.depth).readonly().optional() })
   .and(z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('FILE'), sizeBytes: z.number().int().positive() }),
     z.object({ kind: z.literal('FOLDER'), sizeBytes: z.literal(0) }),
@@ -73,6 +74,16 @@ export const LibrarySelectionSchema = z
   .readonly()
 /** Selected upload metadata without exposing a local path. */
 export type LibrarySelection = z.infer<typeof LibrarySelectionSchema>
+/** A chosen file that cannot be uploaded; the other chosen files keep their handles. */
+export const LibrarySkippedFileSchema = z.object({
+  kind: z.literal('SKIPPED'),
+  path: z.string().min(1),
+  reason: z.enum(['EMPTY', 'TOO_LARGE', 'NOT_FILE', 'NAME']),
+}).readonly()
+/** Path below the selected folder and the reason the file was left out. */
+export type LibrarySkippedFile = z.infer<typeof LibrarySkippedFileSchema>
+/** Issued handles followed by the files left out of the selection. */
+export const LibrarySelectionResultSchema = z.array(z.union([LibrarySelectionSchema, LibrarySkippedFileSchema])).readonly()
 /** Resource identity accepted at the product IPC boundary. */
 export const LibraryIdentitySchema = z.object({ libraryId: id, entryId: id }).strict()
 

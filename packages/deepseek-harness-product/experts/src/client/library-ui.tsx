@@ -1,6 +1,14 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
-import { Button, IconEllipsisOutlineRegular, Menu, Modal, Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+/** 专家与专家团共用的列表、卡片、确认框和表单操作区。 */
+import {
+  Button, IconEllipsisOutlineRegular, IconEyeOutlineMedium, IconSearchOutlineMedium, Input, Menu, Modal,
+  Switch as PrimitiveSwitch, focusWithoutRing,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
+import clsx from 'clsx'
+import { CategorySelect, type CategorySelectProps } from './category-select.tsx'
+import type { AgencyKey } from './locales.ts'
+import { useEventHandler } from './use-event-handler.ts'
+import css from './Experts.module.css'
 import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
 
 /** Keep the focused item mounted outside the visible range, in keyboard navigation order.
@@ -14,16 +22,39 @@ export function rangeWithFocusedItem(range: Range, index: number): number[] {
   return [...visible, index].sort((left, right) => left - right)
 }
 
+/** 删除列表项后接替焦点的相邻项，优先后一项。
+ * @param items 删除前的列表。
+ * @param index 将删除的位置。
+ * @returns 相邻项；没有其他项时为 undefined。
+ */
+export function adjacentItem<T>(items: readonly T[], index: number): T | undefined {
+  return items.find((_, position) => position === index + 1) ?? items.find((_, position) => position === index - 1)
+}
+
+/** 把列表项绑定到原生按钮的操作和焦点事件，其他属性原样传入。
+ * @param props 列表项、操作和按钮属性。
+ * @returns 官方按钮。
+ */
+export function LibraryItemButton<T>({ item, onActivate, onItemFocus, ...button }: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'onFocus'> & {
+  readonly item: T
+  readonly onActivate: (item: T) => void
+  readonly onItemFocus?: (item: T) => void
+}) {
+  const activate = useEventHandler(() => { onActivate(item) })
+  const focus = useEventHandler(() => { onItemFocus?.(item) })
+  return <Button {...button} onClick={activate} onFocus={focus} />
+}
+
 /** 控件移除后，将其仍持有的焦点交还当前内容，不滚动或抢占其他控件。
  * @param getTarget 结果提交后仍存在的焦点目标。
  * @returns 当前焦点控件使用的稳定 ref。
  */
-export function useLibraryRemovalFocus<T extends HTMLElement = HTMLButtonElement>(
+export function useLibraryRemovalFocus(
   getTarget: () => HTMLElement | null | undefined,
-): React.RefCallback<T> {
-  const control = React.useRef<T | null>(null)
-  const removed = React.useRef<T | undefined>(undefined)
-  const ref = React.useCallback((node: T | null) => {
+): React.RefCallback<HTMLElement> {
+  const control = React.useRef<HTMLElement | null>(null)
+  const removed = React.useRef<HTMLElement | undefined>(undefined)
+  const ref = React.useCallback((node: HTMLElement | null) => {
     const previous = control.current
     if (!node && previous && previous.ownerDocument.activeElement === previous) removed.current = previous
     control.current = node
@@ -45,20 +76,22 @@ export function LibraryReadFeedback(props: {
   locked?: boolean
   retryLabel: string
   retryRef: React.Ref<HTMLButtonElement>
-  focusTarget(): HTMLElement | null | undefined
+  focusTarget: () => HTMLElement | null | undefined
   onRetry: (() => void) | undefined
 }) {
   const messageId = React.useId()
-  const errorFocus = useLibraryRemovalFocus<HTMLDivElement>(props.focusTarget)
-  return <div className="aag-directory-feedback">
-    <div className="aag-editor-feedback">
-      {props.error && <div ref={errorFocus} className="aag-error" role="region" aria-labelledby={messageId} tabIndex={0}>
+  const errorFocus = useLibraryRemovalFocus(props.focusTarget)
+  const retry = useEventHandler(() => { if (!props.busy && !props.locked) props.onRetry?.() })
+  return <div className={css.directoryFeedback}>
+    <div className={css.feedback}>
+      {props.error && <div ref={errorFocus} className={css.error} role="region" aria-labelledby={messageId} tabIndex={0}>
         <p id={messageId} role="alert">{props.error}</p>
       </div>}
     </div>
-    {props.error && props.onRetry && <Button variant="outline" ref={props.retryRef} aria-disabled={props.busy || (props.locked ?? false)} aria-busy={props.busy}
+    {props.error && props.onRetry && <Button variant="outline" ref={props.retryRef}
+      aria-disabled={props.busy || (props.locked ?? false)} aria-busy={props.busy}
       className={props.busy || props.locked ? 'product-control-pending' : undefined}
-      onClick={() => { if (!props.busy && !props.locked) props.onRetry?.() }}>{props.retryLabel}</Button>}
+      onClick={retry}>{props.retryLabel}</Button>}
   </div>
 }
 
@@ -80,7 +113,8 @@ export function useLibraryActionFocus(
     if (previous.scope === scope && element !== element.ownerDocument.body && element.ownerDocument.activeElement === element) return
     captured.current = undefined
     if (previous.scope !== scope || element.ownerDocument.activeElement !== element.ownerDocument.body) return
-    const target = element !== element.ownerDocument.body && element.isConnected && !element.matches(':disabled') && !element.closest('[hidden]') ? element : getTarget()
+    const usable = element !== element.ownerDocument.body && element.isConnected && !element.matches(':disabled') && !element.closest('[hidden]')
+    const target = usable ? element : getTarget()
     if (target && !target.closest('[hidden]')) focusWithoutRing(target, { preventScroll: true })
   })
   return React.useCallback((origin?: HTMLElement | null) => {
@@ -94,24 +128,11 @@ export function useLibraryActionFocus(
 interface LibraryMenuItem {
   id: string
   label: string
-  shortLabel?: string
   icon?: React.ReactNode
   disabled?: boolean
   pending?: boolean
   danger?: boolean
-  onSelect(): void
-}
-
-/** 防止刷新窗口丢失编辑内容或中断尚未确认的保存。
- * @param unresolved 是否存在未保存内容或在途操作。
- */
-export function useLibraryUnloadGuard(unresolved: boolean): void {
-  React.useEffect(() => {
-    if (!unresolved) return
-    const preventUnload = (event: BeforeUnloadEvent): void => { event.preventDefault() }
-    window.addEventListener('beforeunload', preventUnload)
-    return () => { window.removeEventListener('beforeunload', preventUnload) }
-  }, [unresolved])
+  onSelect: () => void
 }
 
 /** 保存期间保留按钮和键盘焦点；仅提交按钮显示进度，错误显示在固定操作区。 */
@@ -126,28 +147,31 @@ export function LibraryEditorFooter(props: {
   saveLabel: string
   primaryLabel: string
   pendingLabel: string
-  close(): void
-  save(): void
-  primary(): void
+  close: () => void
+  save: () => void
+  primary: () => void
   inert?: boolean
 }) {
+  const close = useEventHandler(() => { if (!props.busy) props.close() })
+  const save = useEventHandler(() => { if (!props.busy && !props.blocked) props.save() })
+  const primary = useEventHandler(() => { if (!props.busy && !props.blocked) props.primary() })
   return (
     <footer
-      className="aag-custom-footer"
+      className={css.footer}
       inert={props.inert}
     >
-      <div className="aag-editor-feedback">
-        <p className="aag-note" aria-hidden={!!props.error}>{props.help}</p>
-        {props.error && <p className="aag-error" role="alert">{props.error}</p>}
+      <div className={css.feedback}>
+        <p className={css.note} aria-hidden={!!props.error}>{props.help}</p>
+        {props.error && <p className={css.error} role="alert">{props.error}</p>}
       </div>
-      <div className="aag-editor-actions">
+      <div className={css.footerActions}>
         <Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
-          onClick={() => { if (!props.busy) props.close() }}>{props.cancelLabel}</Button>
+          onClick={close}>{props.cancelLabel}</Button>
         {!props.editing && (
           <Button variant="outline" disabled={props.blocked} aria-disabled={props.busy || props.blocked} aria-busy={props.saving === 'save'}
             className={props.busy && !props.blocked ? 'product-control-pending' : undefined}
-            onClick={() => { if (!props.busy && !props.blocked) props.save() }}>
-            <span className="aag-editor-action-label">
+            onClick={save}>
+            <span className={css.reservedLabel}>
               <span aria-hidden={props.saving === 'save'}>{props.saveLabel}</span>
               <span aria-hidden={props.saving !== 'save'}>{props.pendingLabel}</span>
             </span>
@@ -155,8 +179,8 @@ export function LibraryEditorFooter(props: {
         )}
         <Button variant="primary" disabled={props.blocked} aria-disabled={props.busy || props.blocked} aria-busy={props.saving === 'primary'}
           className={props.busy && !props.blocked ? 'product-control-pending' : undefined}
-          onClick={() => { if (!props.busy && !props.blocked) props.primary() }}>
-          <span className="aag-editor-action-label">
+          onClick={primary}>
+          <span className={css.reservedLabel}>
             <span aria-hidden={props.saving === 'primary'}>{props.primaryLabel}</span>
             <span aria-hidden={props.saving !== 'primary'}>{props.pendingLabel}</span>
           </span>
@@ -177,21 +201,83 @@ export function LibraryMoreMenu(props: {
   const trigger = React.useRef<HTMLButtonElement>(null)
   const pending = props.items.some(item => item.pending)
   const locked = props.locked || pending
-  return <Menu portal align="end" open={requestedOpen && !locked} onClose={() => setOpen(false)}
+  const close = useEventHandler(() => { setOpen(false) })
+  const toggle = useEventHandler(() => { if (!locked) setOpen(open => !open) })
+  const select = useEventHandler((id: string) => {
+    setOpen(false)
+    if (trigger.current) focusWithoutRing(trigger.current)
+    if (!locked) props.items.find(item => item.id === id)?.onSelect()
+  })
+  return <Menu portal align="end" open={requestedOpen && !locked} onClose={close}
     items={props.items.map(({ id, label, icon, disabled, danger }) => ({ id, label, icon, disabled, danger }))}
-    onSelect={(id) => {
-      setOpen(false)
-      if (trigger.current) focusWithoutRing(trigger.current)
-      if (!locked) props.items.find(item => item.id === id)?.onSelect()
-    }}
+    onSelect={select}
     anchor={<Button ref={trigger} variant={props.variant ?? 'ghost'} size="sm" title={props.label} aria-label={props.label}
       aria-haspopup="menu" aria-expanded={requestedOpen && !locked} aria-disabled={locked || false} aria-busy={pending}
-      className={locked ? 'aag-more product-control-pending' : 'aag-more'}
-      onClick={() => { if (!locked) setOpen(open => !open) }}><IconEllipsisOutlineRegular size={16} /></Button>} />
+      className={clsx(css.iconButton, locked && 'product-control-pending')}
+      onClick={toggle}><IconEllipsisOutlineRegular size={16} /></Button>} />
 }
 
-/** 专家与专家团共享卡片结构，业务差异仅由内容和操作传入。首个附加操作直接显示，其余收进“更多”菜单。 */
-export function LibraryCard(props: {
+/** 专家卡片的高度和间距；虚拟列表按它们排布，样式通过自定义属性读取。 */
+export const EXPERT_CARD_HEIGHT = 172
+/** 虚拟列表的卡片间距。 */
+export const EXPERT_CARD_GAP = 16
+
+/** 启用状态筛选。
+ * @param id 控件标识。
+ * @param value 当前值，空值表示全部。
+ * @param onChange 选中后的处理。
+ * @param t 当前语言的词条读取。
+ * @returns 可直接传给筛选行的下拉条件。
+ */
+export function statusFilter(
+  id: string, value: string, onChange: (value: string) => void, t: (key: AgencyKey) => string,
+): CategorySelectProps {
+  return { id, value, onChange, label: t('settings.filter.status'), options: [
+    { value: '', label: t('settings.filter.allStatuses') },
+    { value: 'enabled', label: t('settings.enabled') },
+    { value: 'disabled', label: t('settings.disabled') },
+  ] }
+}
+
+/** 列表筛选行：下拉条件、搜索框和右侧操作，专家、专家团和成员选择共用。
+ * @param props 筛选条件、搜索输入和右侧操作。
+ * @returns 可换行的筛选行。
+ */
+export function LibraryFilters(props: {
+  readonly filters: readonly CategorySelectProps[]
+  readonly search: React.ComponentProps<typeof Input>
+  readonly searchRef: React.Ref<HTMLInputElement>
+  readonly children?: React.ReactNode
+}) {
+  return <div className={css.filters}>
+    {props.filters.map(filter => <CategorySelect key={filter.id} {...filter} />)}
+    <div className={css.filterSearch}>
+      <Input autoComplete="off" spellCheck={false} icon={<IconSearchOutlineMedium size={16} />} {...props.search} ref={props.searchRef} />
+    </div>
+    {props.children && <div className={css.filterActions}>{props.children}</div>}
+  </div>
+}
+
+/** 空列表提示；有筛选条件时说明没有匹配并提供清除入口。
+ * @param props 标题、说明和清除操作。
+ * @returns 产品统一的空状态。
+ */
+export function LibraryEmpty(props: {
+  readonly title: string
+  readonly hint?: string
+  readonly resetLabel: string
+  readonly onReset?: (() => void) | undefined
+}) {
+  return <div className="product-capability-empty">
+    <div>{props.title}</div>
+    {props.hint && <p className={css.note}>{props.hint}</p>}
+    {props.onReset && <Button variant="outline" onClick={props.onReset}>{props.resetLabel}</Button>}
+  </div>
+}
+
+/** 专家与专家团共享的卡片：使用、查看、更多菜单和启用开关；操作收到卡片对应的条目。 */
+export function LibraryCard<T>(props: {
+  item: T
   name: string
   avatar: React.ReactNode
   metadata: React.ReactNode
@@ -202,47 +288,49 @@ export function LibraryCard(props: {
   pending?: boolean
   enabledLabel: string
   disabledLabel: string
-  toggle(): void
-  actions: React.ReactNode
+  toggle: (item: T) => void
+  useLabel: string
+  using: boolean
+  onUse: (item: T) => void
+  viewLabel: string
+  onView: (item: T) => void
   moreItems: readonly LibraryMenuItem[]
   moreLabel: string
-  testId?: string
+  testId: string
 }) {
-  const [first, ...rest] = props.moreItems
+  const locked = props.locked === true
+  const use = useEventHandler(() => { if (!locked && !props.disabled) props.onUse(props.item) })
+  const view = useEventHandler(() => { props.onView(props.item) })
+  const toggle = useEventHandler(() => { if (!props.disabled && !locked && !props.pending) props.toggle(props.item) })
   return (
-    <article className="aag-expert-card" data-testid={props.testId}>
-      <div className="aag-card-body">
-        <div className="aag-card-header">
+    <article className={css.card} style={{ '--expert-card-height': `${EXPERT_CARD_HEIGHT}px` } as React.CSSProperties}
+      data-testid={props.testId} aria-label={props.name}>
+      <div className={css.cardBody}>
+        <div className={css.cardHeader}>
           {props.avatar}
-          <div className="aag-card-identity">
-            <div className="aag-card-name" title={props.name}>{props.name}</div>
-            <div className="aag-card-description" title={props.description}>{props.description}</div>
+          <div className={css.cardIdentity}>
+            <div className={css.cardName} title={props.name}>{props.name}</div>
+            <div className={css.cardDescription} title={props.description}>{props.description}</div>
           </div>
         </div>
-        <div className="aag-card-division">{props.metadata}</div>
+        <div className={css.cardMeta}>{props.metadata}</div>
       </div>
-      <div className="aag-card-actions">
-        {props.actions}
-        {first && (
-          <button type="button"
-            className={['aag-card-action', (props.locked || first.pending) && !first.disabled ? 'product-control-pending' : ''].filter(Boolean).join(' ')}
-            disabled={first.disabled} aria-disabled={first.disabled || props.locked || first.pending || false} aria-busy={first.pending || false} title={first.label} aria-label={first.label}
-            onClick={() => { if (!props.locked && !first.disabled && !first.pending) first.onSelect() }}>
-            {first.icon}<span className="aag-card-action-text">{first.shortLabel ?? first.label}</span>
-          </button>
-        )}
-        {rest.length > 0 && <LibraryMoreMenu label={props.moreLabel} items={rest} {...(props.locked ? { locked: true } : {})} />}
-        <div className="aag-switch" aria-disabled={props.disabled || props.locked || props.pending || false} aria-busy={props.pending || false} onClick={(event) => {
-          if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-        }}>
+      <div className={css.cardActions}>
+        <Button variant="outline" size="sm" disabled={props.disabled} aria-disabled={props.disabled || locked} aria-busy={props.using}
+          className={clsx(locked && !props.disabled && 'product-control-pending')}
+          onClick={use}>{props.useLabel}</Button>
+        <Button size="sm" icon={<IconEyeOutlineMedium size={16} />} aria-haspopup="dialog" onClick={view}>{props.viewLabel}</Button>
+        <LibraryMoreMenu label={props.moreLabel} items={props.moreItems} locked={locked} />
+        <div className={css.cardSwitch} aria-disabled={props.disabled || locked || props.pending || false}
+          aria-busy={props.pending || false}>
           <PrimitiveSwitch
             checked={props.enabled}
             disabled={props.disabled}
             label={`${props.name}：${props.enabled ? props.enabledLabel : props.disabledLabel}`}
             title={props.enabled ? props.enabledLabel : props.disabledLabel}
-            onChange={() => { if (!props.disabled && !props.locked && !props.pending) props.toggle() }}
+            onChange={toggle}
           />
-          <span className="aag-switch-state aag-editor-action-label">
+          <span className={clsx(css.reservedLabel, css.cardSwitchLabel)}>
             <span aria-hidden={!props.enabled}>{props.enabledLabel}</span>
             <span aria-hidden={props.enabled}>{props.disabledLabel}</span>
           </span>
@@ -252,7 +340,10 @@ export function LibraryCard(props: {
   )
 }
 
-/** 删除、放弃修改及启用依赖使用同一种确认弹窗。说明放宿主描述槽，避免正文边距把句子压到按钮上。破坏性操作传 danger，确认键用宿主警示模式的红色描边。 */
+/** 删除、放弃修改及启用依赖使用同一种确认弹窗。
+ * 说明放宿主描述槽，避免正文边距把句子压到按钮上。
+ * 破坏性操作传 danger，确认键用宿主警示模式的红色描边。
+ */
 export function LibraryConfirm(props: {
   title: string
   closeLabel: string
@@ -264,32 +355,35 @@ export function LibraryConfirm(props: {
   busy?: boolean
   error?: string | null
   danger?: boolean
-  confirm(): void
-  close(): void
+  confirm: () => void
+  close: () => void
 }) {
-  const extra = props.error ? <p className="aag-error" role="alert">{props.error}</p> : null
-  const body = props.children || extra ? <>{props.children}{extra}</> : undefined
+  const close = useEventHandler(() => { if (!props.busy) props.close() })
+  const confirm = useEventHandler(() => { if (!props.busy) props.confirm() })
   return (
     <Modal
       open
       closeLabel={props.closeLabel}
-      className="aag-theme aag-host-modal aag-confirm-modal"
-      contentClassName="aag-confirm-content"
+      className={css.confirmModal}
+      contentClassName={css.modalContent}
       title={props.title}
       description={props.description}
-      onClose={() => { if (!props.busy) props.close() }}
-      footer={[
-        <Button key="cancel" variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
-          onClick={() => { if (!props.busy) props.close() }}>{props.cancelLabel}</Button>,
-        <Button key="confirm" variant={props.danger ? 'outline' : 'primary'} aria-disabled={props.busy}
-          aria-busy={props.busy} className={[props.danger && 'is-danger', props.busy && 'product-control-pending'].filter(Boolean).join(' ')}
-          onClick={() => { if (!props.busy) props.confirm() }}>{props.pendingLabel ? <span className="aag-editor-action-label">
-            <span aria-hidden={props.busy === true}>{props.confirmLabel}</span>
-            <span aria-hidden={props.busy !== true}>{props.pendingLabel}</span>
-          </span> : props.confirmLabel}</Button>,
-      ]}
+      onClose={close}
+      footer={<div className={css.confirmFooter}>
+        {props.error && <div className={css.error} role="alert" tabIndex={0}>{props.error}</div>}
+        <div className={css.confirmActions}>
+          <Button variant="outline" aria-disabled={props.busy} className={props.busy ? 'product-control-pending' : undefined}
+            onClick={close}>{props.cancelLabel}</Button>
+          <Button variant={props.danger ? 'outline' : 'primary'} aria-disabled={props.busy}
+            aria-busy={props.busy} className={clsx(props.danger && css.danger, props.busy && 'product-control-pending')}
+            onClick={confirm}>{props.pendingLabel ? <span className={css.reservedLabel}>
+              <span aria-hidden={props.busy === true}>{props.confirmLabel}</span>
+              <span aria-hidden={props.busy !== true}>{props.pendingLabel}</span>
+            </span> : props.confirmLabel}</Button>
+        </div>
+      </div>}
     >
-      {body}
+      {props.children}
     </Modal>
   )
 }

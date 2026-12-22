@@ -1,10 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`keeps a Loader-mounted team directory failure across a language change without issuing another read 1`] = `"无法读取专家目录，请刷新后重试。"`;
+
 exports[`preserves personal expert filters after saving (leaves results=false) 1`] = `
 {
   "leavesResults": false,
   "search": "Reviewer",
-  "status": "已停用",
+  "status": "未启用",
 }
 `;
 
@@ -12,7 +14,7 @@ exports[`preserves personal expert filters after saving (leaves results=true) 1`
 {
   "leavesResults": true,
   "search": "Reviewer",
-  "status": "已停用",
+  "status": "未启用",
 }
 `;
 
@@ -42,7 +44,7 @@ exports[`retains expert delete feedback and confirmation controls throughout a r
 
 exports[`retains expert edit read feedback until the detail retry succeeds 1`] = `
 {
-  "action": "编辑",
+  "action": "查看",
   "notice": "Read unavailable",
 }
 `;
@@ -74,5 +76,3 @@ exports[`saves the Loader-mounted company expert copy named 'QA 副本 3' 1`] = 
   "name": "QA 副本 3",
 }
 `;
-
-exports[`translates a Loader-mounted team directory failure without issuing another read 1`] = `"Could not read the expert catalog. Refresh and try again."`;

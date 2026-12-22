@@ -9,7 +9,9 @@ export default defineConfig(({ env }) => env?.DSH_BUILD_FACE === 'client' ? [] :
   hooks: { 'build:prepare': async () => {
     await generateExpertRemote(true)
   } },
-  plugins: [decoratorPlugin()],
-  external: ['react-dom', 'react-dom/client'],
+  // 样式由引用方的 clientBundle 编译，这里保留导入并随产物发布。
+  plugins: [decoratorPlugin(), { name: 'expert-styles', resolveId: source => source.endsWith('.module.css') ? { id: source, external: true } : null }],
+  copy: [{ from: 'src/client/Experts.module.css', to: 'lib' }],
+  deps: { neverBundle: ['react-dom', 'react-dom/client'] },
   dts: true, fixedExtension: false, clean: true,
 })

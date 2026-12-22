@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { TeamInput } from './team-contract.ts'
 import { TEAM_METHODS_EN, MEMBER_HANDOFF_EN } from './team-collaboration-en.ts'
 
@@ -126,9 +125,9 @@ export function teamCollaboration(team: TeamInput, locale: 'zh' | 'en' = 'zh') {
     reviewChecklist:
       team.coordinatorMode === 'custom'
         ? [
-            '按自定义主理人规则和本团交付要求核验，不套用旧团队专属模板。',
-            ...TEAM_METHODS.general.reviewChecklist,
-          ]
+          '按自定义主理人规则和本团交付要求核验，不套用旧团队专属模板。',
+          ...TEAM_METHODS.general.reviewChecklist,
+        ]
         : [...method.reviewChecklist],
     synthesis:
       team.coordinatorMode === 'custom'

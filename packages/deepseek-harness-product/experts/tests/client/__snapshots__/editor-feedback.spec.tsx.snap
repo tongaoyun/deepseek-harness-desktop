@@ -72,6 +72,8 @@ exports[`does not export a ZIP containing an oversized UTF-8 agents 1`] = `"专�
 
 exports[`does not export a ZIP containing an oversized UTF-8 prompt 1`] = `"专家说明和工作规则每份最多 128 KiB，且不能包含空字符。请缩短超限内容，并保留非空的专家说明。"`;
 
+exports[`keeps a delayed team save failure readable through language changes 1`] = `"保存失败，请重试。"`;
+
 exports[`keeps focus beside removed team members and in new or remaining examples in en 1`] = `
 {
   "focused": "Task examples3",
@@ -386,11 +388,7 @@ exports[`returns focus after choosing an avatar and removing attachments in zh 1
 }
 `;
 
-exports[`translates a delayed team conflict and refresh failure without repeating either request 1`] = `"Refresh failed."`;
-
-exports[`translates a delayed team save failure in the current language: Error: 保存失败，请重试。 1`] = `"Save failed. Please retry."`;
-
-exports[`translates a delayed team save failure in the current language: null 1`] = `"Save failed. Please retry."`;
+exports[`translates a delayed team conflict and keeps its refresh failure without repeating either request 1`] = `"刷新失败。"`;
 
 exports[`translates conflict recovery after a delayed save without repeating the write or discarding the draft 1`] = `"Another window changed these settings. Your draft is still in this form. Read the latest content and compare before saving."`;
 
@@ -398,6 +396,6 @@ exports[`translates expert validation feedback without losing the draft or dispa
 
 exports[`translates invalid package feedback without reading the package again 1`] = `"Invalid expert package. Check manifest.json, SOUL.md, paths and duplicate files."`;
 
-exports[`translates team validation for '团队名称' while preserving the invalid draft 1`] = `"Check this field: Team name."`;
+exports[`translates team validation for 'team.name' while preserving the invalid draft 1`] = `"Check this field: Team name."`;
 
-exports[`translates team validation for '场景标签' while preserving the invalid draft 1`] = `"Tags: up to 3 tags, with at most 16 characters each."`;
+exports[`translates team validation for 'team.tags' while preserving the invalid draft 1`] = `"Tags: up to 3 tags, with at most 16 characters each."`;

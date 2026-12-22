@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { EXPERT_PACKAGE_SOURCE, importExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
 import { ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { publishedTeamSchema } from '@deepseek-harness/product/company-team'
@@ -63,7 +62,11 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
    * @returns Complete package and catalog metadata.
    */
   @Remote('exportExpert')
-  async exportExpert(slug: string, signal: AbortSignal): Promise<{ resourceKey: string; files: Record<string, string>; catalog: Record<string, string> }> {
+  async exportExpert(slug: string, signal: AbortSignal): Promise<{
+    resourceKey: string
+    files: Record<string, string>
+    catalog: Record<string, string>
+  }> {
     signal.throwIfAborted()
     const source = this.ctx.get(EXPERT_PACKAGE_SOURCE) as ExpertPackageSource | undefined
     if (!source) throw new ExpertError('Expert package source is unavailable', 'EXPERT_UNAVAILABLE')
@@ -104,7 +107,10 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
    * @returns Resource key and Base64-encoded files for company review.
    */
   @Remote('exportTeam')
-  async exportTeam(id: string, expectedRevision: number, signal: AbortSignal): Promise<{ resourceKey: string; files: Record<string, string> }> {
+  async exportTeam(id: string, expectedRevision: number, signal: AbortSignal): Promise<{
+    resourceKey: string
+    files: Record<string, string>
+  }> {
     signal.throwIfAborted()
     const company = this.ctx.get('companyContent') as CompanyContentSource | undefined
     const companyVersion = await company?.read(signal)
@@ -223,7 +229,9 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
    * @returns 成功提交后的最新目录。
    */
   @Remote('saveCustomExpert')
-  async saveCustomExpert(expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal): Promise<CatalogSnapshot> {
+  async saveCustomExpert(
+    expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal,
+  ): Promise<CatalogSnapshot> {
     signal?.throwIfAborted()
     const catalog = await this.library().saveCustom(expert, enabled, expectedRevision, signal)
     signal?.throwIfAborted()

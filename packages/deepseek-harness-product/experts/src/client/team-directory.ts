@@ -1,14 +1,15 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import type { ExpertClientState } from './client-state.ts'
 import type { ExpertSummary } from '../expert-contract.ts'
 import type { TeamSnapshot } from '../team-contract.ts'
 import type { AgencyTeamsRemote } from './remote.ts'
+import { isAborted } from './abort.ts'
 import { useTeamLocale } from './team-locale.ts'
+import { expertMessage, type ExpertMessage } from './expert-mutations.ts'
 
 interface TeamDirectoryFeedback {
-  onError?(cause: unknown): void
-  onSuccess?(): void
+  onError?: (cause: unknown) => void
+  onSuccess?: () => void
 }
 
 /**
@@ -25,14 +26,14 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
   /** Rebind the lifecycle when the native Remote instance changes. */
   remote: AgencyTeamsRemote
   /** Capture feedback ownership once per shared refresh. */
-  onStart?(): TeamDirectoryFeedback
+  onStart?: () => TeamDirectoryFeedback
 }): {
   snapshot: TeamSnapshot | null
   experts: readonly ExpertSummary[]
   refreshing: boolean
   /** A preceding member read can supply feedback captured before that read. */
-  refresh(feedback?: TeamDirectoryFeedback): Promise<void>
-  getSignal(): AbortSignal | undefined
+  refresh: (feedback?: TeamDirectoryFeedback) => Promise<void>
+  getSignal: () => AbortSignal | undefined
 } {
   const { cache, remote } = options
   const snapshot = React.useSyncExternalStore(cache.teams.subscribe, cache.teams.getSnapshot)
@@ -57,9 +58,9 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
       try {
         signal.throwIfAborted()
         await cache.teams.refresh()
-        if (signal.aborted) return
+        if (isAborted(signal)) return
         await cache.catalog.refresh()
-        if (!signal.aborted) completion.onSuccess?.()
+        if (!isAborted(signal)) completion.onSuccess?.()
       } catch (cause) {
         if (!signal.aborted) completion.onError?.(cause)
       } finally {
@@ -93,30 +94,64 @@ export function useTeamDirectory(options: TeamDirectoryFeedback & {
   }), [snapshot, experts, pending, refresh, getSignal])
 }
 
+/** One team operation in flight: a synchronous lock plus the state shown on its controls.
+ * @returns The running operation and the commands that start and settle it.
+ */
+export function useTeamOperation<Detail extends { readonly signal: AbortSignal }>(): {
+  /** Running operation; null once settled or cancelled. */
+  readonly pending: Detail | null
+  /** Read the lock at the moment of an event, before React renders `pending`. */
+  readonly isRunning: () => boolean
+  readonly start: (detail: Detail) => void
+  /** Settle the operation owned by this signal; a cancelled one no longer updates the view. */
+  readonly settle: (signal: AbortSignal) => void
+  /** Clear the shown state when the directory is replaced. */
+  readonly clear: () => void
+} {
+  const lock = React.useRef<AbortSignal | null>(null)
+  const [pending, setPending] = React.useState<Detail | null>(null)
+  const isRunning = React.useCallback(() => lock.current !== null && !lock.current.aborted, [])
+  const start = React.useCallback((detail: Detail) => {
+    lock.current = detail.signal
+    setPending(detail)
+  }, [])
+  const settle = React.useCallback((signal: AbortSignal) => {
+    if (lock.current === signal) lock.current = null
+    if (!signal.aborted) setPending(null)
+  }, [])
+  const clear = React.useCallback(() => { setPending(null) }, [])
+  return { pending: pending && !pending.signal.aborted ? pending : null, isRunning, start, settle, clear }
+}
+
 /** Shared localized feedback; directory reads cannot replace later operation feedback. */
 export function useTeamDirectoryView(options: {
   cache: ExpertClientState
   remote: AgencyTeamsRemote
-  fallback: string
   /** Run after both directories are confirmed, before removing the refresh error control. */
-  onRefreshSuccess?(): void
+  onRefreshSuccess?: () => void
 }): {
   locale: ReturnType<typeof useTeamLocale>['locale']
-  tx: ReturnType<typeof useTeamLocale>['tx']
+  t: ReturnType<typeof useTeamLocale>['t']
   error: string
-  setError(message: string): void
+  setError: (message: ExpertMessage | null) => void
   /** Retain feedback ownership across member and team directory reads. */
-  captureFeedback(): TeamDirectoryFeedback
+  captureFeedback: () => TeamDirectoryFeedback
   directory: ReturnType<typeof useTeamDirectory>
+  /** Read both directories again; failures appear in `error`. */
+  reload: () => void
   snapshot: TeamSnapshot | null
   experts: readonly ExpertSummary[]
 } {
-  const { locale, tx } = useTeamLocale()
-  const [error, updateError] = React.useState({ message: '', cache: options.cache, remote: options.remote })
+  const { locale, t } = useTeamLocale()
+  const [error, updateError] = React.useState<{
+    readonly message: ExpertMessage | null
+    readonly cache: ExpertClientState
+    readonly remote: AgencyTeamsRemote
+  }>({ message: null, cache: options.cache, remote: options.remote })
   const currentError = React.useRef(error)
   const viewOptions = React.useRef(options)
   React.useLayoutEffect(() => { viewOptions.current = options })
-  const setError = React.useCallback((message: string) => {
+  const setError = React.useCallback((message: ExpertMessage | null) => {
     const { cache, remote } = viewOptions.current
     if (!message && !currentError.current.message && currentError.current.cache === cache && currentError.current.remote === remote) return
     const next = { message, cache, remote }
@@ -126,24 +161,27 @@ export function useTeamDirectoryView(options: {
   const captureFeedback = React.useCallback((): TeamDirectoryFeedback => {
     const started = currentError.current
     return {
-      onError: cause => {
-        if (started === currentError.current) setError(cause instanceof Error ? cause.message : viewOptions.current.fallback)
+      onError: (cause) => {
+        if (started === currentError.current) setError({ failure: cause })
       },
       onSuccess: () => {
         if (started !== currentError.current) return
         viewOptions.current.onRefreshSuccess?.()
-        setError('')
+        setError(null)
       },
     }
   }, [setError])
   const directory = useTeamDirectory({ cache: options.cache, remote: options.remote, onStart: captureFeedback })
+  const { refresh } = directory
+  const reload = React.useCallback(() => { void refresh() }, [refresh])
   return {
     locale,
-    tx,
-    error: error.cache === options.cache && error.remote === options.remote ? tx(error.message) : '',
+    t,
+    error: error.cache === options.cache && error.remote === options.remote && error.message !== null ? expertMessage(error.message, t) : '',
     setError,
     captureFeedback,
     directory,
+    reload,
     snapshot: directory.snapshot,
     experts: directory.experts,
   }

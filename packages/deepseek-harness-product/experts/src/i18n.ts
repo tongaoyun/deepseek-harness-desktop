@@ -1,11 +1,13 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 /**
  * 宿主侧用户可见文案。zh 为 key 集真相源；en 用 satisfies 校验完整性。
  * 模板占位符使用 {word}，与客户端 locale 服务约定一致。
  */
 import { LOCALE_PREFERENCE_FIELD, LOCALE_SETTINGS_NAMESPACE } from '@deepseek-ai/dsh-client-locale'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, FiberState } from '@deepseek-ai/cordis'
 import { EN_DIVISION, ZH_DIVISION } from './names.ts'
+
+/** Cordis 的状态枚举只存在于类型中，运行时取不到。 */
+const FIBER_ACTIVE = 2 as FiberState.ACTIVE
 
 /** 与 DSH locale 插件一致的语言标识。 */
 export type LocaleId = 'zh' | 'en'
@@ -134,15 +136,15 @@ export function createHostLocaleReader(ctx: Context): () => LocaleId {
       try { current = readHostLocale(ctx) } finally { refreshing = false }
     })
   }
-  ctx.on?.('settings/document-updated', (ns) => {
+  ctx.on('settings/document-updated', (ns) => {
     if (ns === LOCALE_SETTINGS_NAMESPACE) scheduleRefresh()
   })
-  ctx.on?.('internal/status', (fiber) => {
+  ctx.on('internal/status', (fiber) => {
     // apply 可能早于 locale 的首次激活；不能依赖 schema 读取来纠正初始回退值。
     const entry = (fiber as { entry?: { options?: { id?: string } } }).entry
-    if (fiber.state === 2 && entry?.options?.id === LOCALE_SETTINGS_NAMESPACE) scheduleRefresh()
+    if (fiber.state === FIBER_ACTIVE && entry?.options?.id === LOCALE_SETTINGS_NAMESPACE) scheduleRefresh()
   })
-  ctx.effect?.(() => () => { disposed = true })
+  ctx.effect(() => () => { disposed = true })
 
   return () => current
 }
@@ -152,11 +154,7 @@ export function matchDivision(query: string, division: string): boolean {
   const q = query.trim().toLowerCase()
   if (q.length === 0) return false
   if (division.toLowerCase() === q) return true
-  const zh = ZH_DIVISION[division]
-  if (zh !== undefined && zh.toLowerCase() === q) return true
-  const en = EN_DIVISION[division]
-  if (en !== undefined && en.toLowerCase() === q) return true
-  return false
+  return ZH_DIVISION[division]?.toLowerCase() === q || EN_DIVISION[division]?.toLowerCase() === q
 }
 
 /** 按当前语言取分区显示名。 */
@@ -178,7 +176,7 @@ export function renderExpertList(
   value: { readonly divisions: readonly ExpertListGroup[]; readonly total: number },
 ): string {
   if (value.divisions.length === 0) {
-    const division = args.division === undefined ? '' : String(args.division).trim()
+    const division = typeof args.division === 'string' ? args.division.trim() : ''
     return division === ''
       ? formatHost(locale, 'list.empty')
       : formatHost(locale, 'list.emptyDivision', { division })

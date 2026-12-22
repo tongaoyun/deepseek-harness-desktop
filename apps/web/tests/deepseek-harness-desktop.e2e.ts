@@ -390,7 +390,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         const entry = page.getByRole('button', { name: /^(Expert kits|专家套件)$/, exact: true })
         await entry.click()
         const capability = page.locator('.product-capability-page')
-        await capability.locator('.aag-library-shell').waitFor()
+        await capability.getByTestId('expert-library').waitFor()
         expect(await entry.getAttribute('aria-current')).toBe('page')
         expect(await capability.getByRole('alert').count()).toBe(0)
         expect(await capability.evaluate(region => region.scrollWidth > region.clientWidth)).toBe(false)
@@ -403,7 +403,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         }
         await sharedSettings.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
         await sharedSettings.waitFor({ state: 'hidden' })
-        await expect.poll(() => capability.locator('.aag-library-shell').innerText()).toMatch(/.+/u)
+        await expect.poll(() => capability.getByTestId('expert-library').innerText()).toMatch(/.+/u)
         await page.locator(`[data-row-key="session:${navigationSession}"]`).click()
         expect(await composer.textContent()).toBe('Keep the extension navigation draft')
         await expect.poll(() => deviceReports.length).toBeGreaterThan(0)

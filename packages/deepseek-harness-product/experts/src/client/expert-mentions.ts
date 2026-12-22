@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
 import { type ReferenceInsert } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
@@ -22,8 +21,8 @@ export function buildExpertMentionLexicon(
   active: 'zh' | 'en',
 ): string[] {
   return experts
-    .filter((expert) => enabled.has(expert.slug))
-    .map((expert) => localizedExpertName(expert, active))
+    .filter(expert => enabled.has(expert.slug))
+    .map(expert => localizedExpertName(expert, active))
 }
 
 /** 按当前语言显示预设分类，其他分区归入“其他”。 */
@@ -58,7 +57,7 @@ export function buildExpertReference(
 
 /** 名册更新后仍可发送旧草稿，但不向用户或模型泄露已失效的内部标识。 */
 export function expertMentionFromReference(slug: string, active: 'zh' | 'en', experts: readonly Pick<ExpertView, 'slug' | 'name' | 'nameEn'>[] = []): string {
-  const expert = experts.find((item) => item.slug === slug)
+  const expert = experts.find(item => item.slug === slug)
   if (expert === undefined) {
     return active === 'en'
       ? '@Removed expert (please reselect)\u00A0'
@@ -75,6 +74,6 @@ export function insertSelectedExpert(
   insertReference: ((reference: ReferenceInsert) => boolean) | undefined,
   experts: readonly Pick<ExpertView, 'slug' | 'name' | 'nameEn'>[] = [],
 ): boolean {
-  const expert = experts.find((item) => item.slug === slug)
+  const expert = experts.find(item => item.slug === slug)
   return expert !== undefined && insertReference?.(buildExpertReference(expert, active)) === true
 }

@@ -15,6 +15,8 @@ export function LibraryDestination(props: PropsRenderFactories & {
   readonly kind: 'upload' | 'folder'
   readonly t: LibraryText
   readonly initialLocation?: LibraryLocation
+  /** Files dropped on the page before a destination was chosen. */
+  readonly paths?: readonly string[]
   readonly onClose: () => void
   readonly onCommitted: (location?: LibraryLocation) => void
 }): ReactNode {
@@ -27,7 +29,8 @@ export function LibraryDestination(props: PropsRenderFactories & {
   }, [location])
   if (props.kind === 'folder') return <LibraryMutation renderFactorySlot={props.renderFactorySlot} kind="folder" t={props.t}
     {...(props.initialLocation ? { location: props.initialLocation } : {})} onClose={props.onClose} onCommitted={props.onCommitted} />
-  if (destination) return <LibraryUpload location={destination} t={props.t} onClose={props.onClose}
+  if (destination) return <LibraryUpload location={destination} t={props.t}
+    {...(props.paths ? { initialPaths: props.paths } : {})} onClose={props.onClose}
     onCommitted={finishUpload} />
   return <Modal open title={props.t('libraryUploadDestination')} closeLabel={props.t('close')}
     onClose={props.onClose} className={`${css.detailModal} ${css.libraryModal} ${css.libraryPicker}`}

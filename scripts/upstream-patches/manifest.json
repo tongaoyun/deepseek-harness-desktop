@@ -38,7 +38,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "e2566702685d96e83685703a4f8e2fc0c28c812199432428169f238a97335f62",
-          "after": "712781ab17e8d4a4adb37e961ebfbd33806da75fd6525e9cbbeee1816288de92"
+          "after": "97ab95755f8d5a9916e7b080f10aa8c900f630a4c30b73877de19b23c1d58c7e"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",

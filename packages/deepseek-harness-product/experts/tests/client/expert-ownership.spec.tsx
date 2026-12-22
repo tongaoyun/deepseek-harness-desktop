@@ -2,6 +2,7 @@
 /** Personal expert confirmations and receipts use the directory reviewed by their operation. */
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { failureAlerts, toastText } from './notices.ts'
 import { chooseMore } from './more-menu.ts'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
@@ -39,7 +40,7 @@ async function fixture() {
   const props: React.ComponentProps<typeof AgencySettingsPanel> = { fileActions: { save: vi.fn() }, remote, cache,
     useExpertCatalog: bindSnapshotSelector(cache.catalog),
     useExpertTeams: bindSnapshotSelector(cache.teams),
-    getActive: () => language, prepareTeamSelection: () => () => false,
+    getActive: () => language, prepareExpertUse: () => () => {}, prepareTeamSelection: () => () => false,
     t: (key, values) => (dictionaries[language][key] ?? key).replace(/\{(\w+)\}/gu,
       (_, name: string) => {
         const value = values?.[name]
@@ -129,17 +130,18 @@ it('keeps an unchanged delete confirmation valid and retains it after a failed w
 it.each(['save', 'delete'] as const)('translates the confirmed expert %s result without repeating the operation', async (operation) => {
   const value = await fixture()
   if (operation === 'save') {
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['custom.edit'] })) })
+    chooseMore('card', en['custom.edit'])
+    await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['custom.saveChanges'] })) })
   } else {
     chooseMore('card', en['custom.delete'])
     await act(async () => { confirmDelete() })
   }
   const key = operation === 'save' ? 'custom.saved' : 'custom.deleted'
-  expect(screen.getByRole('status').textContent).toBe(en[key])
+  expect(toastText()).toBe(en[key])
   const reads = value.getCatalog.mock.calls.length
   value.changeLanguage()
-  expect(screen.getByRole('status').textContent).toBe(zh[key])
+  expect(toastText()).toBe(zh[key])
   expect(value[operation === 'save' ? 'save' : 'remove']).toHaveBeenCalledOnce()
   expect(value.getCatalog).toHaveBeenCalledTimes(reads)
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -151,7 +153,8 @@ it.each((['save', 'delete'] as const).flatMap(operation => [1, 2, 3].map(revisio
     const reply = Promise.withResolvers<{ ok: true; value: CatalogSnapshot }>()
     value[operation === 'save' ? 'save' : 'remove'].mockReturnValueOnce(reply.promise)
     if (operation === 'save') {
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['custom.edit'] })) })
+      chooseMore('card', en['custom.edit'])
+      await act(async () => {})
       fireEvent.click(screen.getByRole('button', { name: en['custom.saveChanges'] }))
     } else {
       chooseMore('card', en['custom.delete'])
@@ -175,7 +178,8 @@ it.each((['save', 'delete'] as const).flatMap(operation => [false, true].map(els
     const write = value[operation === 'save' ? 'save' : 'remove']
     write.mockReturnValueOnce(reply.promise)
     if (operation === 'save') {
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['custom.edit'] })) })
+      chooseMore('card', en['custom.edit'])
+      await act(async () => {})
       fireEvent.click(screen.getByRole('button', { name: en['custom.saveChanges'] }))
     } else {
       chooseMore('card', en['custom.delete'])
@@ -188,7 +192,7 @@ it.each((['save', 'delete'] as const).flatMap(operation => [false, true].map(els
     await act(async () => { reply.resolve({ ok: true, value: { ...original, revision: 2 } }); await reply.promise })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText(en[operation === 'save' ? 'custom.saved' : 'custom.deleted'])).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('Directory unavailable after commit')
+    expect(failureAlerts()[0].textContent).toContain('Directory unavailable after commit')
     const response = Promise.withResolvers<Awaited<ReturnType<typeof value.getCatalog>>>()
     onTestFinished(() => { response.resolve({ ok: true, value: { ...latest, revision: 2 } }) })
     value.getCatalog.mockReturnValueOnce(response.promise)
@@ -196,22 +200,22 @@ it.each((['save', 'delete'] as const).flatMap(operation => [false, true].map(els
     const search = screen.getByRole<HTMLInputElement>('textbox', { name: en['settings.search'] })
     fireEvent.change(search, { target: { value: 'reviewer' } })
     search.setSelectionRange(2, 5)
-    const notice = screen.getByRole('alert')
+    const notice = failureAlerts()[0]
     const reads = value.getCatalog.mock.calls.length
     retry.focus()
     await act(async () => { retry.click(); retry.click() })
     expect(value.getCatalog).toHaveBeenCalledTimes(reads + 1)
-    expect(screen.getByRole('alert')).toBe(notice)
+    expect(failureAlerts()[0]).toBe(notice)
     expect(document.activeElement).toBe(retry)
     expect(retry.getAttribute('aria-busy')).toBe('true')
     if (elsewhere) search.focus()
     await act(async () => { response.resolve({ ok: true, value: { ...latest, revision: 2 } }) })
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(failureAlerts()).toEqual([])
     expect(document.activeElement).toBe(search)
     expect([search.value, search.selectionStart, search.selectionEnd]).toEqual(['reviewer', 2, 5])
     expect(write).toHaveBeenCalledOnce()
     if (!elsewhere) expect({ focus: document.activeElement?.getAttribute('aria-label'), query: search.value,
-      selection: [search.selectionStart, search.selectionEnd], errors: screen.queryAllByRole('alert').length }).toMatchSnapshot()
+      selection: [search.selectionStart, search.selectionEnd], errors: failureAlerts().length }).toMatchSnapshot()
   },
 )
 
@@ -233,7 +237,7 @@ it('keeps expert toggle progress local and retains controls through failure and 
   fireEvent.change(search, { target: { value: 'review' } })
   search.setSelectionRange(1, 4)
   const [toggle, neighbor] = screen.getAllByRole<HTMLButtonElement>('switch')
-  const edit = within(neighbor.closest('article')!).getByRole<HTMLButtonElement>('button', { name: en['custom.edit'] })
+  const edit = within(neighbor.closest('article')!).getByRole<HTMLButtonElement>('button', { name: /^More actions: / })
   toggle.focus(); fireEvent.click(toggle)
   expect(write).toHaveBeenCalledOnce()
   expect(toggle.disabled).toBe(false)

@@ -182,7 +182,8 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
   'returns a vanished expert choice to search without taking another control (change=$change, elsewhere=$elsewhere)', async ({ change, elsewhere }) => {
     const { trigger, cache, remote } = await fixture(false)
     const write = vi.spyOn(remote, 'setEnabled')
-    const catalog = { experts: [reviewer], enabled: [reviewer.slug], revision: 1 }
+    const remaining = { ...reviewer, slug: 'remaining', name: '其他专家', nameEn: 'Remaining' }
+    const catalog = { experts: [reviewer, remaining], enabled: [reviewer.slug, remaining.slug], revision: 1 }
     cache.catalog.accept(catalog)
     vi.spyOn(remote, 'getCatalog').mockResolvedValue({ ok: true, value: catalog })
     await act(async () => { fireEvent.click(trigger); await cache.catalog.refresh() })
@@ -195,7 +196,7 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
     const other = screen.getByRole('tab', { name: '专家团' })
     act(() => { choice.focus() })
     if (elsewhere) other.focus()
-    act(() => { cache.catalog.accept({ ...catalog, experts: change === 'removed' ? [] : catalog.experts, enabled: [], revision: 2 }) })
+    act(() => { cache.catalog.accept({ ...catalog, experts: change === 'removed' ? [remaining] : catalog.experts, enabled: [remaining.slug], revision: 2 }) })
     expect(choice.isConnected).toBe(false)
     expect(document.activeElement).toBe(elsewhere ? other : search)
     expect(screen.getByRole('searchbox')).toBe(search)

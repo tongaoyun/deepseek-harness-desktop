@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { teamText, type TeamLocale } from './team-i18n.ts'
 import { randomUUID } from 'node:crypto'
 import { expertConflict, type CatalogSnapshot } from './expert-contract.ts'
@@ -28,7 +27,7 @@ export function createTeamLibrary(
 ) {
   const tx = (key: string) => teamText(locale(), key)
   const read = (state = store.read()) => ({
-    custom: (state.customTeams ?? []).map((team) =>
+    custom: (state.customTeams ?? []).map(team =>
       teamSchema.parse(team),
     ),
     enabled: [...(state.enabledTeams ?? [])],
@@ -82,13 +81,13 @@ export function createTeamLibrary(
       if (value.id && !TEAM_CUSTOM_ID.test(value.id))
         throw new ExpertError(tx('专家团标识无效，请重新创建。'), 'EXPERT_INVALID_INPUT')
       const state = read()
-      if (value.id && !state.custom.some((team) => team.id === value.id))
+      if (value.id && !state.custom.some(team => team.id === value.id))
         throw new ExpertError(tx('专家团已删除，请作为新团队保存。'), 'EXPERT_NOT_FOUND')
       if (!value.id && state.custom.length >= 100)
         throw new ExpertError(tx('自定义专家团最多保存 100 个。'), 'EXPERT_LIMIT_REACHED')
       if (
         teams().some(
-          (team) =>
+          team =>
             team.id !== value.id &&
             team.name.trim().toLowerCase() === value.name.trim().toLowerCase(),
         )
@@ -97,7 +96,7 @@ export function createTeamLibrary(
       requireMembers(value, all)
       const team = {
         ...value,
-        members: value.members.map(member => {
+        members: value.members.map((member) => {
           const expert = all.experts.find(expert => expert.slug === member.expertSlug && !expert.conflict)
           if (!expert?.packageVersion || !expert.packageSha256) throw new ExpertError(tx('团队成员需要重新选择并保存。'), 'EXPERT_INVALID_INPUT')
           return { ...member, expertVersion: expert.packageVersion, expertSha256: expert.packageSha256 }
@@ -109,13 +108,13 @@ export function createTeamLibrary(
           {
             op: 'set',
             path: ['customTeams'],
-            value: [...state.custom.filter((t) => t.id !== team.id), team],
+            value: [...state.custom.filter(t => t.id !== team.id), team],
           },
           {
             op: 'set',
             path: ['enabledTeams'],
             value: [
-              ...state.enabled.filter((id) => id !== team.id),
+              ...state.enabled.filter(id => id !== team.id),
               ...(enabled ? [team.id] : []),
             ],
           },
@@ -148,7 +147,7 @@ export function createTeamLibrary(
             op: 'set',
             path: ['enabledTeams'],
             value: [
-              ...read().enabled.filter((item) => item !== id),
+              ...read().enabled.filter(item => item !== id),
               ...(enabled ? [id] : []),
             ],
           },
@@ -162,19 +161,19 @@ export function createTeamLibrary(
     async remove(id: string, revision: number, signal?: AbortSignal): Promise<TeamSnapshot> {
       const { all, shared } = await prepare(undefined, signal)
       check(revision)
-      if (!TEAM_CUSTOM_ID.test(id) || !read().custom.some((t) => t.id === id))
+      if (!TEAM_CUSTOM_ID.test(id) || !read().custom.some(t => t.id === id))
         throw new ExpertError(tx('只能删除已有的自定义专家团。'), 'EXPERT_READ_ONLY')
       await mutateExpertSettings(store,
         [
           {
             op: 'set',
             path: ['customTeams'],
-            value: read().custom.filter((t) => t.id !== id),
+            value: read().custom.filter(t => t.id !== id),
           },
           {
             op: 'set',
             path: ['enabledTeams'],
-            value: read().enabled.filter((t) => t !== id),
+            value: read().enabled.filter(t => t !== id),
           },
         ],
         revision,

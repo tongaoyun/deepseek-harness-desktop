@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
@@ -38,7 +37,7 @@ export abstract class SnapshotLifecycle<T extends { readonly revision: number } 
       if (!current) throw new DOMException('Directory read superseded', 'AbortError')
       return current
     }
-    const pending = load(signal).then(result => {
+    const pending = load(signal).then((result) => {
       const current = superseding()
       if (current) return current
       if (!result.ok) throw result.error

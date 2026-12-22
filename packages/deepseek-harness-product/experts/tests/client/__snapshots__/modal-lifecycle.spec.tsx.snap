@@ -1,20 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`focuses the prompt action and restores native entry focus after closing 1`] = `
-{
-  "focusedAction": "Done",
-  "prompt": <textarea
-    aria-label="Prompt"
-    class="aag-textarea aag-prompt-body"
-    readonly=""
-    rows="3"
-  >
-    Review changes
-  </textarea>,
-  "title": "Prompt",
-}
-`;
-
 exports[`opens conflict review from the native error code even when its wording changes 1`] = `
 {
   "draft": "Check changes",

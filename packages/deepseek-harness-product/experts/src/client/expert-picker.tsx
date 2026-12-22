@@ -1,18 +1,20 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { canMention, expertSearchKeys } from './catalog-search.ts'
 import { type ExpertClientState } from './client-state.ts'
-import { Button, MenuSurface, SegmentedControl, focusWithoutRing, useModalLayer, IconAgentPresetOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button, MenuSurface, SegmentedControl, focusWithoutRing, useDismissOnOutsidePointer, useModalLayer, IconAgentPresetOutlineMedium,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { TeamMenu } from './team-composer.tsx'
 import { TeamLocaleContext } from './team-locale.ts'
-import { teamText } from '../team-i18n.ts'
+import { isAborted } from './abort.ts'
+import { useEventHandler } from './use-event-handler.ts'
+import css from './Experts.module.css'
 import { type ExpertTeam } from '../team-contract.ts'
 import { type CatalogState } from './catalog.ts'
-import { ExpertDiscovery } from './expert-discovery.ts'
+import { ExpertDiscovery } from './expert-discovery.tsx'
 import { type ReferenceInsert } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { type PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { expertAvatarUrl } from './expert-avatar.ts'
 import { createPortal } from 'react-dom'
 import { groupByDivision } from './expert-order.ts'
 import { insertSelectedExpert } from './expert-mentions.ts'
@@ -22,6 +24,11 @@ import { type AgencyAgentsRemoteApi, ExpertUnavailableError, type ExpertMessage,
 export function keepComposerFocus(event: { preventDefault(): void }): void {
   event.preventDefault()
 }
+
+/** Most relevant experts shown for one search. */
+const SEARCH_LIMIT = 8
+/** Experts offered before the user enables any. */
+const BROWSE_LIMIT = 20
 
 type ButtonProps = PropsLocale<'agency'> & {
   readonly remote: AgencyAgentsRemoteApi
@@ -33,7 +40,7 @@ type ButtonProps = PropsLocale<'agency'> & {
   readonly getActive: () => 'zh' | 'en'
 }
 
-export function AgentsButton(props: ButtonProps): React.ReactElement {
+export function AgentsButton(props: ButtonProps) {
   const [mode, setMode] = React.useState<'experts' | 'teams'>('experts')
   const [open, setOpen] = React.useState(false)
   const [insertError, setInsertError] = React.useState<ExpertMessage | null>(null)
@@ -55,30 +62,21 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
     listener => props.cache.catalog.subscribe(listener),
     () => props.cache.catalog.getSnapshot(),
   )
-  const close = (): void => {
+  const close = useEventHandler((): void => {
     epoch.current++
     setOpen(false)
-  }
-  const menuReady = open
-  useModalLayer(menuRef, menuReady, close)
+  })
+  const [dialogOpen, setDialogOpen] = React.useState(false)
+  useModalLayer(menuRef, open, close)
   React.useLayoutEffect(() => {
-    if (menuReady) menuRef.current?.querySelector<HTMLElement>('[data-modal-autofocus]')?.focus()
-  }, [menuReady, mode])
+    if (open) menuRef.current?.querySelector<HTMLElement>('[data-modal-autofocus]')?.focus()
+  }, [open, mode])
   React.useEffect(() => () => { epoch.current++ }, [])
 
-  React.useEffect(() => {
-    if (!open) return
-    const onPointerDown = (ev: PointerEvent): void => {
-      const target = ev.target
-      if (target instanceof Node && rootRef.current?.contains(target)) return
-      if (target instanceof Element && target.closest('[role="dialog"], .dsh-primitives-menu, [role="menu"]')) return
-      close()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+  // Dialogs opened from the picker render outside it; only the picker itself dismisses on an outside press.
+  useDismissOnOutsidePointer(rootRef, open && !dialogOpen, close, menuRef)
 
-  const load = (): void => {
+  const load = useEventHandler((): void => {
     if (working.current || catalogRead.current?.pending && catalogRead.current.epoch === epoch.current) return
     const signal = props.cache.catalog.signal
     const request = epoch.current
@@ -105,7 +103,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
         if (!working.current) setBusy(false)
       }
     })
-  }
+  })
 
   const onClick = (): void => {
     if (open) { close(); return }
@@ -128,7 +126,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
     try {
       const insert = props.prepareInsertion?.()
       await catalogRead.current?.promise
-      if (request !== epoch.current || signal.aborted) return
+      if (request !== epoch.current || isAborted(signal)) return
       // 使用当前快照的修订号写入；冲突后刷新并交还用户重试，不静默覆盖。
       let current: CatalogState = props.cache.catalog.getSnapshot()
       const expert = current.experts.find(item => item.slug === slug)
@@ -138,7 +136,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
         current = await writeEnabled(props.remote, props.cache, new Set([...current.enabled, slug]), current.revision, signal)
         newlyEnabled = current.enabled.has(slug)
       }
-      if (request !== epoch.current || signal.aborted) return
+      if (request !== epoch.current || isAborted(signal)) return
       const selected = current.experts.find(item => item.slug === slug)
       if (!selected || !canMention(selected)) throw new ExpertUnavailableError()
       if (!current.enabled.has(slug) || !insertSelectedExpert(slug, props.getActive(), insert, current.experts)) {
@@ -149,48 +147,64 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       setInsertError(null)
       close()
     } catch (error) {
-      if (request !== epoch.current || signal.aborted) return
+      if (request !== epoch.current || isAborted(signal)) return
       let refreshed = false
       if (writeStarted) {
         refreshed = await props.cache.catalog.refresh().then(() => true, () => false)
       }
-      if (request === epoch.current && !signal.aborted) setInsertError({ failure: error, refreshed })
+      if (request === epoch.current && !isAborted(signal)) setInsertError({ failure: error, refreshed })
     } finally {
       working.current = false
       if (request === epoch.current) setBusy(false)
     }
   }
 
-  const searching = query.trim() !== ''
-  const index = React.useMemo(() => new TextSearchIndex(catalog.experts.filter(expert => !expert.teamMember), expertSearchKeys), [catalog.experts])
-  const matches = index.search(query).filter(expert => searching || catalog.enabled.has(expert.slug))
-  const results = searching ? matches.slice(0, 8) : groupByDivision(matches, props.getActive()).flatMap(group => group.experts)
-  const renderMenu = () => React.createElement(MenuSurface, {
-      className: 'aag-menu aag-discovery', ref: menuRef, id: menuId, role: 'dialog', 'aria-modal': 'true', 'aria-label': props.t('settings.nav'),
-      style: anchorStyle,
-    },
-      React.createElement(SegmentedControl, {
-        id: 'aag-composer-mode', label: teamText(props.getActive(), '专家'), value: mode,
-        options: [
-          { value: 'experts' as const, label: teamText(props.getActive(), '专家') },
-          { value: 'teams' as const, label: teamText(props.getActive(), '专家团') },
-        ],
-        onChange: (value) => setMode(value === 'teams' ? 'teams' : 'experts'),
-      }),
-      mode === 'teams' ? React.createElement(TeamLocaleContext.Provider, { value: props.getActive() }, React.createElement(TeamMenu, { remote: props.remote, cache: props.cache,
-        prepareSelect: props.prepareTeamSelection, onSelected: () => close() })) :
-      React.createElement(ExpertDiscovery, { experts: results, enabled: catalog.enabled, locale: props.getActive(), t: props.t, avatarSrc: expertAvatarUrl,
-        query, onQuery: setQuery, busy, ready: catalog.revision >= 0,
-        hasMore: searching && matches.length > results.length, onPick: slug => { void pick(slug) } }),
-      mode !== 'teams' && React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
-        React.createElement('div', { className: 'aag-editor-feedback' }, insertError === null ? null :
-          React.createElement('div', { className: 'aag-error', role: 'alert', tabIndex: 0 }, expertMessage(insertError, props.t))),
-        insertError !== null && React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy,
-          'aria-disabled': busy || reading, 'aria-busy': reading, className: busy || reading ? 'product-control-pending' : undefined,
-          onClick: () => load() }, props.t('btn.refresh'))))
-  const menu = open ? renderMenu() : null
+  const pickSlug = useEventHandler((slug: string) => { void pick(slug) })
 
-  return React.createElement('div', { className: 'aag-btn-wrap', ref: rootRef, style: anchorStyle },
-    React.createElement('button', { type: 'button', className: 'aag-btn', title: props.t('button.title'), 'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-controls': open ? menuId : undefined, onMouseDown: keepComposerFocus, onClick }, React.createElement(IconAgentPresetOutlineMedium, { size: 14 }), props.t('settings.nav')),
-    menu === null ? null : createPortal(menu, document.body))
+  const { t } = props
+  const locale = props.getActive()
+  const searching = query.trim() !== ''
+  const index = React.useMemo(
+    () => new TextSearchIndex(catalog.experts.filter(expert => !expert.teamMember), expertSearchKeys), [catalog.experts],
+  )
+  const matches = index.search(query)
+  const enabledMatches = matches.filter(expert => catalog.enabled.has(expert.slug))
+  // Without an enabled expert, browsing starts from the whole directory instead of an empty list.
+  const browsing = !searching && enabledMatches.length === 0
+  const listed = searching || browsing ? matches : enabledMatches
+  const grouped = searching ? listed : groupByDivision(listed, locale).flatMap(group => group.experts)
+  const browseLimit = browsing ? BROWSE_LIMIT : undefined
+  const results = grouped.slice(0, searching ? SEARCH_LIMIT : browseLimit)
+  const hint = (): string | undefined => {
+    if (searching && listed.length > results.length) return t('discovery.refine')
+    return browsing && results.length > 0 ? t('discovery.browse') : undefined
+  }
+  const pending = busy || reading
+  const pendingClass = pending ? 'product-control-pending' : undefined
+  return <div className={css.pickerAnchor} ref={rootRef} style={anchorStyle}>
+    <button type="button" className={css.pickerTrigger} title={t('button.title')} aria-expanded={open} aria-haspopup="dialog"
+      aria-controls={open ? menuId : undefined}
+      onMouseDown={keepComposerFocus} onClick={onClick}><IconAgentPresetOutlineMedium size={14} />{t('settings.nav')}</button>
+    {open && createPortal(<MenuSurface className={css.picker} ref={menuRef} id={menuId} role="dialog" aria-modal="true"
+      aria-label={t('settings.nav')} style={anchorStyle}>
+      <SegmentedControl id="aag-composer-mode" label={t('library.types')} value={mode} onChange={setMode}
+        options={[{ value: 'experts', label: t('expert.title') }, { value: 'teams', label: t('team.title') }]} />
+      {mode === 'teams'
+        ? <TeamLocaleContext.Provider value={locale}>
+          <TeamMenu remote={props.remote} cache={props.cache} prepareSelect={props.prepareTeamSelection}
+            onSelected={close} onDialogChange={setDialogOpen} />
+        </TeamLocaleContext.Provider>
+        : <>
+          <ExpertDiscovery experts={results} enabled={catalog.enabled} locale={locale} t={t} query={query} onQuery={setQuery} busy={busy}
+            ready={catalog.revision >= 0} hint={hint()} onPick={pickSlug} />
+          <div className={css.pickerFeedback} ref={feedbackRef}>
+            <div className={css.feedback}>
+              {insertError && <div className={css.error} role="alert" tabIndex={0}>{expertMessage(insertError, t)}</div>}
+            </div>
+            {insertError && <Button variant="outline" size="sm" disabled={busy} aria-disabled={pending} aria-busy={reading}
+              className={pendingClass} onClick={load}>{t('btn.refresh')}</Button>}
+          </div>
+        </>}
+    </MenuSurface>, document.body)}
+  </div>
 }

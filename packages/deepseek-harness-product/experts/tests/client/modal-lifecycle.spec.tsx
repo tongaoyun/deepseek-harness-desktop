@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
+import { agencyText } from '../../src/client/locales.ts'
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import React from 'react'
 import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { CategorySelect } from '../../src/client/category-select.ts'
-import { CustomExpertEditor } from '../../src/client/custom-editor.ts'
+import { CategorySelect } from '../../src/client/category-select.tsx'
+import { CustomExpertEditor } from '../../src/client/custom-editor.tsx'
 import { LibraryConfirm } from '../../src/client/library-ui.tsx'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 import { en, zh } from '../../src/client/locales.ts'
-import { PromptDialog } from '../../src/client/prompt-dialog.ts'
+import { ExpertDetails } from '../../src/client/expert-details.tsx'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
+import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { confirmTeamAction } from '../../src/client/team-confirmation.tsx'
+import { createTeamActionConfirmations, TeamActionConfirmation } from '../../src/client/team-confirmation.tsx'
 import { importExpertPackage } from '../../src/package-transfer.ts'
 import { expertPackageFiles } from '../../src/expert-packages.ts'
 
@@ -28,6 +30,14 @@ function focusOpener(): HTMLButtonElement {
   return opener
 }
 
+const translate = (locale: 'zh' | 'en') => makeTranslate(locale === 'zh' ? zh : en)
+
+function teamConfirmations() {
+  const confirmations = createTeamActionConfirmations()
+  render(<TeamActionConfirmation useTeamAction={bindSnapshotSelector(confirmations.request)} t={translate('zh')} />)
+  return confirmations
+}
+
 function unloadPrevented(): boolean {
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event)
@@ -38,26 +48,33 @@ it('does not open a team confirmation for an already cancelled operation', async
   const opener = focusOpener()
   const controller = new AbortController()
   controller.abort()
-  await expect(confirmTeamAction('保留原始草稿。', 'zh', controller.signal)).resolves.toBe(false)
+  const { confirm } = teamConfirmations()
+  await expect(confirm('保留原始草稿。', controller.signal)).resolves.toBe(false)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(document.activeElement).toBe(opener)
 })
 
-it.each(['confirm', 'cancel', 'abort', 'pagehide'] as const)('settles a team confirmation through %s and releases the native modal', async (action) => {
+it.each(['confirm', 'cancel', 'abort', 'replace', 'dispose'] as const)('settles a team confirmation through %s and releases the native modal', async (action) => {
   const opener = focusOpener()
   const controller = new AbortController()
+  const confirmations = teamConfirmations()
   let pending!: Promise<boolean>
-  await act(async () => { pending = confirmTeamAction('保留原始草稿。', 'zh', controller.signal) })
+  await act(async () => { pending = confirmations.confirm('保留原始草稿。', controller.signal) })
   const dialog = await screen.findByRole('dialog', { name: '确认选择专家团' })
   expect(within(dialog).getByText('保留原始草稿。')).toBeTruthy()
   let accepted!: boolean
   await act(async () => {
     if (action === 'abort') controller.abort()
-    else if (action === 'pagehide') window.dispatchEvent(new Event('pagehide'))
+    else if (action === 'dispose') confirmations.dispose()
+    else if (action === 'replace') void confirmations.confirm('另一个问题')
     else fireEvent.click(within(dialog).getByRole('button', { name: action === 'confirm' ? '确认' : '取消' }))
     accepted = await pending
   })
   expect(accepted).toBe(action === 'confirm')
+  if (action === 'replace') {
+    expect(screen.getByRole('dialog').textContent).toContain('另一个问题')
+    act(() => { confirmations.dispose() })
+  }
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(document.activeElement).toBe(opener)
   expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true)
@@ -117,7 +134,7 @@ it.each(['expert', 'team'] as const)('protects an unchanged %s during save and r
   expect(screen.getByRole('alert').textContent).toContain('Save unavailable')
 })
 
-it.each(['disabled', 'pending', 'both'] as const)('closes a %s category menu and requires a new action after enabling', (reason) => {
+it('closes a pending category menu and requires a new action after enabling', () => {
   const onChange = vi.fn()
   const props = { id: 'division', value: 'engineering', label: 'Category',
     options: [{ value: 'engineering', label: 'Engineering' }], onChange }
@@ -126,13 +143,13 @@ it.each(['disabled', 'pending', 'both'] as const)('closes a %s category menu and
   trigger.focus()
   fireEvent.click(trigger)
   expect(screen.getByRole('menu')).toBeTruthy()
-  view.rerender(<CategorySelect {...props} disabled={reason !== 'pending'} pending={reason !== 'disabled'} />)
+  view.rerender(<CategorySelect {...props} pending />)
   expect(screen.queryByRole('menu')).toBeNull()
-  expect(trigger).toHaveProperty('disabled', reason !== 'pending')
+  expect(trigger).toHaveProperty('disabled', false)
   expect(trigger.getAttribute('aria-disabled')).toBe('true')
-  if (reason === 'pending') expect(document.activeElement).toBe(trigger)
+  expect(document.activeElement).toBe(trigger)
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  expect(trigger.classList.contains('product-control-pending')).toBe(reason === 'pending')
+  expect(trigger.classList.contains('product-control-pending')).toBe(true)
   fireEvent.click(trigger)
   expect(onChange).not.toHaveBeenCalled()
   view.rerender(<CategorySelect {...props} />)
@@ -144,17 +161,23 @@ it.each(['disabled', 'pending', 'both'] as const)('closes a %s category menu and
   expect(onChange).toHaveBeenCalledExactlyOnceWith('engineering')
 })
 
+const reviewer = { slug: 'reviewer', name: '评审', nameEn: 'Review', description: '核对改动', descriptionEn: 'Checks changes', division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering', emoji: '🧩', custom: true }
+
 it('focuses the prompt action and restores native entry focus after closing', async () => {
   const opener = focusOpener()
+  const use = vi.fn()
   function Preview() {
     const [open, setOpen] = React.useState(true)
-    return open ? <PromptDialog title="Prompt" value={{ name: 'Review', prompt: 'Review changes' }} dialogCloseLabel="Close dialog" closeLabel="Done" onClose={() => { setOpen(false) }} /> : null
+    return open ? <ExpertDetails expert={reviewer} prompt={'# Role\n\nReview **changes**'} locale="en" busy={false} error={null}
+      t={translate('en')} onUse={use} onClose={() => { setOpen(false) }} /> : null
   }
   render(<Preview />)
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
-  expect({ title: screen.getByText('Prompt').textContent,
-    prompt: screen.getByRole('textbox'), focusedAction: document.activeElement?.textContent,
-  }).toMatchSnapshot()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: en['settings.promptClose'] }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Review · Details' }))
+  expect(dialog.getByText('Checks changes')).toBeTruthy()
+  expect(dialog.getByText('changes').tagName).toBe('STRONG')
+  fireEvent.click(dialog.getByRole('button', { name: en['expert.use'] }))
+  expect(use).toHaveBeenCalledOnce()
   fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })
   await Promise.resolve()
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -239,8 +262,8 @@ it('offers team conflict review by code without relying on Chinese or English ke
   render(<TeamEditor initial={TEST_TEAMS[0]} experts={[]} enabled={false} enabledExperts={[]}
     save={save} refresh={refresh} close={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
-  const review = await screen.findByRole('button', { name: '读取最新配置' })
-  expect(screen.getByRole('alert').textContent).toBe('Revision is stale')
+  const review = await screen.findByRole('button', { name: '读取最新内容' })
+  expect(screen.getByRole('alert').textContent).toBe(agencyText('zh', 'custom.conflict'))
   expect(save).toHaveBeenCalledOnce()
   expect(refresh).not.toHaveBeenCalled()
   fireEvent.click(review)

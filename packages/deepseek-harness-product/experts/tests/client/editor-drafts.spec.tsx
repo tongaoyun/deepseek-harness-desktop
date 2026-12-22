@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Personal editor drafts use the saved contents through the native Host and Remote. */
+import { agencyText } from '../../src/client/locales.ts'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -20,7 +21,7 @@ import { TEST_TEAMS } from '../fixtures/teams.ts'
 import { TYPERT_REMOTE } from '../../src/remote-contract.ts'
 import Remote from '../../src/remote.ts'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
-import { CustomExpertEditor } from '../../src/client/custom-editor.ts'
+import { CustomExpertEditor } from '../../src/client/custom-editor.tsx'
 import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 import { zh } from '../../src/client/locales.ts'
 import { testPackageStore } from '../packages.ts'
@@ -60,12 +61,12 @@ function unloadPrevented(): boolean {
 }
 
 it.each([
-  { field: 'description', choice: '保留我的草稿', local: 'original', dirty: true },
-  { field: 'description', choice: '保留我的草稿', local: 'latest', dirty: false },
-  { field: 'description', choice: '保留我的草稿', local: 'different', dirty: true },
-  { field: 'description', choice: '使用最新内容', local: 'different', dirty: false },
-  { field: 'tags', choice: '保留我的草稿', local: 'latest', dirty: false },
-  { field: 'tags', choice: '保留我的草稿', local: 'different', dirty: true },
+  { field: 'description', choice: '继续使用我的草稿', local: 'original', dirty: true },
+  { field: 'description', choice: '继续使用我的草稿', local: 'latest', dirty: false },
+  { field: 'description', choice: '继续使用我的草稿', local: 'different', dirty: true },
+  { field: 'description', choice: '载入最新内容', local: 'different', dirty: false },
+  { field: 'tags', choice: '继续使用我的草稿', local: 'latest', dirty: false },
+  { field: 'tags', choice: '继续使用我的草稿', local: 'different', dirty: true },
 ] as const)('compares $local $field edits with the reviewed team after $choice', async ({ field, choice, local, dirty }) => {
   const { invoke, teams, settings } = await boot()
   for (const name of ['Reviewer', 'Architect']) {
@@ -101,8 +102,8 @@ it.each([
     target: { value: valueForField() },
   })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })) })
-  expect(screen.getByRole('alert').textContent).toBe('配置已更新，请读取最新内容后重试。')
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '读取最新配置' })) })
+  expect(screen.getByRole('alert').textContent).toBe(agencyText('zh', 'custom.conflict'))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '读取最新内容' })) })
   fireEvent.click(screen.getByRole('button', { name: choice }))
   expect(settings.disk).toEqual(committed)
   expect(refresh).toHaveBeenCalledOnce()

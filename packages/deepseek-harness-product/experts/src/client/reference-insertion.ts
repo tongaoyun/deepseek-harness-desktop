@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 
 /** 输入机暴露给工具栏的最小原子引用写入面，避免依赖 slot 的非标准 owner 参数。 */
@@ -25,7 +24,9 @@ type Snapshot = ReturnType<ReferenceInsertionTarget['state']['getSnapshot']>
  * @param example 需要追加的示例。
  * @returns 编辑器是否接受了引用。
  */
-export function insertReferenceWithExample(target: ReferenceInsertionTarget, reference: ReferenceInsert, span: TokenSpan, example?: string): boolean {
+export function insertReferenceWithExample(
+  target: ReferenceInsertionTarget, reference: ReferenceInsert, span: TokenSpan, example?: string,
+): boolean {
   if (!target.insertReference(reference, span)) return false
   if (example !== undefined) {
     const { end, draftRev } = draftEnd(target.state.getSnapshot())
@@ -82,7 +83,9 @@ export function referenceEdit(snapshot: Snapshot, trigger?: TokenSpan, replaceSo
  * @param triggerSpan 可选的触发区间。
  * @returns 编辑器是否接受此次修改。
  */
-export function insertExpertReference(target: ReferenceInsertionTarget | undefined, reference: ReferenceInsert, example?: string, triggerSpan?: TokenSpan): boolean {
+export function insertExpertReference(
+  target: ReferenceInsertionTarget | undefined, reference: ReferenceInsert, example?: string, triggerSpan?: TokenSpan,
+): boolean {
   if (!target) return false
   const { span, hasBody } = referenceEdit(target.state.getSnapshot(), triggerSpan)
   return insertReferenceWithExample(target, reference, span, hasBody ? undefined : example)

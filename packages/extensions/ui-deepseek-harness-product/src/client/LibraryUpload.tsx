@@ -1,27 +1,39 @@
 /** Native file selection and per-file receipts retain successful uploads during retries. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { z } from 'zod'
 import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, fileSizeText, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { LibraryEntrySchema, LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
+import { LibraryEntrySchema, LibrarySelectionResultSchema, type LibrarySelection, type LibrarySkippedFile } from '@deepseek-harness/product/library'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { useLibraryRequests } from './library-data.ts'
 import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
 import { useResultFocus } from './useResultFocus.ts'
+import { useNativeFileDrop } from './useNativeFileDrop.ts'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
+
+function skipReason(reason: LibrarySkippedFile['reason'], t: LibraryText): string {
+  switch (reason) {
+    case 'EMPTY': return t('librarySkippedEmpty')
+    case 'TOO_LARGE': return t('librarySkippedTooLarge')
+    case 'NOT_FILE': return t('librarySkippedNotFile')
+    case 'NAME': return t('librarySkippedName')
+  }
+}
+
 /** Retry uses the original key for the same selected file; confirmed files are never submitted twice.
- * @param props Authorized destination and close/commit callbacks.
+ * @param props Authorized destination, files dropped before opening, and close/commit callbacks.
  * @returns Upload modal without document parsing or indexing settings.
  */
 export function LibraryUpload({
   location,
+  initialPaths,
   t,
   onClose,
   onCommitted,
 }: {
   readonly location: LibraryLocation
+  readonly initialPaths?: readonly string[]
   readonly t: LibraryText
   readonly onClose: () => void
   readonly onCommitted: () => void
@@ -30,7 +42,8 @@ export function LibraryUpload({
   const [files, setFiles] = useState<readonly LibrarySelection[]>([])
   const [pending, setPending] = useState<string>()
   const [reviewing, setReviewing] = useState(false)
-  const [dragging, setDragging] = useState(false)
+  const [skipped, setSkipped] = useState<readonly LibrarySkippedFile[]>([])
+  const [progress, setProgress] = useState<{ readonly done: number; readonly total: number }>()
   const [selectionError, setSelectionError] = useState<unknown>()
   const [uploadError, setUploadError] = useState<unknown>()
   const busy = useRef(false)
@@ -66,11 +79,10 @@ export function LibraryUpload({
     setPending(input.paths ? 'drop' : input.mode ?? 'select')
     try {
       signal.throwIfAborted()
-      const selected = z
-        .array(LibrarySelectionSchema)
-        .parse(await request('library.files.upload.select', input, signal))
+      const result = LibrarySelectionResultSchema.parse(await request('library.files.upload.select', input, signal))
       signal.throwIfAborted()
-      if (selected.length === 0) return
+      if (result.length === 0) return
+      const selected = result.filter(item => item.kind !== 'SKIPPED')
       const names = new Set(owned.current.map(file => JSON.stringify([...file.folders ?? [], file.name].map(name => name.trim()))))
       const conflict = selected.some((file) => {
         const path = JSON.stringify([...file.folders ?? [], file.name].map(name => name.trim()))
@@ -85,6 +97,7 @@ export function LibraryUpload({
         throw new ProductError('LIBRARY_SELECTION_CONFLICT', 'Selected paths have the same destination', false)
       }
       setReviewing(true)
+      setSkipped(result.filter(item => item.kind === 'SKIPPED'))
       owned.current = [...owned.current, ...selected]
       setFiles(owned.current)
       captureFeedback()
@@ -103,7 +116,8 @@ export function LibraryUpload({
     writing.current = true
     try {
       signal.throwIfAborted()
-      for (const file of files) {
+      for (const [done, file] of files.entries()) {
+        setProgress({ done, total: files.length })
         setPending(file.selectionId)
         let parentId = location.parentId
         const segments: string[] = []
@@ -149,7 +163,7 @@ export function LibraryUpload({
     } finally {
       busy.current = false
       writing.current = false
-      if (!signal.aborted) setPending(undefined)
+      if (!signal.aborted) { setPending(undefined); setProgress(undefined) }
     }
   }, [capture, files, location, onCommitted, request])
   const remove = useCallback((selectionId: string) => {
@@ -180,6 +194,17 @@ export function LibraryUpload({
   }, [upload])
   const chooseFiles = useCallback(() => { void choose() }, [choose])
   const chooseFolder = useCallback(() => { void choose({ mode: 'folder' }) }, [choose])
+  const { dragging, dropProps } = useNativeFileDrop({
+    blocked: () => busy.current,
+    onPaths: (paths) => { void choose({ paths }) },
+    onError: setSelectionError,
+  })
+  useEffect(() => {
+    if (!initialPaths) return
+    // Deferred so a remount during development chooses the dropped files once.
+    const timer = setTimeout(() => { void choose({ paths: initialPaths }) })
+    return () => { clearTimeout(timer) }
+  }, [choose, initialPaths])
   return (
     <Modal
       open
@@ -220,30 +245,20 @@ export function LibraryUpload({
     >
       <div className={css.libraryUploadDrop} data-dragging={dragging || undefined}
         role="group" aria-label={t('libraryDropFiles')}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes('Files')) return
-          event.preventDefault(); event.stopPropagation()
-          if (busy.current) { event.dataTransfer.dropEffect = 'none'; return }
-          event.dataTransfer.dropEffect = 'copy'; setDragging(true)
-        }} onDragLeave={(event) => {
-          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)
-        }} onDrop={(event) => {
-          event.preventDefault(); event.stopPropagation(); setDragging(false)
-          if (busy.current || event.dataTransfer.files.length === 0) return
-          try {
-            const bridge = (globalThis as { __DSH_HOST_PATHS__?: { pathFor: (file: File) => string } }).__DSH_HOST_PATHS__
-            const paths = Array.from(event.dataTransfer.files, file => bridge?.pathFor(file) ?? '')
-            if (paths.some(path => path === '')) throw new ProductInternalError('Native file path unavailable', 'PRODUCT_UNAVAILABLE')
-            void choose({ paths })
-          } catch (failure) { setSelectionError(failure) }
-        }}>
+        data-compact={files.length > 0 || undefined} {...dropProps}>
         <IconUploadOutlineRegular size={40} />
-        <p>{t('libraryDropFiles')}</p>
+        {progress ? <p role="status">{t('libraryUploadProgress').replace('{done}', String(progress.done)).replace('{total}', String(progress.total))}</p>
+          : <p>{t('libraryDropFiles')}</p>}
         <Button ref={chooseButton} variant="primary" aria-disabled={pending !== undefined} aria-busy={pending === 'select'}
           onClick={chooseFiles}>{t('libraryChooseLocalFiles')}</Button>
         <Button variant="ghost" aria-disabled={pending !== undefined} aria-busy={pending === 'folder'}
           onClick={chooseFolder}>{t('libraryChooseLocalFolder')}</Button>
+        {progress && <progress aria-label={t('libraryUpload')} value={progress.done} max={progress.total} />}
       </div>
+      {skipped.length > 0 && <details open className={css.libraryUploadSkipped}>
+        <summary>{t('librarySkippedFiles').replace('{count}', String(skipped.length))}</summary>
+        <ul>{skipped.map(file => <li key={file.path}>{file.path}<span>{skipReason(file.reason, t)}</span></li>)}</ul>
+      </details>}
       <ul ref={selectionList} className={css.libraryUploadFiles}>
         {files.map(file => (
           <li key={file.selectionId} aria-busy={pending === file.selectionId}>

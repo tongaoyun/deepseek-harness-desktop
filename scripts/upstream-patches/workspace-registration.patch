@@ -18,7 +18,7 @@ index 40d1db192c5d68cfe8b11a7ca50bd088145aafa3..a40d95d2177e2568a2faef12084f91ec
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53fbe23f5b 100644
+index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de07b9f15a8 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1142,6 +1142,25 @@ importers:
@@ -47,7 +47,7 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53
    apps/web:
      dependencies:
        '@deepseek-ai/dsh-message-quotes':
-@@ -11274,87 +11293,177 @@ importers:
+@@ -11274,87 +11293,180 @@ importers:
          specifier: workspace:*
          version: link:../../util/launch-environment
  
@@ -248,6 +248,9 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53
 +      '@tanstack/react-virtual':
 +        specifier: 3.14.10
 +        version: 3.14.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
++      clsx:
++        specifier: ^2.1.1
++        version: 2.1.1
 +      fflate:
 +        specifier: ^0.8.3
 +        version: 0.8.3
@@ -257,7 +260,7 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53
      devDependencies:
        '@deepseek-ai/cordis':
          specifier: workspace:~
-@@ -11374,51 +11483,457 @@ importers:
+@@ -11374,45 +11486,451 @@ importers:
        '@deepseek-ai/dsh-agent-loop-testkit':
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
@@ -391,13 +394,11 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53
          specifier: workspace:*
 -        version: link:../../fs/tool-fs
 +        version: link:../../team/tool-agent-team
-       '@deepseek-ai/dsh-tool-registry-native':
-         specifier: workspace:*
-         version: link:../../core/tool-registry-native
--      '@deepseek-ai/dsh-tool-str-replace-editor':
++      '@deepseek-ai/dsh-tool-registry-native':
++        specifier: workspace:*
++        version: link:../../core/tool-registry-native
 +      '@deepseek-ai/dsh-tool-subagent':
-         specifier: workspace:*
--        version: link:../../fs/tool-str-replace-editor
++        specifier: workspace:*
 +        version: link:../../subagent/tool-subagent
 +      '@deepseek-ai/dsh-tool-subagent-control':
 +        specifier: workspace:*
@@ -721,16 +722,10 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..441311a1a41263bfffbe4a6db9169c53
 +      '@deepseek-ai/dsh-tool-fs':
 +        specifier: workspace:*
 +        version: link:../../fs/tool-fs
-+      '@deepseek-ai/dsh-tool-registry-native':
-+        specifier: workspace:*
-+        version: link:../../core/tool-registry-native
-+      '@deepseek-ai/dsh-tool-str-replace-editor':
-+        specifier: workspace:*
-+        version: link:../../fs/tool-str-replace-editor
-       '@deepseek-ai/dsh-tool-testkit':
+       '@deepseek-ai/dsh-tool-registry-native':
          specifier: workspace:*
-         version: link:../../test-support/tool-testkit
-@@ -16780,6 +17295,91 @@ importers:
+         version: link:../../core/tool-registry-native
+@@ -16780,6 +17298,91 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  

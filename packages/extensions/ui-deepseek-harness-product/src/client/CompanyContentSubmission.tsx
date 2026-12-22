@@ -6,13 +6,13 @@ import { NS } from '../locales.ts'
 import { invokeProduct, observeEmployeeSession, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
+import type { ContentSubmission, SubmitContent } from '@deepseek-harness/product-experts/client'
 import css from '../DeepSeekHarnessProduct.module.css'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 const STATUS_LABELS = { SUBMITTED: 'companySubmitted', PUBLISHED: 'companyPublished', REJECTED: 'companyRejected' } as const
 
-interface Candidate { resourceKey: string; files: Record<string, string> }
-interface Intent { name: string; prepare: (signal: AbortSignal) => Promise<Candidate> }
+type Candidate = Awaited<ReturnType<ContentSubmission['prepare']>>
 interface Status { status: 'SUBMITTED' | 'PUBLISHED' | 'REJECTED'; reviewNote: string }
 function statusOf(value: unknown): Status {
   if (typeof value !== 'object' || value === null || !('status' in value)
@@ -24,8 +24,11 @@ function statusOf(value: unknown): Status {
 /** Confirm content before submission; preparation and submission retries retain control geometry and focus.
  * Confirmed review status hands owned action focus to Close.
  */
-export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
-  const [intent, setIntent] = useState<Intent>()
+export function CompanyContentSubmission({ t, subscribeSubmission }: PropsLocale<typeof NS> & {
+  /** Receive publication requests while mounted; returns the unsubscriber. */
+  readonly subscribeSubmission: (listener: SubmitContent) => () => void
+}) {
+  const [intent, setIntent] = useState<ContentSubmission>()
   const [candidate, setCandidate] = useState<Candidate>()
   const [status, setStatus] = useState<Status | null>(null)
   const [working, setWorking] = useState(false)
@@ -45,7 +48,7 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
     if (writing.current) return
     operation.current?.abort(); setIntent(undefined); setCandidate(undefined); setError(null)
   }, [])
-  const prepare = useCallback((next: Intent, retry = false) => {
+  const prepare = useCallback((next: ContentSubmission, retry = false) => {
     if (writing.current || retry && operation.current && !operation.current.signal.aborted) return
     const api = productApi()
     if (!api) return
@@ -68,24 +71,14 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
       })
   }, [acceptStatus])
   useEffect(() => {
-    const receive = (event: Event) => {
-      if (!(event instanceof CustomEvent) || event.defaultPrevented || writing.current) return
-      const detail: unknown = event.detail
-      if (typeof detail !== 'object' || !detail || !('name' in detail) || typeof detail.name !== 'string'
-        || !('prepare' in detail) || typeof detail.prepare !== 'function') return
-      event.preventDefault()
-      // This is an in-process UI callback; only the resulting files cross IPC and are validated there.
-      const next = detail as Intent
-      prepare(next)
-    }
     const unsubscribe = observeEmployeeSession(productApi(), (_session, changed) => {
       if (changed) {
         operation.current?.abort(); writing.current = false; setWorking(false); setIntent(undefined); setCandidate(undefined)
       }
     })
-    document.addEventListener('dsh:company-content-submit', receive)
-    return () => { document.removeEventListener('dsh:company-content-submit', receive); unsubscribe(); operation.current?.abort() }
-  }, [prepare])
+    const unsubscribeSubmission = subscribeSubmission((submission) => { prepare(submission) })
+    return () => { unsubscribeSubmission(); unsubscribe(); operation.current?.abort() }
+  }, [prepare, subscribeSubmission])
   const submit = useCallback(async () => {
     if (!candidate || status !== null || writing.current) return
     const api = productApi(); if (!api) return

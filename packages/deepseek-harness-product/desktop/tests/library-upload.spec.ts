@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { expect, it, vi, onTestFinished } from 'vitest'
 import { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { LibraryUploads } from '../src/library-upload.ts'
-import { LIBRARY_UPLOAD_LIMITS, LibrarySelectionSchema } from '@deepseek-harness/product/library'
+import { LIBRARY_UPLOAD_LIMITS, LibrarySelectionResultSchema, LibrarySelectionSchema } from '@deepseek-harness/product/library'
 const libraryId = '11111111-1111-4111-8111-111111111111'
 const entryId = '22222222-2222-4222-8222-222222222222'
 const timestamp = '2026-11-13T01:00:00Z'
@@ -146,7 +146,7 @@ it('registers dropped folders and native folder selections with their complete r
     .resolves.toEqual([expect.objectContaining({ name: '中文模板.bin', sizeBytes: 3 })])
   expect(f.picker).toHaveBeenCalledTimes(calls)
 })
-it('accepts empty folders and rejects symlinks and oversized trees without publishing partial selections', async () => {
+it('accepts empty folders, reports unusable files and rejects oversized trees without publishing partial selections', async () => {
   const f = await fixture(), empty = join(f.directory, 'empty')
   await mkdir(empty)
   const [directory] = LibrarySelectionSchema.array().parse(await f.invoke('library.files.upload.select', { paths: [empty] }))
@@ -154,10 +154,16 @@ it('accepts empty folders and rejects symlinks and oversized trees without publi
   await expect(f.invoke('library.files.upload', { selectionId: directory!.selectionId, libraryId, parentId: null, key }))
     .rejects.toMatchObject({ code: 'LIBRARY_FILE_INVALID' })
   await f.invoke('library.files.upload.discard', { selectionId: directory!.selectionId })
-  const link = join(empty, 'link.md')
-  await symlink(f.path, link)
-  await expect(f.invoke('library.files.upload.select', { paths: [empty] })).rejects.toMatchObject({ code: 'LIBRARY_FILE_INVALID' })
-  await rm(link)
+  await symlink(f.path, join(empty, 'link.md'))
+  await writeFile(join(empty, '空白.md'), '')
+  await writeFile(join(empty, '过大.bin'), Buffer.alloc(1025))
+  await writeFile(join(empty, '.DS_Store'), 'x')
+  await writeFile(join(empty, '正常.md'), 'x')
+  const mixed = LibrarySelectionResultSchema.parse(await f.invoke('library.files.upload.select', { paths: [empty] }))
+  expect(mixed.filter(item => item.kind !== 'SKIPPED').map(item => item.name)).toEqual(['empty', '正常.md'])
+  expect(mixed.filter(item => item.kind === 'SKIPPED').map(({ path, reason }) => [path, reason]).sort()).toEqual([
+    ['empty/link.md', 'NOT_FILE'], ['empty/空白.md', 'EMPTY'], ['empty/过大.bin', 'TOO_LARGE']].sort())
+  for (const item of mixed) if (item.kind !== 'SKIPPED') await f.invoke('library.files.upload.discard', { selectionId: item.selectionId })
   for (let i = 0; i <= LIBRARY_UPLOAD_LIMITS.files; i++) await writeFile(join(empty, `${i}.md`), 'x')
   await expect(f.invoke('library.files.upload.select', { paths: [empty] })).rejects.toMatchObject({ code: 'LIBRARY_FILE_INVALID' })
   await expect(f.invoke('library.files.upload.select', { paths: ['relative.md'] })).rejects.toThrow()

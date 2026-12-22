@@ -3,10 +3,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { LIBRARY_UPLOAD_LIMITS, LibraryArchiveSelectionSchema, LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LIBRARY_UPLOAD_LIMITS, LibraryArchiveSelectionSchema, LibraryEntrySchema, LibrarySelectionSchema, librarySelectionName, type LibraryEntry, type LibrarySkippedFile } from '@deepseek-harness/product/library'
 import { decodeCanonicalBase64, readLibraryUploadLimit, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { readContentFile, ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
+/** Files the operating system writes into folders; employees never select them on purpose. */
+const SYSTEM_FILES: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
+
 interface Selection {
   readonly kind: 'FILE' | 'FOLDER'
   readonly name: string
@@ -73,6 +76,7 @@ export class LibraryUploads {
       try {
         const limit = Math.min(this.maxBytes, await readLibraryUploadLimit(api, signal))
         const prepared: Selection[] = []
+        const skipped: LibrarySkippedFile[] = []
         if (method === 'library.files.archive.select') {
           const value = LibraryArchiveSelectionSchema.parse(input)
           if (!this.readArchive) throw new ProductInternalError('Native result reading unavailable', 'PRODUCT_UNAVAILABLE')
@@ -105,21 +109,28 @@ export class LibraryUploads {
           let directories = 0, files = 0
           const collect = async (path: string, folders: readonly string[] = []): Promise<void> => {
             check()
+            const name = basename(path)
+            if (SYSTEM_FILES.has(name)) return
             const info = await lstat(path)
             check()
+            const skip = (reason: LibrarySkippedFile['reason']): void => {
+              skipped.push({ kind: 'SKIPPED', path: [...folders, name].join('/'), reason })
+            }
+            if (!librarySelectionName.safeParse(name).success) { skip('NAME'); return }
             if (info.isDirectory()) {
               if (++directories > LIBRARY_UPLOAD_LIMITS.folders || folders.length >= LIBRARY_UPLOAD_LIMITS.depth)
                 throw new ProductError('LIBRARY_FILE_INVALID', 'Folder exceeds upload policy', false)
-              prepared.push({ kind: 'FOLDER', name: basename(path), sizeBytes: 0, employee,
+              prepared.push({ kind: 'FOLDER', name, sizeBytes: 0, employee,
                 ...(folders.length ? { folders } : {}), source: { directory: true }, pending: false, touchedAt: Date.now() })
-              const next = [...folders, basename(path)]
-              for (const name of (await readdir(path)).sort()) await collect(join(path, name), next)
+              for (const child of (await readdir(path)).sort()) await collect(join(path, child), [...folders, name])
               return
             }
-            if (!info.isFile() || info.size < 1 || info.size > limit || ++files > LIBRARY_UPLOAD_LIMITS.files)
-              throw new ProductError('LIBRARY_FILE_INVALID', 'File exceeds upload policy', false)
+            if (!info.isFile()) { skip('NOT_FILE'); return }
+            if (info.size < 1) { skip('EMPTY'); return }
+            if (info.size > limit) { skip('TOO_LARGE'); return }
+            if (++files > LIBRARY_UPLOAD_LIMITS.files) throw new ProductError('LIBRARY_FILE_INVALID', 'Too many selected files', false)
             prepared.push({
-              kind: 'FILE', name: basename(path), sizeBytes: info.size, employee,
+              kind: 'FILE', name, sizeBytes: info.size, employee,
               ...(folders.length ? { folders } : {}),
               source: { path, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, dev: info.dev, ino: info.ino },
               pending: false, touchedAt: Date.now(),
@@ -144,12 +155,13 @@ export class LibraryUploads {
         if (this.selections.size + prepared.length > LIBRARY_UPLOAD_LIMITS.files + LIBRARY_UPLOAD_LIMITS.folders
           || total > Math.min(this.maxBytes * 2, LIBRARY_UPLOAD_LIMITS.bytes))
           throw new ProductError('LIBRARY_FILE_INVALID', 'Selection exceeds upload policy', false)
-        return prepared.map((selection) => {
+        const issued = prepared.map((selection) => {
           const selectionId = randomUUID()
           this.selections.set(selectionId, selection)
           return { selectionId, kind: selection.kind, name: selection.name, sizeBytes: selection.sizeBytes,
             ...(selection.folders ? { folders: selection.folders } : {}) }
         })
+        return [...issued, ...skipped]
       } finally {
         this.picking = false
       }

@@ -5,7 +5,7 @@ import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, REPO_ROOT, writeComposerDraft } from './support.ts'
-import { PRODUCT_UI_PACKAGES } from './product-support.ts'
+import { PRODUCT_UI_PACKAGES, waitForInitialComposer } from './product-support.ts'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 
@@ -194,6 +194,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
     } })
   })
   await page.goto(scaffold.authenticatedUrl)
+  await waitForInitialComposer(page)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await expect.poll(async () => {
     const id = await page.locator('[data-conversation-session]').first().getAttribute('data-conversation-session')
@@ -350,8 +351,8 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
         expect(await header.evaluate(current => current.scrollWidth <= current.clientWidth + 1)).toBe(true)
         expect(await upload.evaluate((current, previous) => current === previous, uploadNode)).toBe(true)
         expect(await search.evaluate((current, previous) => current === previous, searchNode)).toBe(true)
-        const searchBounds = (await search.locator('..').boundingBox())!
-        if (width >= 700) expect(searchBounds.width).toBeLessThanOrEqual(240)
+        // The layout responds to its container, which settles after the window size changes.
+        if (width >= 700) await expect.poll(async () => (await search.locator('..').boundingBox())!.width).toBeLessThanOrEqual(240)
         const longFile = page.getByRole('button', { name: files[files.length - 1]!.entry.name, exact: true })
         expect(await longFile.evaluate(current => current.scrollWidth <= current.clientWidth + 1)).toBe(true)
         expect(await page.getByRole('navigation', { name: 'Library navigation', exact: true }).evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
@@ -832,7 +833,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   for (const creation of [
     { page: 'Expert kits', button: 'Create expert', prompt: 'Help me create an expert in […]. My background and experience: […]. '
       + 'Clarify my needs in chat, generate the instructions and reference files, then save to Mine after confirmation.' },
-    { page: 'Expert kits', tab: 'teams', button: 'Create team in chat', prompt: 'Help me create an expert team for […]. '
+    { page: 'Expert kits', tab: 'teams', button: 'Create team', prompt: 'Help me create an expert team for […]. '
       + 'Clarify the goal in chat, select existing experts and design duties, deliverables and coordinator rules, '
       + 'then save to Mine after confirmation.' },
   ]) {

@@ -16,9 +16,11 @@ import { LibrarySidebar } from './LibrarySidebar.tsx'
 import { LibraryPageHeader } from './LibraryPageHeader.tsx'
 import { LibraryEmpty } from './LibraryEmpty.tsx'
 import { LibraryLoading } from './LibraryLoading.tsx'
+import { useNativeFileDrop } from './useNativeFileDrop.ts'
 import { useLibraryDrag } from './useLibraryDrag.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
-import { listLibraryEntries, listRecentFiles, readLibrary, readLibraryEntry, readLibraryTrail, useLibraryRead, useLibraryRequests } from './library-data.ts'
+import { listLibraryEntries, listRecentFiles, readLibrary, readLibraryEntry, readLibraryTrail, useLibraryRequests } from './library-data.ts'
+import { useLibraryListing } from './useLibraryListing.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 /** Native navigation actions supplied at the slot boundary. */
@@ -53,17 +55,13 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     readonly revision: number
     readonly trail: readonly LibraryEntry[]
   }>(undefined)
-  const [pending, setPending] = useState(true)
-  const [readError, setReadError] = useState<unknown>()
   const [writeError, setWriteError] = useState<ProductFailureReport>()
-  const [revision, setRevision] = useState(0)
   const [busyId, setBusyId] = useState<string>()
   const [preview, setPreview] = useState<LibraryItem>()
   const [editor, setEditor] = useState<Edit>()
   const [teamEditor, setTeamEditor] = useState<{ kind: 'createLibrary' | 'editLibrary' | 'deleteLibrary'; library?: Library }>()
   const [membersLibrary, setMembersLibrary] = useState<Library>()
-  const [creating, setCreating] = useState<{ readonly kind: 'upload' | 'folder'; readonly location?: LibraryLocation }>()
-  const pageRead = useLibraryRead()
+  const [creating, setCreating] = useState<{ readonly kind: 'upload' | 'folder'; readonly location?: LibraryLocation; readonly paths?: readonly string[] }>()
   const writing = useRef(false)
   const activeOpen = useRef<AbortController>(undefined)
   const root = useRef<HTMLElement>(null)
@@ -76,27 +74,25 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     body.current = root.current?.ownerDocument.body ?? null
     captureClose()
   }, [captureClose])
-  const dragProps = useLibraryDrag({
-    isBusy: () => writing.current || creating !== undefined || editor !== undefined,
-    onStart: (file) => { writing.current = true; setBusyId(file.entry.id) },
-    onSuccess: () => { capture(); setWriteError(undefined); pageRead.cancel(); setRevision(value => value + 1) },
-    onFailure: (failure) => { setWriteError({ failure, fallback: 'saveFailed' }) },
-    onFinish: () => { writing.current = false; setBusyId(undefined) },
-  })
   const directoryId = directory?.location.library.id
   const directoryParentId = directory?.location.parentId
-  useEffect(() => {
-    activeOpen.current?.abort()
-    const controller = pageRead.begin()
-    const metadataBaseline = new Map(confirmedLibraries.current)
-    let correcting = false
-    setPending(true)
-    const read = async (): Promise<Result> => {
-      if (view !== 'mine') return listRecentFiles(request, page, query, controller.signal)
+  const { pending, failure, revision, cancel, leave, reload, retry } = useLibraryListing<Result>({
+    identity: JSON.stringify([view, directoryId, directoryParentId, query]), page, onPage: setPage, capture,
+    read: async (signal, revision) => {
+      activeOpen.current?.abort()
+      if (view !== 'mine') {
+        const baseline = new Map(confirmedLibraries.current)
+        const recent = await listRecentFiles(request, page, query, signal)
+        return { ...recent, data: recent.data.map((file) => {
+          const library = confirmedLibraries.current.get(file.entry.libraryId)
+          return library && library !== baseline.get(file.entry.libraryId)
+            ? { ...file, libraryName: library.name, canManage: library.canManage } : file
+        }) }
+      }
       const libraryId = directoryId ?? personalRoot.current?.id
       const baseline = libraryId ? confirmedLibraries.current.get(libraryId) : undefined
-      const received = await readLibrary(request, libraryId, controller.signal)
-      controller.signal.throwIfAborted()
+      const received = await readLibrary(request, libraryId, signal)
+      signal.throwIfAborted()
       const confirmed = confirmedLibraries.current.get(received.id)
       // Versions remain monotonic; at the same version retain access confirmed during this request.
       const library = confirmed && (confirmed.version > received.version
@@ -120,15 +116,15 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         if (parentId === null) return []
         const cached = confirmedTrail.current
         if (cached?.libraryId === library.id && cached.parentId === parentId && cached.revision === revision) return cached.trail
-        const folder = await readLibraryEntry(request, library.id, parentId, controller.signal)
+        const folder = await readLibraryEntry(request, library.id, parentId, signal)
         if (folder.kind !== 'FOLDER') throw new ProductInternalError('Invalid library folder ancestry', 'PRODUCT_INVALID_RESPONSE')
-        const trail = await readLibraryTrail(request, folder, controller.signal)
-        controller.signal.throwIfAborted()
+        const trail = await readLibraryTrail(request, folder, signal)
+        signal.throwIfAborted()
         confirmedTrail.current = { libraryId: library.id, parentId, revision, trail }
         return trail
       }
       const [entries, trail] = await Promise.all([
-        listLibraryEntries(request, { libraryId: library.id, parentId, query, page }, controller.signal),
+        listLibraryEntries(request, { libraryId: library.id, parentId, query, page }, signal),
         readTrail(),
       ])
       const latestLibrary = confirmedLibraries.current.get(library.id) ?? library
@@ -137,42 +133,24 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         data: entries.data.map(entry => ({ entry, libraryName: latestLibrary.name,
           canManage: latestLibrary.canManage, lastAccessedAt: entry.updatedAt })),
         directory: { location: { library: latestLibrary, parentId, ...(parentName ? { parentName } : {}) }, trail } }
-    }
-    void read()
-      .then((received) => {
-        controller.signal.throwIfAborted()
-        const next = view === 'mine' ? received : { ...received, data: received.data.map((file) => {
-          const library = confirmedLibraries.current.get(file.entry.libraryId)
-          return library && library !== metadataBaseline.get(file.entry.libraryId)
-            ? { ...file, libraryName: library.name, canManage: library.canManage } : file
-        }) }
-        if (page > Math.max(1, next.totalPages)) {
-          correcting = true
-          setPage(Math.max(1, next.totalPages))
-          return
-        }
-        capture()
-        if (next.directory && query === '' && page === 1) {
-          const { library, parentId } = next.directory.location
-          directoryPages.current.set(`${library.id}/${parentId ?? ''}`, { revision, result: next })
-        }
-        setResult(next)
-        setReadError(undefined)
-      }).catch((error: unknown) => {
-        if (!controller.signal.aborted) { capture(); setReadError(error) }
-      }).finally(() => {
-        pageRead.finish(controller)
-        if (!controller.signal.aborted && !correcting) setPending(false)
-      })
-    return () => {
-      controller.abort(); activeOpen.current?.abort()
-      pageRead.finish(controller)
-    }
-  }, [request, pageRead, view, directoryId, directoryParentId, query, page, revision, capture])
-  const refresh = useCallback(() => {
-    if (pageRead.pending || writing.current) return
-    setRevision(value => value + 1)
-  }, [pageRead])
+    },
+    accept: (next, revision) => {
+      if (next.directory && query === '' && page === 1) {
+        const { library, parentId } = next.directory.location
+        directoryPages.current.set(`${library.id}/${parentId ?? ''}`, { revision, result: next })
+      }
+      setResult(next)
+    },
+  })
+  useEffect(() => () => { activeOpen.current?.abort() }, [])
+  const dragProps = useLibraryDrag({
+    isBusy: () => writing.current || creating !== undefined || editor !== undefined,
+    onStart: (file) => { writing.current = true; setBusyId(file.entry.id) },
+    onSuccess: () => { capture(); setWriteError(undefined); reload() },
+    onFailure: (failure) => { setWriteError({ failure, fallback: 'saveFailed' }) },
+    onFinish: () => { writing.current = false; setBusyId(undefined) },
+  })
+  const refresh = useCallback(() => { if (!writing.current) retry() }, [retry])
   const visibleDirectory = result?.directory ?? directory
   const teamConfirmed = useCallback((library: Library) => {
     const previous = confirmedLibraries.current.get(library.id)
@@ -231,29 +209,29 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     }
     return !writing.current
   }, [])
-  const navigate = useCallback((location: LibraryLocation, trail?: readonly LibraryEntry[]) => {
+  const navigate = useCallback((location: LibraryLocation, trail?: readonly LibraryEntry[]): boolean => {
     const current = directory?.location ?? result?.directory?.location
     const sameDirectory = view === 'mine' && current?.library.id === location.library.id && current.parentId === location.parentId
-    if (sameDirectory && query === '' && page === 1) return
-    if (!allowNavigation()) return
+    if (sameDirectory && query === '' && page === 1) return false
+    if (!allowNavigation()) return true
     capture()
-    pageRead.cancel()
+    if (sameDirectory) cancel()
+    else leave()
     confirmedTrail.current = trail ? { libraryId: location.library.id, parentId: location.parentId, revision, trail } : undefined
     setDirectory({ location, ...(trail ? { trail } : {}) })
     setView('mine'); setQuery(''); setPage(1)
     if (!sameDirectory) {
       const cached = directoryPages.current.get(`${location.library.id}/${location.parentId ?? ''}`)
       setResult(cached?.revision === revision ? cached.result : undefined)
-      setReadError(undefined)
     }
-    setPending(true)
-  }, [allowNavigation, capture, directory, page, pageRead, query, result, revision, view])
-  const create = useCallback((kind: 'upload' | 'folder', target?: LibraryLocation | 'personal') => {
+    return true
+  }, [allowNavigation, cancel, capture, directory, leave, page, query, result, revision, view])
+  const create = useCallback((kind: 'upload' | 'folder', target?: LibraryLocation | 'personal', paths?: readonly string[]) => {
     if (writing.current) return
     if (target !== 'personal') {
       const location = target ?? (view === 'mine' && visibleDirectory?.location.library.canManage
         ? visibleDirectory.location : undefined)
-      setCreating({ kind, ...(location ? { location } : {}) })
+      setCreating({ kind, ...(location ? { location } : {}), ...(paths ? { paths } : {}) })
       return
     }
     const controller = new AbortController()
@@ -284,7 +262,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   }, [allowNavigation, navigate, result])
   const committed = useCallback((location?: LibraryLocation) => {
     prepareClose()
-    pageRead.cancel()
+    cancel()
     setEditor(undefined)
     setCreating(undefined)
     const current = result?.directory ?? directory
@@ -297,7 +275,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       const parentId = ancestorIndex >= 0 ? removedFolder.parentId : null
       const parentName = trail.at(-1)?.name
       setDirectory({ location: { library: current.location.library, parentId, ...(parentName ? { parentName } : {}) }, trail })
-      setResult(undefined); setPending(true); setReadError(undefined); setQuery(''); setPage(1)
+      setResult(undefined); leave(); setQuery(''); setPage(1)
     }
     if (creating && location) {
       const current = result?.directory
@@ -306,36 +284,40 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       const filesBelongHere = result?.data.every(file =>
         file.entry.libraryId === location.library.id && file.entry.parentId === location.parentId)
       if (!sameDirectory && (current !== undefined || !filesBelongHere)) {
-        setResult(undefined); setPending(true); setReadError(undefined)
+        setResult(undefined); leave()
       }
       setDirectory({ location, ...(trail ? { trail } : {}) })
       setView('mine'); setQuery(''); setPage(1)
     }
-    setRevision(value => value + 1)
-  }, [creating, directory, editor, pageRead, prepareClose, result])
+    reload()
+  }, [cancel, creating, directory, editor, leave, prepareClose, reload, result])
   const teamChanged = useCallback((library: Library) => {
-    pageRead.cancel()
     teamConfirmed(library)
-    setRevision(value => value + 1)
-  }, [pageRead, teamConfirmed])
+    reload()
+  }, [reload, teamConfirmed])
   const teamCommitted = useCallback((location?: LibraryLocation) => {
-    prepareClose(); pageRead.cancel()
+    prepareClose(); cancel()
     if (teamEditor?.kind === 'deleteLibrary') {
       const deletedId = teamEditor.library?.id
       if (directory?.location.library.id === deletedId || result?.directory?.location.library.id === deletedId) {
-        setDirectory(undefined); setResult(undefined); setPending(true); setReadError(undefined); setView('mine'); setPage(1); setQuery('')
+        setDirectory(undefined); setResult(undefined); leave(); setView('mine'); setPage(1); setQuery('')
       }
     } else if (location) {
       if (teamEditor?.kind === 'createLibrary') navigate(location, [])
       else teamChanged(location.library)
     }
-    setTeamEditor(undefined); setRevision(value => value + 1)
-  }, [directory, navigate, pageRead, prepareClose, result, teamChanged, teamEditor])
+    setTeamEditor(undefined); reload()
+  }, [cancel, directory, leave, navigate, prepareClose, reload, result, teamChanged, teamEditor])
   const currentFolder = visibleDirectory?.trail?.at(-1)
   const selectedLibrary = visibleDirectory?.location.library
   const libraryName = selectedLibrary && selectedLibrary.scope !== 'PERSONAL' ? selectedLibrary.name : t('libraryPersonal')
   const title = view === 'mine' ? visibleDirectory?.location.parentName ?? libraryName : t('libraryRecent')
   const canUploadHere = view !== 'mine' || selectedLibrary?.canManage !== false
+  const { dragging, dropProps } = useNativeFileDrop({
+    blocked: () => !canUploadHere || writing.current || creating !== undefined,
+    onPaths: (paths) => { create('upload', undefined, paths) },
+    onError: (failure) => { setWriteError({ failure, fallback: 'librarySelectionFailed' }) },
+  })
   const createTeam = useCallback(() => { if (!writing.current) setTeamEditor({ kind: 'createLibrary' }) }, [])
   const showMembers = useCallback((library: Library) => { if (!writing.current) setMembersLibrary(library) }, [])
   const editTeam = useCallback((library: Library, kind: 'editLibrary' | 'deleteLibrary') => {
@@ -351,17 +333,16 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       setDirectory(undefined)
       const current = result?.directory?.location
       if (view !== 'mine' || current && (current.library.scope !== 'PERSONAL' || current.parentId !== null)) {
-        capture(); pageRead.cancel()
+        capture(); leave()
         const cached = query === '' && personalRoot.current && directoryPages.current.get(`${personalRoot.current.id}/`)
         setResult(cached && cached.revision === revision ? cached.result : undefined)
-        setPending(true); setReadError(undefined)
       }
     } else {
-      capture(); pageRead.cancel()
-      setResult(undefined); setPending(true); setReadError(undefined)
+      capture(); leave()
+      setResult(undefined)
     }
     setView(value); setPage(1)
-  }, [allowNavigation, capture, directory, pageRead, query, result, revision, view])
+  }, [allowNavigation, capture, directory, leave, query, result, revision, view])
   const openAncestor = useCallback((index: number) => {
     const trail = visibleDirectory?.trail
     const folder = trail?.[index]
@@ -385,8 +366,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const closeTeam = useCallback(() => { prepareClose(); setTeamEditor(undefined) }, [prepareClose])
   const closeMembers = useCallback(() => { prepareClose(); setMembersLibrary(undefined) }, [prepareClose])
   const closePreview = useCallback(() => {
-    prepareClose(); setPreview(undefined); setRevision(value => value + 1)
-  }, [prepareClose])
+    prepareClose(); setPreview(undefined); reload()
+  }, [prepareClose, reload])
   const closeEditor = useCallback(() => {
     prepareClose(); setEditor(undefined)
   }, [prepareClose])
@@ -416,7 +397,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       {...(startLibraryCreation ? { onGenerate: startLibraryCreation } : {})}
       onCreateFolder={createFolder}
       onView={changeView} />
-    <div className={css.libraryMain}>
+    <div className={css.libraryMain} data-dragging={dragging || undefined} {...dropProps}>
       <LibraryPageHeader t={t} uploadButton={uploadButton} busy={busyId !== undefined}
         title={title} path={path}
         {...(view === 'mine' && selectedLibrary?.scope === 'TEAM' ? { onMembers: () => {
@@ -438,8 +419,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
           <div className={css.libraryErrorStack}>
             <div className={css.feedbackResult}>
               <span aria-hidden="true">{t('libraryLoadFailed')}</span>
-              {readError !== undefined && <div role="region" aria-label={t('libraryLoadFailed')} tabIndex={0} className={css.catalogError}>
-                <p role="alert">{productErrorMessage(readError, t, 'libraryLoadFailed')}</p>
+              {failure !== undefined && <div role="region" aria-label={t('libraryLoadFailed')} tabIndex={0} className={css.catalogError}>
+                <p role="alert">{productErrorMessage(failure.error, t, 'libraryLoadFailed')}</p>
               </div>}
             </div>
             <div className={css.feedbackResult}>
@@ -449,9 +430,9 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
               </div>}
             </div>
           </div>
-          {readError !== undefined && <Button variant="outline" aria-disabled={pending} aria-busy={pending} onClick={refresh}>{t('retry')}</Button>}
+          {failure !== undefined && <Button variant="outline" aria-disabled={pending} aria-busy={pending} onClick={refresh}>{t('retry')}</Button>}
         </div>
-        {result === undefined && pending && readError === undefined && <LibraryLoading label={t('loading')} />}
+        {result === undefined && pending && failure === undefined && <LibraryLoading label={t('loading')} />}
         {result?.data.length === 0 && <LibraryEmpty t={t} searching={query !== ''} onClear={clearSearch}
           {...(canUploadHere ? { onUpload: uploadFirst } : {})} />}
         {result !== undefined && <LibraryFileList files={result.data} t={t} pending={busyId !== undefined}
@@ -470,6 +451,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     {editor && <LibraryMutation renderFactorySlot={renderFactorySlot} kind={editor.kind} entry={editor.file.entry}
       {...(editor.location ? { location: editor.location } : {})} t={t} onClose={closeEditor} onCommitted={committed} />}
     {creating && <LibraryDestination kind={creating.kind} t={t} renderFactorySlot={renderFactorySlot}
-      {...(creating.location ? { initialLocation: creating.location } : {})} onClose={closeCreation} onCommitted={committed} />}
+      {...(creating.location ? { initialLocation: creating.location } : {})}
+      {...(creating.paths ? { paths: creating.paths } : {})} onClose={closeCreation} onCommitted={committed} />}
   </section>
 }

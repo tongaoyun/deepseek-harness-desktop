@@ -442,3 +442,27 @@ it('rejects a repeated selection without replacing pending rows or retaining dup
     ['library.files.upload', expect.objectContaining({ selectionId: first.selectionId })],
   ])
 })
+
+it('lists skipped files with their reasons and reports progress inside the drop area', async () => {
+  const f = fixture(), uploads = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+  let started = 0
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.files.upload.select') return [first, second,
+      { kind: 'SKIPPED', path: '合同/空白.md', reason: 'EMPTY' }, { kind: 'SKIPPED', path: '视频.mov', reason: 'TOO_LARGE' }]
+    if (method === 'library.files.upload') return uploads[started++]!.promise
+    return true
+  })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryChooseLocalFiles }))
+  await screen.findByText('已跳过 2 个无法上传的文件')
+  expect(screen.getByText('合同/空白.md').textContent).toBe(`合同/空白.md${zh.librarySkippedEmpty}`)
+  expect(screen.getByText('视频.mov').textContent).toBe(`视频.mov${zh.librarySkippedTooLarge}`)
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryUpload }))
+  const area = screen.getByRole('group', { name: zh.libraryDropFiles })
+  expect((await screen.findByRole('status')).textContent).toBe('正在上传，已完成 0 / 2')
+  expect(area.contains(screen.getByRole('progressbar'))).toBe(true)
+  await act(async () => { uploads[0]!.resolve(true) })
+  await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('正在上传，已完成 1 / 2') })
+  await act(async () => { uploads[1]!.resolve(true) })
+  await waitFor(() => { expect(f.committed).toHaveBeenCalledOnce() })
+})

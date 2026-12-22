@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
 import { TeamLocaleContext } from '../../src/client/team-locale.ts'
-import { teamText } from '../../src/team-i18n.ts'
+import { agencyText, type AgencyKey } from '../../src/client/locales.ts'
 import type { ExpertSummary } from '../../src/expert-contract.ts'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
 
@@ -23,7 +23,7 @@ it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction =>
   language, direction, elsewhere,
 })))))('keeps the moved member and its editing state through sorting in $language ($direction, elsewhere=$elsewhere)',
   ({ language, direction, elsewhere }) => {
-    const text = (key: string) => teamText(language, key)
+    const text = (key: AgencyKey, params?: Record<string, string>) => agencyText(language, key, params)
     const experts: ExpertSummary[] = Array.from({ length: 4 }, (_, index) => ({
       slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
       description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
@@ -33,19 +33,19 @@ it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction =>
     })) }, enabled: false, enabledExperts: experts.map(expert => expert.slug), save: vi.fn(), refresh: vi.fn(), close: vi.fn() }
     render(<TeamLocaleContext.Provider value={language}><TeamEditor {...props} experts={experts} /></TeamLocaleContext.Provider>)
     const start = direction === -1 ? experts.length - 1 : 0
-    const duty = screen.getAllByRole<HTMLInputElement>('textbox', { name: text('职责摘要') })[start]
-    const row = duty.closest<HTMLElement>('.agt-edit-member')!
+    const duty = screen.getAllByRole<HTMLInputElement>('textbox', { name: text('team.duty') })[start]
+    const row = duty.closest<HTMLElement>('[data-testid="team-member"]')!
     fireEvent.change(duty, { target: { value: '保留的职责草稿' } })
-    fireEvent.click(within(row).getByText(text('展开详细分工')))
-    const instructions = within(row).getByRole<HTMLTextAreaElement>('textbox', { name: text('详细分工') })
+    fireEvent.click(within(row).getByText(text('team.expandInstructions')))
+    const instructions = within(row).getByRole<HTMLTextAreaElement>('textbox', { name: text('team.instructions') })
     fireEvent.change(instructions, { target: { value: '保留的详细分工草稿' } })
-    const move = within(row).getByRole<HTMLButtonElement>('button', { name: text(direction === -1 ? '上移' : '下移') })
-    const name = screen.getByRole<HTMLInputElement>('textbox', { name: text('团队名称') })
+    const move = within(row).getByRole<HTMLButtonElement>('button', { name: text(direction === -1 ? 'team.moveUp' : 'team.moveDown') })
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: text('team.name') })
     if (elsewhere) { name.focus(); name.setSelectionRange(1, 3) } else move.focus()
     for (let step = 1; step < experts.length; step++) {
       fireEvent.click(move)
       expect(document.activeElement === (elsewhere ? name : move)).toBe(true)
-      expect(screen.getAllByRole('textbox', { name: text('职责摘要') })[start + direction * step]).toBe(duty)
+      expect(screen.getAllByRole('textbox', { name: text('team.duty') })[start + direction * step]).toBe(duty)
       expect(duty.value).toBe('保留的职责草稿')
       expect(instructions.value).toBe('保留的详细分工草稿')
       expect(row.querySelector('details')?.open).toBe(true)
@@ -53,7 +53,7 @@ it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction =>
     }
     expect(move.disabled).toBe(false)
     expect(move.getAttribute('aria-disabled')).toBe('true')
-    const order = () => screen.getAllByRole<HTMLInputElement>('textbox', { name: text('职责摘要') }).map(field => field.value)
+    const order = () => screen.getAllByRole<HTMLInputElement>('textbox', { name: text('team.duty') }).map(field => field.value)
     const boundary = order()
     fireEvent.click(move); fireEvent.click(move)
     expect(order()).toEqual(boundary)
@@ -119,7 +119,7 @@ it('keeps remaining members visible when an open scrolled directory shrinks', ()
   const view = render(<TeamEditor {...props} experts={experts} />)
   fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
   const picker = screen.getByRole('dialog', { name: '选择团队成员' })
-  const scroller = picker.querySelector('.agt-picker-list')
+  const scroller = picker.querySelector('[data-testid="member-candidates"]')
   if (!scroller) throw new Error('Missing member scroller')
   fireEvent.scroll(scroller, { target: { scrollTop: 1800 } })
   expect(within(picker).queryByRole('button', { name: /^候选专家 0/u })).toBeNull()
@@ -140,7 +140,7 @@ it('retains the focused member candidate while scrolling and removing a precedin
   const view = render(<TeamEditor {...props} experts={experts} />)
   fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
   const picker = screen.getByRole('dialog', { name: '选择团队成员' })
-  const scroller = picker.querySelector('.agt-picker-list')
+  const scroller = picker.querySelector('[data-testid="member-candidates"]')
   if (!scroller) throw new Error('Missing member scroller')
   const choice = within(picker).getByRole('button', { name: /^候选专家 1\D/u })
   const avatar = choice.querySelector('img')
@@ -160,7 +160,7 @@ it('retains the focused member candidate while scrolling and removing a precedin
 it.each((['zh', 'en'] as const).flatMap(language => (['removed', 'disabled'] as const).flatMap(change =>
   [false, true].map(elsewhere => ({ language, change, elsewhere })))))(
   'recovers removed candidate focus in $language without resetting the team draft ($change, elsewhere=$elsewhere)', ({ language, change, elsewhere }) => {
-    const text = (key: string) => teamText(language, key)
+    const text = (key: AgencyKey, params?: Record<string, string>) => agencyText(language, key, params)
     const experts: ExpertSummary[] = Array.from({ length: 4 }, (_, index) => ({
       slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
       description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
@@ -170,17 +170,17 @@ it.each((['zh', 'en'] as const).flatMap(language => (['removed', 'disabled'] as 
     const view = render(<TeamLocaleContext.Provider value={language}>
       <TeamEditor {...props} experts={experts} />
     </TeamLocaleContext.Provider>)
-    const name = screen.getByRole<HTMLInputElement>('textbox', { name: text('团队名称') })
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: text('team.name') })
     fireEvent.change(name, { target: { value: 'Unsubmitted team draft' } })
-    fireEvent.click(screen.getByRole('button', { name: text('添加成员') }))
-    const picker = screen.getByRole('dialog', { name: text('选择团队成员') })
-    const search = within(picker).getByRole<HTMLInputElement>('textbox', { name: text('搜索团队成员') })
+    fireEvent.click(screen.getByRole('button', { name: text('team.addMember') }))
+    const picker = screen.getByRole('dialog', { name: text('team.chooseMembers') })
+    const search = within(picker).getByRole<HTMLInputElement>('textbox', { name: text('team.searchMembers') })
     const query = language === 'zh' ? '候选专家' : 'Candidate'
     fireEvent.change(search, { target: { value: query } })
     search.setSelectionRange(1, 3)
     const choiceName = language === 'zh' ? /^候选专家 1\D/u : /^Candidate 1\D/u
     const choice = within(picker).getByRole('button', { name: choiceName })
-    const other = within(picker).getByRole('button', { name: text('来源') })
+    const other = within(picker).getByRole('button', { name: text('filter.source') })
     act(() => { choice.focus() })
     if (elsewhere) act(() => { other.focus() })
     view.rerender(<TeamLocaleContext.Provider value={language}><TeamEditor {...props}
@@ -188,11 +188,11 @@ it.each((['zh', 'en'] as const).flatMap(language => (['removed', 'disabled'] as 
       enabledExperts={props.enabledExperts.filter(slug => slug !== 'candidate-1')} /></TeamLocaleContext.Provider>)
     expect(within(picker).queryByRole('button', { name: choiceName })).toBeNull()
     expect(document.activeElement).toBe(elsewhere ? other : search)
-    expect(within(picker).getByRole('textbox', { name: text('搜索团队成员') })).toBe(search)
+    expect(within(picker).getByRole('textbox', { name: text('team.searchMembers') })).toBe(search)
     expect(search.value).toBe(query)
     expect([search.selectionStart, search.selectionEnd]).toEqual([1, 3])
-    fireEvent.click(within(picker).getByRole('button', { name: text('关闭') }))
-    expect(screen.getByRole('textbox', { name: text('团队名称') })).toBe(name)
+    fireEvent.click(within(picker).getByRole('button', { name: text('settings.promptClose') }))
+    expect(screen.getByRole('textbox', { name: text('team.name') })).toBe(name)
     expect(name.value).toBe('Unsubmitted team draft')
     expect(props.save).not.toHaveBeenCalled()
     expect(props.refresh).not.toHaveBeenCalled()

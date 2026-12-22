@@ -27,7 +27,6 @@ import type { AgencyCatalogRemote, AgencyTeamsRemote } from '../../src/client/re
 import { TEST_TEAMS } from '../fixtures/teams.ts'
 import { chooseMore } from './more-menu.ts'
 import { CONTENT_CATEGORIES } from '@deepseek-harness/product/content-categories'
-import { teamText } from '../../src/team-i18n.ts'
 import { en, zh } from '../../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -77,10 +76,13 @@ async function fixture(renderMain: boolean | 'picker' = false, personal = false)
   slots.register({ name: 'root', children: {
     main: { kind: 'keyed', scope: 'root' },
     'conversation.input.left': { kind: 'list', scope: 'session' },
-  } }, (props: PropsRenderSlots<'main' | 'conversation.input.left'>) => {
-    if (renderMain === 'picker') return props.renderSlot('conversation.input.left', {})
-    if (renderMain) return props.renderSlot('main', {}, { entryKey: 'deepseek-harness-experts' })
-    return null
+    'shell.overlay': { kind: 'list', scope: 'root' },
+  } }, (props: PropsRenderSlots<'main' | 'conversation.input.left' | 'shell.overlay'>) => {
+    if (!renderMain) return null
+    return <>
+      {renderMain === 'picker' ? props.renderSlot('conversation.input.left', {}) : props.renderSlot('main', {}, { entryKey: 'deepseek-harness-experts' })}
+      {props.renderSlot('shell.overlay', {})}
+    </>
   })
   if (renderMain) {
     slots.install(createSlotRenderer()); slots.installLocale(ctx.locale)
@@ -125,7 +127,7 @@ it.each([false, true])('preserves personal expert filters after saving (leaves r
   const status = screen.getByRole('button', { name: t('settings.filter.status') })
   fireEvent.click(status)
   fireEvent.click(screen.getByRole('menuitem', { name: t('settings.disabled') }))
-  fireEvent.click(screen.getByRole('button', { name: t('custom.edit') }))
+  chooseMore('card', t('custom.edit'))
   const editor = within(await screen.findByRole('dialog', { name: t('custom.edit') }))
   const nextName = leavesResults ? 'Updated expert' : 'Reviewer updated'
   fireEvent.change(editor.getByRole('textbox', { name: t('custom.name') }), { target: { value: nextName } })
@@ -139,7 +141,7 @@ it.each([false, true])('preserves personal expert filters after saving (leaves r
   expect(category.textContent).toBe('研发与集成')
   expect(screen.getByRole('button', { name: t('settings.filter.status') })).toBe(status)
   expect(status.textContent).toBe(t('settings.disabled'))
-  expect(screen.queryByRole('button', { name: t('custom.edit') }) === null).toBe(leavesResults)
+  expect(screen.queryByRole('button', { name: t('settings.viewPrompt') }) === null).toBe(leavesResults)
   expect({ search: search.value, status: status.textContent, leavesResults }).toMatchSnapshot()
 }, 15000)
 
@@ -151,10 +153,10 @@ it.each([false, true])('recovers focus after a delayed saved expert leaves resul
   fireEvent.click(screen.getByRole('tab', { name: t('custom.source') }))
   const search = screen.getByRole<HTMLInputElement>('textbox', { name: t('settings.search') })
   fireEvent.change(search, { target: { value: 'Reviewer' } })
-  const edit = screen.getByRole('button', { name: t('custom.edit') })
+  const edit = screen.getByRole('button', { name: /^更多操作: / })
   const status = screen.getByRole('button', { name: t('settings.filter.status') })
   edit.focus()
-  fireEvent.click(edit)
+  chooseMore('card', t('custom.edit'))
   const editor = within(await screen.findByRole('dialog', { name: t('custom.edit') }))
   fireEvent.change(editor.getByRole('textbox', { name: t('custom.name') }), { target: { value: 'Updated' } })
   const gate = Promise.withResolvers<undefined>()
@@ -172,7 +174,7 @@ it.each([false, true])('recovers focus after a delayed saved expert leaves resul
   expect(document.activeElement).toBe(edit)
   if (elsewhere) status.focus()
   await act(async () => { gate.resolve(undefined) })
-  expect(screen.queryByRole('button', { name: t('custom.edit') })).toBeNull()
+  expect(screen.queryByRole('button', { name: t('settings.viewPrompt') })).toBeNull()
   expect(search.value).toBe('Reviewer')
   expect(document.activeElement).toBe(elsewhere ? status : search)
 })
@@ -188,11 +190,16 @@ it.each(['edit', 'prompt'] as const)('retains expert %s read feedback until the 
   const view = render(slots.renderSlot('root', {}))
   onTestFinished(() => { view.unmount(); pending.resolve(result) })
   fireEvent.click(screen.getByRole('tab', { name: t('custom.source') }))
-  const button = await screen.findByRole('button', { name: t(action === 'edit' ? 'custom.edit' : 'settings.viewPromptTitle') })
-  fireEvent.click(button)
+  const button = await screen.findByRole('button', { name: t('settings.viewPrompt') })
+  const open = () => {
+    if (action === 'edit') chooseMore('card', t('custom.edit'))
+    else fireEvent.click(button)
+  }
+  open()
   const notice = await screen.findByRole('alert')
   expect(notice.textContent).toContain('Read unavailable')
-  act(() => { fireEvent.click(button); fireEvent.click(button) })
+  open()
+  open()
   expect(read).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('alert')).toBe(notice)
   expect(button.isConnected).toBe(true)
@@ -217,7 +224,7 @@ it.each(['delete', 'bulk'] as const)('retains expert %s feedback and confirmatio
   onTestFinished(() => { view.unmount(); pendingDelete.resolve(failure); pendingBulk.resolve(failure) })
   fireEvent.click(screen.getByRole('tab', { name: t('custom.source') }))
   const label = t(action === 'delete' ? 'custom.delete' : 'bulk.confirm')
-  await screen.findByRole('button', { name: t('custom.edit') })
+  await screen.findByRole('button', { name: t('settings.viewPrompt') })
   if (action === 'delete') chooseMore('card', t('custom.delete'))
   else chooseMore('toolbar', t('bulk.enable'))
   const dialog = within(screen.getByRole('dialog'))
@@ -258,8 +265,9 @@ it.each([
   render(slots.renderSlot('root', {}))
   const search = screen.getByRole<HTMLInputElement>('textbox', { name: t('settings.search') })
   fireEvent.change(search, { target: { value: name } })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('custom.copy') })) })
-  const editor = within(await screen.findByRole('dialog', { name: t('custom.new') }))
+  chooseMore('card', t('custom.copy'))
+  await act(async () => {})
+  const editor = within(await screen.findByRole('dialog', { name: t('creation.expert') }))
   expect(importExpert).toHaveBeenCalledWith(source.slug, expect.any(AbortSignal))
   expect(exportExpert).not.toHaveBeenCalled()
   const input = editor.getByRole<HTMLInputElement>('textbox', { name: t('custom.name') })
@@ -352,7 +360,7 @@ it('preserves the editable expert draft and ignores its save result after Host r
   const t = ctx.locale.bind('agency')
   render(slots.renderSlot('root', {}))
   fireEvent.click(screen.getByRole('tab', { name: '我的' }))
-  fireEvent.click(screen.getByRole('button', { name: t('custom.edit') }))
+  chooseMore('card', t('custom.edit'))
   const dialog = within(await screen.findByRole('dialog', { name: t('custom.edit') }))
   fireEvent.change(dialog.getByRole('textbox', { name: t('custom.prompt') }), { target: { value: '保留这份未保存草稿' } })
   const response = Promise.withResolvers<Awaited<ReturnType<AgencyCatalogRemote['saveCustomExpert']>>>()
@@ -447,6 +455,7 @@ it.each([
     ((id: SessionId) => Pick<Parameters<typeof Experts.AgentsButton>[0], 'prepareTeamSelection'>) | undefined
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
+  render(slots.renderSlot('root', {}))
   let pending!: boolean | Promise<boolean>
   await act(async () => { pending = select(TEST_TEAMS[0], kind === 'append' ? '待追加的示例' : undefined) })
   await screen.findByRole('dialog', { name: '确认选择专家团' })
@@ -478,6 +487,7 @@ it('rechecks the current composer after confirming a team example', async () => 
     ((id: SessionId) => Pick<Parameters<typeof Experts.AgentsButton>[0], 'prepareTeamSelection'>) | undefined
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
+  render(slots.renderSlot('root', {}))
   let pending!: boolean | Promise<boolean>
   await act(async () => { pending = select(TEST_TEAMS[0], '待追加的示例') })
   const dialog = await screen.findByRole('dialog', { name: '确认选择专家团' })
@@ -509,6 +519,7 @@ it.each(['reset', 'dispose', 'replace'] as const)('completes the confirmed team 
     ((id: SessionId) => Pick<Parameters<typeof Experts.AgentsButton>[0], 'prepareTeamSelection'>) | undefined
   const select = inject?.(session.sessionId).prepareTeamSelection?.()
   if (!select) throw new Error('Composer contribution missing')
+  render(slots.renderSlot('root', {}))
   let pending!: boolean | Promise<boolean>
   await act(async () => { pending = select(TEST_TEAMS[0], '待追加的示例') })
   const dialog = await screen.findByRole('dialog', { name: '确认选择专家团' })
@@ -564,7 +575,7 @@ it('closes the Loader-mounted editor category menu while saving and preserves th
   try {
     const view = render(slots.renderSlot('root', {}))
     fireEvent.click(within(view.container).getByRole('tab', { name: '我的' }))
-    fireEvent.click(within(view.container).getByRole('button', { name: t('custom.edit') }))
+    chooseMore('card', t('custom.edit'))
     const editor = within(await screen.findByRole('dialog', { name: t('custom.edit') }))
     fireEvent.change(editor.getByRole('textbox', { name: t('custom.name') }), { target: { value: 'Reviewer' } })
     fireEvent.change(editor.getByRole('textbox', { name: t('custom.description') }), { target: { value: 'Review code' } })
@@ -689,7 +700,7 @@ it('retains the team directory retry focus and ignores repeat activation while r
   expect(document.activeElement).toBe(retry)
 })
 
-it('translates a Loader-mounted team directory failure without issuing another read', async () => {
+it('keeps a Loader-mounted team directory failure across a language change without issuing another read', async () => {
   const { ctx, slots, getTeams } = await fixture(true)
   ctx.locale.setLocale('zh')
   getTeams.mockRejectedValue(new Error('无法读取专家目录，请刷新后重试。'))
@@ -698,7 +709,7 @@ it('translates a Loader-mounted team directory failure without issuing another r
   expect((await screen.findByRole('alert')).textContent).toContain('无法读取专家目录，请刷新后重试。')
   const reads = getTeams.mock.calls.length
   await act(async () => { ctx.locale.setLocale('en') })
-  expect(screen.getByRole('alert').textContent).toContain(teamText('en', '无法读取专家目录，请刷新后重试。'))
+  expect(screen.getByRole('alert').textContent).toContain('无法读取专家目录，请刷新后重试。')
   expect(getTeams).toHaveBeenCalledTimes(reads)
   expect(screen.getByRole('alert').textContent).toMatchSnapshot()
   await act(async () => { ctx.locale.setLocale('zh') })
@@ -821,7 +832,7 @@ it.each([false, true])('retains a focused expert card and its avatar when a prec
   const name = await screen.findByText(compliance.name)
   const card = name.closest('article')
   if (!card) throw new Error('Expert card is missing')
-  const preview = within(card).getByRole('button', { name: t('settings.viewPromptTitle') })
+  const preview = within(card).getByRole('button', { name: t('settings.viewPrompt') })
   const avatar = card.querySelector('img')
   preview.focus()
   if (scrolled) {
@@ -837,7 +848,7 @@ it.each([false, true])('retains a focused expert card and its avatar when a prec
   await act(async () => { await cache.catalog.refresh(true) })
   expect(screen.queryByText(first.name)).toBeNull()
   expect(screen.getByText(compliance.name).closest('article')).toBe(card)
-  expect(within(card).getByRole('button', { name: t('settings.viewPromptTitle') })).toBe(preview)
+  expect(within(card).getByRole('button', { name: t('settings.viewPrompt') })).toBe(preview)
   expect(card.querySelector('img')).toBe(avatar)
   expect(document.activeElement).toBe(preview)
   if (scrolled) expect(screen.queryByText(others[0].name)).toBeNull()
@@ -874,16 +885,16 @@ it('renders confirmed library counters through Loader-mounted native Slot hooks 
   getTeams.mockResolvedValue({ ok: true, value: teams })
   cache.catalog.accept(catalog); cache.teams.accept(teams)
   const view = render(slots.renderSlot('root', {}))
-  const counts = () => [...view.container.querySelectorAll('.aag-tab-count strong')].map(node => node.textContent)
-  expect(counts()).toEqual(['1', '1', '1', '1'])
+  const counts = () => [...view.container.querySelectorAll('[data-testid="tab-count"]')].map(node => node.textContent)
+  expect(counts()).toEqual(['1 · 1 enabled', '1 · 1 enabled'])
   await act(async () => { await cache.catalog.refresh(); await cache.teams.refresh() })
   act(() => {
     cache.catalog.accept({ ...catalog, enabled: [], revision: 10 })
     cache.teams.accept({ ...teams, enabledTeams: [], revision: 10 })
   })
-  expect(counts()).toEqual(['1', '0', '1', '0'])
+  expect(counts()).toEqual(['1', '1'])
   act(() => { cache.catalog.reset(); cache.teams.reset() })
-  expect(counts()).toEqual(['—', '—', '—', '—'])
+  expect(counts()).toEqual([])
   await act(async () => { await owner.dispose() })
   expect(counts()).toEqual([])
 })
@@ -1077,7 +1088,7 @@ it('creates experts and teams in a native new conversation even without a select
   expect(startSession.mock.lastCall?.[1]?.prompt).toContain('帮我创建一个')
   expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(screen.getByRole('tab', { name: /专家团/ }))
-  fireEvent.click(screen.getByRole('button', { name: '通过对话创建专家团' }))
+  fireEvent.click(screen.getByRole('button', { name: '创建专家团' }))
   expect(startSession).toHaveBeenCalledTimes(2)
   expect(startSession).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ whenDraftExists: 'append' }))
   expect(startSession.mock.lastCall?.[1]?.prompt).toContain('帮我创建一个专家团')

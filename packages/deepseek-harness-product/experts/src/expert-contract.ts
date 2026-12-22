@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { agentSpecSlugSchema, agentSpecSoulSchema, agentSpecTextSchema } from '@deepseek-harness/product/agent-spec'
 import { z } from 'zod'
@@ -16,14 +15,14 @@ export function isExpertEmoji(value: string): boolean {
     && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Presentation}|[0-9#*]\uFE0F?\u20E3/u.test(value)
 }
 
-const nameSchema = z.string().trim().min(1).max(40).refine(value => !/[@\r\n\u0000-\u001f\u007f]/u.test(value))
+const nameSchema = z.string().trim().min(1).max(40).refine(value => !/[@\u0000-\u001f\u007f]/u.test(value))
 /** Editable metadata and bounded UTF-8 AgentSpec text, shared by Host and Client. */
 export const customExpertInputSchema = z.object({
   slug: agentSpecSlugSchema.optional(),
   name: nameSchema,
   description: z.string().trim().min(1).max(160),
   division: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u),
-  emoji: z.string().default(DEFAULT_EXPERT_EMOJI).transform(value => {
+  emoji: z.string().default(DEFAULT_EXPERT_EMOJI).transform((value) => {
     const trimmed = value.trim()
     return trimmed !== '' && isExpertEmoji(trimmed) ? trimmed : DEFAULT_EXPERT_EMOJI
   }),

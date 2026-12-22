@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import z from '@deepseek-ai/schemastery'
 import { EXPERT_PACKAGE_SOURCE, readExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
 import { registerCreationTools } from './creation-tools.ts'
@@ -24,10 +23,12 @@ import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName 
 import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, type LocaleId } from './i18n.ts'
 import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
-import { SUMMON_TASK_MAX_CHARS, summonTaskDescription, normalizeTask, validateSummonSpecs } from './summon-specs.ts'
+import { summonTaskDescription, normalizeTask, validateSummonSpecs } from './summon-specs.ts'
 import { type Expert, isSystemError, truncate, readExpertPrompt, loadCatalog, resolveExpert, resolveCatalogRoot } from './expert-catalog.ts'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { ExpertError } from './expert-error.ts'
+import { CREATION_PROMPT, EXPERT_PROMPT } from './session-prompts.ts'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 
 export { SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, validateSummonSpecs } from './summon-specs.ts'
 export { truncate, readExpertPrompt, loadCatalog, resolveExpert } from './expert-catalog.ts'
@@ -83,9 +84,18 @@ export const Config = z.object({
   personalLibraries: z.any().default({}).volatile(),
 })
 
+/** One division of the list_experts result; experts are listed only for a division query. */
+type ExpertDivisionGroup = {
+  division: string
+  count: number
+  experts?: Array<{ name: string; emoji: string; description: string }>
+}
+
 /** 会话固定版本的专家说明读取接口。 */
 export interface AgencyPersonaSource {
-  getPrompt(slug: string, division: string, locale: LocaleId, sessionId?: string, signal?: AbortSignal, sha256?: string): Promise<{ prompt: string }>
+  getPrompt(
+    slug: string, division: string, locale: LocaleId, sessionId?: string, signal?: AbortSignal, sha256?: string,
+  ): Promise<{ prompt: string }>
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
@@ -98,7 +108,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   let experts = new Map<string, Expert>()
   const companyCatalogs = new Map<string, Promise<{ experts: Map<string, Expert>; teams: Awaited<ReturnType<typeof readCompanyTeams>> }>>()
   let loadError: string | null = null
-  const ready = (catalogRoot === undefined ? Promise.resolve(new Map<string, Expert>()) : loadCatalog(catalogRoot, activeLocale())).then(base => { experts = base })
+  const ready = (catalogRoot === undefined ? Promise.resolve(new Map<string, Expert>()) : loadCatalog(catalogRoot, activeLocale()))
+    .then((base) => { experts = base })
     .catch((error: unknown) => { loadError = errorMessage(error) })
 
   async function ensureReady(): Promise<void> {
@@ -109,7 +120,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const companyCatalog = (root: string) => {
     let pending = companyCatalogs.get(root)
     if (!pending) {
-      pending = readPackageCatalog(root).then(async company => {
+      pending = readPackageCatalog(root).then(async (company) => {
         await ensureReady()
         for (const [slug, expert] of company) {
           company.set(slug, { ...expert, company: true })
@@ -155,8 +166,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const personalLibraries = config.personalLibraries
   if (!personalLibraries) throw new ExpertError(formatHost(activeLocale(), 'error.settingsLiveUnsupported'), 'EXPERT_UNAVAILABLE')
   const readLibraries = () => personalLibrariesSchema.parse(personalLibraries.get())
-  const scope = personalRoot ? personalRoot.split(/[\\/]/u).at(-3)! : 'local'
-  const settingsSource = (): AgencySettings => readAgencySettings((readLibraries()[scope] ?? {}) as object, activeLocale())
+  const scope = personalRoot?.split(/[\\/]/u).at(-3) ?? 'local'
+  const settingsSource = (): AgencySettings => readAgencySettings((readLibraries()[scope] ?? {}), activeLocale())
   const enabledSet = (): ReadonlySet<string> => new Set(settingsSource().enabled)
   const store: Parameters<typeof createExpertLibrary>[1] = {
     read: settingsSource,
@@ -218,7 +229,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return { all, shared }
   }, store, activeLocale)
   registerCreationTools(ctx, library, teamLibrary, activeLocale)
-  ctx.systemPrompt.section({ name: 'agency:creation', order: 119, text: 'Creation requests do not invoke summon tools. For a new personal expert or team, clarify the user’s goal in conversation and generate the complete content yourself. Use list_creation_experts for category IDs and available team members. Show the design and invite revisions, then call create_custom_expert or create_expert_team to request native approval and save directly. Never send the user to an editor or ask them to fill name, description or Markdown fields. Expert files become an AgentSpec package with literal SOUL.md, optional AGENTS.md and references/assets. Team members must already exist; create missing experts with approval before saving the team. Only report success after the tool succeeds. Company publication is a separate explicit action; never publish or write substitute files.' })
+  /** Prompt text for the main conversation only; delegated children cannot create or summon experts. */
+  const mainSessionText = (text: () => string) => (context: { agent?: Agent | undefined }): string =>
+    context.agent?.session.header.parentSession === undefined ? text() : ''
+  ctx.systemPrompt.section({ name: 'agency:creation', order: 119, text: mainSessionText(() => CREATION_PROMPT) })
   ctx.reflect.provide(AGENCY_TEAM_SERVICE, teamLibrary)
   ctx.tools.guard(exec => blocksNativeDelegation(ctx.get('subagents'), exec.agent, exec.name)
     ? teamTx('专家团成员不能继续创建子代理或扩展专家团，请将缺口交给主理人。') : undefined)
@@ -260,7 +274,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.reflect.provide(AGENCY_LIBRARY_SERVICE, library)
   ctx.reflect.provide(AGENCY_PERSONA_SERVICE, personaSource)
 
-  function groupByDivision(catalog: readonly Expert[], withExperts: boolean, locale: LocaleId): Array<{ division: string; count: number; experts?: Array<{ name: string; emoji: string; description: string }> }> {
+  function groupByDivision(catalog: readonly Expert[], withExperts: boolean, locale: LocaleId): ExpertDivisionGroup[] {
     const groups = new Map<string, Expert[]>()
     const enabled = enabledSet()
     for (const expert of catalog) {
@@ -278,7 +292,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           experts: list
             .slice()
             .sort((a, b) => a.slug.localeCompare(b.slug))
-            .map((e) => ({ name: localizedExpertName(e, locale), emoji: e.emoji, description: truncate(localizedExpertDescription(e, locale), DESCRIPTION_LIMIT) })),
+            .map(e => ({
+              name: localizedExpertName(e, locale), emoji: e.emoji,
+              description: truncate(localizedExpertDescription(e, locale), DESCRIPTION_LIMIT),
+            })),
         } : {}),
       }))
   }
@@ -292,13 +309,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     output: {
       schema: { type: 'object', additionalProperties: false, properties: { divisions: { type: 'array', required: true, items: { type: 'json' } }, total: { type: 'number', required: true } } },
       render: (args, value) => {
-        const divisions = value.divisions as Array<{ division: string; count: number; experts?: Array<{ name: string; emoji: string; description: string }> }>
-        return [{ type: 'text', text: renderExpertList(activeLocale(), args, { divisions, total: value.total as number }) }]
+        const divisions = value.divisions as ExpertDivisionGroup[]
+        return [{ type: 'text', text: renderExpertList(activeLocale(), args, { divisions, total: value.total }) }]
       },
     },
     async execute(args, exec) {
       await ensureReady()
-      const query = args.division === undefined ? '' : String(args.division).trim()
+      const query = args.division === undefined ? '' : args.division.trim()
       const hasFilter = query !== ''
       const locale = activeLocale()
       const catalog = await catalogForSession(exec.agent?.id, exec.signal)
@@ -327,7 +344,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const parent = exec.agent
     if (parent === undefined) throw new ExpertError(formatHost(locale, 'error.summonRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
     const readPersona = expertPersonaFor(parent, locale, exec.signal)
-    const expert = resolveExpert((await catalogForSession(parent.id, exec.signal)).experts.filter(expert => !expert.conflict && !expert.teamMember), query, locale)
+    const catalog = await catalogForSession(parent.id, exec.signal)
+    const expert = resolveExpert(catalog.experts.filter(expert => !expert.conflict && !expert.teamMember), query, locale)
     if (!enabledSet().has(expert.slug)) throw new ExpertError(formatHost(locale, 'error.expertDisabled', { name: localizedExpertName(expert, locale) }), 'EXPERT_DISABLED')
     const persona = await readPersona(expert)
     const name = localizedExpertName(expert, locale)
@@ -390,7 +408,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const locale = activeLocale()
       if (exec.agent === undefined) throw new ExpertError(formatHost(locale, 'error.summonManyRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
       const specs = validateSummonSpecs(args.experts, locale)
-      const results = await Promise.all(specs.map(async (spec): Promise<{ ok: true; expert: string; agent: string } | { ok: false; expert: string; error: string }> => {
+      const results = await Promise.all(specs.map(async (spec): Promise<
+        { ok: true; expert: string; agent: string } | { ok: false; expert: string; error: string }
+      > => {
         try {
           return { ...await runExpert(spec.expert, spec.task, exec), ok: true }
         } catch (error) {
@@ -402,63 +422,58 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   }))
 
-const requireParent = (exec: ToolRunContext) => {
+  const requireParent = (exec: ToolRunContext) => {
     if (!exec.agent)
-        throw new ExpertError(teamTx("专家团只能在主会话中召唤。"), 'EXPERT_CONTEXT_UNAVAILABLE');
-    const parent = exec.agent.session.header.parentSession;
+      throw new ExpertError(teamTx('专家团只能在主会话中召唤。'), 'EXPERT_CONTEXT_UNAVAILABLE')
+    const parent = exec.agent.session.header.parentSession
     if (parent !== undefined)
-        throw new ExpertError(teamTx("专家成员不能继续召唤专家团。"), 'EXPERT_CONTEXT_UNAVAILABLE');
-    return exec.agent;
-};
-const teamOutput = { schema: { type: 'object' as const, additionalProperties: false, properties: { report: { type: 'string' as const, required: true as const } } }, render: (_args: unknown, value: {
-        report?: unknown;
-    }) => [{ type: 'text' as const, text: String(value.report ?? '') }] };
-ctx.tools.register(localizeTeamTool(defineTool({ name: 'list_expert_teams', description: teamTx("列出已启用专家团。召唤前使用 get_expert_team 读取主理人规则及成员分工。"), parameters: {}, output: teamOutput,
-    async execute(_args, exec) { requireParent(exec); const snapshot = await teamLibrary.snapshot(exec.agent?.id, exec.signal); return { report: JSON.stringify(snapshot.teams.filter(t => snapshot.enabledTeams.includes(t.id)).map(t => ({ id: t.id, name: t.name, description: t.description }))) }; }, }), activeLocale));
-ctx.tools.register(localizeTeamTool(defineTool({ name: 'get_expert_team', description: teamTx("读取已启用专家团的目标、分工和主理人提示词。当前主会话应先按该规则澄清任务，再调用 summon_expert_team，之后统一汇总。"),
-    parameters: { team: { type: 'string', required: true, description: teamTx("专家团稳定标识或完整名称。") } }, output: teamOutput,
+      throw new ExpertError(teamTx('专家成员不能继续召唤专家团。'), 'EXPERT_CONTEXT_UNAVAILABLE')
+    return exec.agent
+  }
+  const teamOutput = { schema: { type: 'object' as const, additionalProperties: false, properties: { report: { type: 'string' as const, required: true as const } } }, render: (_args: unknown, value: {
+    report?: unknown
+  }) => [{ type: 'text' as const, text: typeof value.report === 'string' ? value.report : '' }] }
+  ctx.tools.register(localizeTeamTool(defineTool({ name: 'list_expert_teams', description: teamTx('列出已启用专家团。召唤前使用 get_expert_team 读取主理人规则及成员分工。'), parameters: {}, output: teamOutput,
+    async execute(_args, exec) {
+      const parent = requireParent(exec)
+      const snapshot = await teamLibrary.snapshot(parent.id, exec.signal)
+      const enabled = snapshot.teams.filter(team => snapshot.enabledTeams.includes(team.id))
+      return { report: JSON.stringify(enabled.map(({ id, name, description }) => ({ id, name, description }))) }
+    },
+  }), activeLocale))
+  ctx.tools.register(localizeTeamTool(defineTool({ name: 'get_expert_team', description: teamTx('读取已启用专家团的目标、分工和主理人提示词。当前主会话应先按该规则澄清任务，再调用 summon_expert_team，之后统一汇总。'),
+    parameters: { team: { type: 'string', required: true, description: teamTx('专家团稳定标识或完整名称。') } }, output: teamOutput,
     async execute(args, exec) {
-        requireParent(exec);
-        const snapshot = await teamLibrary.snapshot(exec.agent?.id, exec.signal);
-        const team = resolveEnabledTeam(snapshot, String(args.team), activeLocale());
-        return { report: JSON.stringify({ ...team, coordinator: effectiveCoordinator(team, activeLocale()), collaboration: teamCollaboration(team, activeLocale()), revision: snapshot.revision }) };
+      requireParent(exec)
+      const snapshot = await teamLibrary.snapshot(exec.agent?.id, exec.signal)
+      const locale = activeLocale()
+      const team = resolveEnabledTeam(snapshot, args.team, locale)
+      return { report: JSON.stringify({
+        ...team, coordinator: effectiveCoordinator(team, locale), collaboration: teamCollaboration(team, locale),
+        revision: snapshot.revision,
+      }) }
     },
-}), activeLocale));
-ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', description: teamTx("通过 Agent Team 委派专家团。先读取 get_expert_team 的主理人规则并提供任务简报。收到启动确认后，使用 wait_agent 等待成员结论，由当前主会话汇总。"),
-    parameters: { team: { type: 'string', required: true, description: teamTx("专家团稳定标识或完整名称。") }, task: { type: 'string', required: true, description: teamTx("目标、约束和文件路径。不要粘贴源码、CSS、HTML 或带引号的代码，否则工具参数会变成非法 JSON。最多{0}字。") } }, output: teamOutput,
+  }), activeLocale))
+  ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', description: teamTx('通过 Agent Team 委派专家团。先读取 get_expert_team 的主理人规则并提供任务简报。收到启动确认后，使用 wait_agent 等待成员结论，由当前主会话汇总。'),
+    parameters: { team: { type: 'string', required: true, description: teamTx('专家团稳定标识或完整名称。') }, task: { type: 'string', required: true, description: teamTx('目标、约束和文件路径。不要粘贴源码、CSS、HTML 或带引号的代码，否则工具参数会变成非法 JSON。最多{0}字。') } }, output: teamOutput,
     async execute(args, exec) {
-        const agent = requireParent(exec);
-        const [snapshot, catalog] = await Promise.all([teamLibrary.snapshot(agent.id, exec.signal), catalogForSession(agent.id, exec.signal)]);
-        if (snapshot.revision !== catalog.revision)
-            throw new ExpertError(teamTx("名册已更新，请重新读取专家团。"), 'EXPERT_STALE_STATE');
-        const team = resolveEnabledTeam(snapshot, String(args.team), activeLocale());
-        const locale = activeLocale();
-        const service = requireAgentTeam(ctx, agent, locale);
-        const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision,
-            signal: exec.signal, agent, service, subagents: ctx.subagents, maxDepth, provider: config.provider,
-            startExpert, readPersona: expertPersonaFor(agent, locale, exec.signal) });
-        return { report: JSON.stringify(result) };
+      const agent = requireParent(exec)
+      const [snapshot, catalog] = await Promise.all([teamLibrary.snapshot(agent.id, exec.signal), catalogForSession(agent.id, exec.signal)])
+      if (snapshot.revision !== catalog.revision)
+        throw new ExpertError(teamTx('名册已更新，请重新读取专家团。'), 'EXPERT_STALE_STATE')
+      const team = resolveEnabledTeam(snapshot, args.team, activeLocale())
+      const locale = activeLocale()
+      const service = requireAgentTeam(ctx, agent, locale)
+      const result = await dispatchNativeTeam({
+        team, locale, experts: catalog.experts, enabled: catalog.enabled, task: args.task, revision: snapshot.revision,
+        signal: exec.signal, agent, service, subagents: ctx.subagents, maxDepth, provider: config.provider,
+        startExpert, readPersona: expertPersonaFor(agent, locale, exec.signal) })
+      return { report: JSON.stringify(result) }
     },
-}), activeLocale, [TEAM_TASK_MAX_CHARS]));
-ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
-        const agent = (context as {
-            agent?: {
-                session?: {
-                    header?: {
-                        parentSession?: unknown;
-                    };
-                };
-            };
-        }).agent;
-        return agent?.session?.header?.parentSession !== undefined ? '' : teamTx("专家团由当前主会话担任主理人。先用 get_expert_team 读取协调规则及分工，明确目标和范围后调用 summon_expert_team，提供目标、背景、资料路径、约束及未知项。启动确认后用 wait_agent 等待成员结论，对照本次任务板和验收清单核对证据及分歧，再统一交付。成员结果是分析材料。报告失败成员及覆盖缺口，一次任务只使用一个专家团。");
-    } });
-  ctx.systemPrompt.section({
-    name: 'agency:experts',
-    order: 117,
-    text: (context) => {
-      const agent = (context as { agent?: { session?: { header?: { parentSession?: unknown } } } }).agent
-      if (agent?.session?.header?.parentSession !== undefined) return ''
-      return '## Agency expert mode\nThe parent session uses personal and team-shared domain experts. The user enables experts in the expert library; only enabled experts can be summoned. A composer selection inserts one enabled expert as a native reference chip; all remaining draft text is that expert\'s task. When the user message already names experts, call summon_expert or summon_experts immediately. Summarize that message into the user goal, constraints, and file paths; do not pass the raw text when it is long. Do not call list_experts, read the project, or do the analysis yourself. Experts read the files and produce the analysis; the parent only synthesizes their results. Call list_experts only when the user did not name an expert. summon_experts accepts at most 8 experts. After dispatch, continue useful work and use wait_agent to receive native result messages before delivering a synthesis. Report any dispatch failures. A disabled expert cannot be summoned. When calling either tool, pass only a short brief: the user goal, constraints, and file paths. Do not paste source, CSS, HTML, or quoted code into the tool argument; an unescaped quote makes the JSON invalid and no expert starts. Each task must stay within ' + SUMMON_TASK_MAX_CHARS + ' characters. Experts read the files themselves.'
-    },
-  })
+  }), activeLocale, [TEAM_TASK_MAX_CHARS]))
+  // Both sections apply only once the employee has enabled something to summon.
+  ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: mainSessionText(() =>
+    settingsSource().enabledTeams?.length ? teamTx('专家团由当前主会话担任主理人。先用 get_expert_team 读取协调规则及分工，明确目标和范围后调用 summon_expert_team，提供目标、背景、资料路径、约束及未知项。启动确认后用 wait_agent 等待成员结论，对照本次任务板和验收清单核对证据及分歧，再统一交付。成员结果是分析材料。报告失败成员及覆盖缺口，一次任务只使用一个专家团。') : '') })
+  ctx.systemPrompt.section({ name: 'agency:experts', order: 117, text: mainSessionText(() =>
+    enabledSet().size > 0 ? EXPERT_PROMPT : '') })
 }

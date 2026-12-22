@@ -126,7 +126,7 @@ it('moves a dragged file once, retains it on failure and separates a successful 
   fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
   const destination = await screen.findByRole('button', { name: /^归档/ })
   const source = screen.getByRole('button', { name: /^产品方案/ }), search = screen.getByRole('searchbox')
-  const transfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+  const transfer = { types: [], setData: vi.fn(), effectAllowed: '', dropEffect: '' }
   expect(source.draggable).toBe(true)
   expect(destination.draggable).toBe(true)
   fireEvent.drop(destination, { dataTransfer: transfer })
@@ -177,7 +177,7 @@ it.each(['row', 'date', 'size', 'actions'])('moves into a folder when dropped on
   }
   const target = targetForArea()
   const source = screen.getByRole('button', { name: /^产品方案/ })
-  const transfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+  const transfer = { types: [], setData: vi.fn(), effectAllowed: '', dropEffect: '' }
   fireEvent.dragStart(source, { dataTransfer: transfer })
   fireEvent.dragOver(target, { dataTransfer: transfer })
   expect(transfer.dropEffect).toBe('move')
@@ -1201,4 +1201,20 @@ it('offers one action for an empty list and names the source library only for re
   fireEvent.keyDown(document, { key: 'Escape' })
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(document.activeElement).toBe(upload)
+})
+
+it('uploads files dropped on the list into the open directory', async () => {
+  const f = fixture()
+  await screen.findByRole('button', { name: /^产品方案/ })
+  vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: () => '/tmp/合同.md' })
+  const original = f.read.getMockImplementation()!
+  f.read.mockImplementation(async (method, input) => method === 'library.files.upload.select'
+    ? [{ selectionId: '55555555-5555-4555-8555-555555555555', name: '合同.md', kind: 'FILE', sizeBytes: 12 }] : original(method, input))
+  const transfer = { files: [new File(['sample'], '合同.md')], types: ['Files'], dropEffect: '' }
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
+  await waitFor(() => { expect(f.read.mock.calls.some(([method]) => method === 'library.entries.list')).toBe(true) })
+  fireEvent.drop(await screen.findByRole('button', { name: /^产品方案/ }), { dataTransfer: transfer })
+  await within(await screen.findByRole('dialog', { name: zh.libraryUpload })).findByText(/合同.md/)
+  expect(f.read.mock.calls.filter(([method]) => method === 'library.files.upload.select'))
+    .toEqual([['library.files.upload.select', { paths: ['/tmp/合同.md'] }]])
 })

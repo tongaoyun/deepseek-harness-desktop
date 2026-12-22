@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Company-team copies save through native Remote with public expert identities. */
+import { failureAlerts, toastText } from './notices.ts'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as Include from '@deepseek-ai/cordis-plugin-include'
@@ -90,7 +91,7 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
   const cache = createExpertClientState(remote)
   onTestFinished(() => { cache.catalog.dispose(); cache.teams.dispose() })
   await act(async () => { render(<TeamsPanel cache={cache} remote={remote} source="company" />) })
-  fireEvent.click(screen.getByRole('button', { name: '查看详情' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '复制并自定义' }))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存' })) })
   if (catalogState === 'conflicted') {
@@ -101,7 +102,7 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
     expect(screen.getByRole('alert').textContent).toMatchInlineSnapshot('"团队成员已删除或名称冲突，请替换后重试。"')
     return
   }
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(failureAlerts()).toEqual([])
   expect(screen.queryByRole('dialog')).toBeNull()
   const saved = (await teams.snapshot()).teams.find(team => !team.company)
   expect(saved?.members).toEqual(content.document.team.members.map((member) => {
@@ -112,5 +113,5 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
   expect({ name: saved?.name, members: saved?.members.map(member => member.expertSlug),
     originalMembersUnchanged: JSON.stringify(source.members) === JSON.stringify(before.members),
     updatedVersionSelected: saved?.members[0]?.expertSha256 === next.sha256,
-    notice: screen.getByRole('status').textContent }).toMatchSnapshot()
+    notice: toastText() }).toMatchSnapshot()
 })

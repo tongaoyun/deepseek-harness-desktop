@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseMore } from './client/more-menu.ts'
 import { createExpertClientState } from '../src/client/client-state.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -33,8 +34,8 @@ function setup(shared: boolean, gate?: Promise<void>, options: { preload?: boole
     cache.catalog.accept({ experts, enabled: ['shared'], revision: 0 })
     cache.teams.accept({ teams: [], enabledTeams: [], enabledExperts: ['shared'], revision: 0 })
   }
-  const view = render(<Profiler id="expert-library" onRender={() => options.onCommit?.([...document.querySelectorAll('.aag-tab-count strong')].map(node => node.textContent ?? ''))}>
-    <AgencySettingsPanel fileActions={{ save: vi.fn() }} cache={cache} remote={remote} useExpertCatalog={bindSnapshotSelector(cache.catalog)} useExpertTeams={bindSnapshotSelector(cache.teams)} t={locale.bind('agency')} getActive={() => 'zh'} prepareTeamSelection={() => () => true} />
+  const view = render(<Profiler id="expert-library" onRender={() => options.onCommit?.([...document.querySelectorAll('[data-testid="tab-count"]')].map(node => node.textContent ?? ''))}>
+    <AgencySettingsPanel fileActions={{ save: vi.fn() }} cache={cache} remote={remote} useExpertCatalog={bindSnapshotSelector(cache.catalog)} useExpertTeams={bindSnapshotSelector(cache.teams)} t={locale.bind('agency')} getActive={() => 'zh'} prepareExpertUse={() => () => {}} prepareTeamSelection={() => () => true} />
   </Profiler>)
   return { remote, cache, ...view }
 }
@@ -42,12 +43,12 @@ function setup(shared: boolean, gate?: Promise<void>, options: { preload?: boole
 it('shows confirmed library counts in the first commit and every source-switch commit', async () => {
   const commits: string[][] = []
   const { cache } = setup(true, undefined, { preload: true, onCommit: counts => commits.push(counts) })
-  expect(commits[0]).toEqual(['1', '1', '0', '0'])
+  expect(commits[0]).toEqual(['1 · 已启用 1'])
   await act(async () => { await cache.catalog.refresh(); await cache.teams.refresh() })
   commits.length = 0
   fireEvent.click(screen.getByRole('tab', { name: '我的' }))
   expect(commits.length).toBeGreaterThan(0)
-  for (const counts of commits) expect(counts).toEqual(['1', '0', '0', '0'])
+  for (const counts of commits) expect(counts).toEqual(['1'])
 })
 
 for (const action of ['edit', 'prompt'] as const) {
@@ -59,7 +60,8 @@ for (const action of ['edit', 'prompt'] as const) {
     const readPrompt = vi.spyOn(remote, 'getPrompt').mockReturnValue(prompt.promise)
     await screen.findByText('共享专家')
     fireEvent.click(screen.getByRole('tab', { name: '我的' }))
-    fireEvent.click(screen.getByRole('button', { name: zh[action === 'edit' ? 'custom.edit' : 'settings.viewPromptTitle'] }))
+    if (action === 'edit') chooseMore('card', zh['custom.edit'])
+    else fireEvent.click(screen.getByRole('button', { name: zh['settings.viewPrompt'] }))
     const signal = action === 'edit' ? readCustom.mock.calls[0]?.[1] : readPrompt.mock.calls[0]?.[2]
     if (change === 'source') fireEvent.click(screen.getByRole('tab', { name: '市场' }))
     else if (change === 'view') fireEvent.click(screen.getByRole('tab', { name: /专家团/ }))
@@ -109,7 +111,7 @@ it('distinguishes an unpublished marketplace from a filtered empty result', asyn
   expect(screen.queryByText(zh['settings.market.empty'])).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: zh['settings.empty.reset'] }))
   expect(screen.getByRole('tab', { name: '市场', selected: true })).toBeTruthy()
-  expect(screen.getByText(zh['settings.market.empty']).textContent).toMatchInlineSnapshot('"市场暂无专家套件，审核发布后会展示在这里。"')
+  expect(screen.getByText(zh['settings.market.empty']).textContent).toMatchInlineSnapshot('"市场还没有专家，审核发布后会展示在这里。"')
 })
 
 
@@ -121,11 +123,10 @@ it('keeps expert filters in place and does not show zero counts or temporary cop
   expect(screen.getByRole('status', { name: zh['settings.loading'] }).textContent).toBe('')
   expect(screen.queryByText(zh['settings.loading'])).toBeNull()
   expect(screen.queryByText(zh['settings.market.empty'])).toBeNull()
-  const counters = [...document.querySelectorAll('.aag-tab-count strong')]
-  expect(counters).toHaveLength(4)
-  expect(counters.map(node => node.textContent)).toEqual(['—', '—', '—', '—'])
+  const counts = () => screen.queryAllByTestId('tab-count').map(node => node.textContent)
+  expect(counts()).toEqual([])
   await act(async () => { finish(); await gate })
   await screen.findByText('共享专家')
   expect(screen.getByRole('textbox', { name: zh['settings.search'] })).toBe(search)
-  expect(counters.map(node => node.textContent)).toEqual(['1', '0', '0', '0'])
+  expect(counts()).toEqual(['1'])
 })

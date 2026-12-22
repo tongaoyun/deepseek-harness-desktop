@@ -293,6 +293,21 @@ describe('summon_expert', () => {
     expect(text({ agent: { session: { header: { parentSession: 'parent' } } } })).toBe('')
   })
 
+  it('没有启用专家和专家团时不注入召唤说明，子会话也看不到创建说明', async () => {
+    const sections: Array<{ name: string; text: (context: unknown) => string }> = []
+    const ctx = partial<Context>({
+      tools: { register: () => () => {} },
+      subagents: { getProvider: () => undefined },
+      systemPrompt: { section: (section: typeof sections[number]) => sections.push(section) },
+      settings: alphaSettings([]),
+      reflect: { provide: () => undefined },
+    })
+    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
+    const prompts = (header: object) => Object.fromEntries(sections.map(({ name, text }) => [name, text({ agent: { session: { header } } })]))
+    expect(prompts({})).toEqual({ 'agency:creation': expect.stringContaining('create_custom_expert'), 'agency:teams': '', 'agency:experts': '' })
+    expect(prompts({ parentSession: 'parent' })).toEqual({ 'agency:creation': '', 'agency:teams': '', 'agency:experts': '' })
+  })
+
   it('父会话被要求只传简报和路径，不要把带引号的源码写进召唤参数', async () => {
     const sections: Array<{ name: string; text: string | ((context: unknown) => string) }> = []
     const tools: Array<{ name?: string; parameters?: unknown }> = []
@@ -557,7 +572,7 @@ describe('宿主 i18n', () => {
     })).toBe('en')
   })
 
-  it('中英词条占位符一致，筛选空态跟随「全部」译文', () => {
+  it('中英词条占位符一致', () => {
     const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? '').sort()
     for (const key of Object.keys(zh) as AgencyKey[]) {
       expect(placeholders(en[key]), key).toEqual(placeholders(zh[key]))
@@ -565,8 +580,6 @@ describe('宿主 i18n', () => {
     for (const key of Object.keys(zhHost) as Array<keyof typeof zhHost>) {
       expect(placeholders(enHost[key]), key).toEqual(placeholders(zhHost[key]))
     }
-    expect(zh['settings.empty']).toContain('{all}')
-    expect(en['settings.empty']).toContain('{all}')
   })
 
   it('分区查询同时认 key、中文名和英文名', () => {
@@ -1041,7 +1054,7 @@ describe('list_experts 语言切换', () => {
       tools: { register: (tool: typeof tools[number]) => tools.push(tool) },
       subagents: { getProvider: () => undefined },
       systemPrompt: { section: (section: { name: string; text: (context: unknown) => string }) => sections.push(section) },
-      settings: { ...alphaSettings([]), describe: () => [localeDescriptor(locale)] },
+      settings: { ...alphaSettings([]), get: () => ({ enabled: [], enabledTeams: ['team-review'] }), describe: () => [localeDescriptor(locale)] },
       inject: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })

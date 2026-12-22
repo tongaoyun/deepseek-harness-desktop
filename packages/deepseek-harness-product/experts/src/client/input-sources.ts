@@ -1,9 +1,8 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { canMention, createMentionDirectory } from './catalog-search.ts'
 import { preload, type ExpertClientState } from './client-state.ts'
 import { TEAM_REFERENCE_SOURCE, teamReference } from './team-reference.ts'
 import { createInsertionBindings } from './insertion-bindings.ts'
-import { teamText } from '../team-i18n.ts'
+import { agencyText } from './locales.ts'
 import { teamIssue } from './team-shared.tsx'
 import { type Context as CordisClientContext } from '@deepseek-ai/cordis'
 import { type InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
@@ -17,15 +16,18 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
   const t = ctx.locale.bind('agency')
 
   const mentions = createMentionDirectory()
-  const expertDivisions = (): string[] => [...new Set([...EXPERT_DIVISION_ORDER, ...cache.catalog.getSnapshot().experts.filter(canMention).map(expert => expert.division)])]
+  const expertDivisions = (): string[] => {
+    const listed = cache.catalog.getSnapshot().experts.filter(canMention).map(expert => expert.division)
+    return [...new Set([...EXPERT_DIVISION_ORDER, ...listed])]
+  }
   ctx.effect(() => ctx.inputTriggers.registerSource({
     trigger: '@', name: PLUGIN_ID, showGroupTitle: false,
-    candidates: async () => [],
+    candidates: () => Promise.resolve([]),
     onPick: () => undefined,
-    warm: () => preload(cache.catalog),
+    warm: () =>{  preload(cache.catalog) },
     codec: {
       clipboardText: slug => expertMentionFromReference(slug, getActive(), cache.catalog.getSnapshot().experts),
-      serialize: async slug => {
+      serialize: async (slug) => {
         const current = await cache.catalog.refresh()
         if (!current.experts.some(expert => expert.slug === slug && canMention(expert)) || !current.enabled.has(slug)) throw new ExpertError(t('custom.unavailable'), 'EXPERT_DISABLED')
         return expertMentionFromReference(slug, getActive(), current.experts)
@@ -38,33 +40,37 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
       disposers.push(ctx.inputTriggers.registerSource({
         trigger: '@', name: TEAM_REFERENCE_SOURCE, order: 99,
         candidates: async (_session, request) => {
-          const query = String(request.query ?? '')
+          const query = request.query
           const cached = cache.teams.getSnapshot()
           const snapshot = cached ?? await cache.teams.refresh()
           if (cached && !query) preload(cache.teams)
           if (request.signal.aborted) return []
-          const section = teamText(active, '专家团')
+          const section = agencyText(active, 'team.title')
           return mentions.teamIndex(snapshot).search(query)
             .map(team => ({ name: `${team.name} · ${section}`, hint: team.id, section }))
         },
-        onPick: pick => {
+        onPick: (pick) => {
           const snapshot = cache.teams.getSnapshot()
           const team = snapshot?.teams.find(team => team.id === pick.candidate.hint)
           if (!team || !snapshot?.enabledTeams.includes(team.id)) return undefined
           const selection = captureTeam(pick.session.sessionId)
           if (!selection) return { insert: teamReference(team, active) }
-          void selection.insert(team, undefined, pick.span).catch(error => selection.notify('error', error instanceof Error ? error.message : teamText(active, '操作失败。')))
+          void selection.insert(team, undefined, pick.span).catch((error: unknown) => {
+            selection.notify('error', error instanceof Error ? error.message : agencyText(active, 'team.operationFailed'))
+          })
           return 'handled'
         },
         codec: {
-          clipboardText: id => teamText(active, '@专家团：{0}\u00a0', [cache.teams.getSnapshot()?.teams.find(team => team.id === id)?.name ?? teamText(active, '已移除团队（请重新选择）')]),
-          serialize: async id => {
+          clipboardText: id => agencyText(active, 'team.mention', {
+            name: cache.teams.getSnapshot()?.teams.find(team => team.id === id)?.name ?? agencyText(active, 'team.removedMention'),
+          }),
+          serialize: async (id) => {
             const [snapshot, catalog] = await Promise.all([cache.teams.refresh(), cache.catalog.refresh()])
             const team = snapshot.teams.find(team => team.id === id)
             if (!team || !snapshot.enabledTeams.includes(id) || teamIssue(team, catalog.experts, [...catalog.enabled])) {
-              throw new ExpertError(teamText(active, '团队已停用或成员失效，请修复后再发送。'), 'EXPERT_DISABLED')
+              throw new ExpertError(agencyText(active, 'team.unavailable'), 'EXPERT_DISABLED')
             }
-            return teamText(active, '@专家团：{0}\u00a0', [team.name])
+            return agencyText(active, 'team.mention', { name: team.name })
           },
         },
       }))
@@ -75,12 +81,12 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
           order: 100 + i,
           showGroupTitle: false,
           candidates: async (_session, req) => {
-            const query = String(req.query ?? '')
+            const query = req.query
             const cached = cache.catalog.getSnapshot()
             const current = query && cached.revision >= 0 ? cached : await cache.catalog.refresh().catch(() => undefined)
             if (!current || req.signal.aborted) return []
             return mentions.division(current, div).search(query)
-              .map((e) => ({
+              .map(e => ({
                 name: localizedExpertName(e, getActive()),
                 hint: e.slug,
                 section: inputTriggerSourceName(div, getActive()),
@@ -116,7 +122,8 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
     const reconcile = (): void => {
       const next = getActive()
       const nextDivisions = expertDivisions()
-      if (next === active && nextDivisions.length === divisions.length && nextDivisions.every((value, index) => value === divisions[index])) return
+      const sameDivisions = nextDivisions.length === divisions.length && nextDivisions.every((value, index) => value === divisions[index])
+      if (next === active && sameDivisions) return
 
       disposeSources()
       try {

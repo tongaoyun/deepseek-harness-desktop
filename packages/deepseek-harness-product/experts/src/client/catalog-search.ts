@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import type { ExpertSummary } from '../expert-contract.ts'
@@ -18,7 +17,8 @@ export function createMentionDirectory() {
   function division(catalog: CatalogState, name: string) {
     let groups = catalogs.get(catalog)
     if (!groups) {
-      groups = Map.groupBy(catalog.experts.filter(expert => canMention(expert) && catalog.enabled.has(expert.slug)), expert => expert.division)
+      const available = catalog.experts.filter(expert => canMention(expert) && catalog.enabled.has(expert.slug))
+      groups = Map.groupBy(available, expert => expert.division)
       catalogs.set(catalog, groups)
     }
     const experts = groups.get(name) ?? []
@@ -69,7 +69,7 @@ export function searchExpertDirectory<T extends SearchableExpert>(index: TextSea
 export function teamSearchIndex(teams: readonly ExpertTeam[], experts: readonly Pick<ExpertSummary, 'slug' | 'name' | 'nameEn'>[] = []) {
   const members = new Map(experts.map(expert => [expert.slug, expert]))
   return new TextSearchIndex(teams, team => ({
-    fuzzy: [team.name, ...team.members.flatMap(member => {
+    fuzzy: [team.name, ...team.members.flatMap((member) => {
       const expert = members.get(member.expertSlug)
       return expert ? [expert.name, expert.nameEn] : []
     })],

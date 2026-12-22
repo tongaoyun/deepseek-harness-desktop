@@ -3,7 +3,7 @@ import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-inpu
 import type { ExpertTeam } from '../team-contract.ts'
 import type { ExpertClientState } from './client-state.ts'
 import { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
-import { confirmTeamAction } from './team-confirmation.tsx'
+import type { ConfirmTeamAction } from './team-confirmation.tsx'
 import { insertTeamReference } from './team-reference.ts'
 
 /** Capture the editor and connection when selection starts, not when confirmation settles. */
@@ -12,6 +12,7 @@ export function createInsertionBindings(
   resolveTarget: (sessionId?: SessionId) => ReferenceInsertionTarget | undefined,
   getActive: () => 'zh' | 'en',
   insertText: (sessionId: SessionId | undefined, text: string, span: TokenSpan) => boolean,
+  confirm: ConfirmTeamAction,
 ) {
   function capture(sessionId: SessionId | undefined, signal: AbortSignal) {
     const target = resolveTarget(sessionId)
@@ -36,7 +37,7 @@ export function createInsertionBindings(
       async insert(team: ExpertTeam, example?: string, span?: TokenSpan) {
         if (!isCurrent()) return false
         return insertTeamReference(guarded, team, example, span, getActive(),
-          (message, locale) => isCurrent() ? confirmTeamAction(message, locale, signal) : Promise.resolve(false))
+          message => isCurrent() ? confirm(message, signal) : Promise.resolve(false))
       },
     }
   }

@@ -932,7 +932,7 @@ it('cancels native library archive preparation and keeps retry focus and employe
   await page.evaluate(() => { globalThis.dispatchEvent(new CustomEvent('library-identity-test', { detail: {
     type: 'session.changed', payload: { authenticated: true, employeeId: 'another-employee' },
   } })) })
-  expect(await dialog.count()).toBe(0)
+  await dialog.waitFor({ state: 'detached' })
   expect(await trigger.evaluate(node => node === document.activeElement)).toBe(true)
   expect(tripwire.pageErrors).toEqual([])
   expect(tripwire.warnings).toEqual([])
@@ -1099,6 +1099,12 @@ it('keeps library move destinations, retry focus and committed refreshes stable'
   expect(await page.getByRole('button', { name: 'More actions · Move me.md', exact: true })
     .evaluate(node => node === document.activeElement)).toBe(true)
   expect(writes).toBe(2)
+  // A shared library reads its folders once opened; the recent view stays in use below.
+  const tree = page.getByRole('navigation', { name: 'Library navigation', exact: true })
+  await tree.getByRole('button', { name: library.name, exact: true }).click()
+  await tree.getByRole('button', { name: folder.name, exact: true }).waitFor()
+  await tree.getByRole('button', { name: 'Recent', exact: true }).click()
+  await fileRow.waitFor()
   await page.setViewportSize({ width: 600, height: 900 })
   const homeSearch = page.getByRole('searchbox', { name: 'Search names', exact: true })
   const homeSearchNode = await homeSearch.elementHandle(), fileNode = await fileRow.elementHandle()
@@ -2060,7 +2066,7 @@ it('keeps member-confirmed permissions across late directory reads and failed me
     const recentNode = await row.elementHandle()
     const recent = Promise.withResolvers<unknown>(); recentGates.push(recent); nextRecent = recent.promise
     await search.fill('说明')
-    await expect.poll(() => nextRecent).toBeUndefined()
+    await expect.poll(() => nextRecent === undefined).toBe(true)
     library = confirmed; failMembers = true
     const actions = nav.getByRole('button', { name: `Library actions: ${confirmed.name}`, exact: true })
     await actions.click()

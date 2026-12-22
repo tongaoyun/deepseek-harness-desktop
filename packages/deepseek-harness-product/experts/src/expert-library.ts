@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
@@ -80,7 +79,8 @@ const summary = (expert: CustomExpert): ExpertSummary => ({
   avatar: expert.avatar, custom: true, packageVersion: expert.packageVersion, packageSha256: expert.packageSha256,
 })
 type ExpertIdentity = Pick<ExpertSummary, 'slug' | 'name' | 'nameEn' | 'teamMember'>
-const overlaps = (a: ExpertIdentity, b: ExpertIdentity): boolean => a.slug === b.slug || !a.teamMember && !b.teamMember && [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
+const overlaps = (a: ExpertIdentity, b: ExpertIdentity): boolean => a.slug === b.slug || !a.teamMember && !b.teamMember
+  && [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
 
 /** Project committed personal settings against an already prepared read-only catalog.
  * @param catalogExperts Read-only experts with their source-conflict flags.
@@ -92,7 +92,9 @@ export function projectExpertCatalog(catalogExperts: readonly ExpertSummary[], s
   revision: number): CatalogSnapshot {
   const custom = (state.customExperts ?? []).map(summary)
   const experts = [...catalogExperts,
-    ...custom.map(expert => ({ ...expert, conflict: [...catalogExperts, ...custom.filter(other => other !== expert)].some(other => overlaps(expert, other)) }))]
+    ...custom.map(expert => ({
+      ...expert, conflict: [...catalogExperts, ...custom.filter(other => other !== expert)].some(other => overlaps(expert, other)),
+    }))]
   const available = new Set(experts.filter(expert => !expert.conflict).map(expert => expert.slug))
   return { experts, enabled: [...new Set(state.enabled.filter(slug => available.has(slug)))], revision }
 }
@@ -129,7 +131,9 @@ export function createExpertLibrary(
   let catalogMemo: { source: readonly ExpertSummary[]; experts: ExpertSummary[] } | undefined
   const projectCatalog = (catalogExperts: readonly ExpertSummary[]): readonly ExpertSummary[] => {
     if (catalogMemo?.source === catalogExperts) return catalogMemo.experts
-    const experts = catalogExperts.map(expert => ({ ...expert, conflict: catalogExperts.some(other => other !== expert && overlaps(expert, other)) }))
+    const experts = catalogExperts.map(expert => ({
+      ...expert, conflict: catalogExperts.some(other => other !== expert && overlaps(expert, other)),
+    }))
     catalogMemo = { source: catalogExperts, experts }
     return experts
   }
@@ -139,7 +143,9 @@ export function createExpertLibrary(
   const assertWritable = (slug: string): void => {
     if (!agentSpecSlugSchema.safeParse(slug).success) throw customError('readonly', locale())
   }
-  const persist = async (state: ReturnType<typeof read>, revision: number, catalogExperts: readonly ExpertSummary[], signal?: AbortSignal): Promise<CatalogSnapshot> => {
+  const persist = async (
+    state: ReturnType<typeof read>, revision: number, catalogExperts: readonly ExpertSummary[], signal?: AbortSignal,
+  ): Promise<CatalogSnapshot> => {
     signal?.throwIfAborted()
     await mutateExpertSettings(store, [
       { op: 'set', path: ['customExperts'], value: state.customExperts },
@@ -193,7 +199,8 @@ export function createExpertLibrary(
       const expert: CustomExpert = { ...metadata, slug, ...packageRef }
       const next = state.customExperts.filter(item => item.slug !== expert.slug)
       next.push(expert)
-      return persist({ customExperts: next, enabled: [...state.enabled.filter(slug => slug !== expert.slug), ...(enabled ? [expert.slug] : [])] }, expectedRevision, catalogExperts, signal)
+      const nextEnabled = [...state.enabled.filter(slug => slug !== expert.slug), ...(enabled ? [expert.slug] : [])]
+      return persist({ customExperts: next, enabled: nextEnabled }, expectedRevision, catalogExperts, signal)
     },
     async deleteCustom(slug, expectedRevision, signal) {
       await prepare()

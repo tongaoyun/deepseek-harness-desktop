@@ -1,10 +1,11 @@
 /** Product controls over the native Harness UI; only the enterprise transport is replaced. */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
-import { controlIsUnclipped, PRODUCT_PACKAGES } from './product-support.ts'
+import { controlIsUnclipped, PRODUCT_PACKAGES, waitForInitialComposer } from './product-support.ts'
 import { newEnglishPage, REPO_ROOT } from './support.ts'
 
 async function boot(invoke: (method: string, payload?: unknown) => Promise<unknown>,
@@ -50,17 +51,46 @@ async function boot(invoke: (method: string, payload?: unknown) => Promise<unkno
   return page
 }
 
-/** Finish native first-session autofocus before exercising a product dialog over the resident composer. */
-async function waitForInitialComposer(page: Page): Promise<void> {
-  await expect.poll(() => page.locator('[data-composer-input][contenteditable="true"]').evaluateAll(nodes =>
-    nodes.some(node => node === document.activeElement)), { timeout: 10_000 }).toBe(true)
+interface ExpertExports {
+  catalog(): Promise<{ revision: number }>
+  saveCustom(
+    expert: { name: string; description: string; division: string; prompt: string }, enabled: boolean, revision: number,
+  ): Promise<unknown>
+}
+interface ExpertPackages { read(slug: string, signal: AbortSignal): Promise<unknown> }
+
+/** Boot with one personal expert that can be offered for publication. */
+async function bootWithExpert(name: string, invoke: (method: string) => Promise<unknown>, prepare?: () => Promise<void>): Promise<Page> {
+  const root = await mkdtemp(join(tmpdir(), 'expert-publication-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const companyRoot = join(root, 'employee', 'company', 'experts')
+  await mkdir(companyRoot, { recursive: true })
+  vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  return boot(invoke, undefined, async (_home, scaffold) => {
+    const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertExports
+    await library.saveCustom({ name, description: 'Publication fixture', division: 'specialized', prompt: 'Review with evidence.' }, true, (await library.catalog()).revision)
+    if (!prepare) return
+    const source = scaffold.ctx.get('agencyExpertPackages') as ExpertPackages
+    const read = source.read.bind(source)
+    const spy = vi.spyOn(source, 'read').mockImplementation(async (...args) => { await prepare(); return read(...args) })
+    onTestFinished(() => { spy.mockRestore() })
+  })
+}
+
+/** Offer the personal expert for publication as an employee would. */
+async function submitExpert(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
+  await page.getByRole('tab', { name: 'Mine', exact: true }).click()
+  await page.getByRole('button', { name: /^More actions: /u }).click()
+  await page.getByRole('menuitem', { name: 'Submit for publication', exact: true }).click()
 }
 
 it.each(['light', 'dark'] as const)('keeps company submission controls and failure layout stable through inspection and submission retries (%s)', async (theme) => {
   const gates = Array.from({ length: 4 }, () => Promise.withResolvers<undefined>())
   onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }) })
   let reads = 0, writes = 0
-  const page = await boot(async (method) => {
+  const page = await bootWithExpert('Company submission stability', async (method) => {
     if (method === 'content.submissions.inspect') {
       const attempt = reads++
       await gates[attempt]?.promise
@@ -76,14 +106,9 @@ it.each(['light', 'dark'] as const)('keeps company submission controls and failu
     throw new Error(`Unexpected content submission method: ${method}`)
   })
   await waitForInitialComposer(page)
+  await submitExpert(page)
   await page.emulateMedia({ colorScheme: theme })
   await page.setViewportSize({ width: theme === 'dark' ? 390 : 1440, height: theme === 'dark' ? 560 : 900 })
-  await page.evaluate(() => {
-    document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-      name: 'Company submission stability',
-      prepare: async () => ({ resourceKey: 'experts/stability', files: { 'experts/stability/config/SOUL.md': 'ZmlsZQ==' } }),
-    } }))
-  })
   const dialog = page.getByRole('dialog', { name: 'Submit for publication', exact: true })
   const action = dialog.locator('button[aria-busy]')
   const close = dialog.getByRole('button', { name: 'Close', exact: true }).last()
@@ -850,7 +875,6 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
   expect(await composer.evaluate((node, original) => node === original && node.textContent === 'Keep the selection draft.', composerNode)).toBe(true)
 })
 
-
 it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, true].map(elsewhere => ({ stage, elsewhere }))))(
   'hands off submission focus after $stage completes (elsewhere=$elsewhere)', async ({ stage, elsewhere }) => {
     const response = Promise.withResolvers<undefined>()
@@ -858,7 +882,8 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
     const failure = { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture submission failure', retryable: true, resources: [] } }
     let inspections = 0
     let submissions = 0
-    const page = await boot(async (method) => {
+    let preparations = 0
+    const page = await bootWithExpert('Focus expert', async (method) => {
       if (method === 'content.submissions.inspect') {
         inspections++
         if (stage === 'submit') return { status: null }
@@ -872,20 +897,14 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
         return { status: 'SUBMITTED', reviewNote: '' }
       }
       throw new Error(`Unexpected submission focus method: ${method}`)
+    }, async () => {
+      if (stage === 'prepare' && ++preparations === 1) throw new Error('Fixture preparation failure')
     })
     await page.getByRole('button', { name: 'Expert kits', exact: true }).waitFor()
     await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
-    await page.evaluate((failPreparation) => {
-      let preparations = 0
-      document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-        name: 'Focus expert', prepare: async () => {
-          if (failPreparation && ++preparations === 1) throw new Error('Fixture preparation failure')
-          return { resourceKey: 'experts/focus', files: { 'experts/focus/config/SOUL.md': 'ZmlsZQ==' } }
-        },
-      } }))
-    }, stage === 'prepare')
+    await submitExpert(page)
     const dialog = page.locator('[role="dialog"][aria-modal="true"]')
-    if (stage === 'submit') await dialog.getByText('1 files included', { exact: true }).waitFor()
+    if (stage === 'submit') await dialog.getByText(/files included$/u).waitFor()
     else await dialog.getByRole('alert').waitFor()
     const primary = dialog.getByRole('button', { name: stage === 'submit' ? 'Submit for publication' : 'Retry', exact: true })
     const original = await primary.elementHandle()
@@ -915,7 +934,7 @@ it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication
   const method = stage === 'prepare' ? 'fixture.content.prepare' : `content.submissions.${stage}`
   const failure = { fixtureFailure: { code: 'SERVER_ERROR', message: 'Fixture publication failure', retryable: true, resources: [] } }
   let requests = 0
-  const page = await boot(async (requested) => {
+  const respond = async (requested: string): Promise<unknown> => {
     if (requested === method) {
       const attempt = requests++
       if (stage !== 'submit' && attempt === 0) return failure
@@ -926,21 +945,12 @@ it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication
     }
     if (requested === 'content.submissions.inspect') return { status: null }
     throw new Error(`Unexpected publication method: ${requested}`)
+  }
+  const page = await bootWithExpert('Focus publication', respond, async () => {
+    if (stage === 'prepare') { await respond(method); throw new Error('Fixture content read failure') }
   })
-  const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
-  await composer.fill('Retain the conversation draft.')
-  await page.evaluate((stage) => {
-    const api = globalThis as typeof globalThis & { __controlInvoke(method: string): Promise<unknown> }
-    document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-      name: 'Focus publication', prepare: async () => {
-        if (stage === 'prepare') {
-          const result = await api.__controlInvoke('fixture.content.prepare')
-          if (typeof result === 'object' && result !== null && 'fixtureFailure' in result) throw new Error('Fixture content read failure')
-        }
-        return { resourceKey: 'experts/focus-publication', files: { 'experts/focus-publication/config/SOUL.md': 'ZmlsZQ==' } }
-      },
-    } }))
-  }, stage)
+  await waitForInitialComposer(page)
+  await submitExpert(page)
   const dialog = page.getByRole('dialog', { name: 'Submit for publication', exact: true })
   const action = dialog.getByRole('button', { name: stage === 'submit' ? 'Submit for publication' : 'Retry', exact: true })
   await action.waitFor()
@@ -977,26 +987,19 @@ it.each(['prepare', 'inspect', 'submit'] as const)('keeps company %s publication
       .toEqual({ retained: true, focused: true })
     notice = await dialog.getByRole('alert').elementHandle()
   }
-  expect(await composer.textContent()).toBe('Retain the conversation draft.')
 })
 
 it.each(['light', 'dark'] as const)('keeps long publication review readable with reachable actions (%s)', async (theme) => {
   const reviewNote = '请补充参考资料并核对模板中的字段说明，确保每一步均可独立验证。'.repeat(60)
-  const name = 'PublicationReview'.repeat(5)
-  const page = await boot(async (method) => {
+  const name = 'PublicationReview'.repeat(3).slice(0, 40)
+  const page = await bootWithExpert(name, async (method) => {
     if (method === 'content.submissions.inspect') return { status: { status: 'REJECTED', reviewNote } }
     throw new Error(`Unexpected long publication method: ${method}`)
   })
+  await waitForInitialComposer(page)
+  await submitExpert(page)
   await page.emulateMedia({ colorScheme: theme })
   await page.setViewportSize({ width: 390, height: 560 })
-  const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
-  await composer.fill('Retain the publication draft.')
-  await composer.focus()
-  await page.evaluate((name) => {
-    document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-      name, prepare: async () => ({ resourceKey: 'experts/review', files: { 'experts/review/config/SOUL.md': 'ZmlsZQ==' } }),
-    } }))
-  }, name)
   const dialog = page.getByRole('dialog', { name: 'Submit for publication', exact: true })
   const note = dialog.getByText(reviewNote, { exact: true })
   await note.waitFor()
@@ -1029,8 +1032,6 @@ it.each(['light', 'dark'] as const)('keeps long publication review readable with
   expect(await note.evaluate((node, original) => node === original, originalNote)).toBe(true)
   await close.last().press('Enter')
   await dialog.waitFor({ state: 'hidden' })
-  expect(await composer.evaluate(node => node === document.activeElement)).toBe(true)
-  expect(await composer.textContent()).toBe('Retain the publication draft.')
 })
 
 it('returns to the feedback draft and caret after removing a screenshot', async () => {
@@ -1373,7 +1374,6 @@ it.each(['Expert kits', 'Libraries'] as const)(
     expect(writes).toBe(1)
   },
 )
-
 
 it.each([{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as const)(
   'keeps member read errors keyboard-readable through retry and recovery ($theme, $width)', async ({ theme, width }) => {

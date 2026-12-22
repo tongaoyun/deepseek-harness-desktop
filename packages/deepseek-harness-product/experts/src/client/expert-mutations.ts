@@ -18,10 +18,13 @@ export class ExpertUnavailableError extends ExpertError {
   }
 }
 
-export type ExpertMessage = { readonly key: AgencyKey } | { readonly failure: unknown; readonly refreshed?: boolean }
+/** Localized notice, or the original failure with its refresh outcome; text parameters may name another entry. */
+export type ExpertMessage =
+  | { readonly key: AgencyKey; readonly params?: { readonly field: AgencyKey } }
+  | { readonly failure: unknown; readonly refreshed?: boolean }
 
-export function expertMessage(message: ExpertMessage, t: (key: AgencyKey) => string): string {
-  if ('key' in message) return t(message.key)
+export function expertMessage(message: ExpertMessage, t: (key: AgencyKey, params?: Record<string, string>) => string): string {
+  if ('key' in message) return message.params ? t(message.key, { field: t(message.params.field) }) : t(message.key)
   const { failure, ...options } = message
   return writeErrorMessage(failure, { ...options, t })
 }
