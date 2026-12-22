@@ -18,7 +18,7 @@ index 40d1db192c5d68cfe8b11a7ca50bd088145aafa3..a40d95d2177e2568a2faef12084f91ec
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de07b9f15a8 100644
+index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78ab7ecc07 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1142,6 +1142,25 @@ importers:
@@ -260,7 +260,7 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de0
      devDependencies:
        '@deepseek-ai/cordis':
          specifier: workspace:~
-@@ -11374,45 +11486,451 @@ importers:
+@@ -11374,45 +11486,454 @@ importers:
        '@deepseek-ai/dsh-agent-loop-testkit':
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
@@ -518,6 +518,9 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de0
 +      '@deepseek-ai/dsh-llm-pi-ai':
 +        specifier: workspace:*
 +        version: link:../../llm/llm-pi-ai
++      '@deepseek-ai/dsh-mcp-manager':
++        specifier: workspace:*
++        version: link:../../mcp/mcp-manager
 +      '@deepseek-ai/dsh-office-kit':
 +        specifier: workspace:*
 +        version: link:../../document/office-kit
@@ -536,6 +539,9 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de0
 +      '@deepseek-ai/dsh-system-prompt':
 +        specifier: workspace:*
 +        version: link:../../core/system-prompt
++      '@deepseek-ai/dsh-tools':
++        specifier: workspace:*
++        version: link:../../core/tools
 +      '@deepseek-ai/schemastery':
 +        specifier: link:../../../vendor/schemastery
 +        version: link:../../../vendor/schemastery
@@ -576,9 +582,6 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de0
 +      '@deepseek-ai/dsh-tool-present':
 +        specifier: workspace:*
 +        version: link:../../deliverables/tool-present
-+      '@deepseek-ai/dsh-tools':
-+        specifier: workspace:*
-+        version: link:../../core/tools
 +      '@types/node':
 +        specifier: ^22.20.0
 +        version: 22.20.1
@@ -725,7 +728,7 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..c31347f5b0126ac338f92b0286317de0
        '@deepseek-ai/dsh-tool-registry-native':
          specifier: workspace:*
          version: link:../../core/tool-registry-native
-@@ -16780,6 +17298,91 @@ importers:
+@@ -16780,6 +17301,91 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -841,10 +844,10 @@ index f9bb1549a2395e139e66d2f7e51f1c5df482c97e..9c5b86567b5e96c341ab38f8e309c48e
    ]
  }
 diff --git a/tsconfig.base.json b/tsconfig.base.json
-index 4808ad57679e28ea008e9a9187c5488298c5ae55..2febe0e6f399171295c122c08774c108de88261a 100644
+index 4808ad57679e28ea008e9a9187c5488298c5ae55..705de57af43b6069d84eddb1e442501524ec922b 100644
 --- a/tsconfig.base.json
 +++ b/tsconfig.base.json
-@@ -28,6 +28,27 @@
+@@ -28,6 +28,28 @@
      // not declaration path aliases, keep each package/vendor source compiled
      // under its own tsconfig boundary.
      "paths": {
@@ -854,6 +857,7 @@ index 4808ad57679e28ea008e9a9187c5488298c5ae55..2febe0e6f399171295c122c08774c108
 +      "@deepseek-harness/product-desktop/*": ["./packages/deepseek-harness-product/desktop/src/*.ts"],
 +      "@deepseek-harness/product": ["./packages/deepseek-harness-product/product/src/index.ts"],
 +      "@deepseek-harness/product/library": ["./packages/deepseek-harness-product/product/src/library.ts"],
++      "@deepseek-harness/product/connectors": ["./packages/deepseek-harness-product/product/src/connectors.ts"],
 +      "@deepseek-harness/product/company-team": ["./packages/deepseek-harness-product/product/src/company-team.ts"],
 +      "@deepseek-harness/product/content-categories": ["./packages/deepseek-harness-product/product/src/content-categories.ts"],
 +      "@deepseek-harness/product/agent-spec": ["./packages/deepseek-harness-product/product/src/agent-spec.ts"],

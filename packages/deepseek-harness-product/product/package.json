@@ -51,6 +51,10 @@
       "types": "./lib/types/content-files.d.ts",
       "default": "./lib/content-files.js"
     },
+    "./connectors": {
+      "types": "./lib/types/connectors.d.ts",
+      "default": "./lib/connectors.js"
+    },
     "./library": {
       "types": "./lib/types/library.d.ts",
       "default": "./lib/library.js"

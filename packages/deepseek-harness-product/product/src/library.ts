@@ -116,6 +116,30 @@ export const LibraryFileQuerySchema = z.object({
 /** Global file page without storage addresses. */
 export const LibraryFilePageSchema = LibraryPageSchema.extend({ data: z.array(LibraryFileSchema).readonly() })
 
+/** One search result; the snippet surrounds a match inside the document text. */
+export const LibrarySearchPageSchema = LibraryPageSchema.extend({ data: z.array(z.object({
+  entry: LibraryEntrySchema.refine(value => value.kind === 'FILE'),
+  libraryName: z.string().min(1).max(180),
+  snippet: z.string().max(400).nullable(),
+}).readonly()).readonly() })
+
+/** One part of a document's extracted text. */
+export const LibraryTextSchema = z.object({
+  entryId: id, name: z.string().min(1).max(180),
+  status: z.enum(['PENDING', 'READY', 'UNSUPPORTED', 'FAILED']),
+  text: z.string(), offset: z.number().int().nonnegative(), nextOffset: z.number().int().positive().nullable(),
+  totalCharacters: z.number().int().nonnegative(), truncated: z.boolean(),
+}).readonly()
+
+/** One deleted item the employee can restore until it expires. */
+const LibraryTrashSchema = z.object({
+  entry: LibraryEntrySchema, deletedBy: z.string().min(1), deletedAt: timestamp, expiresAt: timestamp,
+}).readonly()
+/** Deleted file or folder kept in the recycle bin. */
+export type LibraryTrashItem = z.infer<typeof LibraryTrashSchema>
+/** Server-paginated recycle bin. */
+export const LibraryTrashPageSchema = LibraryPageSchema.extend({ data: z.array(LibraryTrashSchema).readonly() })
+
 /** One employee or organization group with access to a team library. */
 const LibraryMemberSchema = z.object({
   subjectType: z.enum(['EMPLOYEE', 'DEPARTMENT', 'COMPANY']),

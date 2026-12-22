@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
+import { ConnectorProxy } from './connector-proxy.ts'
 function deepseekHarnessAuthenticationPage(): string {
   const copy = EMPLOYEE_AUTH_COPY.zh
   const html = `<!doctype html>
@@ -174,6 +175,12 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     initialSession: storedDeepSeekHarnessSession?.session,
   }
   const productBridge = new DeepSeekHarnessProductBridge(productBridgeOptions)
+  const connectorProxy = new ConnectorProxy((connector, init, signal) => {
+    if (hostEmployeeId === undefined || productBridge.getSession().employeeId !== hostEmployeeId) {
+      return Promise.reject(new ProductError('PRODUCT_HOST_IDENTITY_CHANGED', '员工身份已变化，请重启桌面端后继续。', false))
+    }
+    return productBridge.forwardConnector(connector, init, signal)
+  })
   let deepseekHarnessAuthAttempt: { readonly controller: AbortController; readonly owners: Set<symbol>; promise: Promise<void> } | undefined
   const authenticationOperations = new Set<Promise<void>>()
   const showDeepSeekHarnessAuthentication = async (signal: AbortSignal): Promise<void> => {
@@ -400,6 +407,15 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           const { authorizationUrl } = parseDingTalkAuthorization(result)
           await waitForProductOperation(() => shell.openExternal(authorizationUrl), signal)
         }
+        if (method === 'connectors.authorize') {
+          await waitForProductOperation(() => shell.openExternal(z.url().parse(result)), signal)
+          return true
+        }
+        if (method === 'connectors.list' || method === 'connectors.revoke') {
+          void context.requestHost('connectors.refresh').catch(() => {
+            // The Host repeats the check on its own schedule; the employee's result is already complete.
+          })
+        }
         return result
       })
     },
@@ -411,6 +427,11 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         if (!session.authenticated) throw new ProductError('EMPLOYEE_UNAUTHORIZED', '请先登录钉钉。', false)
         if (hostEmployeeId === undefined || session.employeeId !== hostEmployeeId) {
           throw new ProductError('PRODUCT_HOST_IDENTITY_CHANGED', '员工身份已变化，请重启桌面端后继续。', false)
+        }
+        if (method === 'runtime.connectors.list') {
+          const servers = await connectorProxy.publish(await productBridge.loadConnectors(signal))
+          signal.throwIfAborted()
+          return servers
         }
         if (method.startsWith('runtime.companyContent.')) {
           const sync = await ensureCompanyContent(hostEmployeeId, signal)
@@ -448,6 +469,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           try { await close() } catch (error: unknown) { errors.push(error) }
         }
         await cleanup(() => { libraryUploads.close() })
+        await cleanup(() => connectorProxy.close())
         await cleanup(closeCompanyContent)
         await cleanup(() => productBridge.dispose())
         await cleanup(() => support.close())

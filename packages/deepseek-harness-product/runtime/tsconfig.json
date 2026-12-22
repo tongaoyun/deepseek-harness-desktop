@@ -9,6 +9,12 @@
   ],
   "references": [
     {
+      "path": "../../../packages/mcp/mcp-manager"
+    },
+    {
+      "path": "../../../packages/core/tools"
+    },
+    {
       "path": "../../../packages/deliverables/tool-present"
     },
     {

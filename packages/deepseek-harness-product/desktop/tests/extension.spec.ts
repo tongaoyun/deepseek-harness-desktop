@@ -791,3 +791,17 @@ it('atomically saves OS-encrypted login credentials and restores them after week
     } finally { await otherServer.close() }
   } finally { await extension.close() }
 })
+
+it('opens connector authorization in the system browser and refreshes the Host after a list or revocation', async () => {
+  const requestHost = vi.fn(async () => ({}))
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost })
+  try {
+    fixture.invoke.mockResolvedValueOnce('https://login.example.test/authorize')
+    await expect(extension.invoke('connectors.authorize', { id: 'mail' })).resolves.toBe(true)
+    expect(fixture.openExternal).toHaveBeenCalledWith('https://login.example.test/authorize')
+    expect(requestHost).not.toHaveBeenCalled()
+    await extension.invoke('connectors.revoke', { id: 'mail' })
+    expect(requestHost).toHaveBeenCalledWith('connectors.refresh')
+    expect(isProductMethod('runtime.connectors.list')).toBe(false)
+  } finally { await extension.close() }
+})

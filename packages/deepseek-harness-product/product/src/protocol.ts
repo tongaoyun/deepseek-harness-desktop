@@ -123,7 +123,9 @@ const PRODUCT_METHODS = [
   'library.files.list', 'library.entries.access', 'library.personal.ensure', 'library.list', 'library.create',
   'library.members.list', 'library.members.save', 'library.members.remove', 'library.owner.transfer',
   'library.memberOptions.employees', 'library.memberOptions.departments', 'library.get', 'library.update', 'library.delete',
+  'connectors.list', 'connectors.authorize', 'connectors.revoke',
   'library.entries.list', 'library.entries.get', 'library.entries.update', 'library.entries.delete', 'library.folders.create',
+  'library.trash.list', 'library.trash.restore', 'library.trash.delete',
   ...DESKTOP_FILE_METHODS,
 ] as const
 
@@ -131,6 +133,7 @@ const PRODUCT_METHODS = [
 export type ProductRuntimeMethod = typeof PRODUCT_RUNTIME_METHODS[number]
 const PRODUCT_RUNTIME_METHODS = [
   'auth.getSession', 'library.entries.get', ...PREVIEW_HANDLES, ...HOST_CONVERSION_METHODS,
+  'runtime.connectors.list', 'runtime.library.search', 'runtime.library.text',
   'runtime.companyContent.read', 'runtime.companyContent.refresh', 'runtime.companyContent.pin', 'runtime.companyContent.expertVersion',
 ] as const
 

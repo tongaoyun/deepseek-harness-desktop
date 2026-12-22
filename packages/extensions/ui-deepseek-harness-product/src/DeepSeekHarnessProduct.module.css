@@ -95,6 +95,7 @@
 .libraryBreadcrumbs { display: flex; align-items: center; flex-wrap: wrap; flex: 1; min-width: 0; }
 .librarySearch { flex: 1 1 180px; min-width: 0; }
 .libraryRows { display: flex; flex-direction: column; min-height: 180px; overflow: auto; }
+.libraryTrash { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
 .libraryRow { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2); min-width: 0; }
 .libraryRowTitle { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 100px; text-align: left; }
 .libraryRowTitle strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
@@ -347,6 +348,7 @@ h2.libraryNavGroup { padding: 0 10px; }
 .submissionList > li { padding: 12px 0; border-bottom: 1px solid var(--dsw-alias-border-l2); overflow-wrap: anywhere; }
 .submissionList > li:last-child { border-bottom: 0; }
 .submissionList > li > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.submissionList > li > div > strong { flex: 1; min-width: 0; }
 .submissionList time { color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .submissionList p { margin: 4px 0 0; }
 .libraryBatchBody { display: flex; flex-direction: column; min-height: 0; }

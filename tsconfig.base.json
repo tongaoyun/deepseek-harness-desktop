@@ -34,6 +34,7 @@
       "@deepseek-harness/product-desktop/*": ["./packages/deepseek-harness-product/desktop/src/*.ts"],
       "@deepseek-harness/product": ["./packages/deepseek-harness-product/product/src/index.ts"],
       "@deepseek-harness/product/library": ["./packages/deepseek-harness-product/product/src/library.ts"],
+      "@deepseek-harness/product/connectors": ["./packages/deepseek-harness-product/product/src/connectors.ts"],
       "@deepseek-harness/product/company-team": ["./packages/deepseek-harness-product/product/src/company-team.ts"],
       "@deepseek-harness/product/content-categories": ["./packages/deepseek-harness-product/product/src/content-categories.ts"],
       "@deepseek-harness/product/agent-spec": ["./packages/deepseek-harness-product/product/src/agent-spec.ts"],
