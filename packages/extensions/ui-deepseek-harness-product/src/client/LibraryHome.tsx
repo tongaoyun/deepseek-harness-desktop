@@ -12,6 +12,7 @@ import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryFileList, type LibraryItem } from './LibraryFileList.tsx'
 import { LibraryMembers } from './LibraryMembers.tsx'
+import { LibraryTrash } from './LibraryTrash.tsx'
 import { LibrarySidebar } from './LibrarySidebar.tsx'
 import { LibraryPageHeader } from './LibraryPageHeader.tsx'
 import { LibraryBatch, type LibraryBatchKind } from './LibraryBatch.tsx'
@@ -65,6 +66,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const [editor, setEditor] = useState<Edit>()
   const [teamEditor, setTeamEditor] = useState<{ kind: 'createLibrary' | 'editLibrary' | 'deleteLibrary'; library?: Library }>()
   const [membersLibrary, setMembersLibrary] = useState<Library>()
+  const [trashLibrary, setTrashLibrary] = useState<Library>()
   const [creating, setCreating] = useState<{ readonly kind: 'upload' | 'folder'; readonly location?: LibraryLocation; readonly paths?: readonly string[] }>()
   const writing = useRef(false)
   const activeOpen = useRef<AbortController>(undefined)
@@ -426,6 +428,10 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const closeEditor = useCallback(() => {
     prepareClose(); setEditor(undefined)
   }, [prepareClose])
+  const closeTrash = useCallback((restored: boolean) => {
+    prepareClose(); setTrashLibrary(undefined)
+    if (restored) reload()
+  }, [prepareClose, reload])
   const closeCreation = useCallback(() => {
     prepareClose(); setCreating(undefined)
   }, [prepareClose])
@@ -457,6 +463,9 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         title={title} path={path}
         {...(view === 'mine' && selectedLibrary?.scope === 'TEAM' ? { onMembers: () => {
           if (!writing.current) setMembersLibrary(selectedLibrary)
+        } } : {})}
+        {...(view === 'mine' && selectedLibrary?.canManage ? { onTrash: () => {
+          if (!writing.current) setTrashLibrary(selectedLibrary)
         } } : {})}
         {...(view === 'mine' && selectedLibrary?.canManage && currentFolder
           && currentFolder.id === visibleDirectory?.location.parentId ? { onRename: () => {
@@ -508,6 +517,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       onClose={closeTeam} onCommitted={teamCommitted} />}
     {membersLibrary && <LibraryMembers library={membersLibrary} t={t} onChanged={teamChanged} onConfirmed={teamConfirmed}
       onClose={closeMembers} />}
+    {trashLibrary && <LibraryTrash library={trashLibrary} t={t} onClose={closeTrash} />}
     {preview && <LibraryPreview entry={preview.entry} t={t} renderFactorySlot={renderFactorySlot} onClose={closePreview} />}
     {editor && <LibraryMutation renderFactorySlot={renderFactorySlot} kind={editor.kind} entry={editor.file.entry}
       {...(editor.location ? { location: editor.location } : {})} t={t} onClose={closeEditor} onCommitted={committed} />}

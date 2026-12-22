@@ -1,6 +1,6 @@
 ---
 kind: package-reference
-description: "企业登录、公司内容和资料库的协议与服务端访问。"
+description: "企业登录、公司内容、连接器和资料库的协议与服务端访问。"
 ---
 
 # 企业协议
@@ -14,6 +14,7 @@ description: "企业登录、公司内容和资料库的协议与服务端访问
 - [登录](#登录)
 - [请求与错误](#请求与错误)
 - [资料库](#资料库)
+- [连接器](#连接器)
 - [公司内容](#公司内容)
 - [模型体验](#model-experience)
 - [已知限制](#known-limitations-and-deferred-work)
@@ -40,6 +41,10 @@ description: "企业登录、公司内容和资料库的协议与服务端访问
 ## 资料库
 
 `library.*` 管理资料库、文件夹和文件，方法和数据见[架构](../../../apps/product-desktop/docs/architecture.md#接口)。文件分块读取，校验大小、偏移和结束标记；取消、超限或写入失败时释放传输。
+
+## 连接器
+
+`connectors.list / authorize / revoke` 查看可用连接器并管理本人授权。返回给页面的数据不含服务地址；需要本地命令或额外密钥的连接器显示为不可用。
 
 ## 公司内容
 

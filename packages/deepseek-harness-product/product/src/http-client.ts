@@ -57,7 +57,8 @@ export class DeepSeekHarnessApiClient {
     this.requestFetch = options.fetch ?? globalThis.fetch
   }
 
-  private async fetchResponse(path: string, init: RequestInit, accept: string, timeoutMs = this.options.requestTimeoutMs ?? 60_000) {
+  private async fetchResponse(path: string, init: RequestInit, accept: string,
+    timeoutMs: number | undefined = this.options.requestTimeoutMs ?? 60_000, streaming = false) {
     const headers = new Headers(init.headers)
     headers.set('accept', accept)
     const token = this.options.getSessionToken()
@@ -70,7 +71,7 @@ export class DeepSeekHarnessApiClient {
         headers.set('x-requested-with', 'XMLHttpRequest')
       }
     }
-    const signal = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(timeoutMs),
+    const signal = AbortSignal.any([this.lifecycle.signal, ...streaming ? [] : [AbortSignal.timeout(timeoutMs)],
       ...(init.signal ? [init.signal] : [])])
     signal.throwIfAborted()
     try {
@@ -158,6 +159,17 @@ export class DeepSeekHarnessApiClient {
     const byteLength = await streamResponseBody(response, maxBytes, lifetime, write,
       new ProductError('LIBRARY_PREVIEW_TOO_LARGE', 'Original file exceeds the file size limit', false))
     return { mediaType: response.headers.get('content-type') ?? 'application/octet-stream', byteLength }
+  }
+
+  /** Forward one connector request and return the response unread, whatever its status.
+   * The server bounds the wait for headers and idle streams, so an active stream has no total deadline here.
+   * @param path - Server-relative connector path.
+   * @param init - Method, body, allowlisted headers and the request lifetime, which also ends the response body.
+   * @returns Response whose body belongs to the caller.
+   */
+  async forward(path: string, init: RequestInit & { readonly signal: AbortSignal }): Promise<Response> {
+    const accept = new Headers(init.headers).get('accept') ?? '*/*'
+    return (await this.fetchResponse(path, init, accept, undefined, true)).response
   }
 
   /** Read the employee bootstrap document.

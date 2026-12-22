@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { z } from 'zod'
-import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, type LibraryFileQuerySchema, LibraryPageSchema, LibrarySchema, LibrarySelectionResultSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
+import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, type LibraryFileQuerySchema, LibraryPageSchema, LibraryTrashPageSchema, LibrarySchema, LibrarySelectionResultSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
@@ -11,7 +11,7 @@ export interface LibraryFile {
   readonly mediaType?: string
 }
 /** Resolve a product locale key in the active language. */
-export type LibraryText = (key: DeepSeekHarnessProductKey) => string
+export type LibraryText = (key: DeepSeekHarnessProductKey, params?: Readonly<Record<string, string>>) => string
 /** Selected folder or root in an authorized library. */
 export interface LibraryLocation {
   readonly library: Library
@@ -108,6 +108,21 @@ export async function listRecentFiles(
     sort: filter.sort, direction: filter.sort === 'name' ? 'asc' : 'desc', page, size: 20 }, signal)
   signal.throwIfAborted()
   return LibraryFilePageSchema.parse(result)
+}
+
+/** Read one page of a library's recycle bin.
+ * @param request Product metadata transport.
+ * @param libraryId Library whose deleted items are read.
+ * @param page Requested page number.
+ * @param signal Dialog lifetime.
+ * @returns A validated page of deleted items.
+ */
+export async function listLibraryTrash(
+  request: LibraryRequest, libraryId: string, page: number, signal: AbortSignal,
+): Promise<z.infer<typeof LibraryTrashPageSchema>> {
+  const result = await request('library.trash.list', { libraryId, page, size: 20 }, signal)
+  signal.throwIfAborted()
+  return LibraryTrashPageSchema.parse(result)
 }
 
 /** Resolve a folder's path within its authorized library, rejecting cycles and mismatched replies.

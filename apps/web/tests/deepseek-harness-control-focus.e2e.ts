@@ -1565,6 +1565,57 @@ it('filters recent files and deletes a selection without moving the list, keepin
   await expect.poll(() => list.getByRole('checkbox').count()).toBe(1)
 })
 
+it('restores and permanently deletes recycle bin items from the library page', async () => {
+  const now = '2026-12-01T01:00:00Z'
+  const library = { id: '11111111-1111-4111-8111-111111111111', name: 'My files', scope: 'PERSONAL',
+    ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true, version: 1, createdAt: now, updatedAt: now }
+  const entry = (index: number, name: string) => ({ id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id,
+    parentId: null, name, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'application/octet-stream', sizeBytes: 2048,
+    version: 2, createdAt: now, updatedAt: now })
+  let trash = [entry(1, 'Plan.docx'), entry(2, 'A long quarterly pricing workbook name that needs more than one line.xlsx')]
+    .map(value => ({ entry: value, deletedBy: 'Alice', deletedAt: now, expiresAt: '2026-12-31T01:00:00Z' }))
+  let files: ReturnType<typeof entry>[] = []
+  const listing = (data: readonly unknown[]) => ({ data, pageIndex: 1, pageSize: 20,
+    totalCount: data.length, totalPages: data.length ? 1 : 0 })
+  const page = await boot(async (method, payload) => {
+    const input = z.object({ entryId: z.string().optional() }).loose().parse(payload ?? {})
+    switch (method) {
+      case 'library.files.list': return listing([])
+      case 'library.list': return listing([library])
+      case 'library.personal.ensure': case 'library.get': return library
+      case 'library.entries.list': return listing(files)
+      case 'library.trash.list': return listing(trash)
+      case 'library.trash.restore': case 'library.trash.delete': {
+        const target = trash.find(item => item.entry.id === input.entryId)!.entry
+        trash = trash.filter(item => item.entry.id !== target.id)
+        if (method === 'library.trash.delete') return true
+        files = [{ ...target, version: 3 }]
+        return files[0]
+      }
+      default: throw new Error(`Unexpected recycle bin method: ${method}`)
+    }
+  })
+  await waitForInitialComposer(page)
+  await page.getByRole('button', { name: 'Libraries', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Library navigation', exact: true }).getByRole('button', { name: 'My files', exact: true }).click()
+  await page.getByRole('button', { name: 'Recycle bin', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recycle bin · My files', exact: true })
+  const restore = dialog.getByRole('button', { name: 'Restore Plan.docx', exact: true })
+  await restore.focus()
+  await capture(page, 'library-recycle-bin', dialog, restore)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await restore.press('Enter')
+  await restore.waitFor({ state: 'detached' })
+  await dialog.getByRole('button', { name: /permanently$/u }).click()
+  const purge = dialog.getByRole('button', { name: 'Delete permanently', exact: true })
+  await capture(page, 'library-recycle-bin-confirm', dialog, dialog.getByRole('button', { name: 'Cancel', exact: true }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await purge.click()
+  await dialog.getByText('The recycle bin is empty', { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByText('Plan.docx', { exact: true }).waitFor()
+})
+
 it('shows the review status and note of the employee\'s submissions', async () => {
   const submission = (id: string, name: string, status: string, reviewNote = '') =>
     ({ id, name, resourceKey: `experts/${id}`, status, reviewNote, submittedAt: '2026-12-01T01:00:00Z' })

@@ -71,7 +71,7 @@ it('deletes files before folders, keeps a failed item with its reason and retrie
   fireEvent.click(screen.getByRole('checkbox', { name: zh.librarySelectionCount.replace('{count}', '1') }))
   fireEvent.click(actions().getByRole('button', { name: zh.deleteResource }))
   const dialog = await screen.findByRole('dialog')
-  expect(dialog.textContent).toContain('确定删除所选的 3 项吗？删除后无法恢复。')
+  expect(dialog.textContent).toContain('确定将所选的 3 项移入回收站吗？')
   expect(f.of('library.entries.delete')).toEqual([])
   fireEvent.click(within(dialog).getByRole('button', { name: zh.deleteResource }))
   await within(dialog).findByRole('alert')

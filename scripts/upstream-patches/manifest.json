@@ -38,7 +38,7 @@
         {
           "path": "pnpm-lock.yaml",
           "before": "e2566702685d96e83685703a4f8e2fc0c28c812199432428169f238a97335f62",
-          "after": "97ab95755f8d5a9916e7b080f10aa8c900f630a4c30b73877de19b23c1d58c7e"
+          "after": "8008b362a3f313042d327a1a70a6d31fb99adf697840f8cf81505ac22705e9ac"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",
@@ -48,7 +48,7 @@
         {
           "path": "tsconfig.base.json",
           "before": "95a0d64bf22dacca9fa251098d35ae4c4b57fd03892bb83137b33e3e9bb69b6c",
-          "after": "2ba42833dd920225e5809182f34002513ae04559e517bce9b3a896e576f70e66"
+          "after": "0fd0955214d394f7d237c5c3cd468413648cc2b6a10712da3e22b023fc2d0f19"
         },
         {
           "path": "tsconfig.client.json",

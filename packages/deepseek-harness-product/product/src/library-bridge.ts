@@ -14,6 +14,9 @@ import {
   LibraryMemberPageSchema,
   LibraryCandidateSchema,
   LibraryCandidatePageSchema,
+  LibrarySearchPageSchema,
+  LibraryTextSchema,
+  LibraryTrashPageSchema,
 } from './library.ts'
 const id = z.uuid()
 const name = z.string().trim().min(1).max(180)
@@ -102,6 +105,37 @@ export async function invokeLibrary(
     ))
     uniqueRows(result.data.map(row => row.entry.id))
     return result
+  }
+  if (method === 'runtime.library.search') {
+    const { query, page, size } = z.object({ query: z.string().trim().min(1).max(180), ...paging }).strict().parse(input)
+    const result = LibrarySearchPageSchema.parse(await api.list(`/api/v1/library-search?${new URLSearchParams({ query })}`, page, size, signal))
+    uniqueRows(result.data.map(row => row.entry.id))
+    return result
+  }
+  if (method === 'runtime.library.text') {
+    const { libraryId, entryId, offset } = LibraryIdentitySchema.extend({ offset: z.number().int().nonnegative() }).strict().parse(input)
+    const result = LibraryTextSchema.parse(await api.request(`/api/v1/libraries/${libraryId}/entries/${entryId}/text?offset=${offset}`, { signal }))
+    reply(result.entryId === entryId && result.offset === offset && (result.nextOffset === null || result.nextOffset > offset))
+    return result
+  }
+  if (method === 'library.trash.list') {
+    const { libraryId, page, size } = z.object({ libraryId: id, ...paging }).strict().parse(input)
+    const result = LibraryTrashPageSchema.parse(await api.list(`/api/v1/libraries/${libraryId}/trash`, page, size, signal))
+    uniqueRows(result.data.map(row => row.entry.id))
+    reply(result.data.every(row => row.entry.libraryId === libraryId))
+    return result
+  }
+  if (method === 'library.trash.restore') {
+    const { libraryId, entryId, version: expected } = z.object({ ...LibraryIdentitySchema.shape, version }).strict().parse(input)
+    const result = LibraryEntrySchema.parse(await api.request(`/api/v1/libraries/${libraryId}/trash/${entryId}/restoration`,
+      json({ version: expected }, 'POST')))
+    reply(result.libraryId === libraryId && result.id === entryId && result.version === expected + 1)
+    return result
+  }
+  if (method === 'library.trash.delete') {
+    const { libraryId, entryId, version: expected } = z.object({ ...LibraryIdentitySchema.shape, version }).strict().parse(input)
+    reply(await api.request(`/api/v1/libraries/${libraryId}/trash/${entryId}?version=${expected}`, { method: 'DELETE', signal }) === true)
+    return true
   }
   if (method === 'library.entries.access') {
     reply(await recordLibraryAccess(api, LibraryIdentitySchema.parse(input), signal))

@@ -97,3 +97,27 @@ it('rejects duplicate compound member identities and invalid page receipts', asy
   await expect(fixture({ ...page, data: [member, { ...member, role: 'EDITOR' }], totalCount: 2 })('library.members.list', { libraryId })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
   await expect(fixture({ ...page, pageIndex: 2 })('library.members.list', { libraryId })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
 })
+
+it('reads and changes the recycle bin only for the requested library and revision', async () => {
+  const deleted = { entry: { ...folder, version: 2 }, deletedBy: 'Alice', deletedAt: timestamp, expiresAt: '2026-12-13T01:00:00Z' }
+  const page = { data: [deleted], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+  await expect(fixture(page)('library.trash.list', { libraryId })).resolves.toEqual(page)
+  await expect(fixture(page)('library.trash.list', { libraryId: entryId })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
+  const restore = fixture({ ...folder, version: 3 })
+  await expect(restore('library.trash.restore', { libraryId, entryId, version: 2 })).resolves.toMatchObject({ version: 3 })
+  await expect(restore('library.trash.restore', { libraryId, entryId, version: 3 })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
+  await expect(fixture(true)('library.trash.delete', { libraryId, entryId, version: 2 })).resolves.toBe(true)
+  await expect(fixture(null)('library.trash.delete', { libraryId, entryId, version: 2 })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
+})
+
+it('returns search results and text parts that match the request', async () => {
+  const file = { ...folder, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/plain', sizeBytes: 3 }
+  const page = { data: [{ entry: file, libraryName: '团队资料', snippet: '付款条件' }], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+  await expect(fixture(page)('runtime.library.search', { query: '付款' })).resolves.toEqual(page)
+  await expect(fixture(page)('runtime.library.search', { query: ' ' })).rejects.toThrow()
+  const text = { entryId, name: '合同', status: 'READY', text: '正文', offset: 0, nextOffset: 2, totalCharacters: 4, truncated: false }
+  await expect(fixture(text)('runtime.library.text', { libraryId, entryId, offset: 0 })).resolves.toEqual(text)
+  await expect(fixture(text)('runtime.library.text', { libraryId, entryId, offset: 2 })).rejects.toMatchObject({ code: 'INVALID_SERVER_RESPONSE' })
+  await expect(fixture({ ...text, nextOffset: null, offset: 2 })('runtime.library.text', { libraryId, entryId, offset: 2 }))
+    .resolves.toMatchObject({ nextOffset: null })
+})

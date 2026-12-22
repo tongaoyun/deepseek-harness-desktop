@@ -9,6 +9,7 @@ import { invokeLibrary } from './library-bridge.ts'
 import { ProductInternalError, ProductError } from './errors.ts'
 import { z } from 'zod'
 import { invokeContentSubmission } from './content-submission-bridge.ts'
+import { beginConnectorAuthorization, connectorView, readConnectors, revokeConnectorAuthorization, type CatalogueConnector } from './connectors.ts'
 
 /** Main-process-only inference bootstrap. Secrets in this object never cross the preload bridge. */
 export interface ProductRuntimeBootstrap {
@@ -149,6 +150,33 @@ export class DeepSeekHarnessProductBridge {
     return this.withEmployeeSession(signal, signal => api.request<unknown>('/api/v1/company-content/resource-versions?' + query.toString(), { signal }))
   }
 
+  /** Read the connector catalogue for the main-process proxy.
+   * @param signal - Caller cancellation.
+   * @returns Visible connectors, including endpoints the Renderer never receives.
+   */
+  async loadConnectors(signal?: AbortSignal): Promise<readonly CatalogueConnector[]> {
+    const api = this.api
+    if (api === undefined) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
+    return this.withEmployeeSession(signal, lifetime => readConnectors(api, lifetime))
+  }
+
+  /** Forward one MCP request with a fresh employee session.
+   * @param connector - Connector and the catalogue version its tools were read from.
+   * @param init - Method, body and allowlisted MCP headers.
+   * @param signal - Local request lifetime; an identity change also ends the response body.
+   * @returns Server response whose body belongs to the caller.
+   */
+  async forwardConnector(connector: { readonly id: string; readonly version: string }, init: RequestInit,
+    signal: AbortSignal): Promise<Response> {
+    const api = this.api
+    if (api === undefined) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
+    return this.withEmployeeSession(signal, (lifetime) => {
+      const headers = new Headers(init.headers)
+      headers.set('X-Harness-Connector-Version', connector.version)
+      return api.forward(`/api/v1/connectors/${encodeURIComponent(connector.id)}/mcp`, { ...init, headers, signal: lifetime })
+    })
+  }
+
   /** Replace the current session and persist the opaque token outside the Renderer.
    * @param session - UI-safe employee session.
    * @param token - Short-lived access token retained by the main process.
@@ -287,6 +315,11 @@ export class DeepSeekHarnessProductBridge {
         return await this.libraryFiles(method as LibraryFileMethod, assertProductPayload(payload), this.api, this.session, lifetime)
       })
     }
+    if (method === 'runtime.library.search' || method === 'runtime.library.text') {
+      const api = this.api
+      if (this.closed || api === undefined) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
+      return this.withEmployeeSession(signal, lifetime => invokeLibrary(api, method, assertProductPayload(payload), lifetime))
+    }
     return this.invoke(method, payload, signal)
   }
 
@@ -305,6 +338,9 @@ export class DeepSeekHarnessProductBridge {
       if (!this.session.authenticated || !this.session.employeeId) throw new ProductError('EMPLOYEE_UNAUTHORIZED', 'Employee sign-in is required')
       return invokeContentSubmission(method, input, this.api, signal)
     }
+    if (method === 'connectors.list') return (await readConnectors(this.api, signal)).map(connectorView)
+    if (method === 'connectors.authorize') return beginConnectorAuthorization(this.api, input.id, signal)
+    if (method === 'connectors.revoke') { await revokeConnectorAuthorization(this.api, input.id, signal); return true }
     if (method.startsWith('library.files.') && method !== 'library.files.list') {
       if (this.libraryFiles === undefined) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'File transport is unavailable', true)
       return this.libraryFiles(method as LibraryFileMethod, input, this.api, this.session, signal)

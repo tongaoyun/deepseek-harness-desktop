@@ -1,4 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import { CompanyConnectors, CONNECTOR_SERVICES, type CompanyConnectorConfig } from './company-connectors.ts'
+import { registerLibraryTools } from './library-tools.ts'
 import { hostChannel } from '@deepseek-harness/product/host-channel'
 import { assertProductPayload } from '@deepseek-harness/product/protocol'
 import { ProductInternalError, ProductError, productFailure } from '@deepseek-harness/product/errors'
@@ -9,11 +12,27 @@ import { renderLibraryOffice } from './library-preview.ts'
 
 export const inject = [...CompanyContent.inject, 'workspaceFiles', 'fs', 'sandboxPolicy']
 export const name = 'product-runtime'
+
+/** Product runtime settings. */
+export interface Config {
+  /** Company connector checks and tool deadlines. */
+  readonly connectors: CompanyConnectorConfig
+}
+
+/** Validated product runtime settings. */
+export const Config: z<Partial<Config>, Config> = z.object({
+  connectors: z.object({
+    refreshIntervalMs: z.natural().min(10_000).max(3_600_000).default(300_000),
+    toolCallTimeoutMs: z.natural().min(1000).max(1_800_000).default(120_000),
+  }).default({ refreshIntervalMs: 300_000, toolCallTimeoutMs: 120_000 }),
+})
+
 /** Loader entry owns process listeners, bridge requests, and all runtime registrations. */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: Config): void {
   const channel = hostChannel()
   const product = new DeepSeekHarnessProductIpc(channel)
   let closed = false
+  let connectors: CompanyConnectors | undefined
   const operations = new Map<number, { controller: AbortController; settled: Promise<unknown> }>()
   const send = (message: object) => {
     if (closed) return
@@ -39,6 +58,7 @@ export function apply(ctx: Context): void {
       const payload = assertProductPayload('payload' in message ? message.payload : undefined)
       if (message.method === 'library.files.archive.read') return readLibraryArchive(ctx, payload, controller.signal)
       if (message.method === 'library.files.renderOffice') return renderLibraryOffice(ctx, product, payload, controller.signal)
+      if (message.method === 'connectors.refresh') { await connectors?.refresh(); return true }
       throw new ProductInternalError('Unsupported product runtime operation', 'PRODUCT_UNSUPPORTED_OPERATION')
     })().then((result) => { send({ type: 'control-result', requestId, result }) },
       (error: unknown) => { send({ type: 'control-result', requestId, failure: productFailure(error) }) })
@@ -47,6 +67,13 @@ export function apply(ctx: Context): void {
   }
   const unsubscribe = channel?.subscribe(onMessage)
   new CompanyContent(ctx, product)
+  if (channel !== undefined) {
+    ctx.inject([...CONNECTOR_SERVICES], (scope) => {
+      connectors = new CompanyConnectors(scope, product, config.connectors)
+      scope.effect(() => () => { connectors = undefined }, 'company connectors')
+    })
+    ctx.inject(['tools'], (scope) => { registerLibraryTools(scope, product) })
+  }
   ctx.effect(() => async () => {
     closed = true
     unsubscribe?.()

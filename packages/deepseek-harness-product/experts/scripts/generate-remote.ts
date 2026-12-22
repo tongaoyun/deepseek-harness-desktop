@@ -1,5 +1,8 @@
-/** Generate source-plane Remote metadata from the actual Host methods with the native Typert compiler. */
-import { FaceModelEmitter, WorkspaceAnalyzer, findWorkspaceRoot } from '@deepseek-ai/dsh-typert-generator'
+/**
+ * Generate source-plane Remote metadata from the actual Host methods with the native Typert compiler.
+ * The generator is imported from its compiled modules: its bundle is built concurrently with this package.
+ */
+import { FaceModelEmitter, WorkspaceAnalyzer, findWorkspaceRoot } from '../../../typert/generator/lib/types/index.js'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'

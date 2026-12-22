@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | 专家 | 子代理、系统提示词、设置、工具权限 | 专家内容、目录和版本 |
 | 专家团 | Agent Team、消息和任务板 | 团队定义、成员版本和分工 |
-| 资料库 | 附件、预览、Office 转换、会话记录 | 权限、目录、上传和归档 |
+| 资料库 | 附件、预览、Office 转换、会话记录 | 权限、目录、上传、归档、搜索和正文读取 |
+| 公司连接器 | MCP 管理器、工具加载、审批界面 | 公司目录、员工身份和工具读写声明 |
 | 桌面 | 窗口、Host、更新器、插件加载 | 钉钉登录、凭据、公司模型和设备上报 |
 
 ## 模块
@@ -17,9 +18,9 @@
 | --- | --- |
 | [product](../../../packages/deepseek-harness-product/product/README.md) | 协议、数据校验和服务端访问 |
 | [desktop](../../../packages/deepseek-harness-product/desktop/README.md) | 主进程：登录、凭据、本地文件、Host 启动准备 |
-| [runtime](../../../packages/deepseek-harness-product/runtime/README.md) | Host：资料文件、内容版本绑定、公司模型 |
+| [runtime](../../../packages/deepseek-harness-product/runtime/README.md) | Host：资料文件、公司连接器、内容版本绑定、公司模型 |
 | [experts](../../../packages/deepseek-harness-product/experts/README.md) | 专家和专家团 |
-| [ui](../../../packages/extensions/ui-deepseek-harness-product/README.md) | 登录、资料库和反馈界面 |
+| [ui](../../../packages/extensions/ui-deepseek-harness-product/README.md) | 登录、资料库、连接器和反馈界面 |
 
 ## 启动与安全
 
@@ -61,6 +62,8 @@ MinIO 保存文件，PostgreSQL 保存资料库、目录、版本、权限和访
 | `library.personal.ensure` | 准备个人资料库 |
 | `library.members.* / memberOptions.* / owner.transfer` | 管理成员和所有权 |
 | `library.entries.* / folders.create` | 管理文件和文件夹，记录访问 |
+| `library.trash.*` | 查看回收站、恢复和彻底删除 |
+| `runtime.library.search / text` | 供模型搜索和分段读取正文，页面不可调用 |
 | `library.files.*` | 跨库查询、选择、上传、预览和下载 |
 
 - 创建使用幂等键；修改和删除携带期望版本，更新成功后版本加一。
