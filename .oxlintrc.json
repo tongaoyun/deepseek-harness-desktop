@@ -24,20 +24,6 @@
     "scripts/fixtures/client-package-consumer/**", // Resolves the Client packages only in the temporary install of verify-client-package-consumer-types, which type-checks it.
     "website/.generated/**",
     "vendor/**", // Vendored source keeps upstream style and idioms.
-    // Imported community implementations retain their original lint scope; integration code is checked separately.
-    "packages/deepseek-harness-product/experts/src/**",
-    "!packages/deepseek-harness-product/experts/src/settings.ts",
-    "!packages/deepseek-harness-product/experts/src/remote-contract.ts",
-    "!packages/deepseek-harness-product/experts/src/client/remote.ts",
-    "!packages/deepseek-harness-product/experts/src/types.ts",
-    "!packages/deepseek-harness-product/experts/src/creation*.ts",
-    "!packages/deepseek-harness-product/experts/src/client/creation-card.tsx",
-    "!packages/deepseek-harness-product/experts/tests/client/creation-card.test.tsx",
-    "!packages/deepseek-harness-product/experts/src/client/bulk-operations*.ts",
-    "!packages/deepseek-harness-product/experts/src/client/client-state*.ts",
-    "!packages/deepseek-harness-product/experts/src/client/catalog.ts",
-    "!packages/deepseek-harness-product/experts/src/client/team-cache.ts",
-    "!packages/deepseek-harness-product/experts/src/client/team-reference.ts",
     "packages/experimental/claude-code-mods/examples/*/{hooks,tests,types}/**", // Claude Code's published example mods and their tests keep the upstream style; see the headers.
     "native/**", // The imported landlock-run subtree has its own gates; see native/README.md.
     "**/*.js",

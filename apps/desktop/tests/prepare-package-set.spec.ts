@@ -144,9 +144,7 @@ it('copies no macOS tarball into the Windows package set', () => {
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const inputs = join(root, 'inputs')
   mkdirSync(inputs)
-  const available = targetManifests()
-  available.set('example-extension', packed('example-extension'))
-  for (const [name, entry] of available) {
+  for (const [name, entry] of targetManifests()) {
     const stem = name.replace('@deepseek-ai/', '')
     const folder = join(root, stem, 'package')
     mkdirSync(folder, { recursive: true })

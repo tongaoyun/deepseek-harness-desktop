@@ -121,9 +121,6 @@ export function repositoryClientBuildEnvironment(
   environment: NodeJS.ProcessEnv = process.env,
 ): ClientBuildEnvironment {
   const inherited = { ...clientBuildEnvironment(environment) }
-  if (environment.DSH_DESKTOP_ASSEMBLY_MANIFEST?.endsWith('/deepseek-harness-product/desktop/assembly.json')) {
-    inherited.DSH_CLIENT_PRODUCT = 'dph'
-  }
   delete inherited.DSH_CLIENT_COMMIT_HASH
   delete inherited.DSH_CLIENT_GIT_DIRTY
   delete inherited.DSH_CLIENT_VERSION
@@ -209,8 +206,6 @@ export function resolveClientBuildEnvironment(
       DSH_CLIENT_VERSION: version,
       ...(profile === 'official' ? OFFICIAL_CLIENT_BUILD_ENVIRONMENT : {
         DSH_CLIENT_BUILD_PROFILE: 'local',
-        ...(environment.DSH_CLIENT_PRODUCT === 'dph'
-          ? { DSH_CLIENT_TITLE: `DPH 企业版 ${version}` } : {}),
         ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
       }),
     }

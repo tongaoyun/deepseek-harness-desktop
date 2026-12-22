@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import { createExpertClientState, preload } from './client-state.ts'
 import { type ReferenceInsertionTarget } from './reference-insertion.ts'
@@ -20,6 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import { ExpertError } from '../expert-error.ts'
 
 export { compareExpertName, expertDivisionFilterValues, sortExpertsByEnabled, sortExpertsByOrder } from './expert-order.ts'
 export { formatExpertMention, formatExpertMentionInsertion, buildExpertMentionLexicon, inputTriggerSourceName, inputTriggerSourceId, buildExpertReference, expertMentionFromReference, insertSelectedExpert } from './expert-mentions.ts'
@@ -90,7 +92,7 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
   // 获取；直接读取 ctx.remote.agencyAgents 会要求预先注入该服务并导致死锁。
   const disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE)
   const remote = ctx.get('remote.agencyAgents')
-  if (remote === undefined) throw new Error(teamText(getActive(), 'agency-agents Remote 挂载后不可用'))
+  if (remote === undefined) throw new ExpertError(teamText(getActive(), 'agency-agents Remote 挂载后不可用'), 'EXPERT_UNAVAILABLE')
 
   const cache = createExpertClientState(remote)
   ctx.effect(() => () => { cache.catalog.dispose(); cache.teams.dispose() }, 'agency-agents: snapshots')
@@ -106,7 +108,11 @@ export async function apply(ctx: ClientContext, config: { readonly PageAccess?: 
     cache.teams.reset()
     preloadAll()
   })
-  const { bindExpertInsertion, captureTeam } = createInsertionBindings(cache, resolveTarget, getActive)
+  const { bindExpertInsertion, captureTeam } = createInsertionBindings(cache, resolveTarget, getActive, (sessionId, text, span) => {
+    const targetSessionId = resolveTargetSessionId(sessions, sessionId)
+    const actx = targetSessionId === undefined ? undefined : sessions.scope(targetSessionId)
+    return actx?.bail('slash/input-insert-text', { text, span }) === true
+  })
 
   const startCreation = (kind: 'expert' | 'team'): void => {
     ctx.uiWorkspace.startSession(undefined, {

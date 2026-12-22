@@ -5,7 +5,7 @@ import { DingTalkAuthorizationTimeoutError, ensureDingTalkSession } from '../src
 import { isProductMethod, isProductRuntimeMethod } from '../src/protocol.ts'
 
 function requestUrl(input: Parameters<typeof fetch>[0]): URL {
-  return new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+  return new URL(input instanceof Request ? input.url : String(input))
 }
 
 describe('DeepSeekHarnessProductBridge', () => {
@@ -70,7 +70,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     const bridge = new DeepSeekHarnessProductBridge({
       serverUrl: 'https://deepseek-harness.test',
       fetch: (input) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = input instanceof Request ? input.url : String(input)
         if (url.endsWith('/authorization-requests')) return Promise.resolve(Response.json({ success: true,
           data: { state: 'state-12345678', authorizationUrl: 'https://login.example.test/dingtalk' } }))
         expect(url).toContain('/api/v1/dingtalk-auth/authorization-requests/state-12345678')
@@ -158,7 +158,7 @@ describe('DeepSeekHarnessProductBridge', () => {
   it('requests only the published build when checking for updates', async () => {
     const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
       fetch: async (input) => {
-        expect(String(input)).toBe('https://deepseek-harness.test/api/v1/bootstrap/build')
+        expect(input).toBe('https://deepseek-harness.test/api/v1/bootstrap/build')
         return Response.json({ success: true, data: 2026121505 })
       } })
     try { await expect(bridge.loadMacBuild()).resolves.toBe(2026121505) }

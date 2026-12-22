@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import { Menu, Button, IconChevronDownOutlineRegular, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 

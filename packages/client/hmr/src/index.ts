@@ -22,7 +22,6 @@ export const name = 'client-hmr'
 /** Required service: the client graph. */
 export const inject = ['clientModules']
 
-
 /** Plugin config, validated by the same-named schemastery schema. */
 export interface Config {
   /** Bundle stat-poll interval in milliseconds (default 500, the build-side watcher's polling default). */

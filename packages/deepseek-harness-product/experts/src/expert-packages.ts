@@ -7,6 +7,7 @@ import { contentDirectory, installContentTree } from '@deepseek-harness/product/
 import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
 import { expertPackageFields, readExpertPackage } from './package-transfer.ts'
 import { assembleExpertPackage } from './package-manifest.ts'
+import { ExpertError } from './expert-error.ts'
 
 /** Encode an editable AgentSpec package without dropping resource files.
  * @param slug - Immutable package identifier.
@@ -65,7 +66,7 @@ export class ExpertPackageStore {
    */
   async readFiles(slug: string, hash: string, signal?: AbortSignal): Promise<Record<string, string>> {
     signal?.throwIfAborted()
-    if (!agentSpecSlugSchema.safeParse(slug).success || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error('Invalid expert package reference')
+    if (!agentSpecSlugSchema.safeParse(slug).success || !/^[a-f0-9]{64}$/u.test(hash)) throw new ExpertError('Invalid expert package reference', 'EXPERT_INVALID_CONTENT')
     const employeeRoot = await this.root(), parent = join(employeeRoot, slug), root = join(parent, hash)
     await contentDirectory(employeeRoot)
     await contentDirectory(parent)

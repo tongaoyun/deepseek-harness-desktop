@@ -5,6 +5,7 @@ import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, REPO_ROOT, writeComposerDraft } from './support.ts'
+import { PRODUCT_UI_PACKAGES } from './product-support.ts'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 
@@ -19,8 +20,9 @@ async function settleDialog(dialog: Locator): Promise<void> {
 
 it('keeps global files, filters, dialogs and refresh stable in light, dark and narrow windows', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch(), page = await newEnglishPage(browser)
@@ -80,11 +82,20 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
       if (failMember) return { fixtureFailure:productFailure(new ProductError('LIBRARY_CONFLICT','Changed by another editor',true)) }
       if (!ownedTeam || input.version !== ownedTeam.version) throw new Error('Invalid member version')
       if (method === 'library.owner.transfer') {
-        grants = grants.map(row => row.subjectId === 'employee' ? { ...row,role:'EDITOR' } : row.subjectId === 'bob' ? { ...row,role:'OWNER' } : row)
+        grants = grants.map((row) => {
+          if (row.subjectId === 'employee') return { ...row,role:'EDITOR' }
+          if (row.subjectId === 'bob') return { ...row,role:'OWNER' }
+          return row
+        })
         ownedTeam = { ...ownedTeam,ownerId:'bob',role:'EDITOR',version:ownedTeam.version+1 }
       } else {
         grants=grants.filter(row=>row.subjectType!==input.subjectType||row.subjectId!==input.subjectId)
-        if (method==='library.members.save') grants.push({ subjectType:input.subjectType!,subjectId:input.subjectId!,name: input.subjectType==='EMPLOYEE'?'Bob':input.subjectType==='DEPARTMENT'?'Sales':'Everyone',role:input.role! })
+        const nameForSubjectType = () => {
+          if (input.subjectType==='EMPLOYEE') return 'Bob'
+          if (input.subjectType==='DEPARTMENT') return 'Sales'
+          return 'Everyone'
+        }
+        if (method==='library.members.save') grants.push({ subjectType:input.subjectType!,subjectId:input.subjectId!,name: nameForSubjectType(),role:input.role! })
         ownedTeam={ ...ownedTeam,version:ownedTeam.version+1 }
       }
       return ownedTeam
@@ -99,10 +110,11 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
       if (input.size === 20) teamDirectoryReads++
       if (teamEntriesGate) await teamEntriesGate
       if (failTeamEntries) return { fixtureFailure: productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'Team read unavailable', true)) }
-      return { data: [teamFile], pageIndex: 1, pageSize: input.size ?? 20, totalCount: 1, totalPages: 1 }
+      const data = input.view === 'folders' ? [] : [teamFile]
+      return { data, pageIndex: 1, pageSize: input.size ?? 20, totalCount: data.length, totalPages: data.length }
     }
     if (method === 'library.entries.list' && input.size === 50) {
-      const data = [...files.map(file => file.entry), ...(folderCreated ? [folder] : [])]
+      const data = (folderCreated ? [folder] : [])
         .filter(entry => entry.parentId === (input.parentId ?? null))
       return { data, pageIndex: 1, pageSize: 50, totalCount: data.length, totalPages: data.length ? 1 : 0 }
     }
@@ -114,8 +126,12 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
         ? [...files, { entry: teamFile, libraryName: teamLibrary.name, canManage: false, lastAccessedAt: now, sourceKind: 'UPLOAD', sourceSessionId: null }]
         : files
       const matches = candidates.filter(file => file.entry.name.toLowerCase().includes((input.query ?? '').toLowerCase()))
-      const data = method === 'library.files.list' ? matches : [...matches.map(file => file.entry), ...(folderCreated ? [folder] : [])]
-        .filter(entry => entry.parentId === (input.parentId ?? null) && entry.name.toLowerCase().includes((input.query ?? '').toLowerCase()))
+      const dataForMethod = () => {
+        if (method === 'library.files.list') return matches
+        return [...matches.map(file => file.entry), ...(folderCreated ? [folder] : [])]
+          .filter(entry => entry.parentId === (input.parentId ?? null) && entry.name.toLowerCase().includes((input.query ?? '').toLowerCase()))
+      }
+      const data = dataForMethod()
       return { data, pageIndex: 1, pageSize: 20, totalCount: data.length, totalPages: data.length ? 1 : 0 }
     }
     if (method === 'library.get' && failMove) {
@@ -169,13 +185,13 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryHomeInvoke(method: string, input: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input: unknown) => {
         const result = await api.__libraryHomeInvoke(method, input)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
@@ -200,7 +216,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
     const style = getComputedStyle(node)
     return [style.fontSize, style.lineHeight, style.fontWeight]
   })).toEqual(nativeHeading)
-  const row = page.getByRole('button', { name: 'Project proposal.docx Project files', exact: true })
+  const row = page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: /^Project proposal\.docx/u })
   await row.waitFor()
   let node = await row.elementHandle()
   const upload = page.getByRole('button', { name: 'Upload files', exact: true }), uploadNode = await upload.elementHandle()
@@ -312,7 +328,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   expect(folderWrites[1]).toEqual(folderWrites[0])
   expect(await folderTrigger.evaluate((current, previous) =>
     current === previous && current === document.activeElement, folderTriggerNode)).toBe(true)
-  await page.getByRole('button', { name: 'Templates Project files', exact: true }).waitFor()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Templates', exact: true }).waitFor()
   expect(await mineTab.getAttribute('aria-current')).toBe('page')
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
@@ -336,7 +352,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
         expect(await search.evaluate((current, previous) => current === previous, searchNode)).toBe(true)
         const searchBounds = (await search.locator('..').boundingBox())!
         if (width >= 700) expect(searchBounds.width).toBeLessThanOrEqual(240)
-        const longFile = page.getByRole('button', { name: `${files[files.length - 1]!.entry.name} Project files`, exact: true })
+        const longFile = page.getByRole('button', { name: files[files.length - 1]!.entry.name, exact: true })
         expect(await longFile.evaluate(current => current.scrollWidth <= current.clientWidth + 1)).toBe(true)
         expect(await page.getByRole('navigation', { name: 'Library navigation', exact: true }).evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
         expect(await folderTrigger.evaluate(node => node.scrollHeight <= node.clientHeight + 1)).toBe(true)
@@ -344,6 +360,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
           const navigation = page.getByRole('navigation', { name: 'Library navigation', exact: true })
           const main = upload.locator('xpath=ancestor::header/..')
           expect(await navigation.getByRole('button', { name: 'New', exact: true }).evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+          await page.setViewportSize({ width, height: 480 })
           const navigationScroll = await navigation.evaluate(node => node.scrollTop)
           await main.evaluate((node) => { node.scrollTop = 80 })
           expect(await main.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
@@ -352,6 +369,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
           expect(await main.evaluate(node => node.scrollTop)).toBe(80)
           await main.evaluate((node) => { node.scrollTop = 0 })
           await navigation.evaluate((node, scrollTop) => { node.scrollTop = scrollTop }, navigationScroll)
+          await page.setViewportSize({ width, height: 900 })
         }
         await page.screenshot({ path: join(screenshots, `library-home-${theme}-${width}-list.png`) })
       }
@@ -504,10 +522,10 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   includeSharedRecent = false
   await search.fill('')
   await mineTab.click()
-  await page.getByRole('button', { name: 'Templates Project files', exact: true }).click()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Templates', exact: true }).click()
   await page.getByText('No files yet', { exact: true }).waitFor()
   const folderPath = page.getByRole('navigation', { name: 'Folder path', exact: true })
-  await folderPath.getByRole('button', { name: 'Templates', exact: true }).waitFor()
+  await folderPath.getByRole('heading', { name: 'Templates', exact: true }).waitFor()
   await folderTrigger.click()
   await page.getByRole('menuitem', { name: 'New folder', exact: true }).click()
   const nestedFolderForm = page.getByRole('dialog', { name: 'New folder', exact: true })
@@ -533,7 +551,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   expect(await upload.evaluate(node => node === document.activeElement)).toBe(true)
   await page.getByText('No files yet', { exact: true }).waitFor()
   await folderPath.getByRole('button', { name: 'My files', exact: true }).click()
-  await page.getByRole('button', { name: 'Templates Project files', exact: true }).waitFor()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Templates', exact: true }).waitFor()
   const nativeFolder = page.getByRole('navigation', { name: 'Library navigation', exact: true }).getByRole('button', { name: 'Templates', exact: true })
   const nativeFolderNode = await nativeFolder.elementHandle()
   expect(await nativeFolder.getAttribute('aria-expanded')).toBe('true')
@@ -553,11 +571,11 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   const teamRoot = page.getByRole('button', { name: 'Team references', exact: true })
   await teamRoot.click()
   await page.getByRole('heading', { name: 'Team references', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Team handbook.md Team references', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Team handbook.md', exact: true }).waitFor()
   expect(await page.getByRole('button', { name: 'Upload files', exact: true }).count()).toBe(0)
   expect(await page.getByRole('button', { name: 'More actions · Team handbook.md', exact: true }).count()).toBe(0)
   const teamRootNode = await teamRoot.elementHandle()
-  const sharedRow = page.getByRole('button', { name: 'Team handbook.md Team references', exact: true })
+  const sharedRow = page.getByRole('button', { name: 'Team handbook.md', exact: true })
   const sharedRowNode = await sharedRow.elementHandle()
   for (const scene of [{ theme: 'light', width: 1440 }, { theme: 'dark', width: 600 }] as const) {
     await page.emulateMedia({ colorScheme: scene.theme })
@@ -660,9 +678,9 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   expect(await page.getByRole('button', { name: 'New: Team references', exact: true }).count()).toBe(0)
   await search.fill('')
   await teamRoot.click()
-  await page.getByRole('button', { name: 'Team handbook.md Team references', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Team handbook.md', exact: true }).waitFor()
   await mineTab.click()
-  await page.getByRole('button', { name: 'Templates Project files', exact: true }).waitFor()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Templates', exact: true }).waitFor()
   await page.setViewportSize({ width:1440,height:900 })
   await page.getByRole('button',{ name:'New shared space',exact:true }).click()
   const createTeam=page.getByRole('dialog',{ name:'New shared space',exact:true })
@@ -702,10 +720,11 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
     expect(folderWrites.at(-1)).toEqual(folderWrites.at(-2))
     expect(await heading.evaluate((node, previous) => node === previous, headingNode)).toBe(true)
     expect(await folderTrigger.evaluate(node => node === document.activeElement)).toBe(true)
-    const child = page.getByRole('button', { name: `Shared folder ${scene.width} Shared design library`, exact: true })
+    const child = page.getByRole('list', { name: 'Files', exact: true })
+      .getByRole('button', { name: `Shared folder ${scene.width}`, exact: true })
     await child.waitFor()
     const childRow = child.locator('xpath=..')
-    expect(await childRow.locator('[data-empty]').isVisible()).toBe(scene.width === 1440)
+    expect(await childRow.locator('[data-empty]').count()).toBe(0)
     expect(await childRow.evaluate(node => getComputedStyle(node).gridTemplateRows.split(' ').length)).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: join(screenshots, `library-shared-create-${scene.theme}-${scene.width}.png`) })
@@ -768,7 +787,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
     await page.emulateMedia({ colorScheme: scene.theme })
     await page.setViewportSize({ width: scene.width, height: 900 })
     await ownedRoot.click()
-    const directoryFolder = page.getByRole('button', { name: 'Shared folder 1440 Shared design library', exact: true })
+    const directoryFolder = page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Shared folder 1440', exact: true })
     await directoryFolder.waitFor()
     const recentGate = Promise.withResolvers<undefined>()
     onTestFinished(() => { recentGate.resolve(undefined) })

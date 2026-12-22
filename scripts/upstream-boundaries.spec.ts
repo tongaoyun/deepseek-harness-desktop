@@ -98,7 +98,7 @@ it('preserves patch context whitespace while rejecting whitespace in authored so
   expect(patch).toContain('\n \n')
   mkdirSync(join(root, 'scripts/upstream-patches'), { recursive: true })
   writeFileSync(join(root, 'scripts/upstream-patches/generic.patch'), patch)
-  writeFileSync(join(root, '.gitattributes'), readFileSync(new URL('../.gitattributes', import.meta.url)))
+  writeFileSync(join(root, 'scripts/upstream-patches/.gitattributes'), readFileSync(new URL('./upstream-patches/.gitattributes', import.meta.url)))
   git('add', '.')
   expect(() => git('diff', '--cached', '--check')).not.toThrow()
   writeFileSync(source, 'export const version = 2 \n\nexport const other = true\n')

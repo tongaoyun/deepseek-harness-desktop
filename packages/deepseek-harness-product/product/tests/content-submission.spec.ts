@@ -46,7 +46,8 @@ it('validates native content, uploads one resource and keeps employee credential
     initialSession: { authenticated: true, employeeId: 'alice' }, fetch: async (url, init) => {
       const path = new URL(url instanceof Request ? url.url : url).pathname
       if (path.startsWith('/api/v1/company-content/')) {
-        requests.push({ path, body: init?.body ? JSON.parse(typeof init.body === 'string' ? init.body : '') : null, authorization: new Headers(init?.headers).get('authorization') })
+        const text = typeof init?.body === 'string' ? init.body : 'null'
+        requests.push({ path, body: JSON.parse(text), authorization: new Headers(init?.headers).get('authorization') })
         return Response.json({ success: true, data: path.endsWith('submission-status') ? null : { status: 'SUBMITTED', reviewNote: '' } })
       }
       return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })

@@ -43,7 +43,6 @@ export { REGION_BEGIN, REGION_END }
  * errors, so the partition can never silently drift from the service API.
  */
 export const SERVICE_PAGE: Record<string, string> = {
-  companyContent: 'session.md',
   headlessStartup: 'boot.md',
   translator: 'translation.md',
   cotTranslation: 'translation.md',
@@ -91,6 +90,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   cuaAccess: 'computer-use.md',
   cuaPrograms: 'computer-use.md',
   cuaCompanionLauncher: 'computer-use.md',
+  appCastOverlays: 'computer-use.md',
   commands: 'commands.md',
   compaction: 'compaction.md',
   cordisInspect: 'extensions.md',
@@ -339,7 +339,6 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
   'agent/request': 'deprecated compatibility hook — packages/core/agent/README.md documents migration',
   'command/executed': 'client-face local command acknowledgment — packages/client/ui-commands/README.md owns the API',
   'connection/reset': 'client-face transport signal — packages/api/session-controller/README.md owns the API',
-  'deepseek-harness/sign-in': 'client-face employee authorization dialog signal — packages/extensions/ui-deepseek-harness-product/README.md owns the API',
   'locale/change': 'client-face locale switch signal — packages/client/locale/README.md owns the API',
   'slash/input-begin-command': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
   'slash/input-consume-token': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
@@ -432,6 +431,11 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ListBundlesOptions: 'boot.md',
   BrowserUseProviderName: 'browser-use.md',
   ComputerUseProviderName: 'computer-use.md',
+  AppCastOverlaySource: 'computer-use.md',
+  AppCastSurface: 'computer-use.md',
+  AppCastTarget: 'computer-use.md',
+  AppCastOverlay: 'computer-use.md',
+  AppCastMedia: 'computer-use.md',
   CuaApplicationId: 'computer-use.md',
   CuaApplicationGrant: 'computer-use.md',
   CuaPermissionProcess: 'computer-use.md',
@@ -1168,6 +1172,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ResolvedCredential: 'credentials.md',
   AskUserQuestionAnswer: 'user-questions.md',
   AskUserQuestionRequest: 'user-questions.md',
+  QuestionTimeoutEvent: 'user-questions.md',
+  QuestionTimeoutId: 'user-questions.md',
   TimedUserQuestionResult: 'user-questions.md',
   UserQuestionProvider: 'user-questions.md',
   WebFetchProvider: 'web.md',
@@ -1292,7 +1298,6 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
-  CompanyContentRoots: 'Company expert and team content paths are documented in packages/deepseek-harness-product/desktop/README.md',
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',

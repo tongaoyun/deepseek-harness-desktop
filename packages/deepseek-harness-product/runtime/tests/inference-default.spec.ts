@@ -2,15 +2,16 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
-import { boot, initProfile, loadOptionalPatches, readProfilePatches, reconcileProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
+import { boot, initProfile, loadOptionalPatches, loadOverlayPatches, readProfilePatches, reconcileProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import DefaultModel from '@deepseek-ai/dsh-agent-default-model'
 import Settings from '@deepseek-ai/dsh-settings'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentLayerInput } from '@deepseek-ai/dsh-launch-environment'
-import { inferenceProfile } from '../../desktop/src/inference-profile.ts'
+import { COMPANY_MODELS } from '../../product/src/protocol.ts'
 import { DeepSeekHarnessProductBridge } from '../../product/src/bridge.ts'
 import * as GatewayProvider from '@deepseek-ai/dsh-llm-pi-ai/provider'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -38,9 +39,11 @@ const nativeRows = [
     config: { providers: { personal: originalRoute } } },
 ]
 function company(models = ['deepseek-v4-flash', 'gpt-example'], endpoint = baseURL) {
-  const patches = inferenceProfile({ modelBaseURL: endpoint, models, modelApiKey: 'fixture-key' }, 'cordis:product-inference')
-  return patches.flatMap(row => row.insert ?? []).map(entry => entry.name === '@deepseek-ai/dsh-llm-pi-ai/provider'
-    ? { ...entry, name: 'cordis:gateway-provider' } : entry)
+  // The shipped patch reads the environment supplied by the desktop; only artifact imports are remapped.
+  vi.stubEnv(COMPANY_MODELS, JSON.stringify({ baseURL: endpoint, models }))
+  const names: Record<string, string> = { 'llm-pi-ai-product-gateway': 'cordis:gateway-provider', 'product-inference-default': 'cordis:product-inference' }
+  return loadOverlayPatches('test', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .flatMap(row => row.insert ?? []).filter(entry => names[entry.id] !== undefined).map(entry => ({ ...entry, name: names[entry.id]! }))
 }
 
 async function fixture(initial = { provider: 'test', model: 'original' }, environment: Record<string, string> = { DSH_PRODUCT_MODEL_API_KEY: 'company-model-key' }, fallbacks: readonly LaunchEnvironmentLayerInput[] = []) {
@@ -345,11 +348,14 @@ it('migrates a saved retired company model to the first configured gateway model
 })
 
 it('removes a company generic route while retaining personal routes and the saved default', async () => {
-  const { ctx, configure } = await fixture()
-  await ctx.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
+  const { ctx: first, configure, start } = await fixture()
+  await first.agentDefaultModel.saveSelection({ provider: 'personal', model: 'personal-model', reasoningEffort: ReasoningEffortId('high') })
   await configure(company())
-  await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).toContain('product-gateway')
-  await configure(company(['deepseek-v4-flash']))
+  await expect.poll(() => first.llm.listProviders().map(row => row.id)).toContain('product-gateway')
+  await first.fiber.dispose()
+  // The desktop fixes the company catalog for one launch.
+  company(['deepseek-v4-flash'])
+  const ctx = await start()
   await expect.poll(() => ctx.llm.listProviders().map(row => row.id)).not.toContain('product-gateway')
   expect(await ctx.llm.resolveModelInfo('personal', 'personal-model')).toMatchObject({ id: 'personal-model' })
   expect(ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'personal', model: 'personal-model', reasoningEffort: 'high' })

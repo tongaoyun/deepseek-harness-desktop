@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { canMention, createMentionDirectory } from './catalog-search.ts'
 import { preload, type ExpertClientState } from './client-state.ts'
 import { TEAM_REFERENCE_SOURCE, teamReference } from './team-reference.ts'
@@ -8,6 +9,7 @@ import { type Context as CordisClientContext } from '@deepseek-ai/cordis'
 import { type InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { EXPERT_DIVISION_ORDER, localizedExpertName } from '../names.ts'
 import { PLUGIN_ID, buildExpertMentionLexicon, inputTriggerSourceName, inputTriggerSourceId, buildExpertReference, expertMentionFromReference } from './expert-mentions.ts'
+import { ExpertError } from '../expert-error.ts'
 
 /** Register the stable reference owner and localized menu sources for this plugin. */
 export function registerInputSources(ctx: CordisClientContext, cache: ExpertClientState, getActive: () => 'zh' | 'en',
@@ -25,7 +27,7 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
       clipboardText: slug => expertMentionFromReference(slug, getActive(), cache.catalog.getSnapshot().experts),
       serialize: async slug => {
         const current = await cache.catalog.refresh()
-        if (!current.experts.some(expert => expert.slug === slug && canMention(expert)) || !current.enabled.has(slug)) throw new Error(t('custom.unavailable'))
+        if (!current.experts.some(expert => expert.slug === slug && canMention(expert)) || !current.enabled.has(slug)) throw new ExpertError(t('custom.unavailable'), 'EXPERT_DISABLED')
         return expertMentionFromReference(slug, getActive(), current.experts)
       },
     },
@@ -60,7 +62,7 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
             const [snapshot, catalog] = await Promise.all([cache.teams.refresh(), cache.catalog.refresh()])
             const team = snapshot.teams.find(team => team.id === id)
             if (!team || !snapshot.enabledTeams.includes(id) || teamIssue(team, catalog.experts, [...catalog.enabled])) {
-              throw new Error(teamText(active, '团队已停用或成员失效，请修复后再发送。'))
+              throw new ExpertError(teamText(active, '团队已停用或成员失效，请修复后再发送。'), 'EXPERT_DISABLED')
             }
             return teamText(active, '@专家团：{0}\u00a0', [team.name])
           },

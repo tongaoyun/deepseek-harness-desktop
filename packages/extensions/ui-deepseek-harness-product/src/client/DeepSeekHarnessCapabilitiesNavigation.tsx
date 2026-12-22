@@ -1,45 +1,19 @@
 import type { ReactNode } from 'react'
-import {
-  IconAgentPresetOutlineRegular,
-  IconDatabaseOutlineRegular,
-  IconSparkleRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconAgentPresetOutlineRegular, IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { NS } from '../locales.ts'
-import css from '../DeepSeekHarnessProduct.module.css'
-import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 export const CAPABILITY_PANELS = [
   { id: 'deepseek-harness-library' as MainPanelId, labelKey: 'library', icon: IconDatabaseOutlineRegular },
 ] as const
 
-type CapabilityPanel = typeof CAPABILITY_PANELS[number]
-
 export const EXTENSION_PANELS = [
   { id: 'deepseek-harness-experts' as MainPanelId, labelKey: 'expertKits', icon: IconAgentPresetOutlineRegular },
 ] as const
 
-/** Label the extension panels without adding an interactive navigation layer. */
-export function CapabilitiesHeading({ wide, t }:
-PropsRuntime<'sidebar.panelheading'> & PropsLocale<typeof NS>): ReactNode {
-  return <><CompanyContentSubmission t={t} />{wide && <div className={css.capabilitiesHeading}>
-    <IconSparkleRegular size={16} />
-    <span>{t('capabilities')}</span>
-  </div>}</>
-}
-
-/** Keep child labels aligned when wide and expose their own icon in the collapsed rail. */
-function CapabilityChildIcon({ size, wide, icon: Icon }:
-PropsRuntime<'sidebar.panellist'> & { readonly icon: CapabilityPanel['icon'] }): ReactNode {
-  return <span className={css.capabilityChildIcon}>
-    {!wide && <Icon size={size} />}
-  </span>
-}
-
 /** Bind one capability icon to the official sidebar panel-icon contract. */
-export function createCapabilityChildIcon(icon: CapabilityPanel['icon']) {
-  return function BoundCapabilityChildIcon(props: PropsRuntime<'sidebar.panellist'>): ReactNode {
-    return <CapabilityChildIcon {...props} icon={icon} />
+export function panelIcon(Icon: typeof IconDatabaseOutlineRegular) {
+  return function PanelIcon({ size }: PropsRuntime<'sidebar.panellist'>): ReactNode {
+    return <Icon size={size} />
   }
 }

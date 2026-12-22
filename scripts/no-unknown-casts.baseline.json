@@ -870,26 +870,6 @@
   "packages/credentials/credentials-local/tests/watcher.spec.ts": {
     "6dfe702b6cb8848eeb1d56c5af6ff723d84841aaa1d96790295db4ed70616c65": 1
   },
-  "packages/deepseek-harness-product/experts/src/custom-experts.test.ts": {
-    "4ec86027febf1f06ad42c7759a1145c0e4163c72ba77a5e6047d70c43c6e48a7": 1
-  },
-  "packages/deepseek-harness-product/experts/src/index.test.ts": {
-    "31659836e0b2b09dc0577b7974f7a1e809cc886cd3af62a089f0358d6933043b": 1,
-    "328dc85dbee5a76e873c5af08f3e5a619faaba3a05f395ad7c2047fffeb854f0": 1,
-    "4ab4e8d448c31d611730fa18c0aa824ae5a4a71fb641a34fd4d3675881abaabe": 1,
-    "8d9a28592219a5a70b213a7b7cfc9875d09f9d3fcb55a8f95ebe1e21b8dc0ea5": 1,
-    "9ff85b5070cd26dc0e822ff6c925a928517281c2d9b074141071cc7bc036c469": 1,
-    "da42f6c204aecbd12346284fc9afca45fc59abd5fd0c52859f0826c06ac45786": 1,
-    "f19a96d380180ca240aebce304b21d89add1fb34743d64d013cd70b820ad7504": 1
-  },
-  "packages/deepseek-harness-product/experts/src/team-tool-host.test.ts": {
-    "04767bbf2d53f16eb55e2e4c33e38514a3f043888b85e9c39c9b2ea0f85f53f3": 1,
-    "5b288722afbfcaaf959c31346a1f3ab70df0300720e0fc890fbf2479a084d1a8": 1,
-    "818be3a27a86b06d16197ea8b91ade162058a709a2d7cd3162a789cdec35b777": 1
-  },
-  "packages/deepseek-harness-product/experts/src/teams.test.ts": {
-    "ac3a6c2bec4be0657823b6adf699a6e56e05fbc68a3250d3d98f05df1c81e101": 1
-  },
   "packages/deliverables/tool-present/tests/present.spec.ts": {
     "64ab5463fdb068e88a33f022baff473b7a0da77854c4ecf8e26412763d6dccf6": 1
   },

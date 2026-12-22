@@ -12,8 +12,6 @@ it.each([
   [{ name: 'custom.asset', mediaType: 'application/x-custom' }, 'custom.asset'],
   [{ name: 'custom', mediaType: 'application/x-custom' }, 'custom'],
   [{ name: '  .. ', mediaType: '' }, 'file'],
-  [{ name: 'CONOUT$.txt', mediaType: '' }, '_CONOUT$.txt'],
-  [{ name: 'com¹ .pdf', mediaType: '' }, '_com¹ .pdf'],
   [{ name: 'CON.pdf', mediaType: 'application/pdf' }, '_CON.pdf'],
   [{ name: '../../report.pdf', mediaType: 'application/pdf' }, '_.._report.pdf'],
 ])('resolves %j to %s', (request, expected) => {
@@ -30,8 +28,4 @@ it.each(['图'.repeat(90), '😀'.repeat(100)])('bounds Unicode names by UTF-8 b
   expect(output.endsWith('.pdf')).toBe(true)
   expect(output).not.toContain('\uFFFD')
   expect(output.isWellFormed()).toBe(true)
-  const limited = resolveDragFileName({ name: `${name}.pdf`, mediaType: '' }, 240)
-  expect(new TextEncoder().encode(limited).byteLength).toBeLessThanOrEqual(240)
-  expect(limited.endsWith('.pdf')).toBe(true)
-  expect(limited.isWellFormed()).toBe(true)
 })

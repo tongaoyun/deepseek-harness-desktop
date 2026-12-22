@@ -1,7 +1,26 @@
+# Company runtime over the official Desktop profile. The desktop supplies DSH_PRODUCT_MODELS without credentials.
 - id: credentials
+  disabled: true
+- id: llm-deepseek-account
   disabled: true
 - insert:
     - id: product-credentials
       name: './lib/credentials.js'
     - id: product-runtime
       name: './lib/index.js'
+    - id: llm-pi-ai-product-gateway
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      disabled: !!js 'JSON.parse(process.env.DSH_PRODUCT_MODELS ?? ''{"models":[]}'').models.every(id => id.startsWith(''deepseek-''))'
+      config:
+        provider: product-gateway
+        displayName: Enterprise models
+        api: openai-completions
+        apiKeyEnv: DSH_PRODUCT_MODEL_API_KEY
+        baseURL: !!js 'JSON.parse(process.env.DSH_PRODUCT_MODELS ?? ''{"models":[]}'').baseURL'
+        models: !!js 'JSON.parse(process.env.DSH_PRODUCT_MODELS ?? ''{"models":[]}'').models.filter(id => !id.startsWith(''deepseek-'')).map(id => ({ id, name: id }))'
+    - id: product-inference-default
+      name: './lib/inference-default.js'
+      disabled: !!js 'process.env.DSH_PRODUCT_MODELS === undefined'
+      config:
+        baseURL: !!js 'JSON.parse(process.env.DSH_PRODUCT_MODELS ?? ''{"models":[]}'').baseURL'
+        models: !!js 'JSON.parse(process.env.DSH_PRODUCT_MODELS ?? ''{"models":[]}'').models'

@@ -1,9 +1,11 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** AgentSpec package import and export over native Remote. */
 import { agentSpecManifest, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { validateContentFiles } from '@deepseek-harness/product/company-content'
 import { readContentTree } from '@deepseek-harness/product/content-files'
 import { customExpertInputSchema, type CustomExpertInput } from './expert-contract.ts'
 import { expertDescriptionSummary } from './package-manifest.ts'
+import { ExpertError } from './expert-error.ts'
 
 /** Product package access, including complete reference and template files. */
 export interface ExpertPackageSource {
@@ -31,9 +33,9 @@ export function expertPackageFields(files: Readonly<Record<string, string>>, pre
  */
 export function importExpertPackage(files: Record<string, string>): CustomExpertInput {
   const entries = Object.keys(files).filter(path => /^experts\/[^/]+\/manifest\.json$/u.test(path))
-  if (entries.length !== 1) throw new Error('请选择一个完整的 AgentSpec 包')
+  if (entries.length !== 1) throw new ExpertError('请选择一个完整的 AgentSpec 包', 'EXPERT_INVALID_INPUT')
   const prefix = entries[0].slice(0, -'manifest.json'.length)
-  if (Object.keys(files).some(path => !path.startsWith(prefix))) throw new Error('一次只能导入一个专家包')
+  if (Object.keys(files).some(path => !path.startsWith(prefix))) throw new ExpertError('一次只能导入一个专家包', 'EXPERT_INVALID_INPUT')
   const validated = validateContentFiles(files)
   const fields = expertPackageFields(validated, prefix)
   const manifest = agentSpecManifest(fields.manifest)
@@ -49,7 +51,7 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
  * @returns Validated base64-encoded package files.
  */
 export async function readExpertPackage(root: string, slug: string, signal?: AbortSignal, expectedSha256?: string): Promise<Record<string, string>> {
-  if (!agentSpecSlugSchema.safeParse(slug).success) throw new Error('专家标识无效')
+  if (!agentSpecSlugSchema.safeParse(slug).success) throw new ExpertError('专家标识无效', 'EXPERT_INVALID_INPUT')
   const { files } = await readContentTree(root, {}, signal)
   return validateContentFiles(Object.fromEntries(Object.entries(files).map(([path, value]) => [`experts/${slug}/${path}`, value])), expectedSha256)
 }

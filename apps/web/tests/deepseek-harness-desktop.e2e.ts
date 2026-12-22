@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { _electron, type ElectronApplication } from 'playwright'
+import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
 import { watchConsole } from './scaffold.ts'
@@ -37,7 +37,16 @@ async function fixtureRequestBody(request: IncomingMessage): Promise<Record<stri
 }
 
 interface DesktopSmokeBridge {
-  extensions: { invoke(namespace: string, method: string, payload?: object): Promise<unknown> }
+  invoke(method: string, payload?: object): Promise<unknown>
+}
+
+/** The product sign-in window closes once the official shell opens the application window. */
+async function applicationWindow(app: ElectronApplication): Promise<Page> {
+  const find = () => app.windows().find(window => window.url() === 'dsh-app://app/')
+  await expect.poll(() => find() !== undefined, { timeout: 60_000 }).toBe(true)
+  const page = find()
+  if (page === undefined) throw new Error('Desktop application window closed during startup')
+  return page
 }
 
 const desktopCarriers: { mode: 'official' | 'product'; installed?: string; surface?: 'support' }[] = [
@@ -246,6 +255,15 @@ for (const { mode, installed, surface } of desktopCarriers) {
         })
         if (modules !== undefined) console.error('Desktop Host module identities:', modules)
       })
+      const valueForMode = () => {
+        if (mode === 'official') return {
+          DEEPSEEK_API_KEY: 'fixture-model-key', DEEPSEEK_BASE_URL: model.baseURL + '/v1',
+        }
+        return {
+          DEEPSEEK_HARNESS_SERVER_URL: origin,
+          ...installed === undefined ? { DSH_DESKTOP_EXTENSION: '@deepseek-harness/product-desktop' } : {},
+        }
+      }
       const launchOptions = { executablePath: electronExecutable,
         // A disposable profile must not wait for interactive access to a runner's login keychain.
         args: [`--user-data-dir=${userData}`, ...process.platform === 'darwin' ? ['--use-mock-keychain'] : [],
@@ -255,12 +273,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
           DSH_DESKTOP_OPEN_DEVTOOLS: '0',
           ...installed === undefined ? { DSH_DESKTOP_DSH_DIR: project,
             DSH_DESKTOP_PRIMARY_RUNTIME_DIR: developmentRuntimeDirectory({}, process.platform, process.arch) } : {},
-          ...mode === 'official' ? {
-            DEEPSEEK_API_KEY: 'fixture-model-key', DEEPSEEK_BASE_URL: model.baseURL + '/v1',
-          } : {
-            DEEPSEEK_HARNESS_SERVER_URL: origin,
-            ...installed === undefined ? { DSH_DESKTOP_EXTENSION: pathToFileURL(join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/lib/index.js')).href } : {},
-          },
+          ...valueForMode(),
         }, timeout: 60_000 }
       app = await _electron.launch(launchOptions)
       if (nativeUpdate !== undefined) {
@@ -328,7 +341,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
       onTestFinished(({ task }) => {
         if (task.result?.state === 'fail') console.error('Desktop process diagnostics:', diagnostics.join(''))
       })
-      let page = await app.firstWindow()
+      let page = await applicationWindow(app)
       let tripwire = watchConsole(page)
       onTestFinished(async ({ task }) => {
         if (task.result?.state !== 'fail') return
@@ -340,7 +353,6 @@ for (const { mode, installed, surface } of desktopCarriers) {
         await page.screenshot({ path: join(screenshots, `electron-${carrier}-${mode}-failure.png`), timeout: 5000 })
         console.error('Desktop workflow failure:', await page.locator('body').innerText(), tripwire, startupWarnings)
       })
-      await page.waitForURL('dsh-app://app/', { timeout: 60_000 })
       await expect.poll(() => readFile(hostDiagnostic, 'utf8').catch((error: unknown) => {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
         throw error
@@ -361,8 +373,8 @@ for (const { mode, installed, surface } of desktopCarriers) {
       await composer.waitFor({ timeout: 60_000 })
       const invoke = async (method: string, payload?: object) => {
         const response = await page.evaluate(({ method, payload }) => {
-          const bridge = Reflect.get(globalThis, 'dshDesktop') as DesktopSmokeBridge
-          return bridge.extensions.invoke('product', method, payload)
+          const bridge = Reflect.get(globalThis, 'deepseekHarnessProduct') as DesktopSmokeBridge
+          return bridge.invoke(method, payload)
         }, { method, payload }) as { ok: boolean; result?: unknown; failure?: { message: string } }
         if (response.ok) return response.result
         throw Object.assign(new Error(response.failure?.message ?? 'Invalid desktop reply'), response.failure)
@@ -508,9 +520,8 @@ for (const { mode, installed, surface } of desktopCarriers) {
         await closeElectronAcceptance(closing)
         app = await _electron.launch(launchOptions)
         await observeShutdown(app)
-        page = await app.firstWindow()
+        page = await applicationWindow(app)
         tripwire = watchConsole(page)
-        await page.waitForURL('dsh-app://app/', { timeout: 60_000 })
         composer = page.locator('[data-composer-input][contenteditable="true"]').last()
         await composer.waitFor({ timeout: 60_000 })
         expect(authorizationBegins).toBe(1)

@@ -34,11 +34,18 @@ export async function writeUpdateArchive(source, destination, replacements) {
     } else {
       const bytes = pending.get(path)
       pending.delete(path)
-      const mode = unpacked ? statSync(join(source + '.unpacked', path)).mode : node.executable ? 0o755 : 0o644
+      const modeForUnpacked = () => {
+        if (unpacked) return statSync(join(source + '.unpacked', path)).mode
+        if (node.executable) return 0o755
+        return 0o644
+      }
+      const mode = modeForUnpacked()
       streams.push({ path, type: 'file', unpacked, stat: { mode, size: bytes?.length ?? node.size },
-        streamGenerator: () => bytes !== undefined ? Readable.from([bytes])
-          : unpacked ? createReadStream(join(source + '.unpacked', path))
-            : Readable.from([asar.extractFile(source, path)]) })
+        streamGenerator: () => {
+          if (bytes !== undefined) return Readable.from([bytes])
+          if (unpacked) return createReadStream(join(source + '.unpacked', path))
+          return Readable.from([asar.extractFile(source, path)])
+        } })
     }
   }
   add('', asar.getRawHeader(source).header)

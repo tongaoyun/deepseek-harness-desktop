@@ -73,13 +73,11 @@ export function readBundlePatches(binName: string, context: ProfileContext, init
  * @throws When a present patch file or any overlay file is missing, unreadable, or not a patch list.
  */
 export function readProfilePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
-  const overlays = context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path))
   const patches = structuredClone([
     ...readBundlePatches(binName, context, initialProfile),
-    ...overlays.filter(patch => patch.defaults === true),
     ...(initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? []),
     ...(loadOptionalPatches(binName, join(context.home, PROFILE_PATCH_FILENAME)) ?? []),
-    ...overlays.filter(patch => patch.defaults !== true),
+    ...context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path)),
   ])
   const telemetryPatch = resolveTelemetryPatch(context.telemetryDisabledEnv,
     composeEntries([patches]).some(row => row.id === TELEMETRY_ROW_ID))

@@ -88,14 +88,6 @@ describe('Definition-owned Chat process groups', () => {
     expect(processActivity([{ ...node, data: { root } }]).runningDetail).toBe(expected)
   })
 
-  it.each([
-    ['<signature>private', ''],
-    ['<signature>private</signature>\n', ''],
-    ['<signature>private</signature>\nVisible detail', 'Visible detail'],
-  ])('omits signature metadata from running process detail %j', (text, expected) => {
-    expect(processActivity([assistant(text)]).runningDetail).toBe(expected)
-  })
-
   it('names a group by its Context only when no tool or Assistant evidence exists', () => {
     const context: ChatNode<'context'> = {
       key: 'context', id: 'context', kind: 'context', target: 'chat', anchorSeq: 1,

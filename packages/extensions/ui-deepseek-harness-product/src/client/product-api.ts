@@ -1,7 +1,7 @@
-/** Product protocol adapter over the desktop's namespace-only transport. */
+/** Product protocol adapter over the product desktop's preload transport. */
 import type { ProductSession } from '@deepseek-harness/product/protocol'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { isProductFailure, ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, isProductFailure, ProductError } from '@deepseek-harness/product/errors'
 
 /** Credential-free product transport available to renderer consumers. */
 export interface ProductApi {
@@ -11,9 +11,9 @@ export interface ProductApi {
   subscribe(listener: (event: { readonly type: string; readonly payload?: unknown }) => void): () => void
 }
 interface Transport {
-  invoke(namespace: string, method: string, payload?: unknown, requestId?: string, timeoutMs?: number): Promise<unknown>
-  cancel(namespace: string, requestId: string): void
-  subscribe(namespace: string, listener: (event: unknown) => void): () => void
+  invoke(method: string, payload?: unknown, requestId?: string, timeoutMs?: number): Promise<unknown>
+  cancel(requestId: string): void
+  subscribe(listener: (event: unknown) => void): () => void
 }
 
 /** Invoke one product operation with one cancellation path shared by all views.
@@ -30,8 +30,8 @@ export async function invokeProduct(api: ProductApi, method: string, payload: un
   const requestId = randomUUID()
   const cancelled = Promise.withResolvers<never>()
   const cancel = (): void => {
-    cancelled.reject(signal.reason instanceof Error ? signal.reason : new Error('Product request cancelled', { cause: signal.reason }))
-    try { api.cancel(requestId) } catch { /* The request is already being torn down. */ }
+    cancelled.reject(signal.reason instanceof Error ? signal.reason : new ProductInternalError('Product request cancelled', 'PRODUCT_CANCELLED', { cause: signal.reason }))
+    try { api.cancel(requestId) } catch (_error) { /* The bridge may be closing; the caller still sees the cancellation. */ }
   }
   signal.addEventListener('abort', cancel, { once: true })
   try {
@@ -42,9 +42,9 @@ export async function invokeProduct(api: ProductApi, method: string, payload: un
 }
 
 function parseEmployeeSession(value: unknown): ProductSession {
-  if (typeof value !== 'object' || value === null || !('authenticated' in value) || typeof value.authenticated !== 'boolean') throw new Error('Invalid employee session response')
-  if ('employeeId' in value && value.employeeId !== undefined && typeof value.employeeId !== 'string') throw new Error('Invalid employee identity')
-  if ('displayName' in value && value.displayName !== undefined && typeof value.displayName !== 'string') throw new Error('Invalid employee display name')
+  if (typeof value !== 'object' || value === null || !('authenticated' in value) || typeof value.authenticated !== 'boolean') throw new ProductInternalError('Invalid employee session response', 'PRODUCT_INVALID_RESPONSE')
+  if ('employeeId' in value && value.employeeId !== undefined && typeof value.employeeId !== 'string') throw new ProductInternalError('Invalid employee identity', 'PRODUCT_INVALID_RESPONSE')
+  if ('displayName' in value && value.displayName !== undefined && typeof value.displayName !== 'string') throw new ProductInternalError('Invalid employee display name', 'PRODUCT_INVALID_RESPONSE')
   return { authenticated: value.authenticated,
     ...'employeeId' in value && typeof value.employeeId === 'string' ? { employeeId: value.employeeId } : {},
     ...'displayName' in value && typeof value.displayName === 'string' ? { displayName: value.displayName } : {} }
@@ -78,36 +78,36 @@ export function observeEmployeeSession(
     catch { return }
     accept(session, false)
   })
-  if (!api) failed?.(new Error('Product transport unavailable'))
+  if (!api) failed?.(new ProductInternalError('Product transport unavailable', 'PRODUCT_UNAVAILABLE'))
   else void api.getSession().then((session) => {
     if (previous === undefined) accept(session, true)
-  }, (error) => { if (live && previous === undefined) failed?.(error) })
+  }, (error: unknown) => { if (live && previous === undefined) failed?.(error) })
   return () => { live = false; unsubscribe?.() }
 }
 
-/** Bind product methods to the desktop namespace transport.
- * @returns Product adapter, or undefined outside an extended desktop.
+/** Bind product methods to the desktop transport.
+ * @returns Product adapter, or undefined outside the product desktop.
  */
 export function productApi(): ProductApi | undefined {
-  const transport = (globalThis as { dshDesktop?: { extensions?: Transport } }).dshDesktop?.extensions
+  const transport = (globalThis as { deepseekHarnessProduct?: Transport }).deepseekHarnessProduct
   if (transport === undefined) return undefined
   const invoke: ProductApi['invoke'] = async (method, payload, requestId, timeoutMs) => {
-    const response = await transport.invoke('product', method, payload, requestId, ...timeoutMs === undefined ? [] : [timeoutMs])
-    if (typeof response !== 'object' || response === null || !('ok' in response)) throw new Error('Invalid product transport response')
+    const response = await transport.invoke(method, payload, requestId, ...timeoutMs === undefined ? [] : [timeoutMs])
+    if (typeof response !== 'object' || response === null || !('ok' in response)) throw new ProductInternalError('Invalid product transport response', 'PRODUCT_INVALID_RESPONSE')
     if (response.ok === true && 'result' in response) return response.result
     if (response.ok === false && 'failure' in response && isProductFailure(response.failure)) {
       const failure = response.failure
       throw new ProductError(failure.code, failure.message, failure.retryable, failure.resources)
     }
-    throw new Error('Invalid product transport response')
+    throw new ProductInternalError('Invalid product transport response', 'PRODUCT_INVALID_RESPONSE')
   }
   return {
     invoke,
-    cancel: (requestId) => { transport.cancel('product', requestId) },
+    cancel: (requestId) => { transport.cancel(requestId) },
     async getSession() {
       return parseEmployeeSession(await invoke('auth.getSession'))
     },
-    subscribe: listener => transport.subscribe('product', (event) => {
+    subscribe: listener => transport.subscribe((event) => {
       if (typeof event === 'object' && event !== null && 'type' in event && typeof event.type === 'string') listener({ type: event.type,
         ...'payload' in event ? { payload: event.payload } : {} })
     }),

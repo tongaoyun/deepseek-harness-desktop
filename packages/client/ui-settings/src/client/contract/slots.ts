@@ -163,9 +163,9 @@ export interface SettingsHeaderOwnerProps {
 }
 
 /**
- * Owner share of a settings section entry. The host owns visibility
+ * Owner share of a settings section entry. The shell owns modal visibility
  * and navigation; a section's data arrives through its own inject faces and
- * stores. `close` is the one host affordance a section receives, for flows
+ * stores. `close` is the one shell affordance a section receives, for flows
  * that leave settings altogether (starting a session from a section) — the
  * onboarding coordinator's `openSection`/`complete` precedent, inverted.
  */

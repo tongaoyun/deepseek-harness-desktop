@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_MESSAGE_LENGTH, isFeedbackImage, type ProductSession } from '@deepseek-harness/product/protocol'
-import { ProductError, productFailure } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import type { DeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
 
@@ -128,7 +128,7 @@ export class DesktopSupport {
 
   /** Cancel and await reports and feedback before desktop shutdown. */
   async close(): Promise<void> {
-    this.lifecycle.abort(new Error('Desktop support closed'))
+    this.lifecycle.abort(new ProductInternalError('Desktop support closed', 'PRODUCT_CLOSED'))
     await Promise.allSettled([...this.operations])
   }
 }

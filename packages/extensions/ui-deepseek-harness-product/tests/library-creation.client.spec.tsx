@@ -44,15 +44,15 @@ it.each([
     }
     throw new Error(`Unexpected library method: ${method}`)
   })
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, input: Parameters<typeof read>[1]) =>
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, input: Parameters<typeof read>[1]) =>
       ({ ok: true, result: await read(method, input) }),
     cancel: vi.fn(), subscribe: () => () => {},
-  } })
+  })
   render(<LibraryHome t={t} renderFactorySlot={() => null} />)
   const navigation = screen.getByRole('navigation', { name: zh.libraryNavigation })
   fireEvent.click(await within(navigation).findByRole('button', { name: team.name }))
-  const folderRow = await screen.findByRole('button', { name: `${folder.name}${team.name}` })
+  const folderRow = await screen.findByRole('button', { name: folder.name })
   if (parentId) {
     fireEvent.click(folderRow)
     await screen.findByText(zh.libraryEmpty)
@@ -82,6 +82,6 @@ it.each([
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(writes()).toHaveLength(2)
   expect(writes()[1]).toEqual(writes()[0])
-  expect(await screen.findByRole('button', { name: `新建目录${destination.name}` })).toBeDefined()
+  expect(await screen.findByRole('button', { name: '新建目录' })).toBeDefined()
   expect(document.activeElement).toBe(newButton)
 })

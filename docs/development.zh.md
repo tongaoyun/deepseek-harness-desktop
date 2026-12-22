@@ -100,7 +100,6 @@ Host 与 Client 源码需要不同 compiler face 的包（例如 [`api/remotes`]
 pnpm run build:native-system
 pnpm exec tsx scripts/generate-typert.ts
 tsc -b <tsconfig.host.json references>
-pnpm --filter @deepseek-ai/dsh-typert-generator run build
 tsdown --env.DSH_BUILD_FACE host
 pnpm --filter @deepseek-ai/dsh-desktop run bundle
 tsc -b <tsconfig.client.json references>

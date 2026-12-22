@@ -20,7 +20,7 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
 // has no include, which vite-tsconfig-paths treats as match-all, so its paths
 // map applies to every test file. paths must win over package exports so built
 // lib/ never loads a second module-singleton copy.
-const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'], loose: true })
+const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'] })
 
 const windowsUnsupportedPackages = process.platform === 'win32'
   ? [
@@ -165,7 +165,6 @@ const pwshCoverageExclusions = spawnSync(resolvePwshPath(), ['-NoLogo', '-NoProf
 
 const testIncludes = [
   'packages/*/*/tests/**/*.spec.{ts,tsx}',
-  'packages/deepseek-harness-product/experts/{src,tests}/**/*.test.{ts,tsx}',
   // Vendor packages carry their own suites (conformance, goldens, decode
   // fixtures). They are deliberately outside the coverage gate: coverage
   // measures `packages/*/*/src`, so nothing here is instrumented or thresholded.

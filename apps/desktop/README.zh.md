@@ -15,6 +15,7 @@ Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用
 - [应用概览](#application-overview)
 - [终端命令](#terminal-command)
 - [关闭窗口与退出](#closing-the-window-and-quitting)
+- [关键技术决策](#key-technical-decisions)
 - [内置命令运行时](#bundled-command-runtime)
 - [安装归属](#installation-ownership)
 - [故障恢复与诊断](docs/diagnostics/README.zh.md)
@@ -24,6 +25,7 @@ Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用
 - [更新](#updates)
 - [底层开发覆盖项](#low-level-development-overrides)
 - [已知限制](#known-limitations)
+- [开发备注](#dev-note)
 
 <a id="application-overview"></a>
 
@@ -85,7 +87,7 @@ Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单
 
 <a id="key-technical-decisions"></a>
 
-## 技术概览
+## 关键技术决策
 
 设计师原稿位于 `resources/icon.png` 和 `resources/icon.svg`；平台适配保留鲸鱼与渐变，分别位于 `resources/icon-windows.*` 和 `resources/icon-macos.*`。将各平台 SVG 导出为透明的 1024×1024 PNG。electron-builder 为 Windows 应用、安装程序和卸载程序生成多尺寸 ICO（[Windows 图标要求](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)）。安装页面在两种主题下使用匹配的图案；卸载程序的欢迎和完成页共用 `installer/assets/uninstaller-sidebar.png`，准备阶段将其转换为 164×314 BMP。
 
@@ -242,7 +244,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 <a id="local-macos-dmg-without-release-signing"></a>
 <a id="local-official-bundles-from-a-loopback-registry"></a>
 
-打包按选定品牌配置构建产物，仅打包运行时依赖闭包；发布前需执行完整构建检查。构建与发布操作请使用独立指南。共享 Windows runner 存在已接受的凭据和设备隔离限制；签名或执行分支代码前必须阅读。
+构建与发布操作请使用独立指南。共享 Windows runner 存在已接受的凭据和设备隔离限制；签名或执行分支代码前必须阅读。
 
 - [Desktop 打包](packaging/README.zh.md)：本地与 Actions 构建、版本、部署配置、产物、日志和验收。
 - [Windows 签名与 runner 运维](windows-signing/README.zh.md)：机器部署、已接受的隔离风险、签名凭据、Token 失败与缓存维护。
@@ -294,6 +296,8 @@ macOS 在安装准备阶段等待产品主窗口退出全屏，再显示重启�
 <a id="local-desktop-settings"></a>
 
 ### 本地桌面设置
+
+[壳层配置决策](../../.agents/notes/implemented/architecture/2026-10-08-desktop-shell-configuration.zh.md)说明独立于 Host 的配置归属，以及评估现有设置迁移的标准。
 
 Electron 主进程在启动时读取一次 `app.getPath('userData')/desktop/settings.json`，独立于 Host 和 Cordis 配置。打包应用默认路径为 Windows 的 `%APPDATA%\@deepseek-ai\dsh-desktop\desktop\settings.json` 和 macOS 的 `~/Library/Application Support/@deepseek-ai/dsh-desktop/desktop/settings.json`。开发模式使用启动器打印的 `userData` 路径。`DSH_HOME` 不改变此文件的位置。
 
@@ -377,8 +381,6 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
 
 未打包的 Electron 进程使用应用目录下的 `.desktop-build/development/project` 作为开发项目。`DSH_DESKTOP_PNPM_ENTRY` 和 `DSH_DESKTOP_DSH_DIR` 是带应用路径默认值的可选覆盖项。每次未打包启动都必须设置 `DSH_DESKTOP_PRIMARY_RUNTIME_DIR`：开发启动器（`dev:desktop`、`start:desktop` 及工作区更新验证运行器）会把它设置为自己已准备目标的 primary-runtime 目录；缺少该变量的启动会以致命启动对话框失败。启动器必须设置它，因为壳无法从 `process.arch` 推导该目录：构建目标将 Windows 固定为 x64，而宿主可能是 arm64。打包应用会忽略这些变量，从 `process.resourcesPath` 解析签名资源，并使用受管 Desktop profile。
 
-已配置的应用扩展在 Host 启动前准备环境和有序 profile overlay。壳从打包资源中的 `desktop-extension.json` 或 `DSH_DESKTOP_EXTENSION` 加载扩展，转发可取消的命名空间请求，并在退出时关闭扩展。只有所属应用主框架获得扩展 preload API。每次渲染器启动都读取当前 Host 为其浏览器 Peer 提供的模块注入；Host 改变或不可用时拒绝本次启动。未配置扩展时，Desktop 使用官方 profile。安装包将装配清单中每个 `runtimePackages` 根包及其 workspace 依赖闭包纳入预备包集合。
-
 <a id="known-limitations"></a>
 
 ## 已知限制
@@ -403,3 +405,9 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
 私有 Platform 部署请求头由内嵌浏览器会话注入，仅用于配置来源的文档和 API 请求。Cookie 覆盖按名称合并。跨来源请求移除部署请求头；bootstrap 仅暴露 origin、token 和已解析的语言。
 
 账号提供者的 `embeddedPageDist` 配置为内嵌用量和充值页面 URL 添加 `dist` 查询参数。默认值为空；私有前端分支选择值应写在本地 profile patch 中。此配置不改变 API 地址或凭证传递方式。
+
+<a id="dev-note"></a>
+
+## 开发备注
+
+上线前 CDN 与容量决策见[桌面更新提案](../../.agents/notes/proposed/feature/2026-09-08-desktop-update-policy-and-installation.zh.md#cdn-and-capacity-qualification)。

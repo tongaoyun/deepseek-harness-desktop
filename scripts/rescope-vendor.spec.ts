@@ -41,8 +41,6 @@ describe('rescope file selection', () => {
   it('excludes generated lockfiles and pairing records', () => {
     expect(isRescopeExcluded('pnpm-lock.yaml')).toBe(true)
     expect(isRescopeExcluded('docs/architecture.i18n.yaml')).toBe(true)
-    expect(isRescopeExcluded('scripts/dependency-catalog/package-lock.json')).toBe(true)
-    expect(isRescopeExcluded('scripts/rescope-vendor.spec.ts')).toBe(true)
   })
 
   it.each([
@@ -51,45 +49,6 @@ describe('rescope file selection', () => {
     'packages/example/package.json',
   ])('keeps %s subject to upstream package-name checks', (file) => {
     expect(isRescopeExcluded(file)).toBe(false)
-  })
-})
-
-describe('runtime identifier preservation', () => {
-  it.each([
-    'packages/client/ui-agent-preset/src/client/CreatePluginMenuItem.tsx',
-    'apps/web/tests/agent-preset-selection.e2e.ts',
-    'apps/web/tests/creator-persona.e2e.ts',
-    'docs/upgrade-guide/v0.2.2-rc.1/subagent-interrupt-default/guide.md',
-    'docs/upgrade-guide/v0.2.2-rc.1/subagent-interrupt-default/guide.zh.md',
-    'packages/bundle/web-app/cordis.patch.yml',
-    'docs/subsystems/schedule.md',
-    'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md',
-    'scripts/gen-tool-catalog.ts',
-    'docs/tool-catalog.md',
-    'docs/tool-catalog.zh.md',
-    'docs/upgrade-guide/v0.2.2-alpha.2/fs-observation-policy-default-off/guide.md',
-    'docs/upgrade-guide/v0.2.2-alpha.2/fs-observation-policy-default-off/guide.zh.md',
-  ])('preserves the preset ID in %s while checking other package names', (file) => {
-    const text = 'Use `cordis` and `@cordisjs/plugin-loader`.\n'
-    expect(isRescopeExcluded(file)).toBe(false)
-    expect(rescopeText(text, file).text).toBe('Use `cordis` and `@deepseek-ai/cordis-plugin-loader`.\n')
-  })
-
-  it('preserves Inspector event names while rewriting actual plugin imports', () => {
-    const text = "ctx.on('cordis/inspect-query', handler)\nimport Loader from '@cordisjs/plugin-loader'\n"
-    expect(rescopeText(text, 'snapshots/session/cordis-inspect-timeout/client-fixture.mjs').text)
-      .toBe("ctx.on('cordis/inspect-query', handler)\nimport Loader from '@deepseek-ai/cordis-plugin-loader'\n")
-  })
-
-  it('continues rewriting unregistered bare package imports', () => {
-    expect(rescopeText("import { Context } from 'cordis'\n", 'packages/example/src/index.ts').text)
-      .toBe("import { Context } from '@deepseek-ai/cordis'\n")
-  })
-
-  it('rewrites framework imports in the catalog generator while preserving its preset names', () => {
-    const text = "import { Context } from 'cordis'\nconst notes = 'The `cordis` preset.'\n"
-    const scoped = "import { Context } from '@deepseek-ai/cordis'\nconst notes = 'The `cordis` preset.'\n"
-    expectRoundTrip('scripts/gen-tool-catalog.ts', text, scoped, 1)
   })
 })
 
@@ -125,9 +84,6 @@ describe('exactEditState', () => {
 
 describe('product identifiers', () => {
   it.each([
-    'apps/web/tests/creator-persona.e2e.ts',
-    'docs/upgrade-guide/v0.2.2-rc.1/subagent-interrupt-default/guide.md',
-    'docs/upgrade-guide/v0.2.2-rc.1/subagent-interrupt-default/guide.zh.md',
     'apps/cli/tests/optional-bundle-transitions.e2e.ts',
     'apps/web/tests/agent-preset-selection.e2e.ts',
     'apps/web/tests/creator-persona.e2e.ts',

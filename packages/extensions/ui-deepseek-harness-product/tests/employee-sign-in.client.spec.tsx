@@ -56,8 +56,8 @@ function fixture() {
     changeSession({ authenticated: true, employeeId: 'private-employee', displayName: '测试员工' })
     return session
   })
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, _payload?: unknown, requestId?: string, timeout?: number) => {
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, _payload?: unknown, requestId?: string, timeout?: number) => {
       try {
         if (method === 'auth.getSession') return { ok: true, result: await getSession() }
         if (method === 'auth.ensureDingTalk') {
@@ -68,11 +68,11 @@ function fixture() {
         return { ok: true, result: await resources(method) }
       } catch (error) { return { ok: false, failure: productFailure(error) } }
     },
-    cancel: (_namespace: string, requestId: string) => { cancel(requestId) },
-    subscribe: (_namespace: string, listener: (event: { type: string; payload?: unknown }) => void) => {
+    cancel: (requestId: string) => { cancel(requestId) },
+    subscribe: (listener: (event: { type: string; payload?: unknown }) => void) => {
       listeners.add(listener); return () => { listeners.delete(listener) }
     },
-  } })
+  })
   const ctx = new Context()
   contexts.push(ctx)
   const employeeSignIn = createEmployeeSignInActions(ctx)

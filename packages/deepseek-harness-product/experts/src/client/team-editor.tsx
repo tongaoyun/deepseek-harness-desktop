@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { localizedExpertName, localizedExpertDescription } from '../names.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
@@ -18,6 +19,7 @@ import { TeamDetails } from './team-ui.tsx';
 import { filterTeamMemberCandidates, type TeamMemberPickerStatus } from './team-member-picker.ts';
 
 const PICKER_ROW = 72
+const FIELD_ROWS = { name: 3, description: 2, goal: 3, constraints: 3, deliveryRequirements: 3 }
 
 /** 只挂载可见行与当前焦点项，按专家标识保留候选按钮；当前候选移除时将焦点交还搜索。 */
 function MemberPicker(props: {
@@ -304,8 +306,33 @@ export function TeamEditor(props: {
     </section>);
     const field = (label: string, key: 'name' | 'description' | 'goal' | 'constraints' | 'deliveryRequirements', max: number, multi = false) => (<label className="aag-custom-field">
       <span>{label}{key !== 'constraints' && <small>{tx("必填")}</small>}</span>
-      {multi ? (<TextArea aria-label={label} name={key} value={draft[key]} maxLength={max} onChange={(e) => patch({ [key]: e.target.value })} rows={key === 'description' ? 2 : 3} required={key !== 'constraints'}/>) : (<Input aria-label={label} name={key} value={draft[key]} maxLength={max} required={key !== 'constraints'} onChange={(e) => patch({ [key]: e.target.value })}/>)}
+      {multi ? (<TextArea aria-label={label} name={key} value={draft[key]} maxLength={max} onChange={(e) => patch({ [key]: e.target.value })} rows={FIELD_ROWS[key]} required={key !== 'constraints'}/>) : (<Input aria-label={label} name={key} value={draft[key]} maxLength={max} required={key !== 'constraints'} onChange={(e) => patch({ [key]: e.target.value })}/>)}
     </label>);
+    const renderLatestTeam = (team: TeamSnapshot['teams'][number], enabledTeams: readonly string[]) => (<>
+        <p>
+          <strong>{team.name}</strong> ·{' '}
+          {enabledTeams.includes(team.id)
+        ? tx("已启用") : tx("已停用")}
+        </p>
+        <p>{team.description}</p>
+        <p>{tx("目标：")}{team.goal}</p>
+        <p>{tx("共同约束：")}{team.constraints || tx("未设置")}</p>
+        <p>{tx("交付要求：")}{team.deliveryRequirements}</p>
+        {team.members.map((member) => (<p key={member.expertSlug}>
+            {teamMemberName(props.experts, member.expertSlug, locale) ?? tx("成员已失效")}
+            ：{member.duty}。{member.instructions}
+          </p>))}
+        <TextArea aria-label={tx("最新主理人提示词")} readOnly value={effectiveCoordinator(team, locale)} rows={8}/>
+      </>);
+    const confirmText = {
+        discard: { title: tx("放弃未保存修改？"), description: tx("未保存的表单改动将丢弃。"), label: tx("放弃修改") },
+        restore: { title: tx("恢复团队模板？"), description: tx("只恢复主理人规则，不修改成员分工、目标或交付要求。"), label: tx("确认恢复") },
+        enable: {
+            title: tx("启用团队成员"),
+            description: tx("同时启用：{0}。停用团队时不会停用这些专家。", [missing.map((e) => localizedExpertName(e, locale)).join(locale === 'en' ? ', ' : '、')]),
+            label: tx("启用团队及所需成员"),
+        },
+    };
     return (<Modal open closeLabel={tx("关闭")} title={props.initial?.id ? tx("编辑专家团") : tx("新建专家团")} onClose={close} className="aag-theme aag-host-modal agt-editor-modal" contentClassName="agt-editor-content" footer={<LibraryEditorFooter editing={!!draft.id} busy={busy} saving={activity === 'save' || activity === 'primary' ? activity : false} blocked={needsReview} error={error} help={tx("保存配置不会发送任务。")} cancelLabel={tx("取消")} saveLabel={tx("保存")} primaryLabel={draft.id ? tx("保存修改") : tx("保存并启用")} pendingLabel={tx("正在保存…")} close={close} save={() => void submit(false)} primary={() => void submit(draft.id ? currentEnabled : true)}/>}>
       <div className="agt-dialog agt-editor">
       <form ref={form} onSubmit={(e) => {
@@ -452,22 +479,8 @@ export function TeamEditor(props: {
                   onClick={() => void refreshReview()}>{tx("读取最新配置")}</Button>
                 {review && (<>
                     <h4>{tx("最新内容")}</h4>
-                    {latestTeam ? (<>
-                        <p>
-                          <strong>{latestTeam.name}</strong> ·{' '}
-                          {review.enabledTeams.includes(latestTeam.id)
-                        ? tx("已启用") : tx("已停用")}
-                        </p>
-                        <p>{latestTeam.description}</p>
-                        <p>{tx("目标：")}{latestTeam.goal}</p>
-                        <p>{tx("共同约束：")}{latestTeam.constraints || tx("未设置")}</p>
-                        <p>{tx("交付要求：")}{latestTeam.deliveryRequirements}</p>
-                        {latestTeam.members.map((member) => (<p key={member.expertSlug}>
-                            {teamMemberName(props.experts, member.expertSlug, locale) ?? tx("成员已失效")}
-                            ：{member.duty}。{member.instructions}
-                          </p>))}
-                        <TextArea aria-label={tx("最新主理人提示词")} readOnly value={effectiveCoordinator(latestTeam, locale)} rows={8}/>
-                      </>) : (<p>{tx("该专家团已被删除，保留草稿将另存为新团队。")}</p>)}
+                    {latestTeam && renderLatestTeam(latestTeam, review.enabledTeams)}
+                    {!latestTeam && <p>{tx("该专家团已被删除，保留草稿将另存为新团队。")}</p>}
                     <p>{tx("请核对差异，再选择保留草稿或采用最新配置。")}</p>
                     <div className="aag-custom-review-actions">
                       <Button variant="outline" aria-disabled={busy} className={busy ? 'product-control-pending' : undefined} onClick={() => continueReview(false)}>{tx("保留我的草稿")}</Button>
@@ -478,13 +491,7 @@ export function TeamEditor(props: {
           </div>
         </div>
       </form>
-      {confirm && (<TeamConfirm busy={busy} error={error} cancelLabel={confirm === 'discard' ? tx("继续编辑") : tx("取消")} title={confirm === 'discard'
-                ? tx("放弃未保存修改？") : confirm === 'restore'
-                ? tx("恢复团队模板？") : tx("启用团队成员")} description={confirm === 'enable'
-                ? tx("同时启用：{0}。停用团队时不会停用这些专家。", [missing.map((e) => localizedExpertName(e, locale)).join(locale === 'en' ? ', ' : '、')]) : confirm === 'restore'
-                ? tx("只恢复主理人规则，不修改成员分工、目标或交付要求。") : tx("未保存的表单改动将丢弃。")} label={confirm === 'discard'
-                ? tx("放弃修改") : confirm === 'restore'
-                ? tx("确认恢复") : tx("启用团队及所需成员")} danger={confirm !== 'enable'} onCancel={() => setConfirm(null)} onConfirm={() => {
+      {confirm && (<TeamConfirm busy={busy} error={error} cancelLabel={confirm === 'discard' ? tx("继续编辑") : tx("取消")} {...confirmText[confirm]} danger={confirm !== 'enable'} onCancel={() => setConfirm(null)} onConfirm={() => {
                 const action = confirm;
                 if (action !== 'enable')
                     setConfirm(null);

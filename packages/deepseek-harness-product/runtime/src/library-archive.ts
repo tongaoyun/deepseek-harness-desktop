@@ -6,9 +6,14 @@ import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-tool-present/types'
 import { LibraryArchiveSelectionSchema } from '@deepseek-harness/product/library'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
-import { isPresentedData, isPresentedFile, basename } from '@deepseek-ai/dsh-client-ui-deliverables/presented'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
+
+const PresentedSchema = z.object({ files: z.array(z.unknown()) })
+const PresentedFileSchema = z.object({ path: z.string().trim().min(1), description: z.string().optional() })
+
 /** Resolve trusted event coordinates, never a renderer-supplied local path.
  * @param ctx Native Session query and read authority.
  * @param input Exact presented event and file index with main-owned byte cap.
@@ -26,25 +31,23 @@ export async function readLibraryArchive(
   const sessionId = brandString<SessionId>(value.sessionId),
     seq = value.seq as SessionSeq
   const { target, session } = await ctx.sessionQuery.readEvent({ sessionId, seq, before: 0, after: 0 }, signal)
-  const file =
-    target.type === 'deliverables/presented' && isPresentedData(target.data)
-      ? target.data.files[value.index]
-      : undefined
-  if (!isPresentedFile(file)) throw new Error('The selected native result is unavailable')
+  const presented = target.type === 'deliverables/presented' ? PresentedSchema.safeParse(target.data) : undefined
+  const file = PresentedFileSchema.safeParse(presented?.data?.files[value.index]).data
+  if (file === undefined) throw new ProductInternalError('The selected native result is unavailable', 'PRODUCT_UNAVAILABLE')
   const scope = { sessionId, workspaceRoot: session.cwd ?? ctx.sandboxPolicy.workspaceRoot }
   const before = await ctx.workspaceFiles.stat(scope, file.path, signal)
   if (before.bytes === undefined || before.bytes < 1 || before.bytes > value.maxBytes)
-    throw new Error('The selected file exceeds the upload policy')
+    throw new ProductInternalError('The selected file exceeds the upload policy', 'PRODUCT_LIMIT_REACHED')
   const source = await ctx.fs.resolve(before.absolutePath, { signal })
   const info = await ctx.fs.stat(source, signal)
   if (ctx.fs.processPath(source) !== before.absolutePath || info?.type !== 'file' || info.version !== before.version)
-    throw new Error('The result changed; save it again')
+    throw new ProductInternalError('The result changed; save it again', 'PRODUCT_STALE_STATE')
   const data = await ctx.fs.readBytes(source, signal, before.bytes)
   signal.throwIfAborted()
   const after = await ctx.workspaceFiles.stat(scope, file.path, signal)
   if (after.absolutePath !== before.absolutePath || after.version !== before.version
     || after.bytes !== before.bytes || data.byteLength !== before.bytes)
-    throw new Error('The result changed; save it again')
+    throw new ProductInternalError('The result changed; save it again', 'PRODUCT_STALE_STATE')
   signal.throwIfAborted()
-  return { name: basename(file.path), dataBase64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64') }
+  return { name: file.path.split(/[\\/]/u).at(-1) ?? file.path, dataBase64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64') }
 }

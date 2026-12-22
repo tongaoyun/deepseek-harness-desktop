@@ -21,6 +21,40 @@ export class ProductError extends HarnessError implements ProductFailure {
   }
 }
 
+/** Every private product failure class. */
+export const PRODUCT_INTERNAL_ERROR_CODES = [
+  'PRODUCT_CANCELLED',
+  'PRODUCT_CLOSED',
+  'PRODUCT_CONFLICT',
+  'PRODUCT_INVALID_CONFIG',
+  'PRODUCT_INVALID_CONTENT',
+  'PRODUCT_INVALID_REQUEST',
+  'PRODUCT_INVALID_RESPONSE',
+  'PRODUCT_LIMIT_REACHED',
+  'PRODUCT_MODEL_ACCESS_DENIED',
+  'PRODUCT_PERMISSION_DENIED',
+  'PRODUCT_STALE_SESSION',
+  'PRODUCT_STALE_STATE',
+  'PRODUCT_TIMEOUT',
+  'PRODUCT_TRANSPORT_FAILED',
+  'PRODUCT_UNAUTHENTICATED',
+  'PRODUCT_UNAVAILABLE',
+  'PRODUCT_UNSUPPORTED_OPERATION',
+] as const
+
+/** One private product failure code. */
+export type ProductInternalErrorCode = typeof PRODUCT_INTERNAL_ERROR_CODES[number]
+
+/** Private product failure; {@link productFailure} redacts it before it crosses a process or HTTP interface. */
+export class ProductInternalError extends HarnessError {
+  declare readonly code: ProductInternalErrorCode
+
+  constructor(message: string, code: ProductInternalErrorCode, options?: ErrorOptions) {
+    super(message, code, options)
+    this.name = 'ProductInternalError'
+  }
+}
+
 /** Publish a known failure, or redact an unknown local exception.
  * @param error - Local or remote operation failure.
  * @returns Public diagnostic without private exception details.

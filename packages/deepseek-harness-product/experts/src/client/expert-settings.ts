@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { errorMessage } from '@deepseek-ai/dsh-error'
@@ -8,7 +9,7 @@ import { type ExpertClientState } from './client-state.ts'
 import { commitBulk } from './bulk-operations.ts'
 import { customCopyName } from './copy-name.ts'
 import { newExpertSlug } from '../package-manifest.ts'
-import { rangeWithFocusedItem, LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus, LibraryCard } from './library-ui.tsx'
+import { rangeWithFocusedItem, LibraryConfirm, LibraryReadFeedback, useLibraryRemovalFocus, useLibraryActionFocus, LibraryCard, LibraryMoreMenu } from './library-ui.tsx'
 import { Button, Input, SegmentedTabs, StateDot, focusWithoutRing, IconAgentPresetOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconEyeOutlineMedium, IconSearchOutlineMedium, IconTrashOutlineMedium, IconUsersOutlineMedium, IconPlusOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { TeamsPanel } from './team-ui.tsx'
 import { TeamLocaleContext } from './team-locale.ts'
@@ -148,7 +149,9 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   const fresh = (): CatalogState | null => {
     if (state === null) return null
     const latest = props.cache.catalog.getSnapshot()
-    return latest.revision < 0 ? null : latest.revision >= state.revision ? latest : state
+    if (latest.revision < 0) return null
+    if (latest.revision >= state.revision) return latest
+    return state
   }
   const openEditor = (expert?: ExpertView): void => {
     const current = fresh()
@@ -321,20 +324,30 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       const search = searchField.current?.querySelector('input')
       if (search) focusWithoutRing(search)
     }
-    const bulkActions = [true, false].map(next => {
-      const unavailable = state === null || !filtered.some(expert => !expert.conflict && enabled.has(expert.slug) !== next)
-      return React.createElement(Button, { variant: 'outline', key: next ? 'enable' : 'disable', disabled: isSaving || unavailable,
-        className: isSaving && !unavailable ? 'product-control-pending' : undefined,
-        onClick: () => { setBulkError(null); setBulk({ targets: filtered.filter(expert => !expert.conflict && enabled.has(expert.slug) !== next).map(expert => expert.slug), enabled: next }) } }, props.t(next ? 'bulk.enable' : 'bulk.disable'))
-    })
-    const filterActions = React.createElement('div', { className: 'aag-filter-actions' }, bulkActions,
-      source === 'custom' ? React.createElement(Button, { variant: 'outline', disabled: isSaving || state === null, className: isSaving && state !== null ? 'product-control-pending' : undefined, onClick: () => openEditor() }, props.t('custom.importPackage')) : null,
+    const bulkItem = (next: boolean) => {
+      const targets = filtered.filter(expert => !expert.conflict && enabled.has(expert.slug) !== next).map(expert => expert.slug)
+      return { id: next ? 'enable' : 'disable', label: props.t(next ? 'bulk.enable' : 'bulk.disable'), disabled: state === null || !targets.length,
+        onSelect: () => { setBulkError(null); setBulk({ targets, enabled: next }) } }
+    }
+    const moreItems = [
+      ...(source === 'custom' ? [{ id: 'import', label: props.t('custom.importPackage'), disabled: state === null, onSelect: () => openEditor() }] : []),
+      bulkItem(true), bulkItem(false),
+    ]
+    const filterActions = React.createElement('div', { className: 'aag-filter-actions' },
+      React.createElement(LibraryMoreMenu, { label: props.t('settings.more'), variant: 'outline', locked: isSaving, items: moreItems }),
       props.startCreation ? React.createElement(Button, { variant: 'primary', size: 'sm',
         icon: React.createElement(IconPlusOutlineMedium, { size: 16 }),
         onClick: () => props.startCreation?.('expert'),
       }, props.t('creation.expert')) : null)
     if (notice !== null) nodes.push(React.createElement('div', { key: 'notice', className: 'aag-custom-notice', role: 'status' }, props.t(notice)))
     nodes.push(React.createElement('div', { key: 'filters', className: 'aag-filters aag-card-filters' },
+      React.createElement('div', { className: 'aag-field aag-field-category' },
+        React.createElement(CategorySelect, {
+          id: 'aag-filter-category', value: division, label: props.t('settings.filter.category'), onChange: setDivision,
+          options: expertDivisionFilterValues().map(value => ({
+            value, label: value === '' ? props.t('settings.filter.allCategories') : inputTriggerSourceName(value, props.getActive()),
+          })),
+        })),
       React.createElement('div', { className: 'aag-field aag-field-status' },
         React.createElement(CategorySelect, {
           id: 'aag-filter-status', value: status, label: props.t('settings.filter.status'), onChange: setStatus,
@@ -354,16 +367,13 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
             onChange: (event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.currentTarget.value),
           }))),
       filterActions))
-    nodes.push(React.createElement('nav', { key: 'categories', className: 'aag-categories', 'aria-label': props.t('settings.filter.category') },
-      expertDivisionFilterValues().map(value =>
-        React.createElement('button', { key: value, type: 'button', className: 'aag-category', 'aria-pressed': division === value, onClick: () => setDivision(value) },
-          value === '' ? props.t('settings.filter.allCategories') : inputTriggerSourceName(value, props.getActive())))))
     nodes.push(readFeedback)
     if (state === null && error === null) {
       nodes.push(React.createElement('div', { key: 'loading', role: 'status', 'aria-label': props.t('settings.loading'), className: 'product-capability-pending' }, React.createElement(StateDot, { state: 'ongoing', size: 14, className: 'product-read-indicator' })))
     } else if (state !== null && filtered.length === 0) {
+      const emptyTitle = props.t(source === 'custom' ? 'custom.emptyTitle' : 'settings.market.empty')
       nodes.push(React.createElement('div', { key: 'empty', className: 'product-capability-empty' },
-        React.createElement('div', null, !hasFilter ? props.t(source === 'custom' ? 'custom.emptyTitle' : 'settings.market.empty') : props.t('settings.empty', { all: props.t('settings.filter.allCategories') })),
+        React.createElement('div', null, hasFilter ? props.t('settings.empty', { all: props.t('settings.filter.allCategories') }) : emptyTitle),
         source === 'custom' && !hasFilter ? React.createElement('p', { className: 'aag-note' }, props.t('custom.emptyHint')) : null,
         hasFilter ? React.createElement(Button, { variant: 'outline', onClick: resetFilters }, props.t('settings.empty.reset')) : null))
     } else if (state !== null) {
@@ -378,16 +388,18 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
           metadata: React.createElement(React.Fragment, null,
             React.createElement('span', { className: 'aag-division-pill' }, inputTriggerSourceName(expert.division, props.getActive())),
             expert.conflict ? React.createElement('span', { className: 'aag-custom-badge', title: props.t('custom.nameConflictHint') }, props.t('custom.nameConflict')) : null,
-            expert.company ? React.createElement('span', { className: 'aag-custom-badge' }, props.t('settings.source.company')) : expert.custom ? React.createElement('span', { className: 'aag-custom-badge' }, props.t('custom.source')) : null
+            (expert.company || expert.custom) && React.createElement('span', { className: 'aag-custom-badge' },
+              props.t(expert.company ? 'settings.source.company' : 'custom.source')),
           ),
           description: localizedExpertDescription(expert, props.getActive()),
           enabled: isEnabled, disabled: expert.conflict === true, locked: isSaving,
           pending: savingAction?.kind === 'toggle' && savingAction.slug === expert.slug,
           enabledLabel: props.t('settings.enabled'), disabledLabel: props.t('settings.disabled'),
           toggle: () => toggle(expert.slug),
+          moreLabel: `${props.t('settings.more')}: ${localizedExpertName(expert, props.getActive())}`,
           moreItems: [
             { id: 'edit', label: props.t(expert.custom ? 'custom.edit' : 'custom.copy'), shortLabel: props.t(expert.custom ? 'card.edit' : 'card.copy'), icon: React.createElement(expert.custom ? IconEditOutlineMedium : IconCopyOutlineMedium, { size: 16 }), disabled: state === null, onSelect: () => openEditor(expert) },
-            ...(expert.custom && 'dshDesktop' in globalThis ? [{ id: 'submit-company', label: props.t('custom.submitCompany'), shortLabel: props.t('card.submit'), disabled: state === null, onSelect: () => {
+            ...(expert.custom && 'deepseekHarnessProduct' in globalThis ? [{ id: 'submit-company', label: props.t('custom.submitCompany'), shortLabel: props.t('card.submit'), disabled: state === null, onSelect: () => {
               document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
                 kind: 'expert', name: localizedExpertName(expert, props.getActive()), prepare: async (signal: AbortSignal) => {
                   signal.throwIfAborted()
@@ -410,7 +422,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     }
   }
   return React.createElement('section', { ref: directoryArea, className: 'aag-section', id: 'aag-expert-source-panel' }, nodes,
-    bulk === null ? null : React.createElement(LibraryConfirm, { closeLabel: props.t('dialog.close'), title: props.t('bulk.title'), description: props.t('bulk.description', { action: props.t(bulk.enabled ? 'bulk.enableVerb' : 'bulk.disableVerb'), count: bulk.targets.length }), confirmLabel: props.t('bulk.confirm'), cancelLabel: props.t('bulk.cancel'), busy: isSaving, error: bulkError === null ? null : expertMessage(bulkError, props.t), close: () => { if (!saving.current) setBulk(null) }, confirm: () => {
+    bulk !== null && React.createElement(LibraryConfirm, { closeLabel: props.t('dialog.close'), title: props.t('bulk.title'), description: props.t('bulk.description', { action: props.t(bulk.enabled ? 'bulk.enableVerb' : 'bulk.disableVerb'), count: bulk.targets.length }), confirmLabel: props.t('bulk.confirm'), cancelLabel: props.t('bulk.cancel'), busy: isSaving, error: bulkError === null ? null : expertMessage(bulkError, props.t), close: () => { if (!saving.current) setBulk(null) }, confirm: () => {
       if (saving.current) return
       const signal = requestSignal()
       if (!signal || signal.aborted) return
@@ -437,7 +449,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         }
       },
     }),
-    deleting === null ? null : React.createElement(CustomDeleteDialog, {
+    deleting !== null && React.createElement(CustomDeleteDialog, {
       name: localizedExpertName(deleting.expert, props.getActive()), busy: isSaving, error: deleteError === null ? null : expertMessage(deleteError, props.t), t: props.t, close: () => { if (!saving.current) setDeleting(null) }, confirm: () => removeExpert(deleting),
     }),
     openPrompt === null ? null : React.createElement(PromptDialog, {
@@ -472,7 +484,7 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
     React.createElement('span', { className: 'aag-tab-count', 'aria-hidden': true }, props.t('summary.enabledPrefix'), React.createElement('strong', null, enabled ?? '—')),
   )
   const navigation = React.createElement(SegmentedTabs, {
-    className: 'aag-library-tabs', label: tx('专家库类型'), value: view,
+    className: 'aag-library-tabs', size: 'sm', label: tx('专家库类型'), value: view,
     onChange: (value) => { if (value === 'experts' || value === 'teams') setView(value) },
     items: [
       { value: 'experts' as const, id: 'aag-library-tab-experts', panelId: 'aag-library-panel-experts', label: tabLabel(React.createElement(IconAgentPresetOutlineMedium, { size: 14 }), tx('专家'), experts?.length, experts?.filter(expert => catalog.enabled.has(expert.slug)).length) },
@@ -483,12 +495,12 @@ export function AgencySettingsPanel(props: Omit<React.ComponentProps<typeof Expe
   return React.createElement('section', { className: 'aag-section aag-library-shell' },
     React.createElement('header', { className: 'product-capability-header' }, React.createElement('div', { className: 'product-capability-heading' },
       React.createElement('h1', { className: 'product-capability-title' }, props.t('settings.title')),
-      React.createElement('p', { className: 'product-capability-description' }, props.t('settings.market.hint')))),
-    creationError ? React.createElement('p', { className: 'aag-error', role: 'alert' }, creationError) : null,
-    React.createElement(SegmentedTabs, { className: 'aag-market-tabs', label: props.t('settings.scope'), value: source, onChange: (value) => { if (value === 'company' || value === 'custom') setSource(value) }, items: [
+      React.createElement('p', { className: 'product-capability-description' }, props.t('settings.market.hint'))),
+    React.createElement(SegmentedTabs, { className: 'aag-market-tabs', size: 'sm', label: props.t('settings.scope'), value: source, onChange: (value) => { if (value === 'company' || value === 'custom') setSource(value) }, items: [
       { value: 'company', id: 'aag-tab-market', panelId: 'aag-catalog-panel', label: props.t('settings.source.company') },
       { value: 'custom', id: 'aag-tab-mine', panelId: 'aag-catalog-panel', label: props.t('custom.source') },
-    ] }),
+    ] })),
+    creationError ? React.createElement('p', { className: 'aag-error', role: 'alert' }, creationError) : null,
     React.createElement('div', { id: 'aag-catalog-panel', role: 'tabpanel', 'aria-labelledby': source === 'company' ? 'aag-tab-market' : 'aag-tab-mine' },
       React.createElement('div', { className: 'aag-library-navigation' }, navigation),
       React.createElement('div', { id: 'aag-library-panel-experts', role: 'tabpanel', 'aria-labelledby': 'aag-library-tab-experts', hidden: view !== 'experts' }, React.createElement(ExpertCardsSettings, { ...props, startCreation: beginCreation, source, active: view === 'experts', onSourceChange: (next) => { setSource(next); setView('experts') } })),

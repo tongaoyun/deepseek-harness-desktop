@@ -1,0 +1,541 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { expertSearchKeys } from '../src/client/catalog-search.ts'
+import { emptyCompanySource, testPackageStore } from './packages.ts'
+import { createTestContext, partial } from './context.ts'
+import { expertPackageFiles } from '../src/expert-packages.ts'
+import { importExpertPackage } from '../src/package-transfer.ts'
+import { loadEditorReview, continueEditorReview } from "../src/client/editor-review.ts";
+import { describe, expect, it } from "vitest";
+import { buildExpertReference, writeEnabled } from "../src/client/index.ts";
+import {
+  createExpertLibrary,
+  validateAgencySettings,
+  type AgencySettings,
+} from "../src/expert-library.ts";
+import {
+  customExpertInputSchema,
+  isExpertEmoji,
+  type ExpertSummary,
+} from "../src/expert-contract.ts";
+import { MemorySettings } from "./settings.ts";
+import { apply, DEFAULT_DIVISIONS } from "../src/index.ts";
+import { EXPERT_CATEGORIES } from "../src/names.ts";
+import AgencyAgentsRemote from "../src/remote.ts";
+import { ExpertCatalog } from '../src/client/catalog.ts';
+import { ExpertTeams } from '../src/client/team-cache.ts';
+import type { AgencyTeamsRemote } from "../src/client/remote.ts";
+import type { TeamSnapshot } from "../src/team-contract.ts";
+import type { AgencyCatalogRemote } from "../src/client/remote.ts";
+import type { CatalogSnapshot } from "../src/expert-contract.ts";
+import { type RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
+
+const builtin: ExpertSummary = {
+  slug: "builtin-reviewer",
+  name: "审查员",
+  nameEn: "Reviewer",
+  description: "代码审查",
+  descriptionEn: "",
+  division: "engineering",
+  divisionZh: "工程",
+  emoji: "🔎",
+  custom: false,
+};
+const input = {
+  name: "租赁业务顾问",
+  description: "订单与运营建议",
+  division: "specialized",
+  emoji: "📦",
+  avatar: 0,
+  prompt: "请按租赁业务规则分析，不编造事实。",
+};
+function setup(
+  document: Record<string, unknown> = {
+    "agency-agents": { enabled: ["builtin-reviewer"] },
+  },
+  base: () => Promise<ExpertSummary[]> = async () => [builtin],
+) {
+  const settings = new MemorySettings(document);
+  const library = createExpertLibrary(
+    base,
+    settings.personalStore('agency-agents'),
+    DEFAULT_DIVISIONS,
+    () => "zh",
+    testPackageStore(),
+  );
+  return { settings, library };
+}
+
+describe("自定义专家 Host 存储", () => {
+  it("导入同标识专家不能覆盖已有个人包，显式编辑仍可更新", async () => {
+    const { library } = setup();
+    const imported = importExpertPackage(expertPackageFiles('order-expert', {
+      ...input, manifest: JSON.stringify({ worker: { suggested_name: 'order-expert' }, description: input.description }),
+      resources: { 'references/说明.md': Buffer.from('原始资料').toString('base64') },
+    }));
+    const created = await library.saveCustom(imported, true, (await library.catalog()).revision);
+    const original = await library.getCustom('order-expert');
+    await expect(library.saveCustom({ ...imported, name: '新导入专家', prompt: '新的专家说明' }, false, created.revision))
+      .rejects.toThrow('专家名称或标识已被使用');
+    expect(await library.catalog()).toEqual(created);
+    expect(await library.getCustom('order-expert')).toEqual(original);
+    const edited = await library.saveCustom({ ...original, prompt: '明确编辑已有专家' }, true, created.revision);
+    expect(edited.enabled).toContain('order-expert');
+    expect((await library.getCustom('order-expert')).prompt).toBe('明确编辑已有专家');
+  });
+
+  it("公司自定义分类 constructor 保存后仍按原名展示", async () => {
+    const { library } = setup(undefined, async () => [{ ...builtin, division: "constructor", divisionZh: "constructor" }]);
+    const before = await library.catalog();
+    const created = await library.saveCustom({ ...input, division: "constructor" }, true, before.revision);
+    const expert = created.experts.find(item => item.custom)!;
+    expect(expert.divisionZh).toBe("constructor");
+    expect({ division: expert.division, divisionZh: expert.divisionZh }).toMatchSnapshot();
+  });
+
+  it.each(EXPERT_CATEGORIES)("企业分类 $zh 支持保存、启用和重启读取", async category => {
+    const { library, settings } = setup();
+    const before = await library.catalog();
+    const created = await library.saveCustom({ ...input, division: category.id }, true, before.revision);
+    const expert = created.experts.find(item => item.custom)!;
+    expect(expert).toMatchObject({ division: category.id, divisionZh: category.zh });
+    expect(created.enabled).toContain(expert.slug);
+    const restored = setup(settings.disk);
+    expect((await restored.library.getCustom(expert.slug)).division).toBe(category.id);
+    expect((await restored.library.catalog()).experts.find(item => item.slug === expert.slug)).toEqual(expert);
+  });
+
+  it("新建、启用及重启恢复来自同一持久化文档", async () => {
+    const { library, settings } = setup();
+    const before = await library.catalog();
+    expect(before.enabled).toEqual(["builtin-reviewer"]);
+    const created = await library.saveCustom(input, true, before.revision);
+    const expert = created.experts.find((item) => item.custom)!;
+    expect(expert.emoji).toBe("📦");
+    expect(created.enabled).toEqual(["builtin-reviewer", expert.slug]);
+    expect(expert).not.toHaveProperty("prompt");
+    expect(await library.getCustom(expert.slug)).toMatchObject({
+      prompt: input.prompt,
+    });
+    const restored = setup(settings.disk);
+    expect((await restored.library.catalog()).experts).toEqual(created.experts);
+    expect((await restored.library.catalog()).enabled).toEqual(created.enabled);
+  });
+
+  it("并发保存只接受一个修订号，不丢失另一窗口已提交的修改", async () => {
+    const { library } = setup();
+    const { revision } = await library.catalog();
+    const result = await Promise.allSettled([
+      library.saveCustom(input, true, revision),
+      library.saveCustom({ ...input, name: "另一位顾问" }, true, revision),
+    ]);
+    expect(result.filter((item) => item.status === "fulfilled")).toHaveLength(
+      1,
+    );
+    expect(
+      (await library.catalog()).experts.filter((item) => item.custom),
+    ).toHaveLength(1);
+  });
+
+  it("持久化失败时专家和启用状态均不变化，后续写入仍可恢复", async () => {
+    const { library, settings } = setup();
+    const before = await library.catalog();
+    settings.fail = true;
+    await expect(
+      library.saveCustom(input, true, before.revision),
+    ).rejects.toThrow("disk full");
+    expect(await library.catalog()).toEqual(before);
+    settings.fail = false;
+    await expect(
+      library.saveCustom(input, false, before.revision),
+    ).resolves.toMatchObject({ enabled: ["builtin-reviewer"] });
+  });
+
+  it("拒绝内置重名、无效分类与伪造编辑标识", async () => {
+    const { library } = setup();
+    const { revision } = await library.catalog();
+    await expect(
+      library.saveCustom({ ...input, name: " reviewer " }, true, revision),
+    ).rejects.toThrow("名称");
+    await expect(
+      library.saveCustom({ ...input, division: "unknown" }, true, revision),
+    ).rejects.toThrow("分类");
+    await expect(
+      library.saveCustom(
+        { ...input, slug: "custom-00000000-0000-4000-8000-000000000000" },
+        true,
+        revision,
+      ),
+    ).rejects.toThrow("不存在");
+    await expect(library.deleteCustom(builtin.slug, revision)).rejects.toThrow(
+      "不存在",
+    );
+  });
+
+  it("改名保留 ID；删除永久移除数据且释放名称", async () => {
+    const { library, settings } = setup();
+    const created = await library.saveCustom(
+      input,
+      true,
+      (await library.catalog()).revision,
+    );
+    const slug = created.experts.find((item) => item.custom)!.slug;
+    const renamed = await library.saveCustom(
+      { ...input, slug, name: "租后服务顾问", emoji: "👩🏽‍💻" },
+      true,
+      created.revision,
+    );
+    expect(renamed.experts.find((item) => item.custom)?.slug).toBe(slug);
+    const deleted = await library.deleteCustom(slug, renamed.revision);
+    expect(deleted.enabled).not.toContain(slug);
+    await expect(library.getCustom(slug)).rejects.toThrow("已删除");
+    expect((settings.disk['agency-agents'] as AgencySettings).customExperts).toEqual([]);
+    const recreated = await library.saveCustom({ ...input, name: "租后服务顾问" }, true, deleted.revision);
+    expect(recreated.experts.find(item => item.custom)?.slug).not.toBe(slug);
+  });
+});
+
+describe("召唤 Emoji 校验", () => {
+  it.each(["📦", "👩🏽‍💻", "🇨🇳", "1️⃣", "❤️"])(
+    "接受完整单个 Emoji %s",
+    (value) => {
+      expect(isExpertEmoji(value)).toBe(true);
+    },
+  );
+  it.each(["hello", "📦📦", "<script>", "a📦", "\n📦"])(
+    "拒绝多字符或非 Emoji %s",
+    (value) => {
+      expect(isExpertEmoji(value)).toBe(false);
+    },
+  );
+  it("空 Emoji 回退；名字不允许注入新的 @ 引用或换行", () => {
+    expect(customExpertInputSchema.parse({ ...input, emoji: "" }).emoji).toBe(
+      "🧩",
+    );
+    expect(customExpertInputSchema.parse({ ...input, emoji: "hello" }).emoji).toBe("🧩");
+    expect(
+      customExpertInputSchema.safeParse({ ...input, name: "顾问\n@工程师" })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("自定义专家召唤标签", () => {
+  it("标签与内置专家一致，使用统一图标和纯名称", () => {
+    const expert = {
+      slug: "custom-example",
+      name: "租赁业务顾问",
+      nameEn: "租赁业务顾问",
+      division: "specialized",
+      emoji: "📦",
+      custom: true,
+    };
+    const reference = buildExpertReference(expert, "zh");
+    expect(reference.label).toBe("租赁业务顾问");
+    expect(reference.appearance).toBe("session");
+    expect(reference.clipboardText).toBe("@租赁业务顾问\u00a0");
+  });
+
+  it("空 Emoji 也不在召唤标签中添加默认图标", () => {
+    const expert = {
+      slug: "custom-example",
+      name: "顾问",
+      nameEn: "顾问",
+      division: "specialized",
+      emoji: "",
+      custom: true,
+    };
+    expect(buildExpertReference(expert, "en").label).toBe("顾问");
+  });
+});
+
+describe("真实 Host 与 Remote 集成", () => {
+  it("通过 Remote 新建后立即被 list 与 summon 识别，停用和删除后拒绝委派", async () => {
+    const settings = new MemorySettings({ "agency-agents": { personalLibraries: {} } });
+    const services = new Map<string, unknown>();
+    const tools = new Map<
+      string,
+      { execute(args: unknown, exec?: unknown): Promise<unknown> }
+    >();
+    const starts: Record<string, unknown>[] = [];
+    const ctx = createTestContext({
+      settings,
+      effect: () => () => {},
+      inject: (_deps: unknown, callback: (ctx: unknown) => void) =>
+        callback(ctx),
+      reflect: {
+        provide: (key: string, value: unknown) => services.set(key, value),
+      },
+      get: (key: string) => services.get(key),
+      typert: { register: () => {} },
+      tools: {
+        guard: () => () => {},
+        register: (tool: {
+          name: string;
+          execute(args: unknown, exec?: unknown): Promise<unknown>;
+        }) => tools.set(tool.name, tool),
+      },
+      systemPrompt: { section: () => {} },
+      on: () => () => {},
+      subagents: {
+        getProvider: () => ({
+          continuable: true, capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
+        }),
+        startActivation: async (spec: { childId: string; label: string }) => {
+          starts.push({ ...spec, label: spec.label });
+          return {
+            name: 'agent-1',
+            result: Promise.resolve({
+              output: [{ type: "text", text: "租赁建议" }],
+              stopReason: "completed",
+            }),
+            dispose: async () => {},
+          };
+        },
+      },
+    });
+    services.set('companyContent', await emptyCompanySource());
+    await apply(ctx, { root: "", provider: "spawn", divisions: ["engineering"], ...settings.volatileConfig() } as never);
+    const remote = new AgencyAgentsRemote(ctx);
+    const initial = await remote.getCatalog(false, new AbortController().signal);
+    await expect(remote.setEnabled(['missing-expert'], initial.revision)).rejects.toThrow();
+    expect(await remote.getCatalog(false, new AbortController().signal)).toEqual(initial);
+    const saved = await remote.saveCustomExpert(input, true, initial.revision);
+    const slug = saved.experts.find((expert) => expert.custom)!.slug;
+    expect(await remote.getPrompt(slug, input.division, new AbortController().signal)).toEqual({
+      prompt: expect.stringContaining(input.prompt),
+    });
+    expect(
+      await tools.get("list_experts")!.execute({ division: input.division }, { agent: undefined }),
+    ).toMatchObject({ total: 1 });
+    expect(
+      await tools
+        .get("summon_expert")!
+        .execute({ expert: input.name, task: "分析租赁业务" }, { agent: {}, signal: new AbortController().signal }),
+    ).toEqual({ expert: input.name, agent: 'agent-1' });
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({
+      label: input.name, delivery: 'parent', childId: expect.any(String),
+    });
+    const disabled = await remote.setEnabled([], saved.revision);
+    await expect(
+      tools
+        .get("summon_expert")!
+        .execute({ expert: input.name, task: "分析" }, { agent: {}, signal: new AbortController().signal }),
+    ).rejects.toThrow();
+    const deleted = await remote.deleteCustomExpert(slug, disabled.revision);
+    await expect(remote.setEnabled([slug], deleted.revision)).rejects.toThrow();
+    expect(await remote.getCatalog(false, new AbortController().signal)).toEqual(deleted);
+    await expect(
+      tools
+        .get("summon_expert")!
+        .execute({ expert: input.name, task: "分析" }, { agent: {}, signal: new AbortController().signal }),
+    ).rejects.toThrow();
+    expect(starts).toHaveLength(1);
+  });
+});
+
+describe("动态名册异步一致性", () => {
+  it("旧查询不覆盖保存结果，重启后的低修订号仍可刷新", async () => {
+    let resolve!: (result: RemoteResult<CatalogSnapshot>) => void;
+    const remote = {
+      getCatalog: () =>
+        new Promise<RemoteResult<CatalogSnapshot>>((done) => {
+          resolve = done;
+        }),
+    };
+    const cache = { catalog: new ExpertCatalog(remote) };
+    const pending = cache.catalog.refresh();
+    expect(cache.catalog.refresh()).toBe(pending);
+    cache.catalog.accept({
+      experts: [builtin],
+      enabled: [builtin.slug],
+      revision: 8,
+    });
+    resolve({ ok: true, value: { experts: [], enabled: [], revision: 7 } });
+    expect((await pending).revision).toBe(8);
+    const restarted = cache.catalog.refresh();
+    resolve({ ok: true, value: { experts: [], enabled: [], revision: 0 } });
+    expect((await restarted).experts).toEqual([]);
+    expect((await restarted).revision).toBe(0);
+  });
+
+  it("专家团查询在途时复用同一次请求，过期回执不覆盖更新的快照", async () => {
+    const empty: TeamSnapshot = { teams: [], enabledTeams: [], enabledExperts: [], revision: 1 }
+    let resolve!: (result: RemoteResult<TeamSnapshot>) => void
+    const remote = {
+      getTeams: () => new Promise<RemoteResult<TeamSnapshot>>(done => { resolve = done }),
+    } as AgencyTeamsRemote
+    const teams = new ExpertTeams(remote)
+    const pending = teams.refresh()
+    expect(teams.refresh()).toBe(pending)
+    teams.accept({ ...empty, revision: 4, enabledTeams: ["team-product"] })
+    resolve({ ok: true, value: empty })
+    expect((await pending).revision).toBe(4)
+    expect(teams.getSnapshot()?.enabledTeams).toEqual(["team-product"])
+    const seen: number[] = []
+    const stop = teams.subscribe(() => { const current = teams.getSnapshot(); if (current) seen.push(current.revision) })
+    teams.accept({ ...empty, revision: 5, enabledTeams: [] })
+    stop()
+    expect(seen).toEqual([5])
+  })
+});
+
+
+describe("审查回归", () => {
+  it("内置事后撞名仍可读取管理、改名和删除，其他冲突不妨碍修复", async () => {
+    let base = [builtin];
+    const { library } = setup(undefined, async () => base);
+    let snapshot = await library.saveCustom(input, true, 0);
+    const slug = snapshot.experts.find(e => e.custom)!.slug;
+    snapshot = await library.saveCustom({ ...input, name: "第二专家" }, true, snapshot.revision);
+    base = [...base, { ...builtin, slug: "new-a", name: input.name, nameEn: "NEW A" }, { ...builtin, slug: "new-b", name: "第二专家", nameEn: "NEW B" }];
+    snapshot = await library.catalog();
+    expect(snapshot.experts.find(e => e.slug === slug)?.conflict).toBe(true);
+    expect(snapshot.enabled).not.toContain(slug);
+    snapshot = await library.saveCustom({ ...input, slug, name: "新的名称" }, true, snapshot.revision);
+    expect(snapshot.enabled).toContain(slug);
+    const other = snapshot.experts.find(e => e.custom && e.slug !== slug)!;
+    snapshot = await library.deleteCustom(other.slug, snapshot.revision);
+    expect(snapshot.experts.some(e => e.conflict)).toBe(false);
+  });
+  it("满额删除释放配额；失败不丢数据", async () => {
+    const { prompt: _prompt, ...metadata } = input;
+    const records = Array.from({ length: 200 }, (_, i) => ({ ...metadata, packageVersion: '0.0.0-' + 'a'.repeat(56), packageSha256: 'a'.repeat(64), name: `专家${i}`, slug: `custom-00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
+    const { library, settings } = setup({ 'agency-agents': { enabled: [records[0]!.slug], customExperts: records } });
+    await expect(library.saveCustom(input, true, 0)).rejects.toThrow();
+    settings.fail = true;
+    await expect(library.deleteCustom(records[0]!.slug, 0)).rejects.toThrow('disk full');
+    expect((await library.catalog()).experts.filter(e => e.custom)).toHaveLength(200);
+    settings.fail = false;
+    const cleared = await library.deleteCustom(records[0]!.slug, 0);
+    await expect(library.deleteCustom(records[1]!.slug, 0)).rejects.toThrow();
+    expect((await library.saveCustom(input, true, cleared.revision)).experts.filter(e => e.custom)).toHaveLength(200);
+  });
+  it("启停拒绝不存在和已删除的专家", async () => {
+    const { library } = setup();
+    await expect(library.setEnabled(['missing'], 0)).rejects.toThrow();
+    const saved = await library.saveCustom(input, true, 0);
+    const slug = saved.experts.find(e => e.custom)!.slug;
+    const deleted = await library.deleteCustom(slug, saved.revision);
+    await expect(library.setEnabled([slug], deleted.revision)).rejects.toThrow();
+  });
+  it("启停回执覆盖写入前的在途查询", async () => {
+    let resolve!: (value: RemoteResult<CatalogSnapshot>) => void;
+    const remote = { getCatalog: () => new Promise<RemoteResult<CatalogSnapshot>>(done => { resolve = done; }), setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
+    cache.catalog.accept({ experts: [builtin], enabled: [], revision: 1 });
+    const pending = cache.catalog.refresh();
+    const write = writeEnabled(remote, cache, new Set([builtin.slug]), 1);
+    await Promise.resolve();
+    resolve({ ok: true, value: { experts: [builtin], enabled: [], revision: 1 } });
+    expect((await write).enabled.has(builtin.slug)).toBe(true);
+    expect((await pending).revision).toBe(2);
+  });
+});
+
+
+describe("设置校验与目录读取", () => {
+  it("报告英文名称冲突并限制专家标识的路径与长度", () => {
+    const { prompt: _prompt, ...metadata } = input;
+    const record = { ...metadata, packageVersion: '0.0.0-' + 'a'.repeat(56), packageSha256: 'a'.repeat(64), slug: 'custom-00000000-0000-4000-8000-000000000001' };
+    expect(() => validateAgencySettings({ enabled: [], customExperts: [record, { ...record, slug: 'custom-00000000-0000-4000-8000-000000000002' }] }, 'en')).toThrow('already in use');
+    expect(customExpertInputSchema.safeParse({ ...input, slug: '../invalid' }).success).toBe(false);
+    expect(customExpertInputSchema.safeParse({ ...input, slug: 'a'.repeat(80) }).success).toBe(true);
+    expect(customExpertInputSchema.safeParse({ ...input, slug: 'a'.repeat(81) }).success).toBe(false);
+  });
+  it("自定义搜索不匹配内部 custom slug，名称仍可搜索", () => {
+    const expert = { ...builtin, slug: 'custom-00000000-0000-4000-8000-000000000001', divisionEn: 'Engineering' };
+    const index = new TextSearchIndex([expert], expertSearchKeys);
+    expect(index.search('custom')).toEqual([]);
+    expect(index.search('Reviewer')).toEqual([expert]);
+  });
+  it("旧查询完成不会清掉写入后新查询的 pending", async () => {
+    const resolvers: Array<(value: RemoteResult<CatalogSnapshot>) => void> = [];
+    let calls = 0;
+    const remote = { getCatalog: () => { calls++; return new Promise<RemoteResult<CatalogSnapshot>>(done => resolvers.push(done)); }, setEnabled: async () => ({ ok: true as const, value: { enabled: [builtin.slug], revision: 2 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
+    cache.catalog.accept({ experts: [builtin], enabled: [], revision: 1 });
+    const old = cache.catalog.refresh();
+    await writeEnabled(remote, cache, new Set([builtin.slug]), 1);
+    const current = cache.catalog.refresh();
+    resolvers[0]!({ ok: true, value: { experts: [builtin], enabled: [], revision: 1 } });
+    await old;
+    expect(cache.catalog.refresh()).toBe(current);
+    expect(calls).toBe(2);
+    resolvers[1]!({ ok: true, value: { experts: [builtin], enabled: [builtin.slug], revision: 2 } });
+    expect((await current).enabled.has(builtin.slug)).toBe(true);
+  });
+});
+
+describe("名册写入回执顺序", () => {
+  it("延迟保存回执不能覆盖已读取的新名册或阻断后续查询", async () => {
+    const latest = { experts: [builtin], enabled: [], revision: 3 };
+    const remote = { getCatalog: async () => ({ ok: true as const, value: latest }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
+    cache.catalog.accept({ experts: [builtin], enabled: [], revision: 2 });
+    const pending = cache.catalog.refresh();
+    const accepted = cache.catalog.accept({ experts: [builtin], enabled: [builtin.slug], revision: 1 });
+    expect(accepted.revision).toBe(2);
+    expect(accepted.enabled.size).toBe(0);
+    expect((await pending).revision).toBe(3);
+  });
+  it("新读取仍允许宿主重启后的修订号回落", async () => {
+    const remote = { getCatalog: async () => ({ ok: true as const, value: { experts: [builtin], enabled: [], revision: 0 } }) };
+    const cache = { catalog: new ExpertCatalog(remote) };
+    cache.catalog.accept({ experts: [builtin], enabled: [builtin.slug], revision: 9 });
+    expect((await cache.catalog.refresh()).revision).toBe(0);
+  });
+});
+
+
+describe("编辑冲突核对", () => {
+  const unused = (): Promise<never> => Promise.reject(new Error('Unexpected mutation'));
+  const slug = "custom-00000000-0000-4000-8000-000000000095";
+  const latest = { ...input, slug, prompt: "其他窗口的修改" };
+  const snapshot: CatalogSnapshot = { experts: [{ ...builtin, slug, custom: true }], enabled: [], revision: 2 };
+  it("读取最新内容后，保留草稿并采用最新启停状态，直到用户另行保存", async () => {
+    const remote: AgencyCatalogRemote = {
+      getCatalog: async () => ({ ok: true as const, value: snapshot }),
+      importExpert: unused, exportExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused, getCustomExpert: async () => ({ ok: true as const, value: latest }),
+    };
+    const review = await loadEditorReview(remote, slug, "zh");
+    const draft = { ...latest, prompt: "我的未保存输入" };
+    expect(continueEditorReview(review, draft, false)).toEqual({ expert: draft, enabled: false, revision: 2 });
+    expect(continueEditorReview(review, draft, true).expert.prompt).toBe("其他窗口的修改");
+    expect(draft.prompt).toBe("我的未保存输入");
+  });
+  it("正文读取期间再次写入时，拒绝使用混合版本", async () => {
+    let reads = 0;
+    const remote: AgencyCatalogRemote = {
+      getCatalog: async () => ({ ok: true as const, value: { ...snapshot, revision: ++reads } }),
+      importExpert: unused, exportExpert: unused, saveCustomExpert: unused, deleteCustomExpert: unused, getCustomExpert: async () => ({ ok: true as const, value: latest }),
+    };
+    await expect(loadEditorReview(remote, slug, "zh")).rejects.toThrow("其他窗口");
+  });
+  it("专家已删除时保留内容但不恢复旧标识，只能显式作为新专家继续", async () => {
+    const remote = partial<AgencyCatalogRemote>({ getCatalog: async () => ({ ok: true as const, value: { ...snapshot, experts: [] } }) });
+    const review = await loadEditorReview(remote, slug, "en");
+    const continued = continueEditorReview(review, latest, false);
+    expect(continued.expert).not.toHaveProperty("slug");
+    expect(continued.expert.prompt).toBe(latest.prompt);
+    expect(() => continueEditorReview(review, latest, true)).toThrow();
+  });
+});
+
+
+it.each(["删除", "改名"] as const)("他窗%s释放名称后，新建仍须使用最新修订号", async (action) => {
+  const { library } = setup();
+  const previous = await library.saveCustom(input, true, 0);
+  const oldSlug = previous.experts.find(item => item.custom)!.slug;
+  if (action === "删除") await library.deleteCustom(oldSlug, previous.revision);
+  else await library.saveCustom({ ...input, slug: oldSlug, name: "已改名的专家" }, true, previous.revision);
+  const draft = { ...input, prompt: "需要保留的草稿内容" };
+  await expect(library.saveCustom(draft, true, previous.revision)).rejects.toThrow();
+  const latest = await library.catalog();
+  const current = await library.saveCustom(draft, true, latest.revision);
+  const created = current.experts.find(item => item.custom && item.name === input.name)!;
+  expect(created.slug).not.toBe(oldSlug);
+  expect((await library.getCustom(created.slug)).prompt).toBe(draft.prompt);
+  expect(current.enabled).toContain(created.slug);
+});

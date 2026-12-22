@@ -12,7 +12,7 @@ import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
+import type { ArbitrateKey, ArbitrateOutcome, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 
 /** Attachment payload passed to a claimed command submission. */
@@ -177,15 +177,12 @@ export type DraftAttachmentId = Branded<'DraftAttachmentId'>
 export interface InputTarget {
   /** Replace the leading trigger span with a command chip and enter claimed (span-CAS'd). */
   beginCommand(claim: CommandClaim, span: TokenSpan): boolean
-  /** Replace the trigger span and optionally append plain text at draft end in the same guarded edit. */
-  insertReference(ref: ReferenceInsert, span: TokenSpan, appendText?: string): boolean
+  /** Replace the trigger span with one reference chip (span-CAS'd). */
+  insertReference(ref: ReferenceInsert, span: TokenSpan): boolean
 }
 
 /** Per-session input facade owned by the conversation wiring layer. */
 export interface SessionInput extends InputTarget {
-  /** Current semantic document, including references, quotes, and the leading command. */
-  readonly draftSnapshot: import('./draft-editor.ts').DraftSnapshot
-
   /**
    * Insert text as an atomic quote.
    * @param text - nonblank selection; the sent message carries it as a Markdown blockquote.
@@ -194,8 +191,8 @@ export interface SessionInput extends InputTarget {
    */
   insertQuote(text: string, summary?: QuoteSummary): boolean
 
-  /** Replace the whole draft with plain text or a semantic document preserving reference and quote identities. */
-  setDraft(text: DraftInput): void
+  /** Replace the whole draft with plain text, removing inline reference chips. */
+  setDraft(text: string): void
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */
   addAttachments(ids: readonly DraftAttachmentId[]): boolean
   /**
@@ -254,9 +251,9 @@ export interface SessionInputResolver {
   requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult
 }
 
-/** Initial semantic document for a target Session; attachments remain under their existing owner. */
+/** Initial text for a target Session; attachments remain under their existing owner. */
 export interface DraftInitializationOptions {
-  readonly prompt?: DraftInput
+  readonly prompt?: string
   /** `true` acts as `whenDraftExists: 'replace'`; ignored when `whenDraftExists` is set. */
   readonly clearPreviousDraft?: boolean
   /**

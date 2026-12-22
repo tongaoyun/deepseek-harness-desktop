@@ -7,8 +7,8 @@ import type {} from './contract/slots.ts'
  * @param props - Panel identity, icon presentation, and the authorized child renderer.
  * @returns The matching panel icon.
  */
-export function PanelIcon({ id, size, active, wide, renderSlot }: FactoryComponentPropsOf<'sidebar.panel.icon'>) {
-  return renderSlot('sidebar.panellist', { size, active, ...(wide === undefined ? {} : { wide }) }, { only: id })
+export function PanelIcon({ id, size, active, renderSlot }: FactoryComponentPropsOf<'sidebar.panel.icon'>) {
+  return renderSlot('sidebar.panellist', { size, active }, { only: id })
 }
 
 /**

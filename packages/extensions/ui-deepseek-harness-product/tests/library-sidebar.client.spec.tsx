@@ -19,28 +19,28 @@ const personal = { id: '11111111-1111-4111-8111-111111111111', name: '个人资�
 const shared = { ...personal, id: '22222222-2222-4222-8222-222222222222', name: '设计部门', scope: 'TEAM', role: 'VIEWER', canManage: false } as const
 const folder = { id: '33333333-3333-4333-8333-333333333333', libraryId: personal.id, parentId: null, name: '合同模板',
   kind: 'FOLDER', sha256: null, mediaType: null, sizeBytes: 0, version: 1, createdAt: timestamp, updatedAt: timestamp } as const
-const file = { ...folder, id: '44444444-4444-4444-8444-444444444444', name: '说明.md', kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/markdown', sizeBytes: 24 } as const
+const reference = { ...folder, id: '44444444-4444-4444-8444-444444444444', name: '参考资料' } as const
 function page(data: readonly unknown[], pageIndex = 1, totalPages = 1) {
   return { data, pageIndex, pageSize: 50, totalCount: totalPages * 50, totalPages }
 }
 async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<unknown>) {
   const read = vi.fn(async (method: string, input: { libraryId?: string; parentId?: string | null; page?: number }): Promise<unknown> => {
     if (method === 'library.list') return initialCatalog ?? page([personal, shared])
-    return page(input.libraryId === personal.id && input.parentId === null ? [folder, file] : [])
+    return page(input.libraryId === personal.id && input.parentId === null ? [folder, reference] : [])
   })
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, input: Parameters<typeof read>[1]) => ({
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, input: Parameters<typeof read>[1]) => ({
       ok: true, result: await read(method, input),
     }),
     cancel: vi.fn(), subscribe: () => () => {},
-  } })
+  })
   onTestFinished(() => { vi.unstubAllGlobals() })
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   const localeRevision = { revision: 0 }
   runtime.slots.installLocale({ getSnapshot: () => localeRevision, subscribe: () => () => {}, bind: () => makeTranslate(treeZh) })
   runtime.slots.registerFactory({ name: 'sidebar.files.tree', scope: 'root', locale: 'sidebarFiles', slots: { accessory: { scope: 'root' } } }, FileTree)
-  const navigate = vi.fn(), open = vi.fn(), create = vi.fn(), upload = vi.fn(), generate = vi.fn(), edit = vi.fn()
+  const navigate = vi.fn(), create = vi.fn(), upload = vi.fn(), generate = vi.fn(), edit = vi.fn()
   let refresh = () => {}
   let confirmLocation = (_location: LibraryLocation | undefined) => {}
   let confirmMetadata = (_library: Library) => {}
@@ -58,11 +58,11 @@ async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<un
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
       onView={(value) => { setView(value); if (value === 'mine') { setLocation(undefined); setTrail([]) } }}
       onNavigate={(next, ancestors) => { navigate(next, ancestors); setView('mine'); setLocation(next); setTrail(ancestors) }}
-      onOpen={open} onEdit={edit} onCreateFolder={create} onUpload={upload} onGenerate={generate} /></>
+      onEdit={edit} onCreateFolder={create} onUpload={upload} onGenerate={generate} /></>
   })
   const view = runtime.renderRoot()
   if (!initialCatalog) await act(async () => { await read.mock.results[0]?.value })
-  return { read, view, navigate, open, create, upload, generate, edit, refresh: () => { refresh() },
+  return { read, view, navigate, create, upload, generate, edit, refresh: () => { refresh() },
     confirmMetadata: (library: Library) => { confirmMetadata(library) },
     confirmLocation: (location?: LibraryLocation) => { confirmLocation(location) } }
 }
@@ -168,12 +168,13 @@ it('retains same-version permission changes and rejects catalog replies started 
   expect(f.view.getByRole('button', { name: shared.name })).toBe(root)
   expect(f.read.mock.calls.filter(([method]) => method === 'library.list')).toHaveLength(3)
 })
-it('expands the native tree lazily, retains nodes on collapse and opens files through existing previews', async () => {
+it('expands the native tree lazily, lists folders only and retains nodes on collapse', async () => {
   const f = await fixture()
   const parent = await f.view.findByRole('button', { name: folder.name })
-  const fileButton = f.view.getByRole('button', { name: file.name })
-  fireEvent.click(fileButton)
-  expect(f.open).toHaveBeenCalledWith(expect.objectContaining({ entry: file, canManage: true }))
+  const sibling = f.view.getByRole('button', { name: reference.name })
+  const listings = f.read.mock.calls.filter(([method]) => method === 'library.entries.list')
+  expect(listings.length).toBeGreaterThan(0)
+  for (const [, input] of listings) expect(input).toMatchObject({ view: 'folders' })
   expect(f.read.mock.calls.some(([method, input]) => method === 'library.entries.list' && input.libraryId === shared.id)).toBe(true)
   fireEvent.click(parent)
   await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.entries.list', expect.objectContaining({ parentId: folder.id })) })
@@ -191,7 +192,7 @@ it('expands the native tree lazily, retains nodes on collapse and opens files th
   const reads = f.read.mock.calls.length
   fireEvent.click(parent)
   expect(f.read.mock.calls).toHaveLength(reads)
-  expect(f.view.getByRole('button', { name: file.name })).toBe(fileButton)
+  expect(f.view.getByRole('button', { name: reference.name })).toBe(sibling)
   await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.entries.list', expect.objectContaining({ libraryId: shared.id, parentId: null })) })
   fireEvent.click(f.view.getByRole('button', { name: shared.name }))
   expect(f.navigate).toHaveBeenLastCalledWith({ library: shared, parentId: null }, [])
@@ -201,16 +202,16 @@ it('expands the native tree lazily, retains nodes on collapse and opens files th
   expect(sharedRoot.getAttribute('aria-current')).toBe('page')
   fireEvent.click(sharedRoot)
 })
-it('retries the exact failed pagination request and retains files, errors and focus while waiting', async () => {
+it('retries the exact failed pagination request and retains folders, errors and focus while waiting', async () => {
   const f = await fixture()
-  const first = await f.view.findByRole('button', { name: file.name })
+  const first = await f.view.findByRole('button', { name: reference.name })
   const original = f.read.getMockImplementation()!
-  const extra = { ...file, id: '55555555-5555-4555-8555-555555555555', name: '补充.md' }
+  const extra = { ...reference, id: '55555555-5555-4555-8555-555555555555', name: '补充目录' }
   let fail = true
   const pending = Promise.withResolvers<unknown>()
   f.read.mockImplementation(async (method, input) => {
     if (method === 'library.entries.list' && input.libraryId === personal.id && input.parentId === null) {
-      if (input.page === 1) return page([folder, file], 1, 2)
+      if (input.page === 1) return page([folder, reference], 1, 2)
       if (fail) throw new Error('page unavailable')
       return pending.promise
     }
@@ -224,17 +225,17 @@ it('retries the exact failed pagination request and retains files, errors and fo
   retry.focus(); fail = false; fireEvent.click(retry); fireEvent.click(retry)
   expect(f.view.getByText(zh.libraryLoadFailed)).toBe(error)
   expect(document.activeElement).toBe(retry)
-  expect(f.view.getByRole('button', { name: file.name })).toBe(first)
+  expect(f.view.getByRole('button', { name: reference.name })).toBe(first)
   expect(f.read.mock.calls.filter(([method, input]) => method === 'library.entries.list' && input.page === 2)).toHaveLength(2)
   await act(async () => { pending.resolve(page([extra], 2, 2)) })
   expect(f.view.getByRole('button', { name: extra.name })).toBeDefined()
-  expect(f.view.getByRole('button', { name: file.name })).toBe(first)
+  expect(f.view.getByRole('button', { name: reference.name })).toBe(first)
   expect(document.activeElement).toBe(f.view.getByRole('button', { name: zh.libraryPersonal }))
   const retained = f.view.getByRole('button', { name: extra.name })
   const reread = Promise.withResolvers<unknown>()
   f.read.mockImplementation(async (method, input) => {
     if (method === 'library.entries.list' && input.libraryId === personal.id && input.parentId === null) {
-      return input.page === 1 ? page([folder, file], 1, 2) : reread.promise
+      return input.page === 1 ? page([folder, reference], 1, 2) : reread.promise
     }
     return original(method, input)
   })
@@ -250,7 +251,7 @@ it('revalidates a collapsed directory after a write while preserving its cached 
   const f = await fixture()
   const parent = await f.view.findByRole('button', { name: folder.name })
   const original = f.read.getMockImplementation()!
-  const nested = { ...file, parentId: folder.id, name: '原有资料.md' }
+  const nested = { ...reference, parentId: folder.id, name: '原有目录' }
   const added = { ...nested, id: '55555555-5555-4555-8555-555555555555', name: '新上传资料.md' }
   let changed = false, fail = true
   const retryRead = Promise.withResolvers<unknown>()
@@ -289,7 +290,7 @@ it('removes deleted branches without implied stale folders and leaves outside fo
   const f = await fixture()
   const parent = await f.view.findByRole('button', { name: folder.name })
   const original = f.read.getMockImplementation()!
-  const nested = { ...file, parentId: folder.id, name: '目录内文件.md' }
+  const nested = { ...reference, parentId: folder.id, name: '目录内子目录' }
   f.read.mockImplementation(async (method, input) => method === 'library.entries.list' && input.parentId === folder.id ? page([nested]) : original(method, input))
   fireEvent.click(parent)
   await f.view.findByRole('button', { name: nested.name })
@@ -304,7 +305,7 @@ it('removes deleted branches without implied stale folders and leaves outside fo
 it.each([false, true])('keeps shared pagination focus in its own branch unless focus moved outside: %s', async (moveOutside) => {
   const f = await fixture()
   const original = f.read.getMockImplementation()!
-  const first = { ...file, libraryId: shared.id, name: '团队文件.md' }
+  const first = { ...reference, libraryId: shared.id, name: '团队目录' }
   const extra = { ...first, id: '55555555-5555-4555-8555-555555555555', name: '后续文件.md' }
   const pending = Promise.withResolvers<unknown>()
   let fail = true
@@ -371,7 +372,7 @@ it('ignores a superseded shared tree read after a directory refresh', async () =
   const original = f.read.getMockImplementation()!
   const late = Promise.withResolvers<unknown>()
   let attempts = 0
-  const current = { ...file, libraryId: shared.id, name: '当前团队文件.md' }
+  const current = { ...reference, libraryId: shared.id, name: '当前团队目录' }
   f.read.mockImplementation(async (method, input) => {
     if (method === 'library.entries.list' && input.libraryId === shared.id) {
       return ++attempts === 1 ? late.promise : page([current])
@@ -382,8 +383,8 @@ it('ignores a superseded shared tree read after a directory refresh', async () =
   await waitFor(() => { expect(attempts).toBe(1) })
   act(() => { f.refresh() })
   await f.view.findByRole('button', { name: current.name })
-  await act(async () => { late.resolve(page([{ ...current, name: '过期团队文件.md' }])) })
-  expect(f.view.queryByRole('button', { name: '过期团队文件.md' })).toBeNull()
+  await act(async () => { late.resolve(page([{ ...current, name: '过期团队目录' }])) })
+  expect(f.view.queryByRole('button', { name: '过期团队目录' })).toBeNull()
   expect(f.view.getByRole('button', { name: current.name })).toBeDefined()
   expect(f.view.queryByRole('alert')).toBeNull()
 })
@@ -401,11 +402,11 @@ it('keeps empty sections and sibling rows stable while loading a directory or re
   act(() => { f.refresh() })
   const empty = await f.view.findByText(zh.librarySharedEmpty)
   const parent = f.view.getByRole('button', { name: folder.name })
-  const sibling = f.view.getByRole('button', { name: file.name })
+  const sibling = f.view.getByRole('button', { name: reference.name })
   parent.focus(); fireEvent.click(parent)
   await waitFor(() => { expect(parent.getAttribute('aria-busy')).toBe('true') })
   expect(f.view.container.querySelector('[data-files-row="loading"]')).toBeNull()
-  expect(f.view.getByRole('button', { name: file.name })).toBe(sibling)
+  expect(f.view.getByRole('button', { name: reference.name })).toBe(sibling)
   expect(document.activeElement).toBe(parent)
   await act(async () => { children.resolve(page([])) })
   await waitFor(() => { expect(parent.hasAttribute('aria-busy')).toBe(false) })
@@ -418,16 +419,16 @@ it('keeps empty sections and sibling rows stable while loading a directory or re
   expect(f.view.getByText(zh.librarySharedEmpty)).toBe(empty)
 })
 
-it('retains the dragged file busy state independently of directory loading', async () => {
+it('retains the dragged reference busy state independently of directory loading', async () => {
   let moving = true
-  const f = await fixture((_location, item) => ({ 'aria-busy': item?.entry.id === file.id && moving || undefined }))
-  const source = await f.view.findByRole('button', { name: file.name })
+  const f = await fixture((_location, item) => ({ 'aria-busy': item?.entry.id === reference.id && moving || undefined }))
+  const source = await f.view.findByRole('button', { name: reference.name })
   expect(source.getAttribute('aria-busy')).toBe('true')
   expect(f.view.getByRole('button', { name: folder.name }).hasAttribute('aria-busy')).toBe(false)
   moving = false
   act(() => { f.refresh() })
   await waitFor(() => { expect(source.hasAttribute('aria-busy')).toBe(false) })
-  expect(f.view.getByRole('button', { name: file.name })).toBe(source)
+  expect(f.view.getByRole('button', { name: reference.name })).toBe(source)
 })
 
 it('opens folder rename from a stable tree menu and omits write actions for viewers', async () => {

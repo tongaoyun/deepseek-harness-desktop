@@ -1,7 +1,9 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { agentSpecSlugSchema, agentSpecSoulSchema, agentSpecTextSchema } from '@deepseek-harness/product/agent-spec'
 import { z } from 'zod'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { ExpertError, type ExpertErrorCode } from './expert-error.ts'
 
 /** Host 与 Client 共用的自定义专家数据契约，不包含运行时服务依赖。 */
 export const DEFAULT_EXPERT_EMOJI = '🧩'
@@ -42,7 +44,7 @@ export const customExpertSchema = customExpertInputSchema.omit({ prompt: true, a
 export type CustomExpertInput = z.input<typeof customExpertInputSchema>
 export type CustomExpert = z.output<typeof customExpertSchema>
 
-export const expertSummarySchema = z.object({
+const expertSummarySchema = z.object({
   slug: z.string(), name: z.string(), nameEn: z.string(),
   description: z.string(), descriptionEn: z.string(),
   emoji: z.string(), division: z.string(), divisionZh: z.string(),
@@ -74,6 +76,15 @@ const messages = {
   conflict: ['专家配置已被其他窗口修改，请刷新后重试。', 'Expert settings were changed in another window. Refresh and try again.'],
 } as const
 type CustomErrorKey = keyof typeof messages
+const errorCodes = {
+  invalid: 'EXPERT_INVALID_INPUT',
+  duplicate: 'EXPERT_CONFLICT',
+  unavailable: 'EXPERT_UNAVAILABLE',
+  missing: 'EXPERT_NOT_FOUND',
+  readonly: 'EXPERT_READ_ONLY',
+  division: 'EXPERT_INVALID_INPUT',
+  limit: 'EXPERT_LIMIT_REACHED',
+} as const satisfies Record<Exclude<CustomErrorKey, 'conflict'>, ExpertErrorCode>
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap { 'experts/conflict': Record<string, never> }
 }
@@ -97,5 +108,5 @@ export function isExpertConflict(error: unknown): boolean {
 
 export function customError(key: CustomErrorKey, locale: 'zh' | 'en', options?: ErrorOptions): Error {
   const message = messages[key][locale === 'en' ? 1 : 0]
-  return key === 'conflict' ? expertConflict(message, options) : new Error(message, options)
+  return key === 'conflict' ? expertConflict(message, options) : new ExpertError(message, errorCodes[key], options)
 }

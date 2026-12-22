@@ -15,7 +15,6 @@ function updateCopy(state: DesktopUpdatePresentation, t: SettingsTranslate): { l
   if (state.configurationError !== undefined) return { label: t('desktop.channel.unavailable'), detail: t(`desktop.update.configuration.${state.configurationError}`) }
   const labels: Readonly<Record<DesktopUpdatePresentation['phase'], string>> = {
     idle: '',
-    unavailable: '',
     checking: t('desktop.update.checking'),
     available: t('desktop.update.available'),
     downloading: t('desktop.update.progress', { percent: state.percent ?? 0 }),
@@ -68,7 +67,7 @@ export function DesktopUpdateIndicator({ wide, hidden, t, view, onOpen }: {
   onOpen: () => void
 }) {
   const { presentation: state, failed, opening } = view
-  if (!wide || hidden || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined) || state.phase === 'unavailable'))) return null
+  if (!wide || hidden || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined)))) return null
   const retryLabel = t('desktop.update.retry')
   const copy = state === undefined ? { label: retryLabel, detail: retryLabel } : updateCopy(state, t)
   const label = failed ? retryLabel : copy.label
@@ -98,7 +97,7 @@ export function DesktopUpdateBadge({ useDesktopUpdate, useConnectionState, t }: 
   const { presentation: state, failed } = useDesktopUpdate(value => value)
   const connection = useConnectionState(value => value)
   if (((connection === 'disconnected' || connection === 'connecting') && state?.phase !== 'installing')
-    || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined) || state.phase === 'unavailable'))) return null
+    || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined)))) return null
   const retryLabel = t('desktop.update.retry')
   const copy = state === undefined ? { label: retryLabel, detail: retryLabel } : updateCopy(state, t)
   const label = failed ? retryLabel : copy.label

@@ -13,6 +13,7 @@ import { productSigningMode, productUpdateUrl } from '../scripts/update-release.
 import { validateSigningRunners } from '../scripts/signing-runners.mjs'
 import { releaseDestination } from '../scripts/deliver-desktop.mjs'
 import { createElectronBuilderConfig } from '../../desktop/scripts/electron-builder-config.mjs'
+import { productBuilderConfig } from '../scripts/product-builder.mjs'
 import { createMacOSAppUpdateConfig, resolveMacOSAppUpdateFeed } from '../../desktop/scripts/macos-app-update-config.mjs'
 
 const repository = 'example/harness-downloads'
@@ -25,11 +26,11 @@ const hash = (bytes, algorithm, encoding) => createHash(algorithm).update(bytes)
 
 test('embeds the product feed through the native builder and keeps signing, ZIP delivery and optional policy independent', () => {
   const environment = { DSH_DESKTOP_APP_ID: 'com.instudio.deepseek-harness.desktop',
-    DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_URL: productUpdateUrl(repository),
-    DSH_DESKTOP_UPDATE_CHANNEL: 'nightly', DSH_DESKTOP_MANDATORY_UPDATE_ENABLED: '0',
+    DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.invalid',
+    DSH_DESKTOP_UPDATE_CHANNEL: 'nightly', PACKAGE_DOWNLOAD_REPOSITORY: repository,
     DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Example Company (TEAMID1234)', DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
     APPLE_KEYCHAIN_PROFILE: 'test-config-only' }
-  const config = createElectronBuilderConfig(environment, 'darwin', 'arm64')
+  const config = productBuilderConfig(createElectronBuilderConfig(environment, 'darwin', 'arm64'), environment)
   assert.equal(config.appId, environment.DSH_DESKTOP_APP_ID)
   assert.equal(config.extraMetadata.dshDesktopUpdateChannel, 'nightly')
   assert.equal(Object.hasOwn(config.extraMetadata, 'dshMandatoryUpdatePolicy'), false)
@@ -39,7 +40,7 @@ test('embeds the product feed through the native builder and keeps signing, ZIP 
   assert.deepEqual(createMacOSAppUpdateConfig(resolveMacOSAppUpdateFeed(config.publish), 'product-cache'), {
     provider: 'generic', url: productUpdateUrl(repository), channel: 'nightly', updaterCacheDirName: 'product-cache',
   })
-  const development = createElectronBuilderConfig({ ...environment, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'arm64')
+  const development = productBuilderConfig(createElectronBuilderConfig({ ...environment, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'arm64'), environment)
   assert.equal(development.publish, null)
   assert.deepEqual(development.mac.target, ['dmg'])
 })
@@ -119,7 +120,7 @@ test('rejects feed tampering, another version, remote URLs, another architecture
 })
 
 test('requires the native signed completion record and matching signing mode rather than trusting a file extension', async t => {
-  for (const property of ['dirty', 'commit', 'publicUrl', 'channel']) {
+  for (const property of ['dirty', 'commit', 'channel']) {
     await assert.rejects(stageSigned(t, ({ record }) => {
       record[property] = property === 'dirty' ? true : 'invalid'
     }), /completion record/u)

@@ -389,6 +389,11 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'The macOS helper application starts its bundled app-cast companion so previews use its Screen Recording grant.',
   },
   {
+    key: 'appCastOverlays', pkg: 'app-cast', title: 'Application preview overlays',
+    mode: 'seam', implementations: ['cua-animations'], consumers: ['app-cast'],
+    note: 'Plugins publish independent snapshots for keyed Client overlays. The animator supplies pointer motion.',
+  },
+  {
     key: 'sharedTexture',
     pkg: 'shared-texture',
     title: 'Shared-texture presentation',
@@ -1199,13 +1204,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['tool-cordis'],
     note: 'Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport.',
-  },
-  {
-    key: 'companyContent',
-    pkg: 'product-runtime',
-    title: 'Company expert content',
-    mode: 'service',
-    note: 'Reads authorized expert content and pins the selected revision for each Session.',
   },
   {
     key: 'liveshareShares',

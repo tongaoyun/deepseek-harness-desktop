@@ -58,6 +58,9 @@
       "path": "../../../packages/client/ui-sidebar-documentpreview/tsconfig.client.json"
     },
     {
+      "path": "../../../packages/util/workspace-path"
+    },
+    {
       "path": "../../../packages/client/ui-slots/tsconfig.json"
     },
     {

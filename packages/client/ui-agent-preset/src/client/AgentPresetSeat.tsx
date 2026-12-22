@@ -89,7 +89,7 @@ export function AgentPresetSeat({
 
   const chosen = state.options.find(option => option.id === state.current)
   const chosenText = chosen === undefined ? undefined : presetDisplayText(chosen, t)
-  const label = state.currentUnavailable ? t('compositionUnavailable') : chosenText?.name ?? state.current
+  const label = chosenText?.name ?? state.current
   const ready = state.options.length > 0 && state.current !== ''
 
   // The introduce cue: the pick was staged from another screen (the settings

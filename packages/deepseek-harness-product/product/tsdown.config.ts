@@ -9,7 +9,7 @@ const zodLicense = readFileSync(require.resolve('zod/package.json').replace(/pac
 /** Bundle the product boundary for Electron's main process and preload. */
 export default defineConfig(({ env }) => env?.DSH_BUILD_FACE === 'client' ? [] : [{
   cwd: import.meta.dirname,
-  entry: ['lib/types/auth-screen.js', 'lib/types/index.js', 'lib/types/protocol.js', 'lib/types/bridge.js', 'lib/types/dingtalk-auth.js', 'lib/types/errors.js', 'lib/types/company-team.js', 'lib/types/content-categories.js', 'lib/types/content-paths.js', 'lib/types/agent-spec.js', 'lib/types/content-files.js', 'lib/types/library.js'],
+  entry: ['lib/types/auth-screen.js', 'lib/types/index.js', 'lib/types/protocol.js', 'lib/types/bridge.js', 'lib/types/dingtalk-auth.js', 'lib/types/errors.js', 'lib/types/company-team.js', 'lib/types/content-categories.js', 'lib/types/content-paths.js', 'lib/types/agent-spec.js', 'lib/types/content-files.js', 'lib/types/library.js', 'lib/types/host-channel.js'],
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',
@@ -28,6 +28,6 @@ export default defineConfig(({ env }) => env?.DSH_BUILD_FACE === 'client' ? [] :
   fixedExtension: false,
   dts: false,
   clean: false,
-  deps: { alwaysBundle: ['zod'] },
+  deps: { alwaysBundle: ['zod', '@deepseek-ai/dsh-error'] },
   banner: `/*! Bundled zod:\n${zodLicense}*/`,
 }])

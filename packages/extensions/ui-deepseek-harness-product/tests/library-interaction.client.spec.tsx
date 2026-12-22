@@ -37,14 +37,19 @@ function fixture() {
     if (method === 'library.entries.list') return { data: [(_payload as { view?: string }).view === 'folders' ? folderEntry : file], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     return true
   })
-  vi.stubGlobal('dshDesktop', { extensions: { invoke: async (_namespace: string, method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }), cancel: vi.fn(), subscribe: () => () => {} } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke: async (method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }), cancel: vi.fn(), subscribe: () => () => {} })
   return read
 }
 it.each(['rename', 'editLibrary', 'delete', 'deleteLibrary'] as const)('recovers a conflicting %s with an explicit read before another write, retaining its draft and controls', async (kind) => {
   const read = fixture(), committed = vi.fn()
   const entryMutation = kind === 'rename' || kind === 'delete'
-  const method = kind === 'rename' ? 'library.entries.update' : kind === 'editLibrary' ? 'library.update'
-    : kind === 'delete' ? 'library.entries.delete' : 'library.delete'
+  const methodForKind = () => {
+    if (kind === 'rename') return 'library.entries.update'
+    if (kind === 'editLibrary') return 'library.update'
+    if (kind === 'delete') return 'library.entries.delete'
+    return 'library.delete'
+  }
+  const method = methodForKind()
   const recovery = Promise.withResolvers<unknown>()
   let failRead = true, writes = 0
   read.mockImplementation(async (operation) => {
@@ -99,8 +104,13 @@ it.each(['rename', 'editLibrary', 'delete', 'deleteLibrary'] as const)('recovers
   expect(screen.getByRole('button', { name: save.textContent })).toBe(save)
   fireEvent.click(save)
   await waitFor(() => { expect(committed).toHaveBeenCalledOnce() })
+  const valueForKind = () => {
+    if (kind === 'rename') return { parentId, name: '我保留的草稿' }
+    if (kind === 'editLibrary') return { name: '我保留的草稿' }
+    return {}
+  }
   expect(read.mock.calls.filter(([operation]) => operation === method).at(-1)?.[1]).toMatchObject({ version: 3,
-    ...(kind === 'rename' ? { parentId, name: '我保留的草稿' } : kind === 'editLibrary' ? { name: '我保留的草稿' } : {}) })
+    ...(valueForKind()) })
   expect(writes).toBe(2)
 })
 it.each(['library', 'entry', 'entry-library'])('keeps a conflicted edit locked after a mismatched %s reply', async (mismatch) => {
@@ -117,7 +127,7 @@ it.each(['library', 'entry', 'entry-library'])('keeps a conflicted edit locked a
   const save = screen.getByRole('button', { name: zh.saveResource })
   fireEvent.click(save)
   fireEvent.click(await screen.findByRole('button', { name: zh.libraryReread }))
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(zh.libraryLoadFailed))
+  await waitFor(() =>{  expect(screen.getByRole('alert').textContent).toBe(zh.libraryLoadFailed) })
   fireEvent.click(save)
   expect(read.mock.calls.filter(([method]) => method === 'library.entries.update')).toHaveLength(1)
   expect(committed).not.toHaveBeenCalled()
@@ -183,7 +193,7 @@ it('reads the remaining page when a destination folder page disappears', async (
   render(<LibraryDirectoryPicker t={t} rootLibrary={library} renderFactorySlot={renderFactorySlot} />)
   const previous = await screen.findByRole('button', { name: folderEntry.name })
   fireEvent.click(screen.getByRole('button', { name: zh.libraryNext }))
-  await waitFor(() => expect(requests).toEqual([1, 2, 1]))
+  await waitFor(() =>{  expect(requests).toEqual([1, 2, 1]) })
   expect(screen.getByRole('button', { name: folderEntry.name })).toBe(previous)
   await act(async () => { correction.resolve({ data: [{ ...folderEntry, name: 'Remaining folder' }],
     pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }) })
@@ -423,7 +433,12 @@ it('rebuilds the actual ancestry when opening a folder from global search result
     }
     if (method === 'library.entries.list') {
       const { parentId, query } = payload as { parentId: string | null; query: string }
-      const data = query ? [nested] : parentId === nested.id ? [{ ...folderEntry, parentId: nested.id }] : [parent]
+      const dataForQuery = () => {
+        if (query) return [nested]
+        if (parentId === nested.id) return [{ ...folderEntry, parentId: nested.id }]
+        return [parent]
+      }
+      const data = dataForQuery()
       return { data, pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
     }
     throw new Error(`Unexpected method: ${method}`)
@@ -581,7 +596,7 @@ it('keeps preview readers across list refreshes but replaces them for new conten
   fixture()
   const readers: object[] = []
   const preview: PropsRenderFactories['renderFactorySlot'] = (name, props) => {
-    if (name === 'document.preview' && props && 'read' in props && typeof props.read === 'function') readers.push(props.read)
+    if (name.startsWith('product.library.document') && props && 'read' in props && typeof props.read === 'function') readers.push(props.read)
     return null
   }
   const panel = (entry: typeof file) => <LibraryPreview entry={entry} t={t} renderFactorySlot={preview} onClose={vi.fn()} />

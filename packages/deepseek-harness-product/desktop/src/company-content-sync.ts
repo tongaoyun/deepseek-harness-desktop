@@ -6,7 +6,7 @@ import { contentDirectory, hasFileCode, readContentFile } from '@deepseek-harnes
 import { join } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
-import { ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import type { CompanyContentRoots } from '@deepseek-harness/product/protocol'
 import type { CompanyResourceVersion } from '@deepseek-harness/product/company-content'
 import { installCompanyIndex, installCompanyContent, installCompanyResource, restoreCompanyContent } from './company-content.ts'
@@ -139,13 +139,13 @@ export class CompanyContentSync {
       try { saved = binding.parse(await this.readJson(path, operationSignal)) }
       catch (error) { if (!hasFileCode(error, 'ENOENT')) throw error }
       if (saved) {
-        if (saved.sessionId !== request.sessionId) throw new Error('公司内容任务版本不匹配')
+        if (saved.sessionId !== request.sessionId) throw new ProductInternalError('公司内容任务版本不匹配', 'PRODUCT_INVALID_CONTENT')
         return await this.restore(saved, operationSignal)
       }
       let roots: CompanyContentRoots
       if (request.parentSessionId) {
         const parent = binding.parse(await this.readJson(join(directory, `${digest(request.parentSessionId)}.json`), operationSignal))
-        if (parent.sessionId !== request.parentSessionId) throw new Error('公司内容父任务版本不匹配')
+        if (parent.sessionId !== request.parentSessionId) throw new ProductInternalError('公司内容父任务版本不匹配', 'PRODUCT_INVALID_CONTENT')
         roots = await this.restore(parent, operationSignal)
       } else {
         if (request.started) throw new ProductError('COMPANY_CONTENT_BINDING_MISSING',
@@ -165,7 +165,7 @@ export class CompanyContentSync {
 
   /** Cancel remote and filesystem work, then await all owned requests and queued pins. */
   async close(): Promise<void> {
-    this.lifecycle.abort(new Error('公司内容同步已结束'))
+    this.lifecycle.abort(new ProductInternalError('公司内容同步已结束', 'PRODUCT_CLOSED'))
     await Promise.allSettled([...this.operations, ...this.queues.values()])
   }
 
@@ -196,7 +196,8 @@ export class CompanyContentSync {
   }
 
   private async writeJson(path: string, value: unknown, signal = this.lifecycle.signal): Promise<void> {
-    await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700, signal })
+    signal.throwIfAborted()
+    await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700 })
   }
 }
 
@@ -207,8 +208,8 @@ export class CompanyContentSync {
  */
 export function waitForCompanyContent<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return pending
-  return waitForProductOperation(() => pending, signal).catch((error) => {
-    if (signal.aborted && error === signal.reason && !(error instanceof Error)) throw new Error('Company content request cancelled')
+  return waitForProductOperation(() => pending, signal).catch((error: unknown) => {
+    if (signal.aborted && error === signal.reason && !(error instanceof Error)) throw new ProductInternalError('Company content request cancelled', 'PRODUCT_CANCELLED')
     throw error
   })
 }

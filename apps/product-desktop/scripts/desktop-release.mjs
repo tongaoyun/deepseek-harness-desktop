@@ -10,7 +10,13 @@ import { githubBuildVersion } from './github-package.mjs'
 import { gt, valid } from 'semver'
 import { productSigningMode, productUpdateFeeds, validateInternalSignature } from './update-release.mjs'
 import { PRODUCT_DESKTOP_TARGETS, validateProductInstallers } from './package-targets.mjs'
-import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
+import { digestDesktopBytes, reconcileDesktopArtifacts } from './release-artifacts.mjs'
+
+const RELEASE_SUMMARIES = {
+  internal: '内部免费更新版本：macOS 使用固定自签证书，未经过 Apple 公证；Windows 未签名。首次安装可能出现系统安全提示。',
+  signed: 'Signed product desktop update.',
+  unsigned: 'Unsigned development desktop build.',
+}
 
 const MAX_FILE = 2 * 1024 ** 3
 const MAX_ARCHIVE = 3 * 1024 ** 3
@@ -208,7 +214,7 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
   const manifestHash = await writeMetadata('build-manifest.json', manifestBytes)
   await writeMetadata('SHA256SUMS.txt', sums)
   return { version, tag: `v${version}`, commit, files, prerelease: signing === 'unsigned',
-    body: `${signing === 'internal' ? '内部免费更新版本：macOS 使用固定自签证书，未经过 Apple 公证；Windows 未签名。首次安装可能出现系统安全提示。' : signing === 'signed' ? 'Signed product desktop update.' : 'Unsigned development desktop build.'}\n\nSource: ${commit}\nManifest SHA-256: ${manifestHash}\n\nWindows x64 and macOS ARM64. ${signing !== 'unsigned' ? 'Native updates require download and restart confirmation.' : 'No automatic update feed.'}\n` }
+    body: `${RELEASE_SUMMARIES[signing]}\n\nSource: ${commit}\nManifest SHA-256: ${manifestHash}\n\nWindows x64 and macOS ARM64. ${signing !== 'unsigned' ? 'Native updates require download and restart confirmation.' : 'No automatic update feed.'}\n` }
 }
 
 /**

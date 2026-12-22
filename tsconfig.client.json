@@ -20,7 +20,6 @@
     "apps/desktop/src/keybindings.ts",
     "apps/desktop/src/browser-guests.ts",
     "apps/desktop/src/ipc.ts",
-    "apps/desktop/src/extension-errors.ts",
     "apps/desktop/src/update-overlay.ts",
     "apps/desktop/src/windows-layout.ts",
     "apps/desktop/tests/**/*.client.spec.tsx",
@@ -60,6 +59,7 @@
   "references": [
     { "path": "./packages/extensions/ui-deepseek-harness-product" },
     { "path": "./packages/computer-use/app-cast/tsconfig.client.json" },
+    { "path": "./packages/computer-use/cua-animations/tsconfig.client.json" },
     { "path": "./packages/client/ui-action-cards" },
     { "path": "./packages/client/ui-creation-recommendations" },
     { "path": "./packages/experimental/client-ui-connectors/tsconfig.client.json" },

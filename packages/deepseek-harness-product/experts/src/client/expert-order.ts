@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
 import { EXPERT_DIVISION_ORDER, localizedExpertName } from '../names.ts'

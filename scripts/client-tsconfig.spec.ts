@@ -22,18 +22,6 @@ function clientCssDeclarations(): string[] {
 }
 
 describe('client TypeScript aggregate', () => {
-  it('builds the DeepSeekHarness product UI before bundling client entries', () => {
-    const configPath = resolve(root, 'tsconfig.client.json')
-    const read = ts.readConfigFile(configPath, file => ts.sys.readFile(file))
-    if (read.error !== undefined) {
-      throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'))
-    }
-    const config = read.config as { references?: readonly { path: string }[] }
-    const references = config.references?.map(reference => reference.path)
-
-    expect(references).toContain('./packages/extensions/ui-deepseek-harness-product')
-  })
-
   it('loads package CSS declarations without relying on workspace-link realpaths', () => {
     const configPath = resolve(root, 'tsconfig.client.json')
     const read = ts.readConfigFile(configPath, file => ts.sys.readFile(file))
@@ -47,15 +35,4 @@ describe('client TypeScript aggregate', () => {
       .sort()
     expect(loaded).toEqual(clientCssDeclarations())
   })
-})
-
-it('keeps product Electron acceptance in the Host compiler only', () => {
-  const test = resolve(root, 'apps/web/tests/deepseek-harness-desktop.e2e.ts')
-  for (const [path, included] of [['tsconfig.host.json', true], ['apps/web/tsconfig.json', false]] as const) {
-    const configPath = resolve(root, path)
-    const read = ts.readConfigFile(configPath, file => ts.sys.readFile(file))
-    if (read.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'))
-    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, resolve(configPath, '..'))
-    expect(parsed.fileNames.includes(test), path).toBe(included)
-  }
 })

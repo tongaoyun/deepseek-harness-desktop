@@ -345,7 +345,7 @@ test('isolates signing and download credentials from native hosted builds', () =
     /node --test apps\/product-desktop\/tests\/acceptance-process\.test\.mjs/u)
   assert.match(preflightSteps.find(step => step.name === 'Test Electron close lifecycle').run,
     /pnpm exec vitest run apps\/product-desktop\/tests\/close-electron\.spec\.ts/u)
-  for (const name of ['Package Windows', 'Validate Windows signatures', 'Test all Windows installer languages']) {
+  for (const name of ['Package Windows', 'Validate Windows signatures']) {
     assert.equal(steps.find(step => step.name === name).shell, 'pwsh')
   }
   const baseline = preflightSteps.findIndex(step => step.name === 'Fetch stored Harness baseline')
@@ -365,11 +365,6 @@ test('isolates signing and download credentials from native hosted builds', () =
   assert.match(workflow.jobs.package['runs-on'], /DESKTOP_SIGNING_RUNNERS/u)
   assert.deepEqual(workflow.on.workflow_dispatch.inputs.signing.options, ['unsigned', 'internal', 'signed'])
   assert.match(steps.find(step => step.name === 'Upload installers').with.path, /\*-nightly\.yml/u)
-  const archiveIndex = steps.findIndex(step => step.name === 'Test archived Host startup')
-  assert.ok(archiveIndex > steps.findIndex(step => step.name === 'Package Windows'))
-  assert.ok(archiveIndex > steps.findIndex(step => step.name === 'Package macOS'))
-  assert.ok(archiveIndex < steps.findIndex(step => step.name === 'Upload installers'))
-  assert.match(steps[archiveIndex].run, /host-process-archive\.built\.e2e\.ts --retry=0/u)
   assert.match(steps.find(step => step.name === 'Upload installers').with.path, /build-manifest\.json/u)
   assert.equal(steps.find(step => step.name === 'Upload installers').with['retention-days'], 1)
   const uiIndex = steps.findIndex(step => step.name === 'Test native Electron UI profiles')
@@ -535,20 +530,4 @@ test('confirms an uncertain dispatch by the exact delivery identity without post
   }
   await synchronizeDesktop({ ...options, deliveryId })
   assert.equal(posts, 1)
-})
-
-test('caches only successful full installer regression and always accepts the actual Windows product', () => {
-  const workflow = yaml.load(readFileSync('.github/workflows/product-desktop-package.yml', 'utf8'))
-  const steps = workflow.jobs.package.steps
-  const lookup = steps.find(step => step.id === 'installer-regression')
-  assert.equal(lookup.with['lookup-only'], true)
-  for (const path of ['pnpm-lock.yaml', 'apps/desktop/installer/**', 'apps/desktop/resources/**', 'apps/desktop/assembly.json', 'apps/desktop/scripts/**', 'apps/desktop/tests/windows-*']) {
-    assert.ok(lookup.with.key.includes(path))
-  }
-  const regression = steps.findIndex(step => step.name === 'Test all Windows installer languages')
-  assert.match(steps[regression].if, /full_installer_regression.*cache-hit/u)
-  const save = steps.findIndex(step => step.name === 'Save verified Windows installer inputs')
-  assert.ok(save > regression)
-  assert.doesNotMatch(steps[save].if, /always|failure/u)
-  assert.equal(steps.find(step => step.name === 'Test installed Windows product desktop').if, "matrix.target == 'win-x64'")
 })

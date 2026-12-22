@@ -1,5 +1,5 @@
 /** Retain immutable Desktop build files outside disposable runner checkouts. */
-import { digestDesktopBytes } from './desktop-artifacts.mjs'
+import { createHash } from 'node:crypto'
 import { createReadStream, constants } from 'node:fs'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
@@ -44,9 +44,11 @@ export type DesktopRetainedManifest = z.infer<typeof manifestSchema>
 async function fingerprint(path: string) {
   const info = await lstat(path)
   if (!info.isFile() || info.isSymbolicLink()) throw new Error('desktop release store: expected a regular file')
-  const { size, digest } = await digestDesktopBytes(createReadStream(path) as AsyncIterable<Buffer>, 'sha512', 'base64')
+  const hash = createHash('sha512')
+  let size = 0
+  for await (const bytes of createReadStream(path) as AsyncIterable<Buffer>) { size += bytes.length; hash.update(bytes) }
   if (size === 0) throw new Error('desktop release store: empty artifact')
-  return { size, sha512: digest }
+  return { size, sha512: hash.digest('base64') }
 }
 
 async function directory(path: string): Promise<string> {

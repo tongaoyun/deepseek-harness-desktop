@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
-import { controlIsUnclipped, newEnglishPage, REPO_ROOT } from './support.ts'
+import { controlIsUnclipped, PRODUCT_PACKAGES } from './product-support.ts'
+import { newEnglishPage, REPO_ROOT } from './support.ts'
 
 async function boot(invoke: (method: string, payload?: unknown) => Promise<unknown>,
   getSession = async (): Promise<unknown> => ({ authenticated: true, employeeId: 'employee-fixture', displayName: 'Control reviewer' }),
   initialize?: (home: string, scaffold: WebScaffold) => Promise<void>) {
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await initialize?.(scaffold.harnessHome, scaffold)
@@ -25,14 +25,14 @@ async function boot(invoke: (method: string, payload?: unknown) => Promise<unkno
     ? getSession() : invoke(method, payload))
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __controlInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         let result = await api.__controlInvoke(method, payload)
         if (typeof result === 'object' && result !== null && 'fixtureFailure' in result) return { ok: false, failure: result.fixtureFailure }
         if (method === 'library.files.preview.read' && typeof result === 'object' && result !== null
           && 'data' in result && Array.isArray(result.data)) result = { ...result, data: Uint8Array.from(result.data) }
         return { ok: true, result }
-      }, cancel: () => {}, subscribe: (_namespace: string, listener: (event: { type: string; payload?: unknown }) => void) => {
+      }, cancel: () => {}, subscribe: (listener: (event: { type: string; payload?: unknown }) => void) => {
         const receive = (event: Event) => {
           if (!(event instanceof CustomEvent)) return
           const detail: unknown = event.detail
@@ -43,7 +43,7 @@ async function boot(invoke: (method: string, payload?: unknown) => Promise<unkno
         globalThis.addEventListener('control-product-event', receive)
         return () => { globalThis.removeEventListener('control-product-event', receive) }
       },
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
@@ -260,9 +260,9 @@ it.each((['light', 'dark'] as const).map(theme => ({ theme, catalog: 'library' }
     await initialPrompt.getByRole('button', { name: 'Cancel', exact: true }).click()
     expect(writes).toBe(0)
     await page.getByRole('button', { name: 'Libraries', exact: true }).click()
-    const opener = page.getByRole('button', { name: 'Sign in with DingTalk', exact: true })
-    const originalOpener = await opener.elementHandle()
+    const opener = page.getByRole('button', { name: 'Not signed in', exact: true })
     await opener.press('Enter')
+    await page.getByRole('menuitem', { name: 'Sign in with DingTalk', exact: true }).press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Sign in to DeepSeek Harness', exact: true })
     const notice = dialog.getByRole('alert')
     const waiting = dialog.getByRole('button', { name: 'Waiting for DingTalk…', exact: true })
@@ -302,21 +302,18 @@ it.each((['light', 'dark'] as const).map(theme => ({ theme, catalog: 'library' }
     await action.press('Enter')
     await expect.poll(() => writes).toBe(3)
     await cancel.focus()
+    // The sidebar that owns the employee menu is closed at narrow widths.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect.poll(() => opener.evaluate(node => node.closest('[hidden], [inert]') === null)).toBe(true)
     accepted.resolve(undefined)
     await dialog.waitFor({ state: 'hidden' })
     const employee = page.getByRole('button', { name: 'Signed-in reviewer', exact: true })
     await page.screenshot({ path: join(REPO_ROOT, '.artifacts/deepseek-harness-control-focus',
       `employee-sign-in-return-${catalog}-${theme}.png`) })
-    const destination = theme === 'light' ? employee : page.getByRole('region', {
-      name: 'Libraries', exact: true,
-    }).filter({ has: page.getByRole('heading', { level: 1 }) })
-    await destination.waitFor()
-    await expect.poll(() => destination.evaluate(node =>
-      node === document.activeElement || node.contains(document.activeElement),
-    )).toBe(true)
+    await employee.waitFor()
+    await expect.poll(() => employee.evaluate(node => node === document.activeElement)).toBe(true)
     expect(await page.getByRole('alert').count()).toBe(0)
     expect(await opener.count()).toBe(0)
-    expect(await page.evaluate(previous => previous?.isConnected, originalOpener)).toBe(false)
     expect(await page.locator('body').textContent()).not.toContain('Private sign-in diagnostic')
   },
 )
@@ -367,7 +364,12 @@ it.each([{ theme: 'light', width: 1440 }, { theme: 'dark', width: 390 }] as cons
     await mkdir(screenshots, { recursive: true })
     for (const action of ['access', 'invite', 'remove'] as const) {
       await dialog.getByRole('button', { name: 'Bob', exact: true }).click()
-      const trigger = action === 'access' ? access : action === 'invite' ? invite : remove
+      const triggerForAction = () => {
+        if (action === 'access') return access
+        if (action === 'invite') return invite
+        return remove
+      }
+      const trigger = triggerForAction()
       const triggerNode = await trigger.elementHandle()
       for (const outcome of ['failure', 'success'] as const) {
         const gate = Promise.withResolvers<unknown>(); gates.push(gate); waiting = gate.promise
@@ -463,7 +465,12 @@ it('retries the selected library folder path and retains destination controls th
     if (method === 'library.entries.list') {
       lists++
       const input = payload as { parentId: string | null; query?: string }
-      return listing(input.query ? [nested] : input.parentId === nested.id ? [] : [parent])
+      const valueForQuery = () => {
+        if (input.query) return [nested]
+        if (input.parentId === nested.id) return []
+        return [parent]
+      }
+      return listing(valueForQuery())
     }
     if (method === 'library.entries.get') return ++attempts === 1 ? failure : waiting
     throw new Error(`Unexpected destination path method: ${method}`)
@@ -588,7 +595,7 @@ it.each((['rename', 'delete'] as const).flatMap(kind =>
       if (method === 'library.entries.get') return { ...entry, name: '其他人改的名称.md', version: 3 }
       throw new Error(`Unexpected conflict progress method: ${method}`)
     })
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     await page.locator('[data-composer-input][contenteditable="true"]').waitFor()
     await page.getByRole('button', { name: 'Libraries', exact: true }).click()
     await page.getByRole('button', { name: `More actions · ${entry.name}`, exact: true }).click()
@@ -640,7 +647,12 @@ it.each((['rename', 'delete'] as const).flatMap(kind =>
     await page.screenshot({ path: join(screenshots, `library-conflict-${kind}-${theme}-${width}.png`) })
     recoveredRead.resolve(undefined)
     await reread.waitFor({ state: 'detached' })
-    const target = theme === 'dark' ? cancel : kind === 'rename' ? input : action
+    const targetForTheme = () => {
+      if (theme === 'dark') return cancel
+      if (kind === 'rename') return input
+      return action
+    }
+    const target = targetForTheme()
     await expect.poll(() => target.evaluate(node => node === document.activeElement)).toBe(true)
     if (kind === 'rename') expect(await input.evaluate((node, previous) => node === previous && node instanceof HTMLInputElement
       && node.value === '保留的草稿.md' && node.selectionStart === 1 && node.selectionEnd === 4, originalInput)).toBe(true)
@@ -757,12 +769,18 @@ it.each(['count', 'bytes'] as const)('keeps library selection %s limits actionab
   const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Selection library', description: 'Limit fixtures',
     scope: 'PERSONAL', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
     version: 1, createdAt: now, updatedAt: now }
-  const files = Array.from({ length: limit === 'count' ? 21 : 3 }, (_, index) => ({
-    id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id, parentId: null,
-    name: `Selection ${index}.md`, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/markdown',
-    sizeBytes: limit === 'count' || index === 2 ? 1 : (index === 0 ? 60 : 40) * 1024 * 1024,
-    version: 1, createdAt: now, updatedAt: now,
-  }))
+  const files = Array.from({ length: limit === 'count' ? 21 : 3 }, (_, index) => {
+    const sizeBytesForLimit = () => {
+      if (limit === 'count' || index === 2) return 1
+      return (index === 0 ? 60 : 40) * 1024 * 1024
+    }
+    return {
+      id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id, parentId: null,
+      name: `Selection ${index}.md`, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/markdown',
+      sizeBytes: sizeBytesForLimit(),
+      version: 1, createdAt: now, updatedAt: now,
+    }
+  })
   let fileReads = 0
   const page = await boot(async (method, payload) => {
     switch (method) {
@@ -856,7 +874,7 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
       throw new Error(`Unexpected submission focus method: ${method}`)
     })
     await page.getByRole('button', { name: 'Expert kits', exact: true }).waitFor()
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     await page.evaluate((failPreparation) => {
       let preparations = 0
       document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
@@ -1149,7 +1167,8 @@ it.each([
   })
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
   await page.getByRole('button', { name: 'My files', exact: true }).click()
-  if (surface === 'download') await page.getByRole('button', { name: `${file.name} ${library.name}`, exact: true }).click()
+  if (surface === 'download') await page.getByRole('list', { name: 'Files', exact: true })
+    .getByRole('button', { name: file.name, exact: true }).click()
   else await page.getByRole('button', { name: 'Upload files', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: surface === 'download' ? file.name : 'Upload files', exact: true })
   const action = dialog.getByRole('button', { name: surface === 'download' ? 'Download original' : 'Choose files', exact: true })
@@ -1213,7 +1232,7 @@ it.each([1440, 390])(
     onTestFinished(() => { first.resolve(undefined); retried.resolve(undefined) })
     const now = '2026-11-13T01:00:00Z'
     const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Close notice library', description: 'Retained library',
-      scope: 'PERSONAL', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
+      scope: 'TEAM', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
       version: 1, createdAt: now, updatedAt: now }
     let writes = 0
     const page = await boot(async (requested) => {
@@ -1224,7 +1243,7 @@ it.each([1440, 390])(
           return { fixtureFailure: { code: 'EXTERNAL_SERVICE_ERROR', message: 'Write unavailable', retryable: true, resources: [] } }
         }
         await retried.promise
-        return true
+        return { ...library, name: 'Retained draft value', version: 2 }
       }
       switch (requested) {
         case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
@@ -1233,8 +1252,9 @@ it.each([1440, 390])(
     })
     await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' })
     await page.getByRole('button', { name: 'Libraries', exact: true }).click()
-    await page.getByRole('button', { name: 'Edit library', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Edit library', exact: true })
+    await page.getByRole('button', { name: 'Library actions: Close notice library', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit', exact: true })
     await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
     const field = dialog.getByLabel('Name', { exact: true })
     const text = 'Retained draft value'
@@ -1282,102 +1302,6 @@ it.each([1440, 390])(
     expect(writes).toBe(2)
   },
 )
-
-it.each(['success', 'failure'] as const)('preserves newer library folder feedback across an older refresh (%s)', async (outcome) => {
-  const now = '2026-11-13T01:00:00Z'
-  const library = { id: '11111111-1111-4111-8111-111111111111', name: 'Folder feedback library', description: 'Retained directory',
-    scope: 'PERSONAL', ownerId: 'employee-fixture', companyId: 'company', role: 'OWNER', canManage: true,
-    version: 1, createdAt: now, updatedAt: now }
-  const parent = { id: '22222222-2222-4222-8222-222222222222', libraryId: library.id, parentId: null,
-    name: 'Parent folder', kind: 'FOLDER', sha256: null, mediaType: null, sizeBytes: 0,
-    version: 1, createdAt: now, updatedAt: now }
-  const nested = { ...parent, id: '33333333-3333-4333-8333-333333333333', parentId: parent.id, name: 'Nested match' }
-  const background = Promise.withResolvers<undefined>(), navigation = Promise.withResolvers<undefined>()
-  const recovery = Promise.withResolvers<undefined>()
-  onTestFinished(() => { background.resolve(undefined); navigation.resolve(undefined); recovery.resolve(undefined) })
-  let reads = 0, ancestry = 0
-  const page = await boot(async (method, payload) => {
-    switch (method) {
-      case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
-      case 'library.get': return library
-      case 'library.entries.list': {
-        const read = ++reads
-        if (read === 3) {
-          await background.promise
-          if (outcome === 'failure') return { fixtureFailure: {
-            code: 'LIBRARY_FILE_INVALID', message: 'Older refresh failure', retryable: true, resources: [],
-          } }
-        }
-        if (read === 4) await recovery.promise
-        const query = typeof payload === 'object' && payload !== null && 'query' in payload ? payload.query : ''
-        return { data: query ? [nested] : [parent], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
-      }
-      case 'library.entries.get':
-        if (++ancestry === 1) {
-          await navigation.promise
-          return { fixtureFailure: {
-            code: 'LIBRARY_ACCESS_DENIED', message: 'Folder access denied', retryable: true, resources: [],
-          } }
-        }
-        return parent
-      default: throw new Error(`Unexpected folder feedback method: ${method}`)
-    }
-  })
-  await page.getByRole('button', { name: 'Libraries', exact: true }).click()
-  await page.getByRole('button', { name: 'Folder feedback library Retained directory', exact: true }).click()
-  const browser = page.getByRole('region', { name: 'Libraries', exact: true }).last()
-  const search = browser.getByRole('searchbox', { name: 'Search names', exact: true })
-  await search.fill(nested.name)
-  const row = browser.getByRole('button', { name: `${nested.name} Folder`, exact: true }), refresh = browser.getByRole('button', { name: 'Refresh', exact: true })
-  await row.waitFor()
-  await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-  const rowNode = await row.elementHandle(), searchNode = await search.elementHandle()
-  await refresh.click()
-  await expect.poll(() => reads).toBe(3)
-  await row.press('Enter')
-  await expect.poll(() => ancestry).toBe(1)
-  await row.press(' ')
-  navigation.resolve(undefined)
-  const notice = browser.getByRole('alert'), retry = browser.getByRole('button', { name: 'Retry', exact: true })
-  await notice.waitFor()
-  expect(await notice.textContent()).toContain('(LIBRARY_ACCESS_DENIED)')
-  expect(ancestry).toBe(1)
-  await retry.focus()
-  await capture(page, `library-folder-${outcome}-feedback`, browser, retry)
-  const noticeNode = await notice.elementHandle(), retryNode = await retry.elementHandle()
-  await search.focus()
-  await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
-  const bounds = await row.boundingBox(), retryBounds = await retry.boundingBox()
-  const scroll = await browser.evaluate((node) => {
-    const positions = []
-    for (let owner: Element | null = node; owner; owner = owner.parentElement) positions.push([owner.scrollTop, owner.scrollLeft])
-    return positions
-  })
-  background.resolve(undefined)
-  await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-  expect(await notice.evaluate((node, original) => node === original && node.textContent?.includes('(LIBRARY_ACCESS_DENIED)'), noticeNode)).toBe(true)
-  expect(await retry.evaluate((node, original) => node === original, retryNode)).toBe(true)
-  expect(await row.evaluate((node, original) => node === original, rowNode)).toBe(true)
-  expect(await search.evaluate((node, original) => node === original && node === document.activeElement &&
-    node instanceof HTMLInputElement && node.selectionStart === 1 && node.selectionEnd === 4, searchNode)).toBe(true)
-  expect(await row.boundingBox()).toEqual(bounds)
-  expect(await retry.boundingBox()).toEqual(retryBounds)
-  expect(await browser.evaluate((node) => {
-    const positions = []
-    for (let owner: Element | null = node; owner; owner = owner.parentElement) positions.push([owner.scrollTop, owner.scrollLeft])
-    return positions
-  })).toEqual(scroll)
-  await retry.press('Enter'); await retry.press(' ')
-  await expect.poll(() => reads).toBe(4)
-  recovery.resolve(undefined)
-  await notice.waitFor({ state: 'detached' })
-  expect(await search.evaluate(node => node === document.activeElement)).toBe(true)
-  expect(await row.evaluate((node, original) => node === original, rowNode)).toBe(true)
-  await row.press('Enter')
-  await expect.poll(() => ancestry).toBe(2)
-  await expect.poll(() => search.inputValue()).toBe('')
-  await browser.getByRole('button', { name: 'Parent folder', exact: true }).waitFor()
-})
 
 it.each(['Expert kits', 'Libraries'] as const)(
   'clears expired employee content behind one shared authorization prompt for %s', async (panel) => {

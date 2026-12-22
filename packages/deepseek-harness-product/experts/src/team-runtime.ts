@@ -1,21 +1,23 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { teamText } from './team-i18n.ts';
 import type { ExpertSummary } from './expert-contract.ts';
 import type { LocaleId } from './i18n.ts';
 import { localizedExpertName } from './names.ts';
 import { teamCollaboration } from './team-collaboration.ts';
 import { effectiveCoordinator, executableTeamSchema, findTeamMember, teamHasPinnedMembers, type ExpertTeam, } from './team-contract.ts';
+import { ExpertError } from './expert-error.ts';
 interface PreparedMember {
     slug: string;
     name: string;
     prompt: string;
     sha256: string;
-    agentPreset: string;
+    persona: string;
 }
 /** 团队任务的 Unicode 码点上限。团队简报要放下多名成员的目标和路径，所以大于单专家的 2000。长度同样挡不住未转义引号。 */
 export const TEAM_TASK_MAX_CHARS = 20000;
 /**
  * Freeze the roster and submit each prepared assignment to Agent Team.
- * @param args - immutable task inputs, preset resolver and native dispatch callback.
+ * @param args - immutable task inputs, instruction reader and native dispatch callback.
  * @returns Coordinator instructions and dispatch acknowledgements in roster order.
  */
 export async function dispatchTeamMembers(args: {
@@ -26,7 +28,7 @@ export async function dispatchTeamMembers(args: {
     revision: number;
     locale?: LocaleId;
     signal?: AbortSignal;
-    selectPreset(expert: ExpertSummary): Promise<string>;
+    readPersona(expert: ExpertSummary): Promise<string>;
     dispatch(member: PreparedMember): Promise<void>;
 }) {
     const tx = (key: string, values?: readonly unknown[]) => teamText(args.locale ?? 'zh', key, values);
@@ -35,15 +37,15 @@ export async function dispatchTeamMembers(args: {
     const experts = structuredClone(args.experts).map(expert => ({ ...expert, name: localizedExpertName(expert, args.locale ?? 'zh') }));
     const task = args.task.trim();
     if (!task || Array.from(task).length > TEAM_TASK_MAX_CHARS)
-        throw new Error(tx("团队任务必须为 1～{0} 字。请压缩为摘要（目标、约束和文件路径）后重试，不要粘贴源码。", [TEAM_TASK_MAX_CHARS]));
+        throw new ExpertError(tx("团队任务必须为 1～{0} 字。请压缩为摘要（目标、约束和文件路径）后重试，不要粘贴源码。", [TEAM_TASK_MAX_CHARS]), 'EXPERT_LIMIT_REACHED');
     args.signal?.throwIfAborted();
     const roster: Pick<ExpertTeam, 'members'> = team;
     if (!teamHasPinnedMembers(roster))
-        throw new Error(tx("团队成员需要重新选择并保存。"));
+        throw new ExpertError(tx("团队成员需要重新选择并保存。"), 'EXPERT_INVALID_INPUT');
     const selected = roster.members.map((member) => {
         const expert = findTeamMember(team, experts, member.expertSlug);
         if (!expert || !args.enabled.includes(expert.slug))
-            throw new Error(tx("团队成员不存在、冲突或已停用，请修复后重新召唤。"));
+            throw new ExpertError(tx("团队成员不存在、冲突或已停用，请修复后重新召唤。"), 'EXPERT_NOT_FOUND');
         return { member, sha256: member.expertSha256, expert: { ...expert, packageVersion: member.expertVersion, packageSha256: member.expertSha256 } };
     });
     const collaboration = teamCollaboration(team, args.locale);
@@ -53,13 +55,13 @@ export async function dispatchTeamMembers(args: {
     } & ({ status: 'started' } | { status: 'failed'; error: string }))[] = Array(selected.length);
     const prepared = await Promise.all(selected.map(async ({ member, expert, sha256 }, current) => {
         try {
-            const agentPreset = await args.selectPreset(expert);
+            const persona = await args.readPersona(expert);
             args.signal?.throwIfAborted();
             return {
                 slug: expert.slug,
                 name: expert.name,
                 sha256,
-                agentPreset,
+                persona,
                 prompt: [
                     tx("专家团：{0}\n共同目标：{1}\n共同约束：{2}", [team.name, team.goal, team.constraints]),
                     tx("任务简报：\n{0}", [task]),

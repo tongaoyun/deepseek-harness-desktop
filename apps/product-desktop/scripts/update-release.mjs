@@ -2,7 +2,7 @@
 import { desktopUpdateMetadataFilename } from '../../desktop-publisher/src/desktop-auto-update-environment.mjs'
 import { desktopTargetPlatform } from '../../desktop/scripts/desktop-build-paths.mjs'
 import { createReadStream } from 'node:fs'
-import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
+import { digestDesktopBytes } from './release-artifacts.mjs'
 import { readFile } from 'node:fs/promises'
 import { releaseRepository } from './release-api.mjs'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
@@ -12,16 +12,8 @@ export function productUpdateMetadataFilename(target, version) {
   return desktopUpdateMetadataFilename(version, desktopTargetPlatform(target).platform, 'nightly')
 }
 
-/**
- * Select the product's binary-only package; source repository visibility is independent.
- * @param {string} repository Public GitHub fallback owner/name.
- * @returns {{packageUrl: string, githubRepository: string}} Credential-free installer metadata.
- */
-export function productPackageMirror(repository) {
-  if (!releaseRepository.test(repository)) throw new Error('Invalid GitHub fallback repository')
-  return { packageUrl: 'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-internal/',
-    githubRepository: repository }
-}
+/** Company package server for internal installers; each payload is verified against the SHA-512 in the HTTPS feed. */
+export const PRODUCT_PACKAGE_URL = 'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-internal/'
 
 /** @param {string} repository Public download owner/name. @returns {string} Anonymous native update feed. */
 export function productUpdateUrl(repository) {
@@ -89,7 +81,8 @@ export async function productUpdateFeeds(manifests, files, repository, version, 
       if (entry.blockMapSize !== undefined && (!Number.isSafeInteger(entry.blockMapSize) || entry.blockMapSize <= 0 || entry.blockMapSize > payload.size)) {
         throw new Error('Invalid native update blockmap size')
       }
-      entries.push({ url: `https://github.com/${repository}/releases/download/v${version}/${payload.name}`,
+      const base = manifest.signing === 'internal' ? `${PRODUCT_PACKAGE_URL}${version}/` : `https://github.com/${repository}/releases/download/v${version}/`
+      entries.push({ url: `${base}${payload.name}`,
         sha512: entry.sha512, size: payload.size,
         ...(entry.blockMapSize === undefined ? {} : { blockMapSize: entry.blockMapSize }) })
     }

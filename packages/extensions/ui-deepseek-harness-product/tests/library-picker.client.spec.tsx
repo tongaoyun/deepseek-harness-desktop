@@ -29,16 +29,23 @@ function fixture() {
     if (method === 'library.list') return page([personal, shared])
     if (method === 'library.personal.ensure') return personal
     if (method === 'library.get') return input.libraryId === shared.id ? shared : personal
-    if (method === 'library.entries.list') return page(input.libraryId === shared.id ? input.parentId === folder.id ? [nested] : [folder] : [file])
+    const valueForLibraryId = () => {
+      if (input.libraryId === shared.id) {
+        if (input.parentId === folder.id) return [nested]
+        return [folder]
+      }
+      return [file]
+    }
+    if (method === 'library.entries.list') return page(valueForLibraryId())
     throw new Error(`Unexpected picker operation: ${method}`)
   })
   const cancel = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, input: Parameters<typeof read>[1]) => ({
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, input: Parameters<typeof read>[1]) => ({
       ok: true, result: await read(method, input),
     }),
     cancel, subscribe: () => () => {},
-  } })
+  })
   function Picker() {
     const [selected, setSelected] = useState<ReadonlyMap<string, LibraryEntry>>(new Map())
     return <><button>Outside</button><LibraryFilePicker t={t} selected={selected} navigationLocked={false} onSelect={(entry) => {
@@ -86,7 +93,12 @@ it.each(['retry', 'error', 'other'] as const)('retains rows, search selection an
   const calls = f.read.mock.calls.length
   const outside = screen.getByRole('button', { name: 'Outside' })
   if (focused !== 'retry') (focused === 'error' ? error : outside).focus()
-  expect(document.activeElement).toBe(focused === 'error' ? error : focused === 'other' ? outside : retry)
+  const valueForFocused = () => {
+    if (focused === 'error') return error
+    if (focused === 'other') return outside
+    return retry
+  }
+  expect(document.activeElement).toBe(valueForFocused())
   await act(async () => { retryRead.resolve(await original('library.files.list', {})) })
   await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   expect(f.read.mock.calls).toHaveLength(calls)
@@ -115,7 +127,7 @@ it('ignores a late source reply and keeps the current source search and file sel
 
 it('shows an initial failure with retry instead of an empty-list message', async () => {
   const read = vi.fn(async () => { throw new Error('Read unavailable') })
-  vi.stubGlobal('dshDesktop', { extensions: { invoke: read, cancel: vi.fn(), subscribe: () => () => {} } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke: read, cancel: vi.fn(), subscribe: () => () => {} })
   render(<LibraryFilePicker t={t} selected={new Map()} onSelect={vi.fn()} navigationLocked={false} />)
   await screen.findByRole('alert')
   expect(screen.queryByText(zh.libraryEmpty)).toBeNull()

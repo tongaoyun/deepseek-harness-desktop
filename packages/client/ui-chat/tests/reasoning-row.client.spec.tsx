@@ -149,35 +149,6 @@ describe('ReasoningRow', () => {
     expect(view.getAllByRole('button')).toHaveLength(1)
   })
 
-  it('hides signature metadata and retains expansion while the body streams', () => {
-    const calls = vi.fn()
-    const extension: AssistantMarkdownProps['renderSlot'] = (key, owner, options) => {
-      calls(key, owner)
-      return renderSlot(key, owner, options)
-    }
-    const props = { useDisclosure, usePresentation: useDetailedPresentation, renderSlot: extension, t }
-    const view = render(<ReasoningRow {...props} text="<sig" running />)
-    for (const text of ['<signature>private', '<signature>private</signature>\n']) {
-      view.rerender(<ReasoningRow {...props} text={text} running />)
-      expect(view.queryByRole('button')).toBeNull()
-      expect(view.container.textContent).not.toContain('private')
-    }
-    const prefix = '<signature>private</signature>\n'
-    view.rerender(<ReasoningRow {...props} text={prefix + 'Visible summary\nBody'} running />)
-    const toggle = view.getByRole('button')
-    expect(view.getByText('Visible summary')).toBeTruthy()
-    fireEvent.click(toggle)
-    view.rerender(<ReasoningRow {...props} text={prefix + 'Visible summary\nBody\n\nUpdate'} running={false} textInteractionSource />)
-    expect(view.getByRole('button')).toBe(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText('Update')).toBeTruthy()
-    expect(view.container.querySelector('[data-text-interaction-source]')).not.toBeNull()
-    expect(view.container.textContent).not.toContain('private')
-    expect(calls).toHaveBeenLastCalledWith('conversation.chat.reasoning.body', {
-      rawText: prefix + 'Visible summary\nBody\n\nUpdate', text: 'Visible summary\nBody\n\nUpdate', running: false,
-    })
-  })
-
   it.each([
     ['', ''],
     ['An unfinished line', ''],

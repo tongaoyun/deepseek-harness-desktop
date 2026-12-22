@@ -58,10 +58,14 @@
     "./auth-screen": {
       "types": "./lib/types/auth-screen.d.ts",
       "default": "./lib/auth-screen.js"
+    },
+    "./host-channel": {
+      "types": "./lib/types/host-channel.d.ts",
+      "default": "./lib/host-channel.js"
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc-compat -b",
     "test": "vitest run --config vitest.config.ts"
   },
   "files": [

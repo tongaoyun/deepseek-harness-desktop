@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { localizedExpertName } from '../names.ts';
 import { useTeamLocale } from './team-locale.ts';
 import { teamText, type TeamLocale } from '../team-i18n.ts';
@@ -8,6 +9,7 @@ import { findTeamMember, teamHasPinnedMembers, type ExpertTeam, type TeamInput, 
 import type { ExpertClientState } from './client-state.ts';
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values';
 import { expertAvatarUrl } from './expert-avatar.ts';
+import { ExpertError } from '../expert-error.ts';
 export function teamMemberName(experts: readonly ExpertSummary[], slug: string, locale: TeamLocale): string | undefined {
     const expert = experts.find(member => member.slug === slug);
     return expert && localizedExpertName(expert, locale);
@@ -87,5 +89,5 @@ export function teamForDraft(cache: ExpertClientState, id: string, locale: TeamL
     const selected = current?.teams.find(team => team.id === id);
     if (current && selected && current.enabledTeams.includes(id)
         && !teamIssue(selected, cache.catalog.getSnapshot().experts, current.enabledExperts)) return selected;
-    throw new Error(teamText(locale, "团队已停用或成员失效，请修复后再发送。"));
+    throw new ExpertError(teamText(locale, "团队已停用或成员失效，请修复后再发送。"), 'EXPERT_DISABLED');
 }

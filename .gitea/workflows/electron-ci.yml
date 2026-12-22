@@ -50,10 +50,10 @@ jobs:
           pnpm run verify-no-unknown-casts
           node --test apps/product-desktop/tests/github-delivery.test.mjs
           node --test apps/product-desktop/tests/desktop-release.test.mjs
-          node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs apps/product-desktop/tests/native-update-integrity.test.mjs apps/product-desktop/tests/packaging-assembly.test.mjs apps/product-desktop/tests/package-mirror.test.mjs
-          pnpm exec vitest run apps/desktop/tests/desktop-assembly.spec.ts apps/desktop/tests/desktop-package-plan.spec.ts apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts apps/desktop/tests/package-target.spec.ts apps/desktop-publisher/tests/desktop-auto-update-environment.spec.ts apps/desktop/tests/desktop-package-environment.spec.ts apps/desktop/tests/desktop-policy-environment.spec.ts apps/desktop/tests/update-coordinator.spec.ts apps/desktop/tests/update-mirror.spec.ts apps/desktop/tests/update-http-executor.spec.ts apps/desktop/tests/update-schedule.spec.ts
+          node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs apps/product-desktop/tests/native-update-integrity.test.mjs apps/product-desktop/tests/product-packaging.test.mjs apps/product-desktop/tests/package-mirror.test.mjs
+          pnpm exec vitest run apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts apps/desktop/tests/package-target.spec.ts apps/desktop-publisher/tests/desktop-auto-update-environment.spec.ts apps/desktop/tests/desktop-package-environment.spec.ts apps/desktop/tests/desktop-policy-environment.spec.ts apps/desktop/tests/update-coordinator.spec.ts apps/desktop/tests/update-schedule.spec.ts
           node --test apps/product-desktop/tests/acceptance-process.test.mjs apps/product-desktop/tests/ui-acceptance.test.mjs apps/product-desktop/tests/office-process-diagnostics.test.mjs apps/product-desktop/tests/builder-diagnostics.test.mjs apps/product-desktop/tests/windows-processes.test.mjs
-          pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts apps/product-desktop/tests/office-fixture.spec.ts
+          pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts
           pnpm run build:artifacts
           node --test apps/product-desktop/tests/company-content.test.mjs
           pnpm run build:check
@@ -64,34 +64,9 @@ jobs:
           pnpm exec vitest run --maxWorkers=4 \
             packages/deepseek-harness-product \
             packages/extensions/ui-deepseek-harness-product \
-            packages/skill/skill/tests \
-            packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts \
-            packages/api/gateway/tests/gateway.client.spec.ts \
-            packages/client/ui-settings-general/tests/section-view.client.spec.tsx \
-            packages/client/ui-settings-general/tests/settings-root.client.spec.tsx \
-            packages/client/ui-settings-general/tests/shell.client.spec.ts \
-            packages/client/ui-settings-general/tests/apply.client.spec.ts \
-            packages/client/ui-chat/tests/reasoning-text.client.spec.ts \
-            packages/client/ui-chat/tests/reasoning-row.client.spec.tsx \
-            packages/client/ui-chat/tests/reasoning-content.client.spec.tsx \
-            packages/client/ui-chat/tests/process-groups.client.spec.ts \
-            packages/experimental/client-ui-cot-translation/tests/translation-body.client.spec.tsx \
             scripts/upstream-boundaries.spec.ts \
-            scripts/build.spec.ts \
-            scripts/rescope-vendor.spec.ts \
-            scripts/verify-public-repository-links.spec.ts \
-            scripts/verify-concrete-terms.spec.ts \
-            apps/cli/tests/default-plugin-dump.spec.ts \
-            packages/client/hmr/tests/node-half.host.spec.ts \
-            packages/client/hmr/tests/transport.client.spec.ts \
-            apps/desktop/tests/command-management.spec.ts \
-            apps/desktop/tests/crash-report.spec.ts \
-            apps/desktop/tests/fatal-recovery.spec.ts \
             apps/desktop/tests/host-process.spec.ts \
             apps/desktop/tests/main-startup.spec.ts \
-            apps/desktop/tests/web-document.spec.ts \
-            packages/client/ui-primitives/tests/code-file-icon.client.spec.tsx \
-            packages/client/ui-settings-account/tests/apply.client.spec.ts \
             scripts/deepseek-harness-electron-workflows.spec.ts
           pnpm run verify-translation-pairing
           git diff --check

@@ -34,10 +34,16 @@ async function fixture() {
 }
 it('uses native draft admission and upload without replacing text, and releases rejected drafts', async () => {
   const { runtime, upload, conversation, binding, shell } = await fixture()
-  const invoke = vi.fn(async (_namespace: string, method: string) => ({ ok: true, result:
-    method === 'library.files.preview.open' ? { transferId: '33333333-3333-4333-8333-333333333333', fileName: file.name, mediaType: file.mediaType, byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
-      : method === 'library.files.preview.read' ? { data: new Uint8Array([65, 66, 67]), offset: 0, eof: true } : { closed: true } }))
-  vi.stubGlobal('dshDesktop', { extensions: { invoke, cancel: () => {}, subscribe: () => () => {} } })
+  const invoke = vi.fn(async (method: string) => {
+    const resultForMethod = () => {
+      if (method === 'library.files.preview.open') return { transferId: '33333333-3333-4333-8333-333333333333', fileName: file.name, mediaType: file.mediaType, byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
+      if (method === 'library.files.preview.read') return { data: new Uint8Array([65, 66, 67]), offset: 0, eof: true }
+      return { closed: true }
+    }
+    return { ok: true, result:
+    resultForMethod() }
+  })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke, cancel: () => {}, subscribe: () => () => {} })
   await createHarnessActions(runtime.ctx).attachLibraryFiles(binding.session.sessionId, [file], new AbortController().signal)
   expect(shell.snapshot.draft).toBe('保留草稿')
   expect(shell.snapshot.attachmentIds).toHaveLength(1)
@@ -45,7 +51,7 @@ it('uses native draft admission and upload without replacing text, and releases 
   expect(draft).toMatchObject({ kind: 'file', file: { name: file.name, size: 3 } })
   await vi.waitFor(() =>{  expect(conversation.fileUploads.getSnapshot()[draft!.id]?.status).toBe('ready') })
   expect(upload).toHaveBeenCalledOnce()
-  expect(invoke.mock.calls.map(call => call[1])).toEqual(['library.files.preview.open', 'library.files.preview.read', 'library.files.preview.close', 'library.entries.access'])
+  expect(invoke.mock.calls.map(call => call[0])).toEqual(['library.files.preview.open', 'library.files.preview.read', 'library.files.preview.close', 'library.entries.access'])
   const release = vi.spyOn(conversation, 'releaseDraftAttachments')
   vi.spyOn(shell, 'addAttachments').mockReturnValueOnce(false)
   await expect(createHarnessActions(runtime.ctx).attachLibraryFiles(binding.session.sessionId, [file], new AbortController().signal)).rejects.toThrow('busy')
@@ -56,7 +62,7 @@ it('uses native draft admission and upload without replacing text, and releases 
 it.each(['count', 'bytes'] as const)('rejects excessive library attachment %s before reading private files or changing the draft', async (limit) => {
   const { runtime, upload, binding, shell } = await fixture()
   const invoke = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: { invoke, cancel: () => {}, subscribe: () => () => {} } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke, cancel: () => {}, subscribe: () => () => {} })
   const files = limit === 'count'
     ? Array.from({ length: 21 }, (_, index) => ({ ...file, id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}` }))
     : [{ ...file, sizeBytes: 100 * 1024 * 1024 + 1 }]
@@ -74,22 +80,28 @@ it.each(['open', 'read'] as const)('releases the transfer after attachment %s is
   const descriptor = { transferId: '44444444-4444-4444-8444-444444444444', fileName: file.name, mediaType: file.mediaType,
     byteLength: 3, maxBytes: 1024, chunkSize: 1024 }
   const chunk = { data: new Uint8Array([65, 66, 67]), offset: 0, eof: true }
-  const invoke = vi.fn(async (_namespace: string, method: string) => ({ ok: true, result:
-    method === `library.files.preview.${phase}` ? await late.promise
-      : method === 'library.files.preview.open' ? descriptor
-        : method === 'library.files.preview.read' ? chunk : { closed: true } }))
+  const invoke = vi.fn(async (method: string) => {
+    const resultForMethod = async () => {
+      if (method === `library.files.preview.${phase}`) return await late.promise
+      if (method === 'library.files.preview.open') return descriptor
+      if (method === 'library.files.preview.read') return chunk
+      return { closed: true }
+    }
+    return { ok: true, result:
+    await resultForMethod() }
+  })
   const cancel = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: { invoke, cancel, subscribe: () => () => {} } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke, cancel, subscribe: () => () => {} })
   onTestFinished(() => { late.resolve(phase === 'open' ? descriptor : chunk) })
   const controller = new AbortController()
   const attaching = createHarnessActions(runtime.ctx).attachLibraryFiles(binding.session.sessionId, [file], controller.signal)
   const failed = expect(attaching).rejects.toThrow('Attachment picker closed')
-  await vi.waitFor(() => { expect(invoke.mock.calls.some(([, method]) => method === `library.files.preview.${phase}`)).toBe(true) })
+  await vi.waitFor(() => { expect(invoke.mock.calls.some(([method]) => method === `library.files.preview.${phase}`)).toBe(true) })
   controller.abort(new Error('Attachment picker closed'))
   await failed
   expect(cancel).toHaveBeenCalledOnce()
   late.resolve(phase === 'open' ? descriptor : chunk)
-  await vi.waitFor(() => { expect(invoke.mock.calls.filter(([, method]) => method === 'library.files.preview.close')).toHaveLength(1) })
+  await vi.waitFor(() => { expect(invoke.mock.calls.filter(([method]) => method === 'library.files.preview.close')).toHaveLength(1) })
   expect(shell.snapshot.draft).toBe('保留草稿')
   expect(shell.snapshot.attachmentIds).toHaveLength(0)
   expect(upload).not.toHaveBeenCalled()

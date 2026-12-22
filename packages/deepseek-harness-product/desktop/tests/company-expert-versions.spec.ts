@@ -42,7 +42,7 @@ async function fixture(cacheOld = false) {
 
 it('shares a version install between readers without sharing caller cancellation', async () => {
   const { sync, oldRef, original, loadResource } = await fixture()
-  const entered = Promise.withResolvers<AbortSignal>(), resume = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<AbortSignal>(), resume = Promise.withResolvers<undefined>()
   loadResource.mockImplementationOnce(async (ref, signal) => {
     entered.resolve(signal)
     await resume.promise
@@ -56,7 +56,7 @@ it('shares a version install between readers without sharing caller cancellation
     caller.abort(new Error('Reader closed'))
     await expect(first).rejects.toThrow('Reader closed')
     expect(signal.aborted).toBe(false)
-  } finally { resume.resolve() }
+  } finally { resume.resolve(undefined) }
   await expect(second).resolves.toContain('orders')
   expect(loadResource).toHaveBeenCalledOnce()
 })

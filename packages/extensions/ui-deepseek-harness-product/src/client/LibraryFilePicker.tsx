@@ -182,6 +182,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
     if (failure?.folder) void openFolder(failure.folder)
     else setRevision(value => value + 1)
   }, [failure, locked, openFolder, pageRead])
+  const emptyText = t(source === 'shared' && !directory ? 'librarySharedEmpty' : 'libraryEmpty')
   return <section ref={root} className={css.libraryFilePicker} aria-label={t('library')}>
     <div className={css.libraryPickerToolbar}>
       <div className={css.libraryPickerTabs} aria-disabled={locked}><SegmentedTabs<Source> size="sm" label={t('libraryFileViews')} value={source}
@@ -235,7 +236,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
               <td><time dateTime={date ?? undefined}>{date ? new Date(date).toLocaleDateString() : '—'}</time></td>
             </tr>
           })}
-          {result?.rows.length === 0 && <tr><td colSpan={3}><p className={css.libraryHomeEmpty}>{t(query ? 'libraryNoMatches' : source === 'shared' && !directory ? 'librarySharedEmpty' : 'libraryEmpty')}</p></td></tr>}
+          {result?.rows.length === 0 && <tr><td colSpan={3}><p className={css.libraryHomeEmpty}>{query ? t('libraryNoMatches') : emptyText}</p></td></tr>}
         </tbody>
       </table>
     </div>

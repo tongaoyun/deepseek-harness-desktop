@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { teamSearchIndex } from './catalog-search.ts';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
@@ -290,6 +291,12 @@ export function TeamsPanel(props: {
         enabled: snapshot!.enabledTeams.includes(team.id),
         revision: snapshot!.revision,
     });
+    const confirmDescription = ({ action, team }: NonNullable<typeof confirm>) => {
+        if (action === 'delete') return tx("删除“{0}”的配置，保留成员专家和历史会话。", [team.name]);
+        const missing = team.members.filter((m) => !snapshot!.enabledExperts.includes(m.expertSlug))
+            .map((m) => teamMemberName(experts, m.expertSlug, locale) ?? tx("失效成员"));
+        return tx("同时启用：{0}。停用团队时不会停用成员。", [missing.join(locale === 'en' ? ', ' : '、')]);
+    };
     const panel = (<section ref={directoryArea} className="aag-section aag-team-library" id="aag-team-source-panel">
       <div className="aag-filters aag-card-filters">
         <div className="aag-field aag-field-status">
@@ -319,25 +326,27 @@ export function TeamsPanel(props: {
         {filtered.map((team) => {
             const issue = teamIssue(team, experts, snapshot!.enabledExperts);
             const enabled = snapshot!.enabledTeams.includes(team.id);
+            const moreItems = () => {
+                if (team.company) return [{ id: 'copy', label: tx("复制并自定义"), shortLabel: tx("复制"), onSelect: () => copy(team) }];
+                return [
+                  { id: 'edit', label: tx("编辑专家团"), shortLabel: tx("编辑"), icon: <IconEditOutlineMedium size={16} />, onSelect: () => edit(team) },
+                  ...('deepseekHarnessProduct' in globalThis ? [{ id: 'submit', label: tx("提交发布"), shortLabel: tx("提交"), onSelect: () => {
+                    document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
+                      name: team.name, prepare: async (signal: AbortSignal) => {
+                        signal.throwIfAborted();
+                        const value = await unwrap(props.remote.exportTeam(team.id, snapshot!.revision, signal));
+                        signal.throwIfAborted(); return value;
+                      },
+                    } }));
+                  } }] : []),
+                  { id: 'delete', label: tx("删除专家团"), shortLabel: tx("删除"), icon: <IconTrashOutlineMedium size={16} />, danger: true, pending: busy && pending.teamId === team.id && pending.action === 'delete', onSelect: () => void change(team, 'delete') },
+                ];
+            };
             return (<LibraryCard key={team.id} testId="team-card" name={team.name} avatar={<div className="aag-team-avatar">
                   <TeamAvatars team={team} experts={experts}/>
                 </div>} metadata={tx("{0} 位专家", [team.members.length])} description={(enabled || !teamHasPinnedMembers(team)) && issue
                     ? `${team.description} ${tx(issue)}`
-                    : team.description} enabled={enabled} locked={busy} pending={busy && pending.teamId === team.id && pending.action === 'enable'} enabledLabel={tx("已启用")} disabledLabel={tx("已停用")} toggle={() => void change(team, 'enable')} moreItems={[
-                    ...(team.company ? [{ id: 'copy', label: tx("复制并自定义"), shortLabel: tx("复制"), onSelect: () => copy(team) }] : [
-                      { id: 'edit', label: tx("编辑专家团"), shortLabel: tx("编辑"), icon: <IconEditOutlineMedium size={16} />, onSelect: () => edit(team) },
-                      ...('dshDesktop' in globalThis ? [{ id: 'submit', label: tx("提交发布"), shortLabel: tx("提交"), onSelect: () => {
-                        document.dispatchEvent(new CustomEvent('dsh:company-content-submit', { cancelable: true, detail: {
-                          name: team.name, prepare: async (signal: AbortSignal) => {
-                            signal.throwIfAborted();
-                            const value = await unwrap(props.remote.exportTeam(team.id, snapshot!.revision, signal));
-                            signal.throwIfAborted(); return value;
-                          },
-                        } }));
-                      } }] : []),
-                      { id: 'delete', label: tx("删除专家团"), shortLabel: tx("删除"), icon: <IconTrashOutlineMedium size={16} />, danger: true, pending: busy && pending.teamId === team.id && pending.action === 'delete', onSelect: () => void change(team, 'delete') },
-                    ]),
-                ]} actions={<>
+                    : team.description} enabled={enabled} locked={busy} pending={busy && pending.teamId === team.id && pending.action === 'enable'} enabledLabel={tx("已启用")} disabledLabel={tx("已停用")} toggle={() => void change(team, 'enable')} moreItems={moreItems()} moreLabel={`${tx("更多操作")}: ${team.name}`} actions={<>
                   <button type="button" className="aag-card-action" title={tx("查看详情")} aria-label={tx("查看详情")} aria-haspopup="dialog" onClick={() => setDetailsId(team.id)}>
                     <IconEyeOutlineMedium size={18}/><span className="aag-card-action-text">{tx("详情")}</span></button>
                 </>}/>);
@@ -394,11 +403,7 @@ export function TeamsPanel(props: {
                 setNotice(tx("专家团配置已保存。"));
                 props.onSaved?.();
             }}/>)}
-      {confirm && (<TeamConfirm title={confirm.action === 'delete' ? tx("删除专家团？") : tx("启用团队成员")} description={confirm.action === 'delete'
-                ? tx("删除“{0}”的配置，保留成员专家和历史会话。", [confirm.team.name]) : tx("同时启用：{0}。停用团队时不会停用成员。", [confirm.team.members
-                    .filter((m) => !snapshot!.enabledExperts.includes(m.expertSlug))
-                    .map((m) => teamMemberName(experts, m.expertSlug, locale) ?? tx("失效成员"))
-                    .join(locale === 'en' ? ', ' : '、')])} label={confirm.action === 'delete' ? tx("确认删除") : tx("启用团队及所需成员")} danger={confirm.action === 'delete'} busy={busy} error={error}
+      {confirm && (<TeamConfirm title={confirm.action === 'delete' ? tx("删除专家团？") : tx("启用团队成员")} description={confirmDescription(confirm)} label={confirm.action === 'delete' ? tx("确认删除") : tx("启用团队及所需成员")} danger={confirm.action === 'delete'} busy={busy} error={error}
         onCancel={() => { if (!operation.current || operation.current.aborted) setConfirm(null) }} onConfirm={() => {
                 const current = confirm;
                 void change(current.team, current.action, current.example, current.snapshot, current.returnFocus);

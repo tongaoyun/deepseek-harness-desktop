@@ -155,8 +155,8 @@ export function animatorBuild(
  * Desktop, and Client artifacts before Web. Native output also precedes Host compilation.
  * The animator step depends on no other step.
  * The typecheck scope generates Typert before compiling Host and Client packages; it writes no
- * bundle. Each aggregate check waits for its own face's package compilation; the complete
- * Host check also waits for bundle-owned public declarations. Alone, the
+ * bundle. In complete and typecheck scopes each aggregate check waits only for its own face's
+ * package compilation; alone, the
  * checks have no predecessors and read whatever declarations already exist. The typecheck scope
  * checks aggregates in build mode, which skips a program whose tsbuildinfo is current; the other
  * scopes use project mode, which compiles no reference.
@@ -192,14 +192,13 @@ export function buildGates(
   }
   if (scope !== 'artifacts') {
     for (const face of ['host', 'client'] as const) {
-      const predecessor = scope === 'complete' && face === 'host' ? 'host-bundle' : `${face}-src`
       gates.push({
         id: `${face}-check`,
         label: `${face} aggregate check`,
         displayCommand: compilerDisplayCommand(compiler, `${scope === 'typecheck' ? '-b' : '-p'} tsconfig.${face}.json`),
         command: process.execPath,
         args: implementationArgs(compiler, scope === 'typecheck' ? aggregateBuildArgs(face) : aggregateCheckArgs(face)),
-        needs: scope === 'check' ? [] : [predecessor],
+        needs: scope === 'check' ? [] : [`${face}-src`],
         env,
       })
     }

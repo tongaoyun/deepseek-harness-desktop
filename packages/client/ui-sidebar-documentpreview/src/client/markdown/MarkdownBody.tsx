@@ -36,14 +36,6 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   const pathImages = useMemo<MarkdownPathImages>(() => ({
     resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
   }), [absolutePath])
-  return <MarkdownDocumentView content={content} pathImages={pathImages} t={t} />
-}
-
-/** Markdown content without resource or Session readers. */
-export type MarkdownDocumentProps = Pick<MarkdownBodyProps, 'content' | 't'> & { readonly pathImages?: MarkdownPathImages }
-
-/** @param props - complete or accumulated source and optional authorized image resolver. @returns the shared Markdown viewer. */
-export function MarkdownDocumentView({ content, pathImages, t }: MarkdownDocumentProps): ReactNode {
   const copyLabel = t('code.copy')
   const copiedLabel = t('code.copied')
   const footnotes = t('footnotes')

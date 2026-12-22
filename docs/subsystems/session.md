@@ -1143,42 +1143,6 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxcompanycontent--companycontent"></a>
-
-### `ctx.companyContent` — `CompanyContent`
-
-Credential-free company content source exposed only inside the product Host.
-
-```ts cordis-catalog
-/** Read installed content without a network check.
- * @param signal - Optional reader cancellation; omission uses the plugin lifetime.
- * @returns Validated local catalog roots.
- */
-read(signal?: AbortSignal): Promise<CompanyContentRoots>
-
-/** Refresh through main while keeping the last successful catalog available.
- * @param signal - Optional caller cancellation; shared synchronization remains owned by main.
- */
-async refresh(signal?: AbortSignal): Promise<void>
-
-/** Resolve a personal team's pinned company expert through the main-owned version cache.
- * @param slug - Expert package identifier.
- * @param sha256 - Full immutable package digest saved with the team.
- * @param signal - Caller cancellation, combined with the plugin lifetime.
- * @returns Verified package root; missing versions and damaged caches fail without using the latest expert.
- */
-expertVersion(slug: string, sha256: string, signal?: AbortSignal): Promise<string>
-
-/** Resolve one real Session; resumed tasks and child Agents keep their original content.
- * @param sessionId - Native Session identity supplied by its Agent.
- * @param signal - Cancel this reader; the last reader also cancels main-process verification.
- * @returns Roots revalidated by main; only concurrent requests share a check.
- */
-async forSession(sessionId: string, signal: AbortSignal = this.lifecycle.signal): Promise<CompanyContentRoots>
-```
-
-Source: [`packages/deepseek-harness-product/runtime/src/company-content.ts`](../../packages/deepseek-harness-product/runtime/src/company-content.ts)
-
 <a id="ctxsessionautoresume--sessionautoresume"></a>
 
 ### `ctx.sessionAutoResume` — `SessionAutoResume`

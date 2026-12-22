@@ -20,12 +20,6 @@ import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
-function desktopProfilePatches(): string[] {
-  const value: unknown = JSON.parse(process.env.DSH_DESKTOP_PROFILE_PATCHES ?? '[]')
-  if (!Array.isArray(value) || value.some(path => typeof path !== 'string')) throw new Error('Invalid Desktop profile overlays')
-  return value as string[]
-}
-
 async function main(): Promise<void> {
   const runId = randomUUID() as PluginOperationRunId
   const authentication = receiveDesktopSecret(process)
@@ -64,7 +58,7 @@ async function main(): Promise<void> {
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
-    patchFiles: desktopProfilePatches(),
+    patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
     ...(pnpm === undefined ? {} : {
       packageManager: {
@@ -84,7 +78,6 @@ async function main(): Promise<void> {
   const control: {
     updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>
     quitInspection?: ReturnType<typeof installDesktopQuitInspection>
-    indexInjections?: () => readonly unknown[]
   } = {}
   const stop = (): Promise<void> => stopping ??= (async () => {
     for (const abort of dragReads.values()) abort.abort()
@@ -124,20 +117,6 @@ async function main(): Promise<void> {
       })().catch((error: unknown) => { console.error(error) })
       dragTasks.add(task)
       void task.finally(() => { dragTasks.delete(task) })
-      return
-    }
-    if (message.type === 'index-injections') {
-      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)) return
-      const requestId = message.requestId
-      void (async () => {
-        try {
-          if (stopping !== undefined || control.indexInjections === undefined) throw new Error('desktop boot: Host is unavailable')
-          await send({ type: 'index-injections', requestId, injections: control.indexInjections() })
-        } catch (error) {
-          await send({ type: 'index-injections', requestId, injections: [],
-            error: error instanceof Error ? error.message : String(error) })
-        }
-      })().catch((error: unknown) => { console.error(error) })
       return
     }
     if (message.type === 'quit-inspection') {
@@ -194,7 +173,6 @@ async function main(): Promise<void> {
     headers: { cookie: `dsh-desktop-session=${secret}` },
   })
   if ('rejection' in admission) throw new Error('Desktop authentication provider did not accept its startup credential')
-  control.indexInjections = () => ctx.webServer.collectIndexInjections(admission.peer)
   const url = `${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}/`
   const injections = ctx.webServer.collectIndexInjections(admission.peer)
   if (!canPublish()) return

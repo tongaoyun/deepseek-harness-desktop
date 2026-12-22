@@ -65,9 +65,7 @@ it.each([
   copyFileSync(join(hostDirectory, 'lib', 'index.js'), entry)
   const pnpm = join(root, 'bundled-pnpm.mjs')
   const nodeBin = join(root, 'bin')
-  const overlays = [join(root, 'product.cordis.patch.yml'), join(root, 'inference.cordis.patch.yml')]
-  const child = fork(entry, [root, root, root, pnpm, nodeBin], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    env: { ...process.env, DSH_DESKTOP_PROFILE_PATCHES: JSON.stringify(overlays) } })
+  const child = fork(entry, [root, root, root, pnpm, nodeBin], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] })
   let stderr = ''
   child.stderr!.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk })
   const exited = new Promise<number | null>(resolve => child.once('exit', resolve))
@@ -81,7 +79,6 @@ it.each([
   })
   try {
     const boot = await new Promise<{
-      patchFiles: string[]
       packageManager: { command: string; args: string[]; env: Record<string, string> }
     } | undefined>((resolve, reject) => {
       child.on('message', (message) => {
@@ -92,17 +89,7 @@ it.each([
           })
         }
         if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'booting' && 'packageManager' in message) {
-          if (!('patchFiles' in message) || !Array.isArray(message.patchFiles)) {
-            reject(new Error('Host did not expose its overlay selection')); return
-          }
-          const patchFiles: unknown[] = message.patchFiles
-          if (!patchFiles.every((path): path is string => typeof path === 'string')) {
-            reject(new Error('Host overlay selection contains a non-string path')); return
-          }
-          resolve({
-            packageManager: message.packageManager as { command: string; args: string[]; env: Record<string, string> },
-            patchFiles,
-          })
+          resolve(message as { packageManager: { command: string; args: string[]; env: Record<string, string> } })
         }
       })
       child.once('error', reject)

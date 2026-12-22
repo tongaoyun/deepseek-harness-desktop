@@ -55,7 +55,7 @@ it('routes global files through the authenticated metadata bridge without a nati
     serverUrl: 'https://product.test', sessionToken: 'employee-session',
     initialSession: { authenticated: true, employeeId: 'employee' },
     fetch: async (input) => {
-      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+      const url = new URL(input instanceof Request ? input.url : String(input))
       paths.push(url.pathname)
       return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
     },

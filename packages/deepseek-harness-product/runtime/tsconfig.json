@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../../../packages/deliverables/tool-present"
+    },
+    {
       "path": "../../../packages/credentials/credentials"
     },
     {
@@ -52,9 +55,6 @@
     },
     {
       "path": "../../../packages/util/launch-environment"
-    },
-    {
-      "path": "../../../packages/client/ui-deliverables/tsconfig.host.json"
     },
     {
       "path": "../../../packages/fs/fs"

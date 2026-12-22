@@ -1,4 +1,4 @@
-/** Authorized personal and shared directories rendered with the native file tree. */
+/** Authorized personal and shared folders rendered with the native file tree. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconClockOutlineRegular, IconFolderCloseRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories, FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -13,6 +13,7 @@ import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryCreateMenu } from './LibraryCreateMenu.tsx'
 import type { LibraryDragProps } from './useLibraryDrag.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 type View = 'recent' | 'mine'
 type Control = { readonly label: string; readonly busy: boolean; readonly run: () => void }
@@ -44,7 +45,7 @@ function TreeAccessory({ entry }: FactoryLocalComponentPropsOf<'sidebar.files.tr
 const TREE_OPTIONS = { slots: { accessory: TreeAccessory }, fallback: null }
 
 function LibraryTree({
-  library, selected, trail, revision, t, renderFactorySlot, onNavigate, onOpen, onCreate, onEdit, dragProps,
+  library, selected, trail, revision, t, renderFactorySlot, onNavigate, onCreate, onEdit, dragProps,
 }: PropsRenderFactories & {
   readonly library: Library
   readonly selected?: LibraryLocation
@@ -52,7 +53,6 @@ function LibraryTree({
   readonly revision: number
   readonly t: LibraryText
   readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => void
-  readonly onOpen: (file: LibraryItem) => void
   readonly onEdit?: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
   readonly onCreate: (kind: 'upload' | 'folder', location: LibraryLocation) => void
   readonly dragProps?: LibraryDragProps
@@ -89,16 +89,17 @@ function LibraryTree({
       const data: LibraryEntry[] = []
       let last
       for (let index = page; index <= through; index++) {
-        const result = await listLibraryEntries(request, { libraryId: library.id, parentId, query: '', page: index, size: 50 }, controller.signal)
+        const result = await listLibraryEntries(request,
+          { libraryId: library.id, parentId, query: '', page: index, size: 50, view: 'folders' }, controller.signal)
         controller.signal.throwIfAborted()
         if (result.data.some(entry => entry.libraryId !== library.id || entry.parentId !== parentId)) {
-          throw new Error('Invalid library tree listing')
+          throw new ProductInternalError('Invalid library tree listing', 'PRODUCT_INVALID_RESPONSE')
         }
         data.push(...result.data)
         last = result
         if (index >= result.totalPages) break
       }
-      if (!last) throw new Error('Invalid library tree page')
+      if (!last) throw new ProductInternalError('Invalid library tree page', 'PRODUCT_INVALID_RESPONSE')
       return { ...last, data }
     }
     void read().then((result) => {
@@ -170,16 +171,16 @@ function LibraryTree({
       ? [...known, ancestor] : known
     for (const entry of children) {
       const key = `${path}/${entry.id}`
-      const nextTrail = entry.kind === 'FOLDER' ? [...ancestors, entry] : ancestors
+      const nextTrail = [...ancestors, entry]
       records.set(key, { entry, trail: nextTrail })
-      const control = entry.kind === 'FOLDER' && expanded.includes(key) ? controlFor(key) : undefined
-      entries.push({ path: key, name: entry.name, meta: { kind: entry.kind === 'FOLDER' ? 'directory' : 'file' }, ...(control ? { control } : {}),
-        ...(entry.kind === 'FOLDER' && library.canManage && onEdit ? { actions: { t,
+      const control = expanded.includes(key) ? controlFor(key) : undefined
+      entries.push({ path: key, name: entry.name, meta: { kind: 'directory' }, ...(control ? { control } : {}),
+        ...(library.canManage && onEdit ? { actions: { t,
           file: { entry, libraryName: library.name, canManage: true, lastAccessedAt: null },
           run: onEdit } } : {}),
-        ...(entry.kind === 'FOLDER' && library.canManage ? { create: { t, label: `${t('libraryNew')}: ${entry.name}`,
+        ...(library.canManage ? { create: { t, label: `${t('libraryNew')}: ${entry.name}`,
           target: { library, parentId: entry.id, parentName: entry.name }, run: onCreate } } : {}) })
-      if (entry.kind === 'FOLDER' && expanded.includes(key)) collect(key, nextTrail)
+      if (expanded.includes(key)) collect(key, nextTrail)
     }
   }
   collect(library.id, [])
@@ -189,11 +190,10 @@ function LibraryTree({
       rowTriggerProps: (entry) => {
         const record = records.get(entry.path)
         const item = record && { entry: record.entry, libraryName: library.name, canManage: library.canManage, lastAccessedAt: null }
-        return { ...(item ? dragProps?.(item.entry.kind === 'FOLDER'
-          ? { library, parentId: item.entry.id, parentName: item.entry.name } : undefined, item,
-        record.trail.map(folder => folder.id)) : {}),
-        tabIndex: 0, 'aria-current': record?.entry.kind === 'FOLDER' && selected?.parentId === record.entry.id ? 'page' : undefined,
-        ...(levels[entry.path]?.pending ? { 'aria-busy': true } : {}) }
+        const target = item && { library, parentId: item.entry.id, parentName: item.entry.name }
+        return { ...(item && dragProps?.(target, item, record.trail.map(folder => folder.id))),
+          tabIndex: 0, 'aria-current': record && selected?.parentId === record.entry.id ? 'page' : undefined,
+          ...(levels[entry.path]?.pending ? { 'aria-busy': true } : {}) }
       },
       onToggle: (entry, expand) => {
         const record = records.get(entry.path)
@@ -204,10 +204,8 @@ function LibraryTree({
           load(entry.path, 1, Math.max(1, levels[entry.path]?.page ?? 1))
         if (enter) onNavigate({ library, parentId: record.entry.id, parentName: record.entry.name }, record.trail)
       },
-      onOpen: (entry) => {
-        const record = records.get(entry.path)
-        if (record) onOpen({ entry: record.entry, libraryName: library.name, canManage: library.canManage, lastAccessedAt: null })
-      },
+      // The tree lists folders only; files open from the page list.
+      onOpen: () => {},
     }, TREE_OPTIONS)}
     {rootControl && <Button variant="ghost" size="sm" aria-disabled={rootControl.busy} aria-busy={rootControl.busy}
       onClick={rootControl.run}>{rootControl.label}</Button>}
@@ -242,10 +240,10 @@ function TeamActions({ library, t, onMembers, onEdit }: {
 const NO_TRAIL: readonly LibraryEntry[] = []
 /**
  * @param props Current directory and native navigation callbacks; mutations invalidate loaded trees.
- * @returns Personal and shared navigation with server-paginated, lazily expanded native file trees.
+ * @returns Personal and shared navigation with server-paginated, lazily expanded folders.
  */
 export function LibrarySidebar({
-  t, view, location, confirmedLibrary, trail = NO_TRAIL, revision, renderFactorySlot, onView, onNavigate, onOpen,
+  t, view, location, confirmedLibrary, trail = NO_TRAIL, revision, renderFactorySlot, onView, onNavigate,
   onCreateFolder, onUpload, onGenerate, onCreateTeam, onMembers, onEditTeam, onEdit,
   dragProps,
 }: PropsRenderFactories & {
@@ -258,7 +256,6 @@ export function LibrarySidebar({
   readonly revision: number
   readonly onView: (view: View) => void
   readonly onNavigate: (location: LibraryLocation, trail: readonly LibraryEntry[]) => void
-  readonly onOpen: (file: LibraryItem) => void
   readonly onEdit?: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
   readonly onCreateFolder: (location?: LibraryLocation | 'personal') => void
   readonly onUpload: (location?: LibraryLocation | 'personal') => void
@@ -359,7 +356,7 @@ export function LibrarySidebar({
           target={{ library, parentId: null }} onCreate={createAt} />}
         <TeamActions library={library} t={t} {...(onMembers ? { onMembers } : {})} {...(onEditTeam ? { onEdit: onEditTeam } : {})} /></div>
       <LibraryTree library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
-        {...(selected ? { selected: location } : {})} trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate} onOpen={onOpen}
+        {...(selected ? { selected: location } : {})} trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate}
         onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />
     </div>
   }
@@ -402,7 +399,7 @@ export function LibrarySidebar({
     </div>
     {personal.map(library => <LibraryTree key={library.id} library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
       {...(view === 'mine' && location?.library.id === library.id ? { selected: location } : {})}
-      trail={view === 'mine' && location?.library.id === library.id ? trail : NO_TRAIL} onNavigate={onNavigate} onOpen={onOpen}
+      trail={view === 'mine' && location?.library.id === library.id ? trail : NO_TRAIL} onNavigate={onNavigate}
       onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />)}
     <div className={css.libraryNavGroup}><h2>{t('libraryShared')}</h2>
       {onCreateTeam && <Tooltip portal label={t('libraryNewTeam')}><Button variant="ghost" size="sm" aria-label={t('libraryNewTeam')} className={css.libraryAddAction} onClick={onCreateTeam}><IconPlusOutlineRegular size={16} /></Button></Tooltip>}

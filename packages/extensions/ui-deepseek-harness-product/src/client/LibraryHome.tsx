@@ -1,9 +1,9 @@
 /** File-first product navigation, backed by employee-authorized server pagination. */
-import { type ChangeEvent, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, FileTypeIcon, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { type ChangeEvent, Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, IconSearchOutlineRegular, Input, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Library, LibraryEntry } from '@deepseek-harness/product/library'
-import { ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import type { LibraryText, LibraryLocation } from './library-data.ts'
 import { LibraryMutation } from './LibraryMutation.tsx'
 import { LibraryPreview } from './LibraryPreview.tsx'
@@ -14,6 +14,7 @@ import { LibraryFileList, type LibraryItem } from './LibraryFileList.tsx'
 import { LibraryMembers } from './LibraryMembers.tsx'
 import { LibrarySidebar } from './LibrarySidebar.tsx'
 import { LibraryPageHeader } from './LibraryPageHeader.tsx'
+import { LibraryEmpty } from './LibraryEmpty.tsx'
 import { LibraryLoading } from './LibraryLoading.tsx'
 import { useLibraryDrag } from './useLibraryDrag.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
@@ -67,6 +68,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const activeOpen = useRef<AbortController>(undefined)
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
+  const uploadButton = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLElement | null>(null)
   const capture = useResultFocus(root, search)
   const captureClose = useResultFocus(body, search)
@@ -119,7 +121,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
         const cached = confirmedTrail.current
         if (cached?.libraryId === library.id && cached.parentId === parentId && cached.revision === revision) return cached.trail
         const folder = await readLibraryEntry(request, library.id, parentId, controller.signal)
-        if (folder.kind !== 'FOLDER') throw new Error('Invalid library folder ancestry')
+        if (folder.kind !== 'FOLDER') throw new ProductInternalError('Invalid library folder ancestry', 'PRODUCT_INVALID_RESPONSE')
         const trail = await readLibraryTrail(request, folder, controller.signal)
         controller.signal.throwIfAborted()
         confirmedTrail.current = { libraryId: library.id, parentId, revision, trail }
@@ -181,13 +183,16 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     capture()
     setDirectory(current => current?.location.library.id === library.id
       ? { ...current, location: { ...current.location, library } } : current)
-    setResult(current => current ? { ...current,
-      data: current.data.map(file => file.entry.libraryId === library.id
-        ? { ...file, libraryName: library.name, canManage: library.canManage } : file),
-      ...(current.directory?.location.library.id === library.id ? { directory: {
-        ...current.directory, location: { ...current.directory.location, library },
-      } } : {}),
-    } : current)
+    setResult((current) => {
+      if (!current) return current
+      return { ...current,
+        data: current.data.map(file => file.entry.libraryId === library.id
+          ? { ...file, libraryName: library.name, canManage: library.canManage } : file),
+        ...(current.directory?.location.library.id === library.id ? { directory: {
+          ...current.directory, location: { ...current.directory.location, library },
+        } } : {}),
+      }
+    })
     for (const [key, cached] of directoryPages.current) {
       if (cached.result.directory?.location.library.id !== library.id) continue
       directoryPages.current.set(key, { ...cached, result: { ...cached.result,
@@ -328,9 +333,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   }, [directory, navigate, pageRead, prepareClose, result, teamChanged, teamEditor])
   const currentFolder = visibleDirectory?.trail?.at(-1)
   const selectedLibrary = visibleDirectory?.location.library
-  const title = view === 'mine'
-    ? visibleDirectory?.location.parentName ?? (selectedLibrary?.scope === 'PERSONAL' ? t('libraryPersonal') : selectedLibrary?.name) ?? t('libraryPersonal')
-    : t('libraryRecent')
+  const libraryName = selectedLibrary && selectedLibrary.scope !== 'PERSONAL' ? selectedLibrary.name : t('libraryPersonal')
+  const title = view === 'mine' ? visibleDirectory?.location.parentName ?? libraryName : t('libraryRecent')
   const canUploadHere = view !== 'mine' || selectedLibrary?.canManage !== false
   const createTeam = useCallback(() => { if (!writing.current) setTeamEditor({ kind: 'createLibrary' }) }, [])
   const showMembers = useCallback((library: Library) => { if (!writing.current) setMembersLibrary(library) }, [])
@@ -369,6 +373,15 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
     if (visibleDirectory) navigate({ library: visibleDirectory.location.library, parentId: null,
     }, []) }, [navigate, visibleDirectory])
   const searchFiles = useCallback((event: ChangeEvent<HTMLInputElement>) => { setQuery(event.target.value); setPage(1) }, [])
+  // The empty message disappears once a file exists, so the dialog returns focus to the header button.
+  const uploadFirst = useCallback(() => {
+    if (uploadButton.current) focusWithoutRing(uploadButton.current)
+    create('upload')
+  }, [create])
+  const clearSearch = useCallback(() => {
+    setQuery(''); setPage(1)
+    if (search.current) focusWithoutRing(search.current)
+  }, [])
   const closeTeam = useCallback(() => { prepareClose(); setTeamEditor(undefined) }, [prepareClose])
   const closeMembers = useCallback(() => { prepareClose(); setMembersLibrary(undefined) }, [prepareClose])
   const closePreview = useCallback(() => {
@@ -380,6 +393,18 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   const closeCreation = useCallback(() => {
     prepareClose(); setCreating(undefined)
   }, [prepareClose])
+  const path = view === 'mine' && visibleDirectory && visibleDirectory.location.parentId !== null && <>
+    <Button variant="ghost" size="sm" {...dragProps({ library: visibleDirectory.location.library, parentId: null })}
+      onClick={openRoot}>{libraryName}</Button>
+    <span aria-hidden="true"> / </span>
+    {(visibleDirectory.trail ?? []).slice(0, -1).map((folder, index, trail) => <Fragment key={folder.id}>
+      <LibraryItemButton variant="ghost" size="sm"
+        {...dragProps({ library: visibleDirectory.location.library, parentId: folder.id, parentName: folder.name },
+          undefined, trail.slice(0, index + 1).map(entry => entry.id))}
+        item={index} onActivate={openAncestor}>{folder.name}</LibraryItemButton>
+      <span aria-hidden="true"> / </span>
+    </Fragment>)}
+  </>
   return <section ref={root} className={css.libraryHome} aria-label={t('libraryFiles')}>
     <LibrarySidebar t={t} view={view} revision={revision} renderFactorySlot={renderFactorySlot}
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
@@ -387,26 +412,13 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
       onCreateTeam={createTeam}
       onMembers={showMembers}
       onEditTeam={editTeam}
-      onNavigate={navigate} onOpen={open} onEdit={editFile} onUpload={uploadFiles} dragProps={dragProps}
+      onNavigate={navigate} onEdit={editFile} onUpload={uploadFiles} dragProps={dragProps}
       {...(startLibraryCreation ? { onGenerate: startLibraryCreation } : {})}
       onCreateFolder={createFolder}
       onView={changeView} />
     <div className={css.libraryMain}>
-      <nav className={css.libraryLocationBar} aria-label={t('libraryPath')}>
-        {view === 'mine' && visibleDirectory ? <>
-          {visibleDirectory.location.parentId === null ? <span aria-current="page">{title}</span> : <Button variant="ghost" size="sm" {...dragProps({ library: visibleDirectory.location.library, parentId: null })}
-            onClick={openRoot}>{visibleDirectory.location.library.scope === 'PERSONAL' ? t('libraryPersonal') : visibleDirectory.location.library.name}</Button>}
-          {(visibleDirectory.trail ?? []).map((folder, index, trail) => <span key={folder.id}>
-            <span aria-hidden="true"> / </span>
-            <LibraryItemButton variant="ghost" size="sm" aria-current={folder.id === visibleDirectory.location.parentId ? 'page' : undefined}
-              {...dragProps({ library: visibleDirectory.location.library, parentId: folder.id, parentName: folder.name },
-                undefined, trail.slice(0, index + 1).map(entry => entry.id))}
-              item={index} onActivate={openAncestor}>{folder.name}</LibraryItemButton>
-          </span>)}
-        </> : <span aria-current="page">{title}</span>}
-      </nav>
-      <LibraryPageHeader t={t} busy={busyId !== undefined}
-        title={title}
+      <LibraryPageHeader t={t} uploadButton={uploadButton} busy={busyId !== undefined}
+        title={title} path={path}
         {...(view === 'mine' && selectedLibrary?.scope === 'TEAM' ? { onMembers: () => {
           if (!writing.current) setMembersLibrary(selectedLibrary)
         } } : {})}
@@ -414,14 +426,12 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
           && currentFolder.id === visibleDirectory?.location.parentId ? { onRename: () => {
             void edit({ entry: currentFolder, libraryName: selectedLibrary.name, canManage: true, lastAccessedAt: null }, 'rename')
           } } : {})}
-        {...(view === 'mine' ? { icon: <FileTypeIcon kind="folder" size={24} /> } : {})}
         {...(canUploadHere ? { onUpload: () => { create('upload') } } : {})}
-        {...(startLibraryCreation ? { onGenerate: startLibraryCreation } : {})} />
-      <div className={css.libraryHomeTop}>
+        {...(startLibraryCreation ? { onGenerate: startLibraryCreation } : {})}>
         <Input ref={search} type="search" className={css.libraryHomeSearch as string} icon={<IconSearchOutlineRegular size={16} />}
           aria-label={t('librarySearch')} placeholder={t('librarySearch')}
           maxLength={180} value={query} onChange={searchFiles} />
-      </div>
+      </LibraryPageHeader>
       <div {...dragProps(view === 'mine' ? visibleDirectory?.location : undefined, undefined, visibleDirectory?.trail?.map(folder => folder.id))}
         role="region" aria-label={t('libraryFiles')} aria-busy={pending}>
         <div className={css.libraryFeedback}>
@@ -442,7 +452,8 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
           {readError !== undefined && <Button variant="outline" aria-disabled={pending} aria-busy={pending} onClick={refresh}>{t('retry')}</Button>}
         </div>
         {result === undefined && pending && readError === undefined && <LibraryLoading label={t('loading')} />}
-        {result?.data.length === 0 && <p className={css.libraryHomeEmpty}>{t(query ? 'libraryNoMatches' : 'libraryEmpty')}</p>}
+        {result?.data.length === 0 && <LibraryEmpty t={t} searching={query !== ''} onClear={clearSearch}
+          {...(canUploadHere ? { onUpload: uploadFirst } : {})} />}
         {result !== undefined && <LibraryFileList files={result.data} t={t} pending={busyId !== undefined}
           {...(result.directory ? { location: result.directory.location, trail: result.directory.trail ?? [] } : {})} dragProps={dragProps}
           directory={result.directory !== undefined} onOpen={open} {...(openLibrarySource ? { onSource: openLibrarySource } : {})}

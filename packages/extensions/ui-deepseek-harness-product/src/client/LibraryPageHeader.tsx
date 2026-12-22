@@ -1,38 +1,44 @@
-/** Library title and native page actions share one responsive header. */
-import { useCallback, type ReactNode } from 'react'
+/** The folder path, search and page actions share one responsive header. */
+import { useCallback, type ReactNode, type Ref } from 'react'
 import { Button, IconUsersOutlineRegular, IconUploadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryText } from './library-data.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 
 /**
- * @param props Localized heading and available file actions.
- * @returns A page heading with optional authenticated actions.
+ * @param props Localized heading, ancestor links, search field and available file actions.
+ * @returns One row with the folder path on the left and search and actions on the right; it wraps when narrow.
  */
-export function LibraryPageHeader({ t, busy, onUpload, onGenerate, onMembers, onRename, title, icon }: {
+export function LibraryPageHeader({ t, busy, onUpload, onGenerate, onMembers, onRename, title, path, uploadButton, children }: {
   readonly t: LibraryText
   readonly title: string
-  readonly icon?: ReactNode
+  /** Links to the folders above the current one. */
+  readonly path?: ReactNode
+  /** Search field. */
+  readonly children: ReactNode
   readonly busy: boolean
   readonly onMembers?: () => void
   readonly onRename?: () => void
   readonly onUpload?: () => void
+  /** Receives the upload button so an action that disappears can hand it focus. */
+  readonly uploadButton?: Ref<HTMLButtonElement>
   readonly onGenerate?: () => void
 }): ReactNode {
   const renameLibrary = useCallback(() => { if (!busy) onRename?.() }, [busy, onRename])
   return <header className={css.libraryPageHeader}>
-    <div className={css.libraryPageIntro}>
-      {icon && <span className={css.libraryTitleIcon} aria-hidden="true">{icon}</span>}
-      <h2 className={css.libraryPageTitle} aria-label={title}>{onRename
+    <nav className={css.libraryPath} aria-label={t('libraryPath')}>
+      {path}
+      <h2 className={css.libraryPageTitle} aria-label={title} aria-current="page">{onRename
         ? <Button variant="ghost" className={css.libraryRenameTitle} aria-label={`${t('libraryRename')}: ${title}`}
           aria-disabled={busy} onClick={renameLibrary}>{title}</Button>
         : title}</h2>
-    </div>
-    {(onUpload || onGenerate || onMembers) && <div className={css.libraryPageActions}>
+    </nav>
+    <div className={css.libraryPageActions}>
+      {children}
       {onMembers && <Button variant="ghost" onClick={onMembers}><IconUsersOutlineRegular size={16} />{t('libraryMemberList')}</Button>}
       {onGenerate && <Button variant="outline" onClick={onGenerate}>{t('libraryGenerate')}</Button>}
-      {onUpload && <Button variant="primary" aria-disabled={busy} onClick={onUpload}>
+      {onUpload && <Button ref={uploadButton} variant="primary" aria-disabled={busy} onClick={onUpload}>
         <IconUploadOutlineRegular size={16} />{t('libraryUpload')}
       </Button>}
-    </div>}
+    </div>
   </header>
 }

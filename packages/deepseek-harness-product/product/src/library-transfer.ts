@@ -55,7 +55,7 @@ interface LibraryTransferReader {
 export function libraryTransferCleanupError(cleanup: unknown, failure?: { cause: unknown }): ProductError {
   return new ProductError('LIBRARY_PREVIEW_CLEANUP_FAILED',
     'Temporary preview file cleanup could not be confirmed. Restart the desktop app before retrying.', false, [],
-    { cause: failure === undefined ? cleanup : new AggregateError([failure.cause, cleanup], 'Preview operation and private-file cleanup failed') })
+    { cause: failure === undefined ? cleanup : /* plain-error: AggregateError keeps every failure of one cleanup. */ new AggregateError([failure.cause, cleanup], 'Preview operation and private-file cleanup failed') })
 }
 
 /**

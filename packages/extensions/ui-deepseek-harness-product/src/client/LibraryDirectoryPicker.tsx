@@ -59,7 +59,7 @@ export function LibraryDirectoryPicker({
   const pageCorrection = useRef<{ key: string; feedbackRevision: number }>(undefined)
   const reportError = useCallback((failure?: unknown, folder?: LibraryEntry) => {
     errorRevision.current++
-    setError(failure === undefined ? undefined : { failure, ...(folder ? { folder } : {}) })
+    setError(failure === undefined ? undefined : { failure, ...(folder && { folder }) })
   }, [])
   const [creatingFolder, setCreatingFolder] = useState(false)
   const root = useRef<HTMLElement>(null)
@@ -104,53 +104,56 @@ export function LibraryDirectoryPicker({
     const feedbackRevision = pageCorrection.current?.key === readKey() ? pageCorrection.current.feedbackRevision : errorRevision.current
     pageCorrection.current = undefined
     setPending(true)
-    const read =
-      !personalReady
-        ? readLibrary(request, undefined, controller.signal).then((library) => {
+    const read = () => {
+      if (!personalReady) {
+        return readLibrary(request, undefined, controller.signal).then((library) => {
           controller.signal.throwIfAborted()
           capture()
           correctingPage = true
           setLocation({ library, parentId: null })
           setPersonalReady(true)
         })
-        : location === undefined
-          ? listLibraries(request, libraryPage, query, controller.signal).then((result) => {
-            controller.signal.throwIfAborted()
-            if (libraryPage > Math.max(1, result.totalPages)) {
-              correctingPage = true
-              const nextPage = Math.max(1, result.totalPages)
-              pageCorrection.current = { key: readKey(nextPage), feedbackRevision }
-              setLibraryPage(nextPage)
-              return
-            }
-            capture()
-            setLibraries(result.data)
-            setLibraryPages(result.totalPages)
-          })
-          : Promise.all([
-            readLibrary(request, location.library.id, controller.signal).then((library) => {
-              controller.signal.throwIfAborted()
-              capture()
-              setLocation(current => (current?.library.id === library.id ? { ...current, library } : current))
-            }),
-            listLibraryEntries(request,
-              { libraryId: location.library.id, parentId: location.parentId, page, size: 20, query, view: 'folders' },
-              controller.signal,
-            ),
-          ]).then(([, result]) => {
-            controller.signal.throwIfAborted()
-            if (page > Math.max(1, result.totalPages)) {
-              correctingPage = true
-              const nextPage = Math.max(1, result.totalPages)
-              pageCorrection.current = { key: readKey(libraryPage, nextPage), feedbackRevision }
-              setPage(nextPage)
-              return
-            }
-            capture()
-            setEntries(result.data)
-            setPages(result.totalPages)
-          })
-    void read
+      }
+      if (location === undefined) {
+        return listLibraries(request, libraryPage, query, controller.signal).then((result) => {
+          controller.signal.throwIfAborted()
+          if (libraryPage > Math.max(1, result.totalPages)) {
+            correctingPage = true
+            const nextPage = Math.max(1, result.totalPages)
+            pageCorrection.current = { key: readKey(nextPage), feedbackRevision }
+            setLibraryPage(nextPage)
+            return
+          }
+          capture()
+          setLibraries(result.data)
+          setLibraryPages(result.totalPages)
+        })
+      }
+      return Promise.all([
+        readLibrary(request, location.library.id, controller.signal).then((library) => {
+          controller.signal.throwIfAborted()
+          capture()
+          setLocation(current => (current?.library.id === library.id ? { ...current, library } : current))
+        }),
+        listLibraryEntries(request,
+          { libraryId: location.library.id, parentId: location.parentId, page, size: 20, query, view: 'folders' },
+          controller.signal,
+        ),
+      ]).then(([, result]) => {
+        controller.signal.throwIfAborted()
+        if (page > Math.max(1, result.totalPages)) {
+          correctingPage = true
+          const nextPage = Math.max(1, result.totalPages)
+          pageCorrection.current = { key: readKey(libraryPage, nextPage), feedbackRevision }
+          setPage(nextPage)
+          return
+        }
+        capture()
+        setEntries(result.data)
+        setPages(result.totalPages)
+      })
+    }
+    void read()
       .then(() => {
         if (!controller.signal.aborted && !correctingPage && errorRevision.current === feedbackRevision) {
           capture()
@@ -174,9 +177,8 @@ export function LibraryDirectoryPicker({
     revision, capture, reportError])
   const navigate = useCallback((next: LibraryLocation | undefined, breadcrumbs: readonly LibraryEntry[] = []) => {
     if (navigationLocked || operation.current) return
-    const target = next ?? (rootLibrary ? {
-      library: location?.library.id === rootLibrary.id ? location.library : rootLibrary, parentId: null,
-    } : undefined)
+    const currentRoot = location?.library.id === rootLibrary?.id ? location?.library : rootLibrary
+    const target = next ?? (currentRoot && rootLibrary ? { library: currentRoot, parentId: null } : undefined)
     const sameDirectory = target?.library.id === location?.library.id && target?.parentId === location?.parentId
     if (sameDirectory && page === 1 && entryQuery === '') return
     capture()
@@ -323,36 +325,35 @@ export function LibraryDirectoryPicker({
       </div>
       <div className={css.libraryRows} aria-busy={pending}>
         {displayed === undefined && error === undefined && <LibraryLoading label={t('loading')} />}
-        {location === undefined
-          ? libraries?.map(library => (
-            <article key={library.id} className={css.libraryRow}>
-              <IconDatabaseOutlineRegular size={22} />
-              <LibraryItemButton
-                variant="ghost"
-                className={css.libraryRowTitle}
-                aria-disabled={navigationLocked || operationPending}
-                item={library} onActivate={openLibrary}
-              >
-                <strong>{library.name}</strong>
-              </LibraryItemButton>
-              <span>
-                {t(
-                  library.scope === 'PERSONAL'
-                    ? 'scopePersonal'
-                    : 'libraryShared',
-                )}
-              </span>
-            </article>
-          ))
-          : folderRows?.length ? renderFactorySlot('sidebar.files.tree', {
-            root: '', entries: folderRows, expanded: [],
-            onToggle: (entry) => {
-              const row = folderRows.find(folder => folder.path === entry.path)
-              if (row) void openFolder(row.folder)
-            },
-            onOpen: () => {},
-            rowTriggerProps: entry => ({ tabIndex: 0, 'aria-disabled': navigationLocked || operationPending, 'aria-busy': openingId === entry.path }),
-          }, TREE_OPTIONS) : null}
+        {location === undefined && libraries?.map(library => (
+          <article key={library.id} className={css.libraryRow}>
+            <IconDatabaseOutlineRegular size={22} />
+            <LibraryItemButton
+              variant="ghost"
+              className={css.libraryRowTitle}
+              aria-disabled={navigationLocked || operationPending}
+              item={library} onActivate={openLibrary}
+            >
+              <strong>{library.name}</strong>
+            </LibraryItemButton>
+            <span>
+              {t(
+                library.scope === 'PERSONAL'
+                  ? 'scopePersonal'
+                  : 'libraryShared',
+              )}
+            </span>
+          </article>
+        ))}
+        {location !== undefined && !!folderRows?.length && renderFactorySlot('sidebar.files.tree', {
+          root: '', entries: folderRows, expanded: [],
+          onToggle: (entry) => {
+            const row = folderRows.find(folder => folder.path === entry.path)
+            if (row) void openFolder(row.folder)
+          },
+          onOpen: () => {},
+          rowTriggerProps: entry => ({ tabIndex: 0, 'aria-disabled': navigationLocked || operationPending, 'aria-busy': openingId === entry.path }),
+        }, TREE_OPTIONS)}
         {displayed?.length === 0 && <p className={css.libraryDirectoryEmpty}>{t(
           location === undefined ? 'libraryDirectoryEmpty' : 'libraryFoldersEmpty',
         )}</p>}

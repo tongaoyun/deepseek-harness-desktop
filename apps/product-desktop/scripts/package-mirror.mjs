@@ -1,7 +1,7 @@
 /** Publish verified release bytes through Gitea's public generic-package download route. */
-import { digestDesktopBytes, reconcileDesktopArtifacts } from '../../desktop-publisher/src/desktop-artifacts.mjs'
+import { digestDesktopBytes, reconcileDesktopArtifacts } from './release-artifacts.mjs'
 import { createReadStream } from 'node:fs'
-import { productPackageMirror } from './update-release.mjs'
+import { PRODUCT_PACKAGE_URL } from './update-release.mjs'
 import { mapReleaseWork } from './desktop-release.mjs'
 
 /**
@@ -13,7 +13,7 @@ import { mapReleaseWork } from './desktop-release.mjs'
  * @param {object} options Optional isolated anonymous read transport.
  * @returns {Promise<void>} All release files exist with matching size and SHA-256 and need no client credential.
  */
-export async function publishPackageMirror(release, client, apiBase, { fetchImpl = fetch, packageUrl = productPackageMirror('example/downloads').packageUrl } = {}) {
+export async function publishPackageMirror(release, client, apiBase, { fetchImpl = fetch, packageUrl = PRODUCT_PACKAGE_URL } = {}) {
   const configured = new URL(packageUrl)
   const match = /\/api\/packages\/([^/]+)\/generic\/([^/]+)\/$/u.exec(configured.pathname)
   if (match === null || !['http:', 'https:'].includes(configured.protocol) || configured.username || configured.password

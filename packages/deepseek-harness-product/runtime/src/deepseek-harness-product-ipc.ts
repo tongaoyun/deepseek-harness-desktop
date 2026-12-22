@@ -2,16 +2,16 @@
 
 import { addAbortListener } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { ProductError, isProductFailure, type ProductFailure } from '@deepseek-harness/product/errors'
+import type { HostChannel } from '@deepseek-harness/product/host-channel'
+import { ProductInternalError, ProductError, isProductFailure, type ProductFailure } from '@deepseek-harness/product/errors'
 import type { ProductRuntimeMethod } from '@deepseek-harness/product/protocol'
 
 const PRODUCT_REQUEST_TIMEOUT_MS = 60_000
 
 interface ProductResultMessage {
-  readonly type: 'extension-result'
+  readonly type: 'result'
   readonly requestId: string
   readonly result?: unknown
-  readonly error?: string
   readonly failure?: ProductFailure
 }
 
@@ -22,10 +22,13 @@ interface PendingRequest {
   readonly abortListener: Disposable | undefined
 }
 
-/** Private product RPC client over the Electron parent IPC channel. */
+/** Private product RPC client over the desktop channel. */
 export class DeepSeekHarnessProductIpc {
   private readonly pending = new Map<string, PendingRequest>()
   private closed = false
+
+  /** @param channel - Desktop channel, or undefined outside the product desktop. */
+  constructor(private readonly channel: HostChannel | undefined) {}
 
   /** Request one allowlisted product operation from Electron main.
    * @param method - Product operation accepted by the main-process bridge.
@@ -38,27 +41,27 @@ export class DeepSeekHarnessProductIpc {
     if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1_800_000)) {
       return Promise.reject(new ProductError('LIBRARY_REQUEST_INVALID', 'Invalid file request timeout', false))
     }
-    if (this.closed || !process.connected || process.send === undefined) {
-      return Promise.reject(new Error('deepseek-harness product: Electron main is unavailable'))
+    if (this.closed || this.channel?.connected !== true) {
+      return Promise.reject(new ProductInternalError('deepseek-harness product: Electron main is unavailable', 'PRODUCT_UNAVAILABLE'))
     }
     if (signal?.aborted === true) {
-      return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error('deepseek-harness product: request cancelled'))
+      return Promise.reject(signal.reason instanceof Error ? signal.reason : new ProductInternalError('deepseek-harness product: request cancelled', 'PRODUCT_CANCELLED'))
     }
     const requestId = randomUUID()
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.failRequest(requestId, new Error(`deepseek-harness product: ${method} timed out`), true)
+        this.failRequest(requestId, new ProductInternalError(`deepseek-harness product: ${method} timed out`, 'PRODUCT_TIMEOUT'), true)
       }, timeoutMs ?? PRODUCT_REQUEST_TIMEOUT_MS)
       timer.unref()
       const abortListener = signal === undefined ? undefined : addAbortListener(signal, () => {
-        this.failRequest(requestId, signal.reason instanceof Error ? signal.reason : new Error('deepseek-harness product: request cancelled'), true)
+        this.failRequest(requestId, signal.reason instanceof Error ? signal.reason : new ProductInternalError('deepseek-harness product: request cancelled', 'PRODUCT_CANCELLED'), true)
       })
       this.pending.set(requestId, { resolve, reject, timer, abortListener })
       try {
-        process.send?.({ type: 'extension-invoke', namespace: 'product', requestId, method, payload }, (error) => {
-          if (error != null) this.failRequest(requestId, error)
+        this.channel?.send({ type: 'invoke', requestId, method, payload }, (error) => {
+          if (error !== null) this.failRequest(requestId, error)
         })
-      } catch (error) { this.failRequest(requestId, error instanceof Error ? error : new Error(String(error))) }
+      } catch (error) { this.failRequest(requestId, error instanceof Error ? error : new ProductInternalError(String(error), 'PRODUCT_TRANSPORT_FAILED')) }
     })
   }
 
@@ -70,9 +73,11 @@ export class DeepSeekHarnessProductIpc {
     if (!isProductResultMessage(message)) return false
     const pending = this.takeRequest(message.requestId)
     if (pending === undefined) return true
-    if (message.error === undefined) pending.resolve(message.result)
-    else pending.reject(message.failure === undefined ? new Error(message.error)
-      : new ProductError(message.failure.code, message.failure.message, message.failure.retryable, message.failure.resources))
+    if (message.failure === undefined) pending.resolve(message.result)
+    else {
+      const { code, message: text, retryable, resources } = message.failure
+      pending.reject(new ProductError(code, text, retryable, resources))
+    }
     return true
   }
 
@@ -83,7 +88,7 @@ export class DeepSeekHarnessProductIpc {
     if (this.closed) return
     this.closed = true
     for (const requestId of this.pending.keys()) {
-      this.failRequest(requestId, new Error(`deepseek-harness product: ${reason}`), true)
+      this.failRequest(requestId, new ProductInternalError(`deepseek-harness product: ${reason}`, 'PRODUCT_TRANSPORT_FAILED'), true)
     }
   }
 
@@ -105,24 +110,17 @@ export class DeepSeekHarnessProductIpc {
   }
 
   private cancel(requestId: string): void {
-    if (!process.connected) return
-    try {
-      process.send?.({ type: 'extension-cancel', requestId }, (_error) => {
-        // Cancellation is advisory; a closed parent channel cannot undo local settlement.
-      })
-    } catch (_error) {
-      // The parent channel can close between the connected check and this send.
-    }
+    // Cancellation is advisory; a closed channel cannot undo local settlement.
+    try { this.channel?.send({ type: 'cancel', requestId }) } catch (_error) { /* The caller already settled. */ }
   }
 }
 
 function isProductResultMessage(value: unknown): value is ProductResultMessage {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const candidate = value as Record<string, unknown>
-  return candidate.type === 'extension-result'
+  return candidate.type === 'result'
     && typeof candidate.requestId === 'string'
     && candidate.requestId.length >= 8
     && candidate.requestId.length <= 128
-    && (candidate.error === undefined || typeof candidate.error === 'string')
     && (candidate.failure === undefined || isProductFailure(candidate.failure))
 }

@@ -1,5 +1,4 @@
-- defaults: true
-  insert:
+- insert:
     - id: agency-agents-remote
       name: './lib/remote.js'
     - id: agency-agents

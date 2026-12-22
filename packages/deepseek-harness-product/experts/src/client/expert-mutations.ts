@@ -3,13 +3,20 @@ import { type ExpertClientState } from './client-state.ts'
 import { type CatalogState } from './catalog.ts'
 import { type TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { zh, type AgencyKey } from './locales.ts'
+import { ExpertError } from '../expert-error.ts'
 import { isExpertConflict } from '../expert-contract.ts'
 
 /** 本插件 Remote 命名空间的 client 侧 face（ctx.remote.agencyAgents 的形状）。 */
 export type AgencyAgentsRemoteApi = TypertRemoteNamespaceMap['agencyAgents']
 
 
-export class ExpertUnavailableError extends Error {}
+/** The selected expert is missing, disabled, or has a conflicting name. */
+export class ExpertUnavailableError extends ExpertError {
+  constructor() {
+    super('The selected expert is unavailable', 'EXPERT_DISABLED')
+    this.name = 'ExpertUnavailableError'
+  }
+}
 
 export type ExpertMessage = { readonly key: AgencyKey } | { readonly failure: unknown; readonly refreshed?: boolean }
 

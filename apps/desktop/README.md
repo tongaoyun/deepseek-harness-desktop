@@ -15,6 +15,7 @@ Desktop runs the Harness workspace in a native application. This reference cover
 - [Application overview](#application-overview)
 - [Terminal command](#terminal-command)
 - [Closing the window and quitting](#closing-the-window-and-quitting)
+- [Key technical decisions](#key-technical-decisions)
 - [Bundled command runtime](#bundled-command-runtime)
 - [Installation ownership](#installation-ownership)
 - [Recovery and diagnostics](docs/diagnostics/README.md)
@@ -24,6 +25,7 @@ Desktop runs the Harness workspace in a native application. This reference cover
 - [Updates](#updates)
 - [Low-level development overrides](#low-level-development-overrides)
 - [Known limitations](#known-limitations)
+- [Dev Note](#dev-note)
 
 <a id="application-overview"></a>
 
@@ -85,7 +87,7 @@ The tray renderer enlarges the whale by 20% around the tile center while preserv
 
 <a id="key-technical-decisions"></a>
 
-## Technical overview
+## Key technical decisions
 
 The original artwork lives in `resources/icon.png` and `resources/icon.svg`; platform adaptations retain the whale and gradients in `resources/icon-windows.*` and `resources/icon-macos.*`. Export each platform SVG as a transparent 1024×1024 PNG. Electron-builder generates the multi-size ICO for the Windows application, installer, and uninstaller ([Windows icon requirements](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)). The installation pages use matching artwork in both themes; the uninstaller's welcome and finish pages share `installer/assets/uninstaller-sidebar.png`, converted to a 164×314 BMP during preparation.
 
@@ -242,7 +244,7 @@ The welcome window follows system appearance with the design’s Platform light/
 <a id="local-macos-dmg-without-release-signing"></a>
 <a id="local-official-bundles-from-a-loopback-registry"></a>
 
-Packaging builds artifacts with the selected branding profile and packs only the runtime dependency closure; run the complete build checks before release. Use the dedicated guides for build and release operations. Shared Windows runners have accepted credential and device isolation limits; read them before signing or executing branch code.
+Use the dedicated guides for build and release operations. Shared Windows runners have accepted credential and device isolation limits; read them before signing or executing branch code.
 
 - [Desktop packaging](packaging/README.md): local and Actions builds, versions, deployment settings, artifacts, logs and verification.
 - [Windows signing and runner operations](windows-signing/README.md): machine setup, accepted isolation risks, signing credentials, token failures and cache maintenance.
@@ -294,6 +296,8 @@ Confirmed Host exit without successful task teardown displays localized recovery
 <a id="local-desktop-settings"></a>
 
 ### Local desktop settings
+
+The [shell configuration decision](../../.agents/notes/implemented/architecture/2026-10-08-desktop-shell-configuration.md) defines Host-independent ownership and the criteria for evaluating existing settings for migration.
 
 The Electron main process reads `app.getPath('userData')/desktop/settings.json` once at startup, independently of Host and Cordis configuration. The default packaged paths are `%APPDATA%\@deepseek-ai\dsh-desktop\desktop\settings.json` on Windows and `~/Library/Application Support/@deepseek-ai/dsh-desktop/desktop/settings.json` on macOS. Development uses the `userData` path printed by its launcher. `DSH_HOME` does not relocate this file.
 
@@ -377,8 +381,6 @@ Native original-file operations accept only the trusted application frame. Compl
 
 An unpackaged Electron process uses `.desktop-build/development/project` under its application directory as its development project. `DSH_DESKTOP_PNPM_ENTRY` and `DSH_DESKTOP_DSH_DIR` are optional overrides with application-path defaults. `DSH_DESKTOP_PRIMARY_RUNTIME_DIR` is required for every unpackaged launch: the development launchers (`dev:desktop`, `start:desktop`, and the workspace-update qualification runner) set it to the primary-runtime directory of the target they prepared, and a launch without it fails with the fatal startup dialog. The launcher must set it because the shell cannot derive that directory from `process.arch`: the build target fixes Windows to x64 while the host may be arm64. Packaged applications ignore these variables, resolve signed resources from `process.resourcesPath`, and use the managed Desktop profile.
 
-A configured application extension prepares its environment and ordered profile overlays before the Host starts. The shell loads the extension from `desktop-extension.json` in packaged resources or `DSH_DESKTOP_EXTENSION`, forwards namespaced requests with cancellation, and closes the extension during quit. Only the owned application main frame receives the extension preload API. Each renderer boot reads the current Host module injections for its browser Peer; a changed or unavailable Host rejects that boot. Without an extension, Desktop uses the official profile. The installer includes each assembly `runtimePackages` root and its workspace dependency closure in the prepared package set.
-
 <a id="known-limitations"></a>
 
 ## Known limitations
@@ -403,3 +405,9 @@ Embedded Platform views remain hidden until document loading completes so the re
 Private Platform deployment headers are injected by the embedded browser session only for its configured origin, including document and API requests. Cookie overrides merge by name. Cross-origin requests discard deployment headers; bootstrap exposes only origin, token, and resolved language.
 
 The account provider’s `embeddedPageDist` configuration adds a `dist` query parameter to embedded Usage and Top-up URLs. Its default is empty; private frontend branch selectors belong in the local profile patch. It does not change API URLs or credential delivery.
+
+<a id="dev-note"></a>
+
+## Dev Note
+
+Pre-launch CDN and capacity decisions are tracked in the [Desktop update proposal](../../.agents/notes/proposed/feature/2026-09-08-desktop-update-policy-and-installation.md#cdn-and-capacity-qualification).

@@ -11,7 +11,8 @@ export function productArtifactDirectory(target, signing, environment = process.
 
 /** Check the installer set before recording or publishing a target. Feed metadata is checked separately. */
 export function validateProductInstallers(target, signing, names) {
-  const required = target === 'win-x64' ? ['.exe'] : signing === 'unsigned' ? ['.dmg'] : ['.dmg', '.zip']
+  const macExtensions = signing === 'unsigned' ? ['.dmg'] : ['.dmg', '.zip']
+  const required = target === 'win-x64' ? ['.exe'] : macExtensions
   for (const extension of required) {
     if (names.filter(name => name.endsWith(extension)).length !== 1) throw new Error(`Expected one ${extension} installer for ${target}`)
   }

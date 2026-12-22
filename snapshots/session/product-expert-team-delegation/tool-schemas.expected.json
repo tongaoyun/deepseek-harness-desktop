@@ -590,7 +590,7 @@
     },
     {
       "name": "summon_expert",
-      "description": "Summon a domain expert from the available personal and team-shared roster to complete a task: starts a specialist subagent using the expert's preset. The result arrives as a native subagent message. If the user already named this expert, call this immediately. Do not read the project or do the analysis yourself. Call list_experts first only if you do not know the expert name.",
+      "description": "Summon a domain expert from the available personal and team-shared roster to complete a task: starts a specialist subagent with the expert's instructions. The result arrives as a native subagent message. If the user already named this expert, call this immediately. Do not read the project or do the analysis yourself. Call list_experts first only if you do not know the expert name.",
       "parameters": {
         "type": "object",
         "properties": {

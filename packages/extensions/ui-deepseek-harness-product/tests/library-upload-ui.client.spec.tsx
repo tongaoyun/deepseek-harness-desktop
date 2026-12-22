@@ -18,10 +18,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function fixture(strict = false) {
   const read = vi.fn(async (_method: string, _payload?: unknown): Promise<unknown> => true)
   const cancel = vi.fn(), closed = vi.fn(), committed = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
     cancel, subscribe: () => () => {},
-  } })
+  })
   const upload = <LibraryUpload location={{ library, parentId: null }} t={t} onClose={closed} onCommitted={committed} />
   const view = render(strict ? <StrictMode>{upload}</StrictMode> : upload)
   return { read, cancel, closed, committed, view }
@@ -421,8 +421,13 @@ it('removes a selected folder with its descendants while retaining a similarly n
 it('rejects a repeated selection without replacing pending rows or retaining duplicate native handles', async () => {
   const f = fixture(), duplicate = { ...first, selectionId: '77777777-7777-4777-8777-777777777777' }
   let selections = 0
-  f.read.mockImplementation(async method => method === 'library.files.upload.select'
-    ? ++selections === 1 ? [first] : [duplicate] : true)
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.files.upload.select') {
+      if (++selections === 1) return [first]
+      return [duplicate]
+    }
+    return true
+  })
   const choose = screen.getByRole('button', { name: zh.libraryChooseLocalFiles })
   fireEvent.click(choose)
   const row = await screen.findByText(/第一份.md/)

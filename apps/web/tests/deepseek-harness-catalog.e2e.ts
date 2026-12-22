@@ -5,19 +5,20 @@ import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
 import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
-import { REPO_ROOT, newEnglishPage, controlIsUnclipped } from './support.ts'
+import { controlIsUnclipped, PRODUCT_UI_PACKAGES } from './product-support.ts'
+import { REPO_ROOT, newEnglishPage } from './support.ts'
 import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import { LIBRARY_FILE_CHUNK_BYTES } from '@deepseek-harness/product/protocol'
 
-const packageDir = join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product')
 
 const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-catalog')
 
 it('keeps composer login, partial library uploads and cancelled selections stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await seedSession(scaffold, await readFile(join(REPO_ROOT, 'snapshots/web/present-after-closing-reply/session.v4.jsonl'), 'utf8'), 'library-upload-access')
@@ -94,17 +95,17 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryUploadInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryUploadInvoke(method, payload)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
-      }, cancel: () => {}, subscribe: (_namespace: string, listener: (event: unknown) => void) => {
+      }, cancel: () => {}, subscribe: (listener: (event: unknown) => void) => {
         const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail) }
         globalThis.addEventListener('library-upload-session', receive)
         return () => { globalThis.removeEventListener('library-upload-session', receive) }
       },
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   const initialLogin = page.getByRole('dialog', { name: 'Sign in to DeepSeek Harness', exact: true })
@@ -197,7 +198,7 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
   }
   retryGate.resolve(undefined)
   await dialog.waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'Second.md Upload library', exact: true }).waitFor()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: 'Second.md', exact: true }).waitFor()
   expect(await trigger.evaluate((node, previous) => node === previous && node === document.activeElement, triggerNode)).toBe(true)
   await openUpload()
   await choose.click()
@@ -279,8 +280,9 @@ it('keeps composer login, partial library uploads and cancelled selections stabl
 
 it('keeps library attachment errors visible and preserves the native composer through retry', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await seedSession(scaffold, await readFile(join(REPO_ROOT, 'snapshots/web/present-after-closing-reply/session.v4.jsonl'), 'utf8'), 'library-attachment-retry')
@@ -369,15 +371,15 @@ it('keeps library attachment errors visible and preserves the native composer th
       __libraryAttachmentInvoke(method: string, payload?: unknown): Promise<unknown>
       __libraryAttachmentCancel(): Promise<void>
     }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryAttachmentInvoke(method, payload)
         if (method === 'library.files.preview.read' && typeof result === 'object' && result !== null
           && 'data' in result && Array.isArray(result.data)) return { ok: true, result: { ...result, data: new Uint8Array(result.data) } }
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => { void api.__libraryAttachmentCancel() }, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.locator('[role="treeitem"]').first().click()
@@ -585,8 +587,9 @@ it('keeps library attachment errors visible and preserves the native composer th
 
 it('retains the newest library picker rows and errors while changing queries across sources', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await seedSession(scaffold, await readFile(join(REPO_ROOT, 'snapshots/web/present-after-closing-reply/session.v4.jsonl'), 'utf8'),
@@ -624,13 +627,13 @@ it('retains the newest library picker rows and errors while changing queries acr
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryPickerCurrentInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__libraryPickerCurrentInvoke(method, input)
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.locator('[role="treeitem"]').first().click()
@@ -726,8 +729,9 @@ it('retains the newest library picker rows and errors while changing queries acr
 it('cancels native library archive preparation and keeps retry focus and employee ownership stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
     openInAppEnvironment: createLaunchEnvironmentSnapshot([{ source: 'process', values: {} }]),
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await writeFile(join(scaffold.workspaceCwd, 'report.txt'), 'DRAFT_REPORT\n')
@@ -783,17 +787,17 @@ it('cancels native library archive preparation and keeps retry focus and employe
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryArchiveInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryArchiveInvoke(method, payload)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
-      }, cancel: () => {}, subscribe: (_namespace: string, listener: (event: unknown) => void) => {
+      }, cancel: () => {}, subscribe: (listener: (event: unknown) => void) => {
         const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail) }
         globalThis.addEventListener('library-identity-test', receive)
         return () => { globalThis.removeEventListener('library-identity-test', receive) }
       },
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.locator('[role="treeitem"]').first().click()
@@ -936,8 +940,9 @@ it('cancels native library archive preparation and keeps retry focus and employe
 
 it('keeps library move destinations, retry focus and committed refreshes stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -1009,13 +1014,13 @@ it('keeps library move destinations, retry focus and committed refreshes stable'
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryMoveInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryMoveInvoke(method, payload)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
@@ -1149,8 +1154,9 @@ it('keeps library move destinations, retry focus and committed refreshes stable'
 
 it('keeps library navigation and discard confirmation stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -1182,10 +1188,14 @@ it('keeps library navigation and discard confirmation stable', async () => {
       case 'auth.getSession': return { authenticated: true, employeeId: 'fixture-employee' }
       case 'library.files.list':
         reads++
-        return { data: deleted ? [] : [{ entry: { ...file, name: renamed ? 'Retained reference.md' : file.name,
-          version: renamed ? 2 : 1 }, libraryName: library.name, canManage: true,
-        lastAccessedAt: now, sourceKind: 'UPLOAD', sourceSessionId: null }],
-        pageIndex: 1, pageSize: 20, totalCount: deleted ? 0 : 1, totalPages: deleted ? 0 : 1 }
+        const dataForDeleted = () => {
+          if (deleted) return []
+          return [{ entry: { ...file, name: renamed ? 'Retained reference.md' : file.name,
+            version: renamed ? 2 : 1 }, libraryName: library.name, canManage: true,
+          lastAccessedAt: now, sourceKind: 'UPLOAD', sourceSessionId: null }]
+        }
+        return { data: dataForDeleted(),
+          pageIndex: 1, pageSize: 20, totalCount: deleted ? 0 : 1, totalPages: deleted ? 0 : 1 }
       case 'library.list': return { data: [library], pageIndex: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
       case 'library.get':
       case 'library.personal.ensure': return library
@@ -1231,15 +1241,15 @@ it('keeps library navigation and discard confirmation stable', async () => {
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryStabilityInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryStabilityInvoke(method, payload)
         if (method === 'library.files.preview.read' && typeof result === 'object' && result !== null
           && 'data' in result && Array.isArray(result.data)) return { ok: true, result: { ...result, data: new Uint8Array(result.data) } }
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
@@ -1256,7 +1266,7 @@ it('keeps library navigation and discard confirmation stable', async () => {
   await preview.getByText('You cannot access this library. (LIBRARY_ACCESS_DENIED)', { exact: true }).waitFor()
   expect(await preview.textContent()).not.toContain('PRIVATE_EMPLOYEE_IDENTITY_CHANGED')
   await preview.getByRole('button', { name: 'Retry', exact: true }).click()
-  const viewport = preview.locator('[data-document-preview-surface-body]')
+  const viewport = preview.locator('[data-library-document-body]')
   await viewport.getByText('Reference paragraph 79.', { exact: true }).waitFor()
   const openWith = preview.getByRole('button', { name: 'Open with', exact: true })
   await openWith.click()
@@ -1455,8 +1465,9 @@ it('keeps library navigation and discard confirmation stable', async () => {
 
 it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable across read feedback in light, dark and narrow layouts', async (source) => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -1489,12 +1500,12 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryFeedbackInvoke(method: string): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
         try { return { ok: true, result: await api.__libraryFeedbackInvoke(method) } }
         catch { return { ok: false, failure: { code: 'EXTERNAL_SERVICE_ERROR', message: 'Directory unavailable', retryable: true } } }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Add files or run commands', exact: true }).click()
@@ -1565,8 +1576,9 @@ it.each(['libraries', 'files'] as const)('keeps %s geometry and focus stable acr
 
 it('keeps library files, drafts and focus stable through reads, retry and deletion in the real Harness page', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -1601,12 +1613,12 @@ it('keeps library files, drafts and focus stable through reads, retry and deleti
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryInvoke(method: string): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
         try { return { ok: true, result: await api.__libraryInvoke(method) } }
         catch { return { ok: false, failure: { code: 'EXTERNAL_SERVICE_ERROR', message: 'Directory unavailable', retryable: true } } }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
@@ -1711,9 +1723,9 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
     employeeSignedOut: 'Not signed in', authRequired: 'Sign in with your organization DingTalk account to access authorized resources.',
     librarySearch: 'Search names' }
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   await seedSession(scaffold, await readFile(join(REPO_ROOT, 'snapshots/web/present-after-closing-reply/session.v4.jsonl'), 'utf8'), 'full-window-employee-login')
@@ -1761,8 +1773,8 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
       authenticated = event.detail
       for (const listener of listeners) listener({ type: 'session.changed', payload: session() })
     })
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
         if (method === 'auth.getSession') return { ok: true, result: session() }
         if (method === 'auth.ensureDingTalk') {
           const failure = await api.__employeeAuthorization()
@@ -1782,10 +1794,10 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
         return { ok: true, result: { data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 } }
       },
       cancel: () => {},
-      subscribe: (_namespace: string, listener: (event: object) => void) => {
+      subscribe: (listener: (event: object) => void) => {
         listeners.add(listener); return () => { listeners.delete(listener) }
       },
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   const dialog = page.getByRole('dialog', { name: en.authTitle, exact: true })
@@ -1890,8 +1902,9 @@ it('keeps signed-out product pages behind one global authorization dialog', asyn
 
 it('keeps member-confirmed permissions across late directory reads and failed member close', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -1942,13 +1955,13 @@ it('keeps member-confirmed permissions across late directory reads and failed me
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __memberConfirmationInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__memberConfirmationInvoke(method, input)
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await mkdir(screenshots, { recursive: true })
   for (const scene of [{ theme: 'light', width: 1440, lateDirectory: true, newer: false, lateMember: false },
@@ -1988,14 +2001,19 @@ it('keeps member-confirmed permissions across late directory reads and failed me
       await expect.poll(() => reads).toBe(before + 2)
       gate.resolve(latest)
       await expect.poll(() => files.getAttribute('aria-busy')).toBe('false')
-      await expect.poll(() => row.textContent()).toContain(latest.name)
+      await expect.poll(() => page.locator('h2[aria-current]').textContent()).toBe(latest.name)
       memberGate.resolve(original)
     }
     await dialog.getByRole('alert').waitFor()
-    if (!memberGate) gate.resolve(scene.newer ? newest : scene.lateDirectory ? original : latest)
+    const valueForNewer = () => {
+      if (scene.newer) return newest
+      if (scene.lateDirectory) return original
+      return latest
+    }
+    if (!memberGate) gate.resolve(valueForNewer())
     library = confirmed
     await expect.poll(() => files.getAttribute('aria-busy')).toBe('false')
-    await expect.poll(() => row.textContent()).toContain(confirmed.name)
+    await expect.poll(() => page.locator('h2[aria-current]').textContent()).toBe(confirmed.name)
     if (memberGate) expect(await dialog.getByRole('button', { name: 'Add members', exact: true }).count()).toBe(0)
     const box = await row.boundingBox()
     const close = dialog.getByRole('button', { name: 'Close', exact: true }).last()
@@ -2026,7 +2044,12 @@ it('keeps member-confirmed permissions across late directory reads and failed me
     expect(await dialog.getByRole('alert').count()).toBe(0)
     expect(await dialog.getByRole('searchbox').evaluate(node => node === document.activeElement)).toBe(true)
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    const suffix = scene.newer ? '-newer' : scene.lateMember ? '-late-member' : ''
+    const suffixForNewer = () => {
+      if (scene.newer) return '-newer'
+      if (scene.lateMember) return '-late-member'
+      return ''
+    }
+    const suffix = suffixForNewer()
     await page.screenshot({ path: join(screenshots, `library-member-confirmed-${scene.theme}-${scene.width}${suffix}.png`) })
     await close.click()
     await dialog.waitFor({ state: 'detached' })
@@ -2059,8 +2082,9 @@ it('keeps member-confirmed permissions across late directory reads and failed me
 
 it('retains member search nodes and selection across permission changes and retries', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -2099,13 +2123,13 @@ it('retains member search nodes and selection across permission changes and retr
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __memberSearchInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__memberSearchInvoke(method, input)
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await mkdir(screenshots, { recursive: true })
   for (const scene of [{ role: 'OWNER', fail: false, theme: 'light', width: 1440 },
@@ -2192,8 +2216,9 @@ it('retains member search nodes and selection across permission changes and retr
 
 it('retains confirmed root search rows when navigating to the same library through failure and retry', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -2236,8 +2261,8 @@ it('retains confirmed root search rows when navigating to the same library throu
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryRootSearchInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__libraryRootSearchInvoke(method, input)
         if (method === 'library.files.preview.read' && result && typeof result === 'object' && 'data' in result && Array.isArray(result.data)) {
           return { ok: true, result: { ...result, data: new Uint8Array(result.data) } }
@@ -2245,7 +2270,7 @@ it('retains confirmed root search rows when navigating to the same library throu
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()
@@ -2254,7 +2279,7 @@ it('retains confirmed root search rows when navigating to the same library throu
   const search = page.getByRole('searchbox', { name: 'Search names', exact: true })
   const files = page.locator('div[role="region"][aria-busy]')
   await root.click()
-  await files.getByRole('button', { name: `${file.name} ${library.name}`, exact: true }).waitFor()
+  await files.getByRole('button', { name: file.name, exact: true }).waitFor()
   const searchNode = await search.elementHandle(), rootNode = await root.elementHandle()
   await mkdir(screenshots, { recursive: true })
   for (const scene of [{ theme: 'light', width: 1440, expired: false }, { theme: 'dark', width: 600, expired: true }] as const) {
@@ -2265,7 +2290,7 @@ it('retains confirmed root search rows when navigating to the same library throu
     }
     file = { ...file, name: `产品方案-已更新${file.version}.md`, version: file.version + 1 }
     await search.fill('产品')
-    const row = files.getByRole('button', { name: `${file.name} ${library.name}`, exact: true })
+    const row = files.getByRole('button', { name: file.name, exact: true })
     await row.waitFor()
     if (scene.expired) {
       await row.click()
@@ -2315,8 +2340,9 @@ it('retains confirmed root search rows when navigating to the same library throu
 
 it('keeps library navigation aligned and directory loading stable without spinning indicators', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -2353,12 +2379,12 @@ it('keeps library navigation aligned and directory loading stable without spinni
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryNavigationInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => ({
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => ({
         ok: true, result: await api.__libraryNavigationInvoke(method, payload),
       }),
       cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(scaffold.authenticatedUrl)
@@ -2453,8 +2479,9 @@ it('keeps library navigation aligned and directory loading stable without spinni
 
 it('creates files and folders at their add trigger and moves files between authorized directories by dragging', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -2492,6 +2519,7 @@ it('creates files and folders at their add trigger and moves files between autho
     version?: number
     mode?: string
     size?: number
+    view?: string
   }
   const writes: Array<{ method: string; input: Command }> = []
   const listing = (data: readonly unknown[]) => ({
@@ -2518,7 +2546,8 @@ it('creates files and folders at their add trigger and moves files between autho
         }
         await treeRetry.promise
       }
-      return listing(stored.filter(entry => entry.libraryId === input.libraryId && entry.parentId === (input.parentId ?? null)))
+      return listing(stored.filter(entry => entry.libraryId === input.libraryId && entry.parentId === (input.parentId ?? null)
+        && (input.view !== 'folders' || entry.kind === 'FOLDER')))
     }
     if (method === 'library.files.upload.select') return input.mode === 'folder' ? directorySelections : [selection]
     if (method === 'library.files.upload.discard') return true
@@ -2555,13 +2584,13 @@ it('creates files and folders at their add trigger and moves files between autho
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryDirectoryInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__libraryDirectoryInvoke(method, input)
         if (typeof result === 'object' && result !== null && 'fixtureFailure' in result) return { ok: false, failure: result.fixtureFailure }
         return { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(scaffold.authenticatedUrl)
@@ -2595,15 +2624,13 @@ it('creates files and folders at their add trigger and moves files between autho
     const heading = Array.from(node.querySelectorAll('h2')).find(item => item.textContent === 'Shared spaces')!
     const root = Array.from(node.querySelectorAll('button')).find(item => item.textContent === '只读团队')!
     const folder = Array.from(node.querySelectorAll('button')).find(item => item.textContent === '共享目录')!
-    const file = Array.from(node.querySelectorAll('button')).find(item => item.textContent === '共享资料.md')!
     return { heading: heading.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(heading).paddingLeft),
       root: root.querySelector('svg')!.getBoundingClientRect().left,
-      folder: folder.querySelector('svg')!.getBoundingClientRect().left,
-      file: file.querySelector('svg')!.getBoundingClientRect().left }
+      folder: folder.querySelector('svg')!.getBoundingClientRect().left }
   })
   expect(sharedIndent.root - sharedIndent.heading).toBe(18)
   expect(sharedIndent.folder - sharedIndent.root).toBe(18)
-  expect(sharedIndent.file).toBe(sharedIndent.folder)
+  expect(await nav.getByRole('button', { name: sharedFile.name, exact: true }).count()).toBe(0)
   await root.click()
   const directoryNode = await directory.elementHandle(), directoryBounds = await directory.boundingBox()
   await page.mouse.move(1200, 100)
@@ -2667,23 +2694,23 @@ it('creates files and folders at their add trigger and moves files between autho
   await upload.getByRole('button', { name: 'Close', exact: true }).last().click()
   await upload.waitFor({ state: 'hidden' })
   expect(await folderAdd.evaluate(node => node === document.activeElement)).toBe(true)
-  const source = nav.getByRole('button', { name: file.name, exact: true })
+  const files = page.locator('div[role="region"][aria-busy]')
+  const source = files.getByRole('button', { name: file.name, exact: true })
   expect(await source.getAttribute('draggable')).toBe('true')
   const writeCount = writes.length
   await source.dragTo(root)
   await source.dragTo(nav.getByRole('button', { name: readonly.name, exact: true }))
   expect(writes).toHaveLength(writeCount)
-  await directory.click()
   await source.dragTo(directory)
   await expect.poll(() => writes.length).toBe(writeCount + 1)
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: file.id, parentId: folder.id, version: 1 } })
-  await expect.poll(() => source.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${folder.id}/${file.id}`)
-  expect(await source.evaluate(node => node.closest('li')?.parentElement?.closest('li')?.dataset.filesPath)).toBe(`${library.id}/${folder.id}`)
-  expect((await source.locator('svg').first().boundingBox())!.x).toBeGreaterThan((await directory.locator('svg').first().boundingBox())!.x)
-  await page.locator('div[role="region"][aria-busy]').getByRole('button', { name: new RegExp(`^${file.name}`) }).dragTo(root)
+  await source.waitFor({ state: 'detached' })
+  await directory.click()
+  await source.dragTo(root)
   await expect.poll(() => writes.length).toBe(writeCount + 2)
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { parentId: null, version: 2 } })
-  await expect.poll(() => source.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${file.id}`)
+  await root.click()
+  await source.waitFor()
   expect(await directory.evaluate((node, previous) => node === previous, directoryNode)).toBe(true)
   const childFolder = stored.find(entry => entry.name === '子目录验收')!
   const childSource = nav.getByRole('button', { name: childFolder.name, exact: true })
@@ -2696,7 +2723,7 @@ it('creates files and folders at their add trigger and moves files between autho
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: childFolder.id, parentId: null, version: 1 } })
   await expect.poll(() => childSource.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${childFolder.id}`)
   await root.click()
-  const folderRow = page.locator('div[role="region"][aria-busy]').getByRole('button', { name: new RegExp(`^${childFolder.name}`) })
+  const folderRow = files.getByRole('button', { name: new RegExp(`^${childFolder.name}`) })
   expect(await folderRow.getAttribute('draggable')).toBe('true')
   await folderRow.dragTo(directory)
   await expect.poll(() => writes.length).toBe(writeCount + 4)
@@ -2711,7 +2738,7 @@ it('creates files and folders at their add trigger and moves files between autho
     for (const width of [1440, 600]) {
       await page.setViewportSize({ width, height: 900 })
       await root.click()
-      const listFolder = page.getByRole('button', { name: `${folder.name} ${library.name}`, exact: true })
+      const listFolder = files.getByRole('button', { name: folder.name, exact: true })
       const listRow = listFolder.locator('..')
       const listNode = await listFolder.elementHandle()
       const rowBounds = await listRow.boundingBox()
@@ -2745,33 +2772,37 @@ it('creates files and folders at their add trigger and moves files between autho
       expect(await listRow.boundingBox()).toEqual(rowBounds)
       await source.dragTo(target)
       await expect.poll(() => writes.length).toBe(before + 2)
-      await expect.poll(() => source.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${folder.id}/${file.id}`)
+      await source.waitFor({ state: 'detached' })
       expect(await search.evaluate((node, previous) => node === previous, searchNode)).toBe(true)
       expect(await listFolder.evaluate((node, previous) => node === previous, listNode)).toBe(true)
       expect(await listRow.boundingBox()).toEqual(rowBounds)
       await page.screenshot({ path: join(screenshots, `library-folder-row-drop-${theme}-${width}.png`) })
-      await source.dragTo(page.locator('div[role="region"][aria-busy]'), { targetPosition: { x: 5, y: 5 } })
-      await expect.poll(() => source.locator('..').locator('..').getAttribute('data-files-path')).toBe(`${library.id}/${file.id}`)
-      expect(writes).toHaveLength(before + 3)
+      await directory.click()
+      await source.dragTo(root)
+      await expect.poll(() => writes.length).toBe(before + 3)
       expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: file.id, parentId: null } })
     }
   }
+  await root.click()
+  await source.waitFor()
+  const beforeAreaDrop = writes.length
+  await childSource.dragTo(files, { targetPosition: { x: 5, y: 5 } })
+  await expect.poll(() => writes.length).toBe(beforeAreaDrop + 1)
+  expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: childFolder.id, parentId: null } })
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
     for (const width of [1440, 600]) {
       await page.setViewportSize({ width, height: 900 })
       await directory.scrollIntoViewIfNeeded(); await directory.click()
       const path = page.getByRole('navigation', { name: 'Folder path', exact: true })
-      const heading = page.getByRole('heading', { name: folder.name, exact: true })
-      const pathBounds = (await path.boundingBox())!, headingBounds = (await heading.boundingBox())!
-      expect(pathBounds.y + pathBounds.height).toBeLessThan(headingBounds.y)
+      const heading = path.getByRole('heading', { name: folder.name, exact: true })
+      expect(await page.getByRole('heading', { name: folder.name, exact: true }).count()).toBe(1)
       expect(await path.getByRole('button', { name: 'My files', exact: true }).count()).toBe(1)
-      expect(await path.getByRole('button', { name: folder.name, exact: true }).getAttribute('aria-current')).toBe('page')
-      expect(await heading.locator('..').locator('svg').count()).toBe(1)
+      expect(await heading.getAttribute('aria-current')).toBe('page')
       expect(await path.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       expect(await path.getByRole('button').evaluateAll(nodes => nodes.map(node => ({
         size: getComputedStyle(node).fontSize, line: getComputedStyle(node).lineHeight,
-      })))).toEqual([{ size: '16px', line: '24px' }, { size: '16px', line: '24px' }])
+      })))).toEqual([{ size: '20px', line: '28px' }, { size: '20px', line: '28px' }])
       const selection = await directory.evaluate((node) => {
         const row = node.parentElement!
         const accessory = row.lastElementChild!
@@ -2824,7 +2855,7 @@ it('creates files and folders at their add trigger and moves files between autho
   expect(await renamedTree.evaluate((node, previous) => node === previous, directoryNode)).toBe(true)
   expect(await page.getByRole('button', { name: 'Rename: 重命名后的合同资料', exact: true })
     .evaluate((node, previous) => node === previous, titleNode)).toBe(true)
-  await page.getByRole('navigation', { name: 'Folder path', exact: true }).getByRole('button', { name: '重命名后的合同资料', exact: true }).waitFor()
+  await page.getByRole('navigation', { name: 'Folder path', exact: true }).getByRole('heading', { name: '重命名后的合同资料', exact: true }).waitFor()
   expect(writes.at(-1)).toMatchObject({ method: 'library.entries.update', input: { entryId: folder.id, version: 1, name: '重命名后的合同资料' } })
   await sharedDirectory.click()
   expect(await page.getByRole('button', { name: `Rename: ${sharedFolder.name}`, exact: true }).count()).toBe(0)
@@ -2882,7 +2913,7 @@ it('creates files and folders at their add trigger and moves files between autho
   await newFolder.getByRole('textbox').fill('折叠期间新建目录')
   await newFolder.getByRole('button', { name: 'Save', exact: true }).click()
   await newFolder.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: `折叠期间新建目录 ${library.name}`, exact: true }).waitFor()
+  await files.getByRole('button', { name: '折叠期间新建目录', exact: true }).waitFor()
   expect(await uploadedDirectory.getAttribute('aria-expanded')).toBe('false')
   staleFolderId = uploadedRoot[0]!.id; failCollapsedTree = true
   await uploadedDirectory.click()
@@ -2940,8 +2971,9 @@ it('creates files and folders at their add trigger and moves files between autho
 
 it('shares personal directory interactions and keeps member management stable', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -2969,6 +3001,7 @@ it('shares personal directory interactions and keeps member management stable', 
   type Command = {
     libraryId?: string
     parentId?: string | null
+    view?: string
     entryId?: string
     name?: string
     key?: string
@@ -2990,8 +3023,19 @@ it('shares personal directory interactions and keeps member management stable', 
     }
     if (method === 'library.files.list') return listing([])
     if (method === 'library.entries.list') {
-      const visible = input.parentId === archive.id ? folderMoved && !folderDeleted ? [folder] : []
-        : input.parentId ? [] : [file, ...(folderCreated ? [archive, ...(!folderMoved && !folderDeleted ? [folder] : [])] : [])]
+      const visibleForParentId = () => {
+        if (input.parentId === archive.id) {
+          if (folderMoved && !folderDeleted) return [folder]
+          return []
+        }
+        if (input.parentId) return []
+        const valueForFolderCreated = () => {
+          if (folderCreated) return [archive, ...(!folderMoved && !folderDeleted ? [folder] : [])]
+          return []
+        }
+        return [file, ...(valueForFolderCreated())]
+      }
+      const visible = visibleForParentId().filter(entry => input.view !== 'folders' || entry.kind === 'FOLDER')
       return listing(visible)
     }
     if (method === 'library.entries.get') return input.entryId === archive.id ? archive : folder
@@ -3038,13 +3082,13 @@ it('shares personal directory interactions and keeps member management stable', 
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __sharedSpaceInvoke(method: string, input?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, input?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, input?: unknown) => {
         const result = await api.__sharedSpaceInvoke(method, input)
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(scaffold.authenticatedUrl)
@@ -3053,9 +3097,8 @@ it('shares personal directory interactions and keeps member management stable', 
   const space = nav.getByRole('button', { name: library.name, exact: true })
   await space.click()
   await page.getByRole('heading', { name: library.name, exact: true }).waitFor()
-  const row = page.getByRole('button', { name: `${file.name} ${library.name}`, exact: true })
+  const row = page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: file.name, exact: true })
   const rowNode = await row.elementHandle()
-  await nav.getByRole('button', { name: file.name, exact: true }).waitFor()
   expect(await nav.getByRole('button', { name: /^Expand:|^Collapse:/ }).count()).toBe(0)
   await space.click(); await space.click()
   expect(await row.evaluate((node, previous) => node === previous, rowNode)).toBe(true)
@@ -3113,7 +3156,7 @@ it('shares personal directory interactions and keeps member management stable', 
   await create.getByRole('button', { name: 'Save', exact: true }).click()
   await create.waitFor({ state: 'hidden' })
   await nav.getByRole('button', { name: folder.name, exact: true }).waitFor()
-  await page.getByRole('button', { name: `${folder.name} ${library.name}`, exact: true }).waitFor()
+  await page.getByRole('list', { name: 'Files', exact: true }).getByRole('button', { name: folder.name, exact: true }).waitFor()
   expect(folderCreated).toBe(true)
   expect(await row.evaluate((node, previous) => node === previous, rowNode)).toBe(true)
   await nav.getByRole('button', { name: folder.name, exact: true }).click()
@@ -3289,8 +3332,9 @@ it('shares personal directory interactions and keeps member management stable', 
 
 it('returns member action focus to visible subject tabs after removal and conflict retry', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -3332,13 +3376,13 @@ it('returns member action focus to visible subject tabs after removal and confli
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __memberFocusInvoke(method: string): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
         const result = await api.__memberFocusInvoke(method)
         return result && typeof result === 'object' && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Libraries', exact: true }).click()

@@ -2,6 +2,7 @@ import type { ProductSession } from './protocol.ts'
 import { DeepSeekHarnessApiError } from './http-client.ts'
 import { waitForProductOperation } from './operation.ts'
 import { setTimeout as delay } from 'node:timers/promises'
+import { ProductInternalError } from './errors.ts'
 
 /** Product bridge operations required by the DingTalk OAuth flow. */
 export interface DingTalkAuthInvoker {
@@ -16,9 +17,9 @@ export interface DingTalkAuthorization {
 }
 
 /** Signals that one browser authorization attempt expired and may be started again. */
-export class DingTalkAuthorizationTimeoutError extends Error {
+export class DingTalkAuthorizationTimeoutError extends ProductInternalError {
   constructor() {
-    super('deepseek-harness DingTalk: authorization timed out')
+    super('deepseek-harness DingTalk: authorization timed out', 'PRODUCT_TIMEOUT')
     this.name = 'DingTalkAuthorizationTimeoutError'
   }
 }
@@ -33,9 +34,9 @@ function record(value: unknown): value is Record<string, unknown> {
  */
 export function parseDingTalkAuthorization(value: unknown): DingTalkAuthorization {
   if (!record(value) || typeof value.state !== 'string' || value.state.length < 8
-    || typeof value.authorizationUrl !== 'string') throw new Error('deepseek-harness DingTalk: invalid authorization response')
+    || typeof value.authorizationUrl !== 'string') throw new ProductInternalError('deepseek-harness DingTalk: invalid authorization response', 'PRODUCT_INVALID_RESPONSE')
   const url = new URL(value.authorizationUrl)
-  if (!['https:', 'http:'].includes(url.protocol)) throw new Error('deepseek-harness DingTalk: invalid authorization URL')
+  if (!['https:', 'http:'].includes(url.protocol)) throw new ProductInternalError('deepseek-harness DingTalk: invalid authorization URL', 'PRODUCT_INVALID_RESPONSE')
   return { state: value.state, authorizationUrl: url.href }
 }
 

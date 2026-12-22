@@ -3,7 +3,7 @@ import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/clie
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
-import { ProductError, productFailure } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError, productFailure } from '@deepseek-harness/product/errors'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
 import { type LibraryLocation, type LibraryText } from './library-data.ts'
@@ -12,6 +12,11 @@ import { useResultFocus } from './useResultFocus.ts'
 import { readLibrary, readLibraryEntry, useLibraryRequests } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
+
+const MUTATION_TITLES = {
+  createLibrary: 'libraryNewTeam', editLibrary: 'libraryEdit', folder: 'libraryNewFolder', rename: 'libraryRename',
+  move: 'libraryMove', delete: 'deleteResource', deleteLibrary: 'deleteResource',
+} as const
 /** Save once; a later directory refresh is owned by the parent and cannot repeat the write.
  * @param props One metadata edit or explicit deletion and its immutable resource version.
  * @returns Native modal with retained inputs and scoped pending state.
@@ -93,17 +98,7 @@ export function LibraryMutation({
     ? entry !== undefined && destination !== undefined && destination.library.id === entry.libraryId
       && destination.library.canManage && destination.parentId !== entry.parentId && destination.parentId !== entry.id
     : deleted || (name.trim().length > 0 && (kind !== 'folder' || location?.library.canManage === true))
-  const title = t(
-    kind === 'createLibrary' ? 'libraryNewTeam' : kind === 'editLibrary'
-      ? 'libraryEdit'
-      : kind === 'folder'
-        ? 'libraryNewFolder'
-        : kind === 'rename'
-          ? 'libraryRename'
-          : kind === 'move'
-            ? 'libraryMove'
-            : 'deleteResource',
-  )
+  const title = t(MUTATION_TITLES[kind])
   const save = useCallback(async () => {
     const signal = lifetime.current.signal
     if (guard.confirming || writing.current || conflict || !canSave) return
@@ -157,7 +152,7 @@ export function LibraryMutation({
         })
       else if (kind === 'deleteLibrary' && location)
         await invoke('library.delete', { libraryId: location.library.id, version: location.library.version })
-      else throw new Error('Missing library selection')
+      else throw new ProductInternalError('Missing library selection', 'PRODUCT_INVALID_REQUEST')
       signal.throwIfAborted()
       onCommitted(committedLocation)
     } catch (failure) {
@@ -244,14 +239,15 @@ export function LibraryMutation({
       }
     >
       <div {...guard.editorProps} hidden={guard.confirming}>
-        {deleted ? (
+        {deleted && (
           <p>
             {t(kind === 'deleteLibrary' ? 'libraryDeleteLibraryConfirm' : 'libraryDeleteConfirm').replace(
               '{name}',
               entry?.name ?? location?.library.name ?? '',
             )}
           </p>
-        ) : kind === 'move' ? (
+        )}
+        {kind === 'move' && (
           <LibraryDirectoryPicker
             t={t}
             navigationLocked={pending}
@@ -259,7 +255,8 @@ export function LibraryMutation({
             onLocation={changeLocation}
             renderFactorySlot={renderFactorySlot}
           />
-        ) : (
+        )}
+        {!deleted && kind !== 'move' && (
           <>
             <label className={css.libraryField}>
               {t('libraryName')}
@@ -275,7 +272,6 @@ export function LibraryMutation({
               />
             </label>
             {kind === 'createLibrary' && <p>{t('libraryTeamPrivate')}</p>}
-
           </>
         )}
       </div>

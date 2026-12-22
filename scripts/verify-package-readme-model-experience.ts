@@ -7,8 +7,7 @@
 
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
-import { markdownHeadingLines, markdownProseLines, markdownValidationSource, parseMarkdown, type MarkdownProseLine } from './markdown.ts'
-import { githubSlug } from './verify-md-links.ts'
+import { markdownHeadingLines, markdownProseLines, parseMarkdown, type MarkdownProseLine } from './markdown.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const HEADING = '## Model Experience'
@@ -377,7 +376,7 @@ function validateNestedVerbatim(raw: readonly string[], fragments: Set<string>):
 
 /** GitHub-style fragment for the simple ASCII nested titles allowed by these rules. */
 function headingFragment(title: string): string {
-  return githubSlug(title.replaceAll('`', '').trim().replaceAll(/\s+/g, ' '))
+  return title.toLowerCase().replaceAll('`', '').replaceAll(/[^a-z0-9 _-]/g, '').trim().replaceAll(/\s+/g, '-')
 }
 
 /** A direct stable system-prompt contribution, as named by the README rules. */
@@ -440,7 +439,7 @@ for (const packageJson of packageJsons) {
     continue
   }
 
-  const text = markdownValidationSource(readFileSync(abs, 'utf8'))
+  const text = readFileSync(abs, 'utf8')
   const rawLines = text.split('\n')
   const tree = parseMarkdown(text)
   const lines = markdownProseLines(text, tree)

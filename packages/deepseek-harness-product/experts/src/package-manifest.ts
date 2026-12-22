@@ -3,6 +3,7 @@ import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import type { CustomExpertInput } from './expert-contract.ts'
 import { z } from 'zod'
+import { ExpertError } from './expert-error.ts'
 
 /** Generate an identifier for a new personal expert. */
 export function newExpertSlug(): string { return `custom-${randomUUID()}` }
@@ -32,14 +33,14 @@ export function expertDescriptionSummary(description: string): string {
 export function assembleExpertPackage(input: CustomExpertInput, expectedSlug?: string): Record<string, string> {
   const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? newExpertSlug(), input.description, input.manifest)
   const slug = agentSpecManifest(manifest).worker.suggested_name
-  if (expectedSlug !== undefined && slug !== expectedSlug) throw new Error('AgentSpec 标识与专家不一致')
+  if (expectedSlug !== undefined && slug !== expectedSlug) throw new ExpertError('AgentSpec 标识与专家不一致', 'EXPERT_INVALID_CONTENT')
   const root = `experts/${slug}/`
   const encode = (text: string) => bytesToBase64(new TextEncoder().encode(text))
   const files: Record<string, string> = { [root + 'manifest.json']: encode(manifest), [root + 'config/SOUL.md']: encode(input.prompt) }
   if (input.agents !== undefined) files[root + 'config/AGENTS.md'] = encode(input.agents)
   for (const [path, value] of Object.entries(input.resources ?? {})) {
     if (Object.hasOwn(files, root + path) || path === 'config/AGENTS.md') {
-      throw new Error('附件路径与专家说明冲突')
+      throw new ExpertError('附件路径与专家说明冲突', 'EXPERT_INVALID_CONTENT')
     }
     files[root + path] = value
   }

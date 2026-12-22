@@ -7,6 +7,9 @@ import { invokeProduct, observeEmployeeSession, productApi } from './product-api
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
+
+const STATUS_LABELS = { SUBMITTED: 'companySubmitted', PUBLISHED: 'companyPublished', REJECTED: 'companyRejected' } as const
 
 interface Candidate { resourceKey: string; files: Record<string, string> }
 interface Intent { name: string; prepare: (signal: AbortSignal) => Promise<Candidate> }
@@ -14,7 +17,7 @@ interface Status { status: 'SUBMITTED' | 'PUBLISHED' | 'REJECTED'; reviewNote: s
 function statusOf(value: unknown): Status {
   if (typeof value !== 'object' || value === null || !('status' in value)
     || (value.status !== 'SUBMITTED' && value.status !== 'PUBLISHED' && value.status !== 'REJECTED')
-    || !('reviewNote' in value) || typeof value.reviewNote !== 'string') throw new Error('Invalid submission status')
+    || !('reviewNote' in value) || typeof value.reviewNote !== 'string') throw new ProductInternalError('Invalid submission status', 'PRODUCT_INVALID_RESPONSE')
   return { status: value.status, reviewNote: value.reviewNote }
 }
 
@@ -55,7 +58,7 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
       controller.signal.throwIfAborted()
       const inspected = await invokeProduct(api, 'content.submissions.inspect', value, controller.signal, 120_000)
       controller.signal.throwIfAborted()
-      if (typeof inspected !== 'object' || !inspected || !('status' in inspected)) throw new Error('Invalid submission inspection')
+      if (typeof inspected !== 'object' || !inspected || !('status' in inspected)) throw new ProductInternalError('Invalid submission inspection', 'PRODUCT_INVALID_RESPONSE')
       acceptStatus(inspected.status === null ? null : statusOf(inspected.status)); setCandidate(value); setError(null)
     })().catch((failure: unknown) => { if (!controller.signal.aborted) setError({ failure, fallback: 'companySubmitFailed' }) })
       .finally(() => {
@@ -115,7 +118,7 @@ export function CompanyContentSubmission({ t }: PropsLocale<typeof NS>) {
     <div className={css.feedbackBody}>
       <strong>{intent.name}</strong><p>{t('companySubmitHint')}</p>
       {candidate && <p>{t('companySubmitFiles', { count: Object.keys(candidate.files).length })}</p>}
-      {status && <p role="status">{t(status.status === 'SUBMITTED' ? 'companySubmitted' : status.status === 'PUBLISHED' ? 'companyPublished' : 'companyRejected')}</p>}
+      {status && <p role="status">{t(STATUS_LABELS[status.status])}</p>}
       {status?.reviewNote && <p>{status.reviewNote}</p>}
       <div className={css.feedbackResult}>
         <span aria-hidden="true">{t('companySubmitFailed')}</span>

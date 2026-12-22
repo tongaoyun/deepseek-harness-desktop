@@ -1,5 +1,6 @@
 /** AgentSpec content packages consumed by the product's native expert adapter. */
 import { z } from 'zod'
+import { ProductInternalError } from './errors.ts'
 
 /** Maximum UTF-8 bytes per AgentSpec manifest or instruction file. */
 export const AGENT_SPEC_TEXT_MAX_BYTES = 128 * 1024
@@ -13,7 +14,7 @@ export const agentSpecSoulSchema = agentSpecTextSchema.refine(value => value.tri
 export const agentSpecSlugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(80)
 
 /** AgentSpec metadata; additional upstream fields remain intact during round trips. */
-export const agentSpecManifestSchema = z.looseObject({
+const agentSpecManifestSchema = z.looseObject({
   worker: z.looseObject({ suggested_name: agentSpecSlugSchema }),
   description: z.string().trim().min(1).max(2000),
   tags: z.array(z.string().trim().min(1).max(128)).max(64).optional(),
@@ -27,7 +28,7 @@ export type AgentSpecManifest = z.infer<typeof agentSpecManifestSchema>
  * @returns Validated upstream metadata.
  */
 export function agentSpecManifest(text: string): AgentSpecManifest {
-  if (!agentSpecTextSchema.safeParse(text).success) throw new Error('AgentSpec manifest.json 无效')
+  if (!agentSpecTextSchema.safeParse(text).success) throw new ProductInternalError('AgentSpec manifest.json 无效', 'PRODUCT_INVALID_CONTENT')
   return agentSpecManifestSchema.parse(JSON.parse(text))
 }
 
@@ -39,7 +40,7 @@ export function agentSpecManifest(text: string): AgentSpecManifest {
  */
 export function agentSpecPrompt(soul: string, agents: string, resourceRoot: string): string {
   if (!agentSpecSoulSchema.safeParse(soul).success || !agentSpecTextSchema.safeParse(agents).success) {
-    throw new Error('专家说明无效，config/SOUL.md 不能为空')
+    throw new ProductInternalError('专家说明无效，config/SOUL.md 不能为空', 'PRODUCT_INVALID_CONTENT')
   }
   return [soul, agents, `Expert package resource directory: ${resourceRoot}\nResolve package-relative references against this directory. Read resources with the native file tools when needed. Package metadata does not grant permissions or alter employee access to files.`].filter(Boolean).join('\n\n')
 }

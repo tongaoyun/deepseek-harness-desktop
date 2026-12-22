@@ -3,11 +3,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, unlink, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { decodeCanonicalBase64, readLibraryEntry, recordLibraryAccess, waitForProductOperation, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
-import { ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, isLibraryTransferId, LIBRARY_FILE_CHUNK_BYTES, type LibraryFileChunk, type LibraryFileMethod, type LibraryFileTransfer, type LibraryTransferId, type ProductSession } from '@deepseek-harness/product/protocol'
 import type { LibraryFilePolicy } from './library-file-policy.ts'
 import { resolveDragFileName } from '@deepseek-ai/dsh-util-file-drag'
-import { isOfficePreviewExtension } from '@deepseek-ai/dsh-office-kit/types'
+import { isOfficePreviewExtension } from '@deepseek-harness/product/library'
 
 interface Identity { readonly libraryId: string; readonly entryId: string }
 interface Source extends Identity {
@@ -57,7 +57,7 @@ export class LibraryFiles {
   /** Remove abandoned owned temporary files before desktop startup completes. */
   async prepare(): Promise<void> {
     this.lifecycle.signal.throwIfAborted()
-    this.initialization ??= this.initialize().catch(error => {
+    this.initialization ??= this.initialize().catch((error: unknown) => {
       this.initialization = undefined
       throw error
     })
@@ -88,12 +88,12 @@ export class LibraryFiles {
     const results = await Promise.allSettled(pending)
     const errors: unknown[] = []
     for (const result of results) if (result.status === 'rejected') errors.push(result.reason)
-    if (errors.length > 0) throw new AggregateError(errors, 'Library file cleanup failed')
+    if (errors.length > 0) throw /* plain-error: AggregateError keeps every failure of one cleanup. */ new AggregateError(errors, 'Library file cleanup failed')
   }
 
   /** Cancel and join owned work before reporting private-file cleanup failures. */
   async close(): Promise<void> {
-    this.lifecycle.abort(new Error('Library file transport closed'))
+    this.lifecycle.abort(new ProductInternalError('Library file transport closed', 'PRODUCT_CLOSED'))
     const [cleanup] = await Promise.allSettled([
       this.resetIdentity(),
       Promise.allSettled([...this.operations]),
@@ -170,8 +170,8 @@ export class LibraryFiles {
       if (source.sizeBytes > Math.min(this.options.policy.previewMaxBytes, this.options.policy.officeInputMaxBytes)) tooLarge()
       return descriptor(await this.create(source, employeeId, this.options.policy.officeOutputMaxBytes, 'application/pdf', 'rendered', signal))
     }
-    only(input, method === 'runtime.library.preview.write.append' ? ['transferId', 'offset', 'dataBase64']
-      : method === 'runtime.library.preview.write.commit' ? ['transferId', 'missingFonts'] : ['transferId', 'offset'])
+    if (method === 'runtime.library.preview.write.append') only(input, ['transferId', 'offset', 'dataBase64'])
+    else only(input, method === 'runtime.library.preview.write.commit' ? ['transferId', 'missingFonts'] : ['transferId', 'offset'])
     const entry = this.lookup(transferId(input.transferId), employeeId)
     const lifetime = AbortSignal.any([signal, entry.controller.signal])
     try {
@@ -220,12 +220,14 @@ export class LibraryFiles {
     } catch (cause) { await this.remove(entry); throw cause }
   }
 
+  private previewLimit(filename: string): number {
+    const { previewMaxBytes, spreadsheetMaxBytes, officeInputMaxBytes } = this.options.policy
+    if (extname(filename).toLowerCase() === '.xlsx') return Math.min(previewMaxBytes, spreadsheetMaxBytes)
+    return office(filename) ? Math.min(previewMaxBytes, officeInputMaxBytes) : previewMaxBytes
+  }
   private async original(api: DeepSeekHarnessApiClient, source: Source, employeeId: string,
     download: boolean, signal: AbortSignal): Promise<Transfer> {
-    const extension = extname(source.filename).toLowerCase()
-    const maximum = download ? this.options.policy.downloadMaxBytes
-      : Math.min(this.options.policy.previewMaxBytes, extension === '.xlsx' ? this.options.policy.spreadsheetMaxBytes
-        : office(source.filename) ? this.options.policy.officeInputMaxBytes : this.options.policy.previewMaxBytes)
+    const maximum = download ? this.options.policy.downloadMaxBytes : this.previewLimit(source.filename)
     if (source.sizeBytes > maximum) tooLarge()
     const entry = await this.create(source, employeeId, maximum, 'application/octet-stream', download ? 'download' : 'preview', signal)
     const lifetime = AbortSignal.any([signal, entry.controller.signal])
@@ -253,7 +255,7 @@ export class LibraryFiles {
     if (metadata.kind !== 'FILE' || metadata.sha256 === null) {
       throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid file identity', false)
     }
-    return { ...identity, filename: metadata.name, exportFilename: resolveDragFileName({ name: metadata.name, mediaType: '' }, 240),
+    return { ...identity, filename: metadata.name, exportFilename: resolveDragFileName({ name: metadata.name, mediaType: '' }),
       contentVersion: metadata.sha256, sizeBytes: metadata.sizeBytes }
   }
 
@@ -265,8 +267,9 @@ export class LibraryFiles {
       || source.exportFilename !== entry.source.exportFilename) {
       throw new ProductError('LIBRARY_PREVIEW_SOURCE_CHANGED', 'The original file changed; reopen the preview', true)
     }
-    if (entry.kind === 'download' ? Math.max(source.sizeBytes, entry.byteLength) > this.options.policy.downloadMaxBytes
-      : Math.max(source.sizeBytes, entry.kind === 'rendered' ? 0 : entry.byteLength) > this.options.policy.previewMaxBytes) tooLarge()
+    const limit = entry.kind === 'download' ? this.options.policy.downloadMaxBytes : this.options.policy.previewMaxBytes
+    const transferred = entry.kind === 'rendered' ? 0 : entry.byteLength
+    if (Math.max(source.sizeBytes, transferred) > limit) tooLarge()
   }
   private currentEmployee(employeeId: string): void {
     if (this.options.getEmployeeId() !== employeeId) throw new ProductError('LIBRARY_ACCESS_DENIED', 'Employee identity changed', false)
@@ -327,7 +330,7 @@ export class LibraryFiles {
     if (this.entries.get(entry.id) !== entry) return this.removals.get(entry.id) ?? Promise.resolve()
     this.entries.delete(entry.id)
     clearTimeout(entry.timer)
-    entry.controller.abort(new Error('Library file handle closed'))
+    entry.controller.abort(new ProductInternalError('Library file handle closed', 'PRODUCT_CLOSED'))
     const pending = (async () => {
       try { await entry.handle.close() }
       finally { await rm(entry.directory, { recursive: true, force: true }) }

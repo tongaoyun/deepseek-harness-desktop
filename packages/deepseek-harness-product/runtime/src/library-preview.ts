@@ -2,11 +2,11 @@
 import { extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { OfficeKitError, isOfficePreviewExtension, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
+import { OfficeKitError, type OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { isLibraryResourceId, type LibraryFileTransfer } from '@deepseek-harness/product/protocol'
 import { decodeCanonicalBase64 } from '@deepseek-harness/product'
-import { LibraryEntrySchema, libraryTransferCleanupError, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
+import { LibraryEntrySchema, isOfficePreviewExtension, libraryTransferCleanupError, libraryTransferHandle, parseLibraryTransfer, readLibraryTransfer } from '@deepseek-harness/product/library'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
 /** Authorize before admission and again before returning any cached or new PDF.
@@ -100,13 +100,23 @@ export async function renderLibraryOffice(ctx: Context, product: Pick<DeepSeekHa
     if (signal.aborted && cause instanceof ProductError && cause.code === 'LIBRARY_PREVIEW_CLEANUP_FAILED') ctx.logger.error(cause.message)
     signal.throwIfAborted()
     if (!(cause instanceof OfficeKitError)) throw cause
-    const code = cause.code === 'input-too-large' || cause.code === 'output-too-large' ? 'LIBRARY_PREVIEW_TOO_LARGE'
-      : cause.code === 'unavailable' ? 'LIBRARY_OFFICE_PREVIEW_UNAVAILABLE'
-        : cause.code === 'source-changed' ? 'LIBRARY_PREVIEW_SOURCE_CHANGED'
-          : cause.code === 'timeout' ? 'LIBRARY_PREVIEW_TIMEOUT'
-            : cause.code === 'busy' ? 'LIBRARY_PREVIEW_BUSY'
-              : ['invalid-document', 'invalid-output', 'unsupported-format'].includes(cause.code) ? 'LIBRARY_PREVIEW_INVALID' : 'LIBRARY_PREVIEW_FAILED'
+    const code = previewFailureCode(cause.code)
     throw new ProductError(code, 'Office file preview failed', !['LIBRARY_PREVIEW_TOO_LARGE', 'LIBRARY_PREVIEW_INVALID'].includes(code))
+  }
+}
+
+function previewFailureCode(code: OfficeKitError['code']) {
+  switch (code) {
+    case 'input-too-large':
+    case 'output-too-large': return 'LIBRARY_PREVIEW_TOO_LARGE'
+    case 'unavailable': return 'LIBRARY_OFFICE_PREVIEW_UNAVAILABLE'
+    case 'source-changed': return 'LIBRARY_PREVIEW_SOURCE_CHANGED'
+    case 'timeout': return 'LIBRARY_PREVIEW_TIMEOUT'
+    case 'busy': return 'LIBRARY_PREVIEW_BUSY'
+    case 'invalid-document':
+    case 'invalid-output':
+    case 'unsupported-format': return 'LIBRARY_PREVIEW_INVALID'
+    default: return 'LIBRARY_PREVIEW_FAILED'
   }
 }
 

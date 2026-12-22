@@ -59,17 +59,12 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   ctx.provide('configForms', unservedConfigForms())
   const tabs = new SidebarRightTabRegistry(ctx)
   const registered: Recorded[] = []
-  const factories = new Set<string>()
   const slots = {
     inject: vi.fn((_name: string, register: () => () => void) => register()),
     register: vi.fn((options: Omit<Recorded, 'component'>, component: unknown) => {
       const entry: Recorded = { ...options, component }
       registered.push(entry)
       return () => { registered.splice(registered.indexOf(entry), 1) }
-    }),
-    registerFactory: vi.fn((options: { name: string }) => {
-      factories.add(options.name)
-      return () => { factories.delete(options.name) }
     }),
   }
   const dictionaries = new Map<string, unknown>()
@@ -90,19 +85,19 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig<DocumentPreviewConfig>(values))
   onTestFinished(async () => { await fiber.dispose() })
   await fiber.await()
-  return { ctx, tabs, registered, factories, dictionaries, fiber, read, readBytes }
+  return { ctx, tabs, registered, dictionaries, fiber, read, readBytes }
 }
 
 describe('ui-sidebar-documentpreview apply', () => {
   it('registers the type, its dictionaries, and the body and title seats under the type\'s id, the body with a store and a face', async () => {
-    const { tabs, registered, factories, dictionaries } = await boot()
+    const { tabs, registered, dictionaries } = await boot()
     expect(tabs.get(TEXTPREVIEW_KIND)?.priority).toBe('fallback')
     expect(tabs.get(TEXTPREVIEW_KIND)?.id).toBe(TEXTPREVIEW_ID)
     expect(tabs.get('compaction-summary')?.title('')).toBe('summary.title')
     expect(dictionaries.get('sidebarDocumentPreview')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
     // The seat key is the implementation's id, not the kind: an extension may
     // take the kind over, and the seat must still find this body.
-    expect(registered.filter(entry => entry.name.startsWith('sidebar.')).map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
+    expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['sidebar.right.pane.tab', TEXTPREVIEW_ID, 'sidebarDocumentPreview', TextPreview],
       ['sidebar.right.pane.tab.title', TEXTPREVIEW_ID, undefined, TextTitle],
       ['sidebar.right.tab.document', PLAIN_BODY_ID, undefined, TextBody],
@@ -119,8 +114,6 @@ describe('ui-sidebar-documentpreview apply', () => {
       ['sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction', 'documentMarkdown', SummaryPreview],
       ['sidebar.right.pane.tab.title', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction', 'documentMarkdown', SummaryTitle],
     ])
-    expect([...factories]).toEqual(['document.preview'])
-    expect(registered.filter(entry => entry.name === 'document.preview.body')).toHaveLength(8)
     expect(Object.keys(registered[0]!.children!)).toEqual([
       'sidebar.right.tab.document', 'sidebar.right.tab.document.actions',
       'sidebar.right.tab.document.unpreviewable', 'sidebar.right.tab.document.action',
@@ -165,12 +158,11 @@ describe('ui-sidebar-documentpreview apply', () => {
   })
 
   it('takes every registration back when the plugin is disposed', async () => {
-    const { tabs, registered, factories, dictionaries, fiber } = await boot()
+    const { tabs, registered, dictionaries, fiber } = await boot()
     await fiber.dispose()
     expect(tabs.get(TEXTPREVIEW_KIND)).toBeUndefined()
     expect(tabs.get('compaction-summary')).toBeUndefined()
     expect(registered).toEqual([])
-    expect(factories.size).toBe(0)
     expect(dictionaries.size).toBe(0)
   })
 

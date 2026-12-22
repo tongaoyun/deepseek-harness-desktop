@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { createRoot } from 'react-dom/client'
 import { LibraryConfirm } from './library-ui.tsx'
 import { teamText, type TeamLocale } from '../team-i18n.ts'

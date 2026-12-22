@@ -13,7 +13,6 @@ export type AgentPresetSettingsKey =
   | 'composerNoticeTitle'
   | 'composerNoticeBody'
   | 'headerHint'
-  | 'compositionUnavailable'
   | 'nav'
   | 'sectionIntro'
   | 'setDefault'
@@ -54,7 +53,6 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   composerNoticeBody:
     'The mode sets the agent’s tools and how it works. Use Standard mode to carry out tasks, or Chat mode for conversation and everyday search.',
   headerHint: 'The agent preset chosen when this task started',
-  compositionUnavailable: 'Unavailable composition',
   nav: 'Agent presets',
 
   setDefault: 'Set as new task default',
@@ -107,7 +105,6 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   composerNoticeTitle: '开始对话前可以切换模式',
   composerNoticeBody: '会话模式会影响工具调用、工作方式等，执行任务可选用「标准模式」，聊天和日常搜索可用「聊天模式」。',
   headerHint: '本任务的 Agent 预设，在任务开始时确定',
-  compositionUnavailable: '执行配置不可用',
   nav: 'Agent 预设',
 
   setDefault: '设为新任务默认',
@@ -189,7 +186,6 @@ export const ja = {
   'createPluginChecking': 'クリエイターモードが利用可能か確認中',
   'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
   'createPluginMissing': 'この構成にはクリエイターモードが含まれていません',
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -243,7 +239,6 @@ export const es = {
   createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
   createPluginMissing: 'El modo creador no está incluido en esta configuración.',
 
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -297,7 +292,6 @@ export const fr = {
   createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
   createPluginMissing: "Le mode Créateur n'est pas inclus dans cette configuration",
 
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -351,7 +345,6 @@ export const de = {
   createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
   createPluginMissing: 'Der Creator-Modus ist in dieser Konfiguration nicht enthalten',
 
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -405,7 +398,6 @@ export const ru = {
   createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
   createPluginMissing: 'Режим Creator не включен в эту конфигурацию.',
 
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -459,5 +451,4 @@ export const pt = {
   createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',
   createPluginMissing: 'O modo criador não está incluído nesta configuração',
 
-  compositionUnavailable: en.compositionUnavailable,
 } satisfies Record<keyof typeof en, string>

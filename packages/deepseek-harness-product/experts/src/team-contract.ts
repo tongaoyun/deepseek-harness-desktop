@@ -7,6 +7,7 @@ import { teamSchema, sharedTeamSchema } from '@deepseek-harness/product/company-
 export { TEAM_CUSTOM_ID, teamMemberSchema, teamInputSchema, teamSchema } from '@deepseek-harness/product/company-team'
 export type { TeamInput, ExpertTeam } from '@deepseek-harness/product/company-team'
 import type { TeamInput, ExpertTeam } from '@deepseek-harness/product/company-team'
+import { ExpertError } from './expert-error.ts'
 export const executableTeamSchema = z.union([teamSchema, sharedTeamSchema]).transform((value): ExpertTeam => value)
 export const teamSnapshotSchema = z.object({
   teams: z.array(executableTeamSchema),
@@ -34,9 +35,10 @@ export function teamHasPinnedMembers(team: Pick<TeamInput, 'members'>): team is 
   return team.members.every(member => Boolean(member.expertVersion && member.expertSha256 && member.expertVersion !== 'reselect-required'))
 }
 export const effectiveCoordinator = (team: TeamInput, locale: 'zh' | 'en' = 'zh'): string =>
-  team.coordinatorMode === 'custom'
-    ? team.coordinatorPrompt
-    : (locale === 'en' ? TEAM_PROMPTS_EN : TEAM_PROMPTS)[team.coordinatorTemplateId]
+{
+  if (team.coordinatorMode === 'custom') return team.coordinatorPrompt
+  return (locale === 'en' ? TEAM_PROMPTS_EN : TEAM_PROMPTS)[team.coordinatorTemplateId]
+}
 
 /** Prefer exact IDs; a name shared by multiple enabled teams must never pick an arbitrary team. */
 export function resolveEnabledTeam(snapshot: TeamSnapshot, query: string, locale: 'zh' | 'en'): ExpertTeam {
@@ -44,7 +46,7 @@ export function resolveEnabledTeam(snapshot: TeamSnapshot, query: string, locale
   const exact = teams.find(team => team.id === query)
   if (exact) return exact
   const matches = teams.filter(team => team.name === query)
-  if (matches.length > 1) throw new Error(teamText(locale, '存在同名专家团，请使用专家团标识重新选择。'))
-  if (!matches[0]) throw new Error(teamText(locale, '专家团未启用或不存在。'))
+  if (matches.length > 1) throw new ExpertError(teamText(locale, '存在同名专家团，请使用专家团标识重新选择。'), 'EXPERT_AMBIGUOUS')
+  if (!matches[0]) throw new ExpertError(teamText(locale, '专家团未启用或不存在。'), 'EXPERT_NOT_FOUND')
   return matches[0]
 }

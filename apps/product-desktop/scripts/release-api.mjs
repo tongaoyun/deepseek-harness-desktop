@@ -42,9 +42,10 @@ function networkFailure(error) {
     if (current instanceof AggregateError) pending.push(...current.errors)
   }
   const status = error?.status
-  return { retryable: timeout || codes.size > 0 || transportError
-    || [408, 429, 500, 502, 503, 504].includes(status),
-  detail: status ? `HTTP ${status}` : timeout ? 'TIMEOUT' : [...codes].join(', ') || 'NETWORK_ERROR' }
+  const retryable = timeout || codes.size > 0 || transportError || [408, 429, 500, 502, 503, 504].includes(status)
+  if (status) return { retryable, detail: `HTTP ${status}` }
+  if (timeout) return { retryable, detail: 'TIMEOUT' }
+  return { retryable, detail: [...codes].join(', ') || 'NETWORK_ERROR' }
 }
 
 /**

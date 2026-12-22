@@ -15,7 +15,7 @@ import type { TypeScriptCompiler } from './typescript-compiler.ts'
 type CompilationMode = 'checked' | 'benchmark-emit'
 
 /** Identifier of one package-library build step. */
-export type LibraryStepId = 'host-src' | 'host-generator' | 'host-bundle' | 'host-typert' | 'desktop-bundle' | 'client-src' | 'client-bundle'
+export type LibraryStepId = 'host-src' | 'host-bundle' | 'host-typert' | 'desktop-bundle' | 'client-src' | 'client-bundle'
 
 /** One package-library build step as a shell-free child-process invocation. */
 export interface LibraryStep {
@@ -165,7 +165,6 @@ function pnpmStep(id: LibraryStepId, label: string, args: readonly string[], nee
 /**
  * List the package-library build steps in Host, Desktop, then Client dependency order.
  * Source-only Typert generation supplies declarations before any package compilation.
- * The Typert runtime builds before Host bundle configurations import the generator.
  * Client compilation waits for Host and Desktop bundling because split compiler faces
  * rewrite shared lib/types files consumed by those bundles.
  * @param root - Repository root containing the compiler and bundle configurations.
@@ -184,8 +183,7 @@ export function libraryBuildSteps(
   const host: LibraryStep[] = [
     typertStep(),
     compilerStep(root, compiler, 'host', mode, ['host-typert']),
-    pnpmStep('host-generator', 'Typert generator runtime', ['--filter', '@deepseek-ai/dsh-typert-generator', 'run', 'build'], ['host-src']),
-    pnpmStep('host-bundle', 'Host bundle', ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'], ['host-generator']),
+    pnpmStep('host-bundle', 'Host bundle', ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'], ['host-src']),
   ]
   if (faces === 'host') return host
   return [

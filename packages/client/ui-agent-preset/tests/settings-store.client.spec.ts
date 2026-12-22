@@ -13,7 +13,7 @@ import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/cli
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController,
-  presetOptions, writeDefaultPreset,
+  writeDefaultPreset,
 } from '../src/client/settings-store.ts'
 
 /** The roster store over a scripted context. */
@@ -43,7 +43,7 @@ function fakeRoster(
           return Promise.resolve(options.failList === undefined
             ? {
               ok: true as const,
-              value: { presets: presets.map(preset => ({ selectable: true, defaultable: true, ...preset })) },
+              value: { presets },
             }
             : {
               ok: false as const,
@@ -84,13 +84,6 @@ function fakeApi(
 }
 
 describe('the agent-preset roster store', () => {
-  it('omits historical snapshots from new-session options', () => {
-    expect(presetOptions([
-      { id: 'standard', selectable: true },
-      { id: 'historical', selectable: false },
-    ], true)).toEqual([{ id: 'standard' }])
-  })
-
   it('derives the display options from one roster call', async () => {
     const controller = derivedController(fakeApi([
       { id: 'standard', isDefault: true },
@@ -222,7 +215,7 @@ describe('the new-session chip controller', () => {
             return Promise.resolve(options.failList === undefined
               ? {
                 ok: true as const,
-                value: { presets: presets.map(preset => ({ selectable: true, defaultable: true, ...preset })) },
+                value: { presets },
               }
               : {
                 ok: false as const,
@@ -523,8 +516,8 @@ function remoteRoster(defaultId: string) {
     ok: true as const,
     value: {
       presets: [
-        { id: 'standard', isDefault: defaultId === 'standard', selectable: true, defaultable: true },
-        { id: 'mine', isDefault: defaultId === 'mine', selectable: true, defaultable: true },
+        { id: 'standard', isDefault: defaultId === 'standard' },
+        { id: 'mine', isDefault: defaultId === 'mine' },
       ],
     },
   }

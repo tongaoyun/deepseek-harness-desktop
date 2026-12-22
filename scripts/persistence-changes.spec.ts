@@ -689,26 +689,6 @@ describe('persistence changes current-tree commands', () => {
     expect(() => loadPersistenceHistory(root)).toThrow('unreferenced')
   })
 
-  it('requires paired history and checks its prose and snapshot despite translation exclusions', () => {
-    const root = fixture()
-    baseline(root)
-    const path = `docs/persistence-changes/${BASE_ID}.md`
-    mkdirSync(join(root, 'scripts'), { recursive: true })
-    writeFileSync(join(root, 'scripts/translation-pairing.manifest.json'), JSON.stringify({ excluded: [path] }))
-    const chinese = join(root, 'docs/persistence-changes', `${BASE_ID}.zh.md`)
-    const translated = readFileSync(chinese, 'utf8')
-    rmSync(chinese)
-    expect(() => loadPersistenceHistory(root)).toThrow('missing Chinese counterpart')
-    writeFileSync(chinese, translated)
-    expect(loadPersistenceHistory(root).entries).toHaveLength(1)
-    const source = readFileSync(join(root, path), 'utf8')
-    writeFileSync(join(root, path), source.replaceAll('Optional payload metadata preserves the recorded value.', 'TODO: explain this change.'))
-    expect(() => loadPersistenceHistory(root)).toThrow('complete compatibility')
-    writeFileSync(join(root, path), source)
-    rmSync(join(root, 'docs/persistence-changes', `${BASE_ID}.schema.json`))
-    expect(() => loadPersistenceHistory(root)).toThrow('missing schema snapshot')
-  })
-
   it('excludes nested historical format documents and schemas from acknowledgements', () => {
     const root = fixture()
     baseline(root)

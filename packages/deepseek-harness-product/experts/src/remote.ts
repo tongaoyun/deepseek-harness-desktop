@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { EXPERT_PACKAGE_SOURCE, importExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
 import { ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { publishedTeamSchema } from '@deepseek-harness/product/company-team'
@@ -16,15 +17,16 @@ import { AGENCY_PERSONA_SERVICE, type AgencyPersonaSource } from './index.ts'
 import { formatHost, readHostLocale } from './i18n.ts'
 import { AGENCY_LIBRARY_SERVICE, type AgencyExpertLibrary } from './expert-library.ts'
 import type { CatalogSnapshot, CustomExpertInput } from './expert-contract.ts'
+import { ExpertError } from './expert-error.ts'
 
 function personaSource(ctx: Context): AgencyPersonaSource {
   try {
     const source = ctx.get(AGENCY_PERSONA_SERVICE) as AgencyPersonaSource | undefined
     if (source !== undefined) return source
   } catch (cause: unknown) {
-    throw new Error(formatHost(readHostLocale(ctx), 'error.personaSourceUnavailable'), { cause })
+    throw new ExpertError(formatHost(readHostLocale(ctx), 'error.personaSourceUnavailable'), 'EXPERT_UNAVAILABLE', { cause })
   }
-  throw new Error(formatHost(readHostLocale(ctx), 'error.personaSourceUnavailable'))
+  throw new ExpertError(formatHost(readHostLocale(ctx), 'error.personaSourceUnavailable'), 'EXPERT_UNAVAILABLE')
 }
 
 /** Retain native Host metadata while applying the product's semantic validators. */
@@ -64,11 +66,11 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   async exportExpert(slug: string, signal: AbortSignal): Promise<{ resourceKey: string; files: Record<string, string>; catalog: Record<string, string> }> {
     signal.throwIfAborted()
     const source = this.ctx.get(EXPERT_PACKAGE_SOURCE) as ExpertPackageSource | undefined
-    if (!source) throw new Error('Expert package source is unavailable')
+    if (!source) throw new ExpertError('Expert package source is unavailable', 'EXPERT_UNAVAILABLE')
     let value: Awaited<ReturnType<ExpertPackageSource['read']>>
     try { value = await source.read(slug, signal) }
     catch (cause) {
-      if (cause instanceof ContentFileReadError) throw new Error(formatHost(readHostLocale(this.ctx), cause.code), { cause })
+      if (cause instanceof ContentFileReadError) throw new ExpertError(formatHost(readHostLocale(this.ctx), cause.code), 'EXPERT_INVALID_INPUT', { cause })
       throw cause
     }
     signal.throwIfAborted()
@@ -77,7 +79,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
 
   private teams(): AgencyTeamLibrary {
     const library = this.ctx.get(AGENCY_TEAM_SERVICE) as AgencyTeamLibrary | undefined
-    if (!library) throw new Error(teamText(readHostLocale(this.ctx), '专家团服务不可用，请重新加载插件。'))
+    if (!library) throw new ExpertError(teamText(readHostLocale(this.ctx), '专家团服务不可用，请重新加载插件。'), 'EXPERT_UNAVAILABLE')
     return library
   }
 
@@ -110,19 +112,19 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     const snapshot = await this.teams().snapshot(undefined, signal)
     signal.throwIfAborted()
     const team = snapshot.teams.find(item => item.id === id && !('company' in item && item.company))
-    if (!team || snapshot.revision !== expectedRevision) throw new Error(teamText(readHostLocale(this.ctx), '专家团已更新，请刷新后提交'))
+    if (!team || snapshot.revision !== expectedRevision) throw new ExpertError(teamText(readHostLocale(this.ctx), '专家团已更新，请刷新后提交'), 'EXPERT_STALE_STATE')
     const catalog = await this.library().catalog(signal)
     signal.throwIfAborted()
     const published = new Set(catalog.experts.filter(item => item.company && !item.conflict && !item.teamMember).map(item => item.slug))
     if (!teamHasPinnedMembers(team) || team.members.some(member => !published.has(member.expertSlug))) {
-      throw new Error(teamText(readHostLocale(this.ctx), '发布团队前，请先发布成员专家并选择公司专家版本。'))
+      throw new ExpertError(teamText(readHostLocale(this.ctx), '发布团队前，请先发布成员专家并选择公司专家版本。'), 'EXPERT_INVALID_INPUT')
     }
     signal.throwIfAborted()
     const latest = await this.teams().snapshot(undefined, signal)
     signal.throwIfAborted()
     const latestCompany = await company?.read(signal)
     signal.throwIfAborted()
-    if (latest.revision !== expectedRevision || latestCompany?.sha256 !== companyVersion?.sha256) throw new Error(teamText(readHostLocale(this.ctx), '专家团已更新，请刷新后提交'))
+    if (latest.revision !== expectedRevision || latestCompany?.sha256 !== companyVersion?.sha256) throw new ExpertError(teamText(readHostLocale(this.ctx), '专家团已更新，请刷新后提交'), 'EXPERT_STALE_STATE')
     const { id: _id, ...definition } = team
     const key = 'teams/' + id.slice('team-custom-'.length)
     const content = publishedTeamSchema.parse({ schemaVersion: 1, id: key.slice('teams/'.length), team: definition })
@@ -178,7 +180,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
 
   private library(): AgencyExpertLibrary {
     const library = this.ctx.get(AGENCY_LIBRARY_SERVICE) as AgencyExpertLibrary | undefined
-    if (library === undefined) throw new Error(formatHost(readHostLocale(this.ctx), 'error.personaSourceUnavailable'))
+    if (library === undefined) throw new ExpertError(formatHost(readHostLocale(this.ctx), 'error.personaSourceUnavailable'), 'EXPERT_UNAVAILABLE')
     return library
   }
 

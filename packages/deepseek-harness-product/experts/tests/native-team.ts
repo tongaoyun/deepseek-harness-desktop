@@ -39,7 +39,7 @@ export function createNativeTeam() {
   const subagents = {
     getProvider: name => name === 'spawn' ? {
       name, inheritsParentContext: false,
-      capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
+      continuable: true, capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
     } : undefined,
     namesOf: vi.fn<SubagentService['namesOf']>(() => ({ self: 'lead' })),
     listDescendants: vi.fn<SubagentService['listDescendants']>(async () => members),

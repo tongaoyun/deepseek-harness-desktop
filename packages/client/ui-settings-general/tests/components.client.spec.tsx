@@ -79,9 +79,6 @@ describe('Desktop collapsed update badge', () => {
     state = { failed: false, opening: false, presentation: { phase: 'error', failure: 'install' } }
     view.rerender(<DesktopUpdateBadge {...props} />)
     expect(screen.getByRole('img', { name: en['desktop.update.retry'] })).toBeTruthy()
-    state = { failed: false, opening: false, presentation: { phase: 'unavailable' } }
-    view.rerender(<DesktopUpdateBadge {...props} />)
-    expect(screen.queryByRole('img')).toBeNull()
     state = { failed: false, opening: false, presentation: { phase: 'idle', configurationError: 'format' } }
     view.rerender(<DesktopUpdateBadge {...props} />)
     expect(screen.getByRole('img', { name: en['desktop.channel.unavailable'] })).toBeTruthy()

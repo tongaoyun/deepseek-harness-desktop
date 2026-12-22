@@ -11,6 +11,7 @@ export function createInsertionBindings(
   cache: ExpertClientState,
   resolveTarget: (sessionId?: SessionId) => ReferenceInsertionTarget | undefined,
   getActive: () => 'zh' | 'en',
+  insertText: (sessionId: SessionId | undefined, text: string, span: TokenSpan) => boolean,
 ) {
   function capture(sessionId: SessionId | undefined, signal: AbortSignal) {
     const target = resolveTarget(sessionId)
@@ -27,6 +28,7 @@ export function createInsertionBindings(
     const guarded = {
       state: target.state,
       insertReference: (...args) => isCurrent() && target.insertReference(...args),
+      insertText: (text, span) => isCurrent() && insertText(sessionId, text, span),
       notify: (level, text) => { if (isCurrent()) target.notify?.(level, text) },
     } satisfies ReferenceInsertionTarget
     return {

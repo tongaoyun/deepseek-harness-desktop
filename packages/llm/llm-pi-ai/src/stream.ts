@@ -94,7 +94,6 @@ function classifyPiAiError(message: string, status?: number, rawStopReason?: str
   // pi-ai gives the same Gemini stop this wording when OpenRouter relays it as a completed turn without visible output.
   if (status === undefined && /returned an empty response/i.test(message)) return EMPTY_RESPONSE_CODE
   if (status === undefined && /^Throttling error:/i.test(message)) return 'RATE_LIMIT'
-  if (status === undefined && /^Our servers are currently overloaded\. Please try again later\.?$/i.test(message.trim())) return 'SERVER'
   return transportCode(message) ?? 'PI_AI_ERROR'
 }
 

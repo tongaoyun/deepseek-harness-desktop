@@ -2,14 +2,6 @@
 
 English | [中文](README.zh.md)
 
-## DeepSeek Harness downstream desktop
-
-This repository tracks the DeepSeek Harness release in [`UPSTREAM_TAG`](UPSTREAM_TAG) at the revision in [`UPSTREAM_COMMIT`](UPSTREAM_COMMIT). `apps/desktop` runs the official profile. `apps/product-desktop` loads the enterprise extension in the same Electron shell.
-
-The [product subsystem](docs/subsystems/deepseek-harness-product.md) provides enterprise sign-in, expert kits, teams, and file libraries with employee access controls. Skills and connectors use the official Harness providers and entry points. [Registered patches](scripts/upstream-patches/manifest.json) record changes to upstream code and their verification.
-
-Gitea runs desktop CI and manually synchronizes a selected commit to the GitHub build repository. [Product desktop delivery](apps/product-desktop/README.md) owns Windows x64 and macOS ARM64 builds, verification, and GitHub and Gitea publishing; that document also defines signing configuration and software update requirements.
-
 DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 
 It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).

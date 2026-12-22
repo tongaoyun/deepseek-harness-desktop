@@ -15,7 +15,6 @@ if (!PRODUCT_DESKTOP_TARGETS.includes(target)) throw new Error('Product desktop 
 const packageManager = process.env.npm_execpath
 if (packageManager === undefined) throw new Error('Invoke product packaging through pnpm')
 const root = fileURLToPath(new URL('../../..', import.meta.url))
-const manifest = fileURLToPath(import.meta.resolve('@deepseek-harness/product-desktop/assembly.json'))
 const evidenceRoot = join(root, 'apps/desktop/.desktop-build/packaging-runs')
 if (process.platform === 'darwin') mkdirSync(evidenceRoot, { recursive: true })
 const officeEvidence = process.platform === 'darwin' ? mkdtempSync(join(evidenceRoot, 'office-')) : undefined
@@ -53,8 +52,10 @@ const packageAction = async (environment: NodeJS.ProcessEnv) => {
       rmSync(scratch, { recursive: true, force: true })
     }
   }
-  const child = spawn(process.execPath, [packageManager, '--dir', 'apps/desktop', 'run', 'package', ...args], {
-    cwd: root, stdio: 'inherit', env: { ...environment, DSH_DESKTOP_ASSEMBLY_MANIFEST: manifest },
+  // The official packager starts every step through npm_execpath.
+  const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/package-target.ts', ...args], {
+    cwd: join(root, 'apps/desktop'), stdio: 'inherit',
+    env: { ...environment, PRODUCT_PNPM_ENTRY: packageManager, npm_execpath: join(import.meta.dirname, 'pnpm.mjs') },
   })
   const diagnostics = new AbortController()
   const observation = officeEvidence !== undefined && child.pid !== undefined

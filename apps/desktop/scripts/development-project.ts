@@ -74,14 +74,11 @@ function mirrorDependencyLinks(sourceRoot: string, destinationRoot: string): str
   for (const entry of readdirSync(sourceRoot, { withFileTypes: true })) {
     if (entry.name === '.bin') continue
     const source = join(sourceRoot, entry.name)
-    if (entry.isSymbolicLink() && !existsSync(source)) continue
     if (entry.name.startsWith('@') && (entry.isDirectory() || entry.isSymbolicLink())) {
       mkdirSync(join(destinationRoot, entry.name), { recursive: true })
       for (const scoped of readdirSync(source, { withFileTypes: true })) {
         if (!scoped.isDirectory() && !scoped.isSymbolicLink()) continue
-        const scopedSource = join(source, scoped.name)
-        if (scoped.isSymbolicLink() && !existsSync(scopedSource)) continue
-        linkDirectory(scopedSource, join(destinationRoot, entry.name, scoped.name))
+        linkDirectory(join(source, scoped.name), join(destinationRoot, entry.name, scoped.name))
         names.push(`${entry.name}/${scoped.name}`)
       }
       continue

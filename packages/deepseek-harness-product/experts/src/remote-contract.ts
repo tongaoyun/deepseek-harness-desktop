@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { TYPERT_REMOTE as generated } from './generated/typert.remote-client.js'
 import { teamInputSchema, teamSnapshotSchema } from './team-contract.ts'
 import { catalogSnapshotSchema, customExpertInputSchema, expertEditSchema } from './expert-contract.ts'
+import { ExpertError } from './expert-error.ts'
 
 const enabledArraySchema = z.array(z.string())
 const revisionSchema = z.number().int().min(0)
@@ -51,10 +52,10 @@ function semanticCodec(original: Pick<TypertRemoteCodecSpec, 'typeSymbol' | 'des
 const rules: Readonly<Record<string, ValidationRule | undefined>> = validationRules
 const methods = Object.fromEntries(Object.entries(generated.methods).map(([endpoint, descriptor]) => {
   const rule = rules[endpoint]
-  if (!rule || Object.keys(rule.parameters).length !== descriptor.parameters.length) throw new Error(`Missing expert Remote validation: ${endpoint}`)
+  if (!rule || Object.keys(rule.parameters).length !== descriptor.parameters.length) throw new ExpertError(`Missing expert Remote validation: ${endpoint}`, 'EXPERT_INVALID_CONTENT')
   const parameters = descriptor.parameters.map((parameter) => {
     const schema = rule.parameters[parameter.name]
-    if (parameter.source !== 'json' || parameter.codec.mode !== 'strict' || !schema) throw new Error(`Unsupported expert Remote parameter: ${endpoint}/${parameter.name}`)
+    if (parameter.source !== 'json' || parameter.codec.mode !== 'strict' || !schema) throw new ExpertError(`Unsupported expert Remote parameter: ${endpoint}/${parameter.name}`, 'EXPERT_INVALID_CONTENT')
     const codec = semanticCodec(parameter.codec, schema)
     return { ...parameter, codec, strictCodec: codec }
   })

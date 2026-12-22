@@ -1,6 +1,6 @@
 /** Minimal COLA API client. Business rules stay on deepseek-harness-server. */
 import { addAbortListener } from 'node:events'
-import { ProductError, isProductFailure, type ProductFailure } from './errors.ts'
+import { ProductInternalError, ProductError, isProductFailure, type ProductFailure } from './errors.ts'
 
 /** Minimal COLA envelope returned by DeepSeekHarness server APIs. */
 export interface ColaResponse<T> {
@@ -108,7 +108,7 @@ export class DeepSeekHarnessApiClient {
   }
 
   /** Cancel remote work owned by the product bridge and reject later requests. */
-  close(): void { this.lifecycle.abort(new Error('Product client is closed')) }
+  close(): void { this.lifecycle.abort(new ProductInternalError('Product client is closed', 'PRODUCT_CLOSED')) }
 
   /** Send one authenticated JSON request and unwrap its COLA data value.
    * @param path - Relative API path.
@@ -193,7 +193,7 @@ export class DeepSeekHarnessApiClient {
    */
   async list<T>(path: string, page = 1, size = 100, signal?: AbortSignal): Promise<PageResponse<T>> {
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 100) {
-      throw new RangeError('deepseek-harness product: page must be >= 1 and size must be between 1 and 100')
+      throw new ProductInternalError('deepseek-harness product: page must be >= 1 and size must be between 1 and 100', 'PRODUCT_INVALID_REQUEST')
     }
     const separator = path.includes('?') ? '&' : '?'
     const body = await this.send<PageResponse<T>>(`${path}${separator}page=${String(page)}&size=${String(size)}`, signal === undefined ? {} : { signal })

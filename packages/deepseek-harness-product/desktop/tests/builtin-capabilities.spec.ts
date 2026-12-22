@@ -19,10 +19,11 @@ it('preserves ordinary delegation alongside the native Team bundle', () => {
   expect(entries.filter(entry => entry.id.startsWith('tool-subagent'))).toEqual(delegation.map(entry => ({ ...entry, disabled: false })))
 })
 
-it('does not advertise experts as an installable client plugin', () => {
+it('ships experts as a private bundle without an installable client plugin', () => {
   const manifest: unknown = JSON.parse(readFileSync(new URL('../../experts/package.json', import.meta.url), 'utf8'))
   expect(manifest).toMatchObject({ private: true })
-  expect(manifest).not.toHaveProperty('dsh')
+  expect(manifest).toMatchObject({ dsh: { bundle: { patch: './desktop.patch.yml' } } })
+  expect(manifest).not.toHaveProperty('dsh.client')
   expect(manifest).not.toHaveProperty(['exports', './cordis.patch.yml'])
 })
 

@@ -44,7 +44,7 @@
   // `tsconfig.client.json`), everything else to this Host aggregate. The suffixes are
   // mutually exclusive, so test globs need no per-file entry.
   "exclude": [
-    // Imported expert/skill Host/Client sources share package compilers; their build hooks check all tests.
+    // The expert package checks its mixed Host and Client tests in its own program.
     "packages/deepseek-harness-product/experts/tests/**",
     "apps/desktop/tests/keyboard.spec.ts",
     "apps/web/tests/**/*.client.*",
@@ -145,7 +145,7 @@
     { "path": "./packages/experimental/computer-use-cua-driver-native" },
     { "path": "./packages/computer-use/cua/tsconfig.host.json" },
     { "path": "./packages/experimental/timeline/tsconfig.host.json" },
-    { "path": "./packages/computer-use/cua-animations" },
+    { "path": "./packages/computer-use/cua-animations/tsconfig.host.json" },
     { "path": "./packages/computer-use/cua-macos" },
     { "path": "./packages/computer-use/cua-mcp" },
     { "path": "./packages/computer-use/cua-windows" },
@@ -172,6 +172,7 @@
     { "path": "./packages/util/brand" },
     { "path": "./packages/util/error" },
     { "path": "./packages/util/package-manifest" },
+    { "path": "./packages/util/plugin-detail" },
     { "path": "./packages/util/plugin-market-index" },
     { "path": "./packages/util/http-proxy" },
     { "path": "./packages/util/launch-environment" },
@@ -193,6 +194,7 @@
     { "path": "./packages/util/chunked-list" },
     { "path": "./packages/util/values" },
     { "path": "./packages/util/workspace-path" },
+    { "path": "./packages/util/file-drag" },
     { "path": "./packages/util/code-language" },
     { "path": "./packages/util/output-retention" },
     { "path": "./packages/util/bwrap" },
@@ -375,6 +377,7 @@
     { "path": "./packages/spill/spill-policy" },
     { "path": "./packages/guard/timeout-policy" },
     { "path": "./packages/test-support/agent-loop-testkit" },
+    { "path": "./packages/test-support/tool-testkit" },
     { "path": "./packages/acp/acp" },
     { "path": "./packages/bundle/acp-app" },
     { "path": "./packages/bundle/base" },
@@ -383,6 +386,7 @@
     { "path": "./packages/bundle/sdk-minimal" },
     { "path": "./packages/bundle/sdk-preset" },
     { "path": "./packages/bundle/web-app" },
+    { "path": "./packages/util/official-bundles" },
     { "path": "./packages/boot/app-boot" },
     { "path": "./packages/boot/cmdline" },
     { "path": "./packages/sdk/server" },
@@ -393,8 +397,6 @@
     { "path": "./packages/test-support/llm-mock-server" },
     { "path": "./packages/experimental/webworker-packer" },
     { "path": "./packages/experimental/inspector/tsconfig.host.json" },
-    { "path": "./packages/experimental/subagent-oar" },
-    { "path": "./packages/experimental/tool-subagent-oar" },
     { "path": "./packages/subagent/subagent" },
     { "path": "./packages/subagent/tool-subagent" },
     { "path": "./packages/subagent/tool-subagent-control" },
@@ -403,6 +405,8 @@
     { "path": "./packages/subagent/subagent-acp" },
     { "path": "./packages/subagent/subagent-claude-code" },
     { "path": "./packages/subagent/subagent-codex" },
+    { "path": "./packages/experimental/subagent-oar" },
+    { "path": "./packages/experimental/tool-subagent-oar" },
     { "path": "./packages/subagent/subagent-dsh-sdk" },
     { "path": "./packages/jobs/jobs" },
     { "path": "./packages/jobs/jobs-local" },

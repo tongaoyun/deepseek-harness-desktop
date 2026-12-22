@@ -37,7 +37,8 @@ export async function generateExpertRemote(check = false): Promise<void> {
       'typert.host.d.ts': artifact.dts.replace('export declare const TYPERT:',
         '/** Native Host metadata generated from the service declarations. */\nexport declare const TYPERT:'),
       'typert.remote-client.js': artifact.remote.js,
-      'typert.remote-client.d.ts': artifact.remote.dts.replace('\n\nexport declare const TYPERT_REMOTE:',
+      // Sharing the first line keeps the declaration map's line numbers.
+      'typert.remote-client.d.ts': '/* oxlint-disable */ ' + artifact.remote.dts.replace('\n\nexport declare const TYPERT_REMOTE:',
         '\n/** Native expert management methods generated from the Host service. */\nexport declare const TYPERT_REMOTE:'),
       'typert.remote-client.d.ts.map': artifact.remote.dtsMap,
     }

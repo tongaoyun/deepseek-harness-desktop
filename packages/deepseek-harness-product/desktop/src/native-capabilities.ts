@@ -1,13 +1,24 @@
 /** Seed native opt-ins once; subsequent changes belong to the native plugin manager. */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { composeEntries, flattenProfileEntries, parseProfilePatchDocument, initProfile, loadOptionalPatches, loadProfileDirectory, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
+import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+import { isSeq, parseDocument } from 'yaml'
+import { composeEntries, initProfile, loadOptionalPatches, loadProfileDirectory, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
+
+/** Product layers, applied by the official bundle order below the employee's own settings. */
+export const PRODUCT_BUNDLES = ['@deepseek-harness/product-runtime', '@deepseek-harness/product-ui', '@deepseek-harness/product-experts'] as const
+
+function flattenEntries(rows: readonly EntryOptions[]): EntryOptions[] {
+  return rows.flatMap(row => [row, ...(row.group && Array.isArray(row.config) ? flattenEntries(row.config as EntryOptions[]) : [])])
+}
 
 /**
  * Enable the shipped CUA and voice bundles and configure native Playwright browser tools.
+ * Product bundles stay selected on every start.
  * The completion marker preserves later user opt-outs across desktop restarts and upgrades.
  * @param profile - Native Desktop profile directory and owning application manifest.
  * @param options - Host platform and cancellation while waiting to prepare the profile.
@@ -20,20 +31,31 @@ export async function prepareNativeCapabilities(
   options.signal?.throwIfAborted()
   const marker = join(directory, '.product-native-capabilities-v1')
   const template = PROFILE_TEMPLATES.web
-  if (template === undefined) throw new Error('Native Web profile template is unavailable')
+  if (template === undefined) throw new ProductInternalError('Native Web profile template is unavailable', 'PRODUCT_UNAVAILABLE')
   mkdirSync(directory, { recursive: true })
   await withFileLock(marker, async () => {
     initProfile(directory, template.bundles)
-    if (existsSync(marker)) return
+    const selected = readProfileManifest('product', directory)
+    const installed = selected.dsh?.profile?.bundles ?? []
+    const missing = PRODUCT_BUNDLES.filter(name => !installed.includes(name))
+    const bundles = [...installed, ...missing]
+    if (existsSync(marker)) {
+      if (missing.length > 0) writeProfileBundles(directory, selected, bundles)
+      return
+    }
     const path = join(directory, PROFILE_PATCH_FILENAME)
-    const { document, sequence } = parseProfilePatchDocument(readFileSync(path, 'utf8'))
+    // Loader expressions stay literal while the employee's patch is edited.
+    const document = parseDocument(readFileSync(path, 'utf8'), {
+      customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
+    })
+    if (document.errors[0] !== undefined) throw document.errors[0]
+    const sequence: unknown = document.contents
+    if (!isSeq(sequence)) throw new ProductInternalError('Profile patch must be a YAML sequence', 'PRODUCT_INVALID_CONFIG')
     const loaded = loadProfileDirectory('product', directory, installAnchor)
     const homePatches = loadOptionalPatches('product', join(resolveDshHome(), PROFILE_PATCH_FILENAME)) ?? []
-    const manifest = readProfileManifest('product', directory)
-    const bundles = [...manifest.dsh?.profile?.bundles ?? []]
     const voice = '@deepseek-ai/dsh-experimental-voice-input-bundle'
     const initialCount = sequence.items.length
-    const entries = flattenProfileEntries(composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches]))
+    const entries = flattenEntries(composeEntries([...loaded.layers.map(layer => layer.patches), loaded.patches, homePatches]))
     const browserProviders = ['playwright-mcp', 'chrome-devtools-mcp', 'stagehand-native']
       .map(provider => `@deepseek-ai/dsh-experimental-browser-use-${provider}`)
     const insert = []
@@ -45,12 +67,9 @@ export async function prepareNativeCapabilities(
         config: { mode: 'launch', headless: false } })
     }
     if (insert.length > 0) sequence.items.unshift(document.createNode({ insert }))
-    if (![...loaded.patches, ...homePatches].some(patch => patch.id === 'agent-preset-registry' && patch.config !== undefined)) {
-      sequence.items.unshift(document.createNode({ id: 'agent-preset-registry', config: { default: 'chat' } }))
-    }
     options.signal?.throwIfAborted()
     if (sequence.items.length !== initialCount) await writeFileAtomic(path, String(document), { mode: 0o600 })
-    if (!bundles.includes(voice)) writeProfileBundles(directory, manifest, [...bundles, voice])
+    writeProfileBundles(directory, selected, bundles.includes(voice) ? bundles : [...bundles, voice])
     await writeFileAtomic(marker, '1\n', { mode: 0o600 })
   }, options.signal === undefined ? undefined : { signal: options.signal })
 }

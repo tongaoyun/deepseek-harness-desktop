@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import type { ExpertClientState } from './client-state.ts'
 import type { ExpertSummary } from '../expert-contract.ts'

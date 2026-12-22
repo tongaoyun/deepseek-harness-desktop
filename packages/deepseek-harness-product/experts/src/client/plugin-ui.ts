@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 
 /** 多行输入使用标准 textarea 属性和产品输入样式。 */

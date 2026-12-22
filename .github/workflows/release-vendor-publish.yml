@@ -71,7 +71,7 @@ jobs:
         run: pnpm run build:lib:host
 
       - name: Pack release tarballs
-        run: pnpm run release:pack --family vendor --out dist/npm-vendor --concurrency 8
+        run: pnpm run release:pack --family vendor --out dist/npm-vendor
 
       - name: Verify packed install
         run: pnpm run release:verify-packed-install --family vendor --from dist/npm-vendor
@@ -107,7 +107,6 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           registry-url: https://registry.npmjs.org
-          cache: pnpm
 
       - name: Install (immutable, no package scripts)
         run: pnpm install --frozen-lockfile --ignore-scripts

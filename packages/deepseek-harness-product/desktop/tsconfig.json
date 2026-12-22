@@ -9,13 +9,13 @@
   ],
   "references": [
     {
+      "path": "../../util/crypto"
+    },
+    {
       "path": "../../util/home-paths"
     },
     {
       "path": "../../util/file-drag"
-    },
-    {
-      "path": "../../document/office-kit"
     },
     {
       "path": "../product"

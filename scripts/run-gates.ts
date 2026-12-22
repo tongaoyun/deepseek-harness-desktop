@@ -335,10 +335,10 @@ export function gatesForMode(selected: Mode): Gate[] {
     case 'ci-static':
       return ciStaticGates({ ownsBuild: false })
     case 'ci-lint-contracts-ready':
-      // Clone detection remains available through `pnpm run duplication` for
-      // focused audits. Its current fixtures and platform variants are
-      // intentional, so it must not block the source-contract lane.
-      return [lintGate()]
+      return [
+        lintGate(),
+        pnpmScript('duplication', 'duplication'),
+      ]
     case 'ci-coverage':
       return coverageGates()
     case 'ci-coverage-shard':
@@ -472,6 +472,7 @@ function ciPrimaryGates(): Gate[] {
     typertContractsGate(),
     pnpmScript('typecheck', 'typecheck:contracts-ready', { needs: ['typert-contracts'] }),
     lintGate({ needs: ['typert-contracts'] }),
+    pnpmScript('duplication', 'duplication'),
     ...coverageGates(),
     ...nodeCompatSmokeGates(),
     snapshotGate(),
@@ -775,8 +776,8 @@ function ciWindowsObservationalGates(): Gate[] {
   const predecessors = [
     ...ciStaticGates({ ownsBuild: true }),
     electronInstallGate(),
-    // Linux owns required lint, duplication and snapshots; Windows omits those
-    // duplicates and keeps only platform-specific package diagnostics.
+    // Linux owns required lint and snapshots; Windows omits those duplicates.
+    pnpmScript('duplication', 'duplication'),
     pnpmScript('publint', 'publint', { needs: ['build'] }),
     pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',

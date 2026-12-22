@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { TeamInput } from './team-contract.ts'
 import { TEAM_METHODS_EN, MEMBER_HANDOFF_EN } from './team-collaboration-en.ts'
 

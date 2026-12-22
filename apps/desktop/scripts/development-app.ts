@@ -1,7 +1,7 @@
 /** macOS development bundle that loads the current workspace through Electron. */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /** Workspace and runtime settings captured for Launch Services cold starts. */
@@ -9,9 +9,6 @@ export interface DevelopmentAppOptions {
   readonly electron: string
   readonly appRoot: string
   readonly directory: string
-  readonly extensionEnvironment?: Readonly<Record<string, string>>
-  readonly applicationIcon?: string
-  readonly primaryRuntime: string
   readonly home: string
   readonly userData: string
   readonly mainPort: number
@@ -32,17 +29,11 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const bundle = join(options.directory, 'Harness Dev.app')
   const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
   const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
-  const iconSource = options.applicationIcon ?? join(source, 'Contents', 'Resources', 'electron.icns')
-  if (!existsSync(iconSource)) throw new Error(`desktop development: missing application icon ${iconSource}`)
   const launcher = developmentLauncher(options, bundle)
-  const identity = JSON.stringify({ schemaVersion: 1, ...options, launcher,
-    icon: createHash('sha256').update(readFileSync(iconSource)).digest('hex'),
-    plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8'),
-  })
+  const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
   if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== identity) {
     rmSync(bundle, { recursive: true, force: true })
     execFileSync('/usr/bin/ditto', [source, bundle])
-    copyFileSync(iconSource, join(bundle, 'Contents', 'Resources', 'electron.icns'))
     const plist = join(bundle, 'Contents', 'Info.plist')
     const values = {
       CFBundleIdentifier: `com.deepseek.harness.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
@@ -71,9 +62,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
 export function developmentLauncher(options: DevelopmentAppOptions, bundle: string): string {
   const environment = {
     DSH_HOME: options.home,
-    ...options.extensionEnvironment,
     DSH_DESKTOP_DEV_APP: '1',
-    DSH_DESKTOP_PRIMARY_RUNTIME_DIR: options.primaryRuntime,
     DSH_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,
     ELECTRON_ENABLE_LOGGING: '1',

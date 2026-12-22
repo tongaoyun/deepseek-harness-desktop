@@ -5,6 +5,7 @@ import * as treeFs from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, COMPANY_CONTENT_MAX_PATH_LENGTH } from './content-paths.ts'
+import { ProductInternalError } from './errors.ts'
 
 /** Resource read failures whose codes are localized by the receiving content module. */
 export class ContentFileReadError extends HarnessError {
@@ -84,7 +85,7 @@ export async function contentDirectory(path: string, create = false): Promise<vo
     catch (error) { if (!hasFileCode(error, 'EEXIST')) throw error }
   }
   const info = await treeFs.lstat(path)
-  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('内容缓存路径不安全')
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new ProductInternalError('内容缓存路径不安全', 'PRODUCT_INVALID_CONTENT')
 }
 
 /** Check for a version directory entry.
@@ -138,7 +139,7 @@ verify: () => Promise<unknown>, signal?: AbortSignal): Promise<void> {
     }
   } catch (error) {
     try { await treeFs.rm(staging, { recursive: true, force: true }) }
-    catch (cleanup) { throw new AggregateError([error, cleanup], '内容写入失败，且暂存目录未清理', { cause: error }) }
+    catch (cleanup) { throw /* plain-error: AggregateError keeps every failure of one cleanup. */ new AggregateError([error, cleanup], '内容写入失败，且暂存目录未清理', { cause: error }) }
     throw error
   }
   await treeFs.rm(staging, { recursive: true, force: true })
@@ -163,25 +164,25 @@ export async function readContentTree(root: string, tree?: ContentTree, signal?:
   const maxEntries = COMPANY_CONTENT_MAX_FILES * Math.ceil(COMPANY_CONTENT_MAX_PATH_LENGTH / 2) + 3
   const visit = async (relative: string): Promise<void> => {
     signal?.throwIfAborted()
-    if (relative.length > COMPANY_CONTENT_MAX_PATH_LENGTH) throw new Error('内容缓存路径过长')
+    if (relative.length > COMPANY_CONTENT_MAX_PATH_LENGTH) throw new ProductInternalError('内容缓存路径过长', 'PRODUCT_LIMIT_REACHED')
     const path = join(root, relative)
     const info = await treeFs.lstat(path)
-    if (info.isSymbolicLink()) throw new Error('内容缓存路径不安全')
+    if (info.isSymbolicLink()) throw new ProductInternalError('内容缓存路径不安全', 'PRODUCT_INVALID_CONTENT')
     if (info.isDirectory() && relative !== tree?.metadata) {
       if (tree) directories.add(relative)
       for (const child of await treeFs.readdir(path)) {
-        if (paths.length >= maxEntries) throw new Error('内容缓存条目过多')
+        if (paths.length >= maxEntries) throw new ProductInternalError('内容缓存条目过多', 'PRODUCT_LIMIT_REACHED')
         paths.push(relative ? `${relative}/${child}` : child)
       }
       return
     }
-    if (!info.isFile() || !relative) throw new Error('内容缓存文件损坏')
+    if (!info.isFile() || !relative) throw new ProductInternalError('内容缓存文件损坏', 'PRODUCT_INVALID_CONTENT')
     if (relative === tree?.metadata) {
       metadata = JSON.parse((await readContentFile(path, 512 * 1024, signal)).toString('utf8'))
       return
     }
     bytes += info.size
-    if (++count > COMPANY_CONTENT_MAX_FILES || bytes > COMPANY_CONTENT_MAX_BYTES) throw new Error('内容缓存文件超限')
+    if (++count > COMPANY_CONTENT_MAX_FILES || bytes > COMPANY_CONTENT_MAX_BYTES) throw new ProductInternalError('内容缓存文件超限', 'PRODUCT_LIMIT_REACHED')
     const data = await readContentFile(path, info.size, signal, info)
     files[relative] = data.toString('base64')
   }
@@ -199,7 +200,7 @@ export async function readContentTree(root: string, tree?: ContentTree, signal?:
     for (let index = 1; index < parts.length; index++) expected.add(parts.slice(0, index).join('/'))
   }
   if (directories.size !== expected.size || [...directories].some(path => !expected.has(path))) {
-    throw new Error('内容缓存已损坏，包含未知或缺失目录')
+    throw new ProductInternalError('内容缓存已损坏，包含未知或缺失目录', 'PRODUCT_INVALID_CONTENT')
   }
   return { files, metadata }
 }

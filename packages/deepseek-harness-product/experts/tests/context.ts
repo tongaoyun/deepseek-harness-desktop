@@ -5,8 +5,15 @@ import { onTestFinished } from 'vitest'
 export function createTestContext(services: object): Context {
   const owner = new Context()
   onTestFinished(() => owner.fiber.dispose())
-  return owner.extend({ get: (name: string) => name === 'agentPresets' ? {
-    composedPreset: () => undefined,
-    register: async () => async () => {},
-  } : undefined, ...services })
+  return owner.extend({ get: () => undefined, ...services })
+}
+
+/**
+ * Present the members a test exercises as the complete collaborator type.
+ * @param members Members reached by the behavior under test.
+ * @returns The same object, typed as the collaborator.
+ */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Callers name the collaborator they substitute.
+export function partial<T extends object>(members: object): T {
+  return members as T
 }

@@ -11,14 +11,17 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { en, NS, zh } from '../locales.ts'
 import {
-  CAPABILITY_PANELS, EXTENSION_PANELS, CapabilitiesHeading, createCapabilityChildIcon,
+  CAPABILITY_PANELS, EXTENSION_PANELS, panelIcon,
 } from './DeepSeekHarnessCapabilitiesNavigation.tsx'
 import * as Experts from '@deepseek-harness/product-experts/client'
 import { DeepSeekHarnessSettingsMenu } from './DeepSeekHarnessSettingsMenu.tsx'
 import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
 import { LibraryArchive } from './LibraryArchive.tsx'
+import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
+import { LibraryDocument } from './LibraryDocument.tsx'
+import { officialDocuments } from './official-documents.ts'
 import { createEmployeeSignInActions } from './employee-sign-in.ts'
 import { EmployeeContent } from './EmployeeContent.tsx'
 import { createElement, type PropsWithChildren } from 'react'
@@ -45,6 +48,12 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.launcher', locale: NS,
     inject: () => employeeSignIn,
   }, DeepSeekHarnessSettingsMenu))
+  ctx.inject(['documentPreviews'], (scope) => {
+    const documents = officialDocuments(scope)
+    scope.effect(() => scope.slots.registerFactory({
+      name: 'product.library.document', scope: 'root', locale: 'sidebarDocumentPreview', inject: () => ({ documents }),
+    }, LibraryDocument), 'product-library: document preview')
+  })
   const actions = createHarnessActions(ctx)
   const libraryOpeners = new Map<SessionId, () => void>()
   ctx.effect(() => () => { libraryOpeners.clear() }, 'product-library: input openers')
@@ -53,8 +62,8 @@ export function apply(ctx: ClientContext): void {
     available: session => libraryOpeners.has(session.sessionId) && ctx.sessions.subagentAddress(session.sessionId) === undefined,
     ui: { kind: 'action', run: (session) => { libraryOpeners.get(session.sessionId)?.() } },
   }), 'product-library: Add menu')
-  ctx.slots.inject('conversation.input.references', () => ctx.slots.register({
-    name: 'conversation.input.references', id: 'product-library', order: 10, locale: NS,
+  ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
+    name: 'conversation.input.overlay', id: 'product-library', order: 10, locale: NS,
     inject: sessionId => ({
       attachLibraryFiles: (id, entries, signal) => actions.attachLibraryFiles(id, entries, signal),
       openEmployeeSignIn: employeeSignIn.openEmployeeSignIn,
@@ -71,20 +80,19 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
     name: 'deliverables.file.actions', id: 'product-library-archive', order: 10, locale: NS,
   }, LibraryArchive))
-  ctx.slots.inject('sidebar.panelheading', () => ctx.slots.register({
-    name: 'sidebar.panelheading', id: 'deepseek-harness-capabilities', order: -40, locale: NS,
-  }, CapabilitiesHeading))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'product-content-submission', locale: NS,
+  }, CompanyContentSubmission))
 
   for (const [index, panel] of EXTENSION_PANELS.entries()) {
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist', id: panel.id, order: -39 + index, locale: NS,
       label: () => t(panel.labelKey),
-    }, createCapabilityChildIcon(panel.icon)))
+    }, panelIcon(panel.icon)))
   }
 
   for (const [index, panel] of CAPABILITY_PANELS.entries()) {
     const Component = PANEL_COMPONENTS[panel.labelKey]
-    const ChildIcon = createCapabilityChildIcon(panel.icon)
     ctx.slots.inject('main', () => ctx.slots.register({
       name: 'main', key: panel.id, locale: NS, inject: () => ({
         startLibraryCreation: () => { ctx.uiWorkspace.startSession(undefined, { prompt: t('libraryPrompt'), whenDraftExists: 'append' }) },
@@ -94,6 +102,6 @@ export function apply(ctx: ClientContext): void {
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist', id: panel.id, order: -37 + index, locale: NS,
       label: () => t(panel.labelKey),
-    }, ChildIcon))
+    }, panelIcon(panel.icon)))
   }
 }

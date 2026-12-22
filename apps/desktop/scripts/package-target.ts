@@ -1,6 +1,4 @@
 /** Build one release target with matching Electron and dsh architecture. */
-import { readDesktopAssembly } from './desktop-assembly.mjs'
-import { desktopPackagePlan } from './desktop-package-plan.ts'
 
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -269,20 +267,18 @@ export function parseDesktopPackageInvocation(
  * @param target - Supported release target.
  * @param directory - Whether to stop at an unpacked application directory.
  * @param artifact - Optional single artifact built from an existing signed application.
- * @param builderConfig - Application-owned builder configuration, defaulting to the official configuration.
  * @returns Arguments that keep publishing under the separate validated upload command.
  */
 export function desktopElectronBuilderArguments(
   target: DesktopPackageTarget,
   directory: boolean,
   artifact?: DesktopPrepackagedArtifact,
-  builderConfig = 'electron-builder.config.mjs',
 ): readonly string[] {
   return [
     'exec',
     'electron-builder',
     '--config',
-    builderConfig,
+    'electron-builder.config.mjs',
     target.builderPlatform,
     ...(artifact === undefined ? [] : [artifact.format]),
     target.builderArch,
@@ -488,7 +484,8 @@ export async function packageTarget(
         { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
     })
   }
-  const assembly = readDesktopAssembly(buildEnv, target.platform)
+  await execute(invocation.unsigned ? ['run', 'build', '--profile', 'local'] : ['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
+  if (target.platform === 'darwin' || target.platform === 'win32') await execute(['run', 'build:native', '--arch', target.arch], buildEnv)
   let preparationFailure: { error: unknown } | undefined
   const executePreparation = async (args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> => {
     if (preparationFailure !== undefined) throw preparationFailure.error
@@ -518,18 +515,20 @@ export async function packageTarget(
     })
   }
   const pack = async (): Promise<void> => {
-    const plan = desktopPackagePlan(REPOSITORY_ROOT, target, assembly)
     await executePreparation([
-      'exec', process.execPath, '--import', 'tsx/esm',
       ...(invocation.unsigned
-        ? ['apps/desktop/scripts/pack-local-packages.ts']
-        : ['scripts/release/pack.ts', '--family', 'dsh']),
-      '--out', buildPaths.packedDsh, ...plan.dsh.flatMap(name => ['--filter', name]), ...packArguments,
+        ? ['exec', 'tsx', 'apps/desktop/scripts/pack-local-packages.ts']
+        : ['run', 'release:pack', '--family', 'dsh']),
+      '--out', buildPaths.packedDsh, ...packArguments,
     ], buildEnv, REPOSITORY_ROOT)
-    for (const directory of plan.privateDirectories) {
-      await executePreparation(['--dir', directory, 'pack', '--pack-destination', buildPaths.packedDsh], buildEnv, REPOSITORY_ROOT)
-    }
-    await executePreparation(['exec', process.execPath, '--import', 'tsx/esm', 'scripts/release/pack.ts', '--family', 'vendor', '--out', buildPaths.packedVendor, ...plan.vendor.flatMap(name => ['--filter', name]), ...packArguments], buildEnv, REPOSITORY_ROOT)
+    await executePreparation([
+      '--dir',
+      'apps/desktop-host',
+      'pack',
+      '--pack-destination',
+      buildPaths.packedDsh,
+    ], buildEnv, REPOSITORY_ROOT)
+    await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
     rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
     mkdirSync(buildPaths.packedLandlock, { recursive: true })
     await executePreparation(['--dir', 'native/system', 'run', 'build:ts'], buildEnv, REPOSITORY_ROOT)
@@ -541,34 +540,27 @@ export async function packageTarget(
       buildPaths.packedLandlock,
     ], buildEnv, REPOSITORY_ROOT)
   }
-  const buildAndPack = async (): Promise<void> => {
-    await executePreparation(['run', 'build:artifacts', '--profile', invocation.unsigned ? 'local' : 'official',
-      '--stage-dsh-docs'], buildEnv, REPOSITORY_ROOT)
-    if (target.platform === 'darwin' || target.platform === 'win32') {
-      await executePreparation(['run', 'build:native', '--arch', target.arch], buildEnv)
-    }
-    for (const step of assembly.buildSteps) await executePreparation(step, buildEnv, REPOSITORY_ROOT)
-    await pack()
-  }
-  // Downloads and extraction use source files only; the CLI copies fresh compiler output after both lanes settle.
   const prepareRuntime = () => executePreparation(
-    ['run', 'prepare:runtime', '--defer-primary-runtime-smoke', '--payload-only'],
-    { ...downloadEnv, TSX_TSCONFIG_PATH: join(REPOSITORY_ROOT, 'tsconfig.json') })
-  const preparation = await Promise.allSettled([buildAndPack(), prepareRuntime()])
-  for (const result of preparation) if (result.status === 'rejected') throw result.reason
-  await execute(['run', 'prepare:runtime', '--cli-only'], downloadEnv)
+    ['run', 'prepare:runtime', ...(signPrimaryRuntime ? ['--defer-primary-runtime-smoke'] : [])], downloadEnv)
+  if (target.platform === 'win32') {
+    const results = await Promise.allSettled([pack(), prepareRuntime()])
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  } else {
+    await pack()
+    await prepareRuntime()
+  }
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime'], electronBuilderEnv)
   await execute(['run', 'prepare:packages'], targetEnv)
   await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
   if (invocation.prepareOnly) return
   const buildMacArtifact = (artifact: DesktopPrepackagedArtifact) => execute(
-    desktopElectronBuilderArguments(target, false, artifact, assembly.builderConfig), artifact.format === 'zip'
+    desktopElectronBuilderArguments(target, false, artifact), artifact.format === 'zip'
       ? { ...electronBuilderEnv, ELECTRON_BUILDER_COMPRESSION_LEVEL: String(mac?.zipCompressionLevel) }
       : electronBuilderEnv)
   if (target.platform === 'darwin' && !invocation.unsigned && !invocation.skipNotarization && !invocation.directory) {
     await execute([
-      ...desktopElectronBuilderArguments(target, true, undefined, assembly.builderConfig),
+      ...desktopElectronBuilderArguments(target, true),
       '--config.mac.notarize=false',
     ], electronBuilderEnv)
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts'], targetEnv)
@@ -580,20 +572,20 @@ export async function packageTarget(
       environment: electronBuilderEnv,
     }, buildMacArtifact), undefined, undefined, proxyEvent)
   } else if (target.platform === 'darwin' && !invocation.unsigned && !invocation.skipNotarization) {
-    await execute([...desktopElectronBuilderArguments(target, true, undefined, assembly.builderConfig), '--config.mac.notarize=false'], electronBuilderEnv)
+    await execute([...desktopElectronBuilderArguments(target, true), '--config.mac.notarize=false'], electronBuilderEnv)
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts'], targetEnv)
     const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
     await withMacOSNotarizationProxy(mac?.notarizationProxy,
       () => notarizeMacOS({ appPath, ...resolveMacOSNotarizationEnvironment(environment) }), undefined, undefined, proxyEvent)
   } else {
-    if (target.platform === 'darwin' && (invocation.unsigned || invocation.skipNotarization) && !invocation.directory) {
-      await execute(desktopElectronBuilderArguments(target, true, undefined, assembly.builderConfig), electronBuilderEnv)
+    if (target.platform === 'darwin' && invocation.skipNotarization && !invocation.directory) {
+      await execute(desktopElectronBuilderArguments(target, true), electronBuilderEnv)
       const appPath = join(artifactsRoot, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
       for (const format of ['dmg', 'zip'] as const) {
         await buildMacArtifact({ format, appPath, output: artifactsRoot })
       }
     } else {
-      await signedStage('artifacts', () => execute(desktopElectronBuilderArguments(target, invocation.directory, undefined, assembly.builderConfig), electronBuilderEnv))
+      await signedStage('artifacts', () => execute(desktopElectronBuilderArguments(target, invocation.directory), electronBuilderEnv))
     }
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts',
       ...(invocation.unsigned ? ['--unsigned'] : []), ...(invocation.skipNotarization ? ['--skip-notarization'] : [])], targetEnv)

@@ -13,7 +13,6 @@ import { resolve, sep } from 'node:path'
 import { JSON_SCHEMA, load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import { readCurrentSessionFormatVersion } from './gen-session-format-catalog.ts'
-import { markdownValidationSource } from './markdown.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const PACKAGE_README_GLOBS = [
@@ -164,11 +163,10 @@ function packageReadmeMetadataErrors(file: string, metadata: Record<string, unkn
 
 function packageReadmeStructureErrors(file: string, source: string): string[] {
   const chinese = file.endsWith('.zh.md')
-  const text = chinese ? source : markdownValidationSource(source)
   const required = chinese
     ? [[/^## 概述$/m, '概述'], [/^## 目录$/m, '目录'], [/^#{2,3} 开发备注$/m, '开发备注']] as const
     : [[/^## Summary$/m, 'Summary'], [/^## Table of Contents$/m, 'Table of Contents'], [/^#{2,3} Dev Note$/m, 'Dev Note']] as const
-  return required.flatMap(([pattern, label]) => pattern.test(text) ? [] : [`missing ${label}`])
+  return required.flatMap(([pattern, label]) => pattern.test(source) ? [] : [`missing ${label}`])
 }
 
 interface SessionFormatRelease {
@@ -415,16 +413,6 @@ describe('dsh-doc-writing skill consolidation', () => {
       const source = readFileSync(resolve(root, file), 'utf8')
       expect(packageReadmeStructureErrors(file, source), file).toEqual([])
     }
-  })
-
-  it('checks Chinese canonical READMEs without accepting missing sections or headings inside code', () => {
-    const file = 'packages/example/example/README.md'
-    const source = '## 概述\n\n说明。\n\n## 目录\n\n### 开发备注\n'
-    expect(packageReadmeStructureErrors(file, source)).toEqual([])
-    expect(packageReadmeStructureErrors(file, source.replace('## 目录', '## 使用'))).toEqual(['missing Table of Contents'])
-    expect(packageReadmeStructureErrors(file, '```md\n## 概述\n## 目录\n### 开发备注\n```')).toEqual([
-      'missing Summary', 'missing Table of Contents', 'missing Dev Note',
-    ])
   })
 
   it('rejects redundant fields and a kind that does not match the README position', () => {

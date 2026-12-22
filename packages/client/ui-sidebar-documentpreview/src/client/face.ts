@@ -24,7 +24,6 @@ import type { TextStore } from './store.ts'
 import type { DocumentLoadMode } from './document/registry.ts'
 import type { Resources } from '@deepseek-ai/dsh-client-resources/client'
 import { ResourceGroup } from './document/resource-group.ts'
-import { readPreview } from './document/read-preview.ts'
 
 /** The preview's injected business face, as the body receives it. */
 export interface TextInjected {
@@ -175,16 +174,8 @@ export function textFace(
       reads.controller = controller
       const lifetime = AbortSignal.any([signal, controller.signal])
       actions.loading(tabId, 'bytes-complete', observedVersion)
-      readPreview(signal => readAll(file, signal), lifetime, (settled) => {
-        if (!settled.ok) {
-          const error = settled.error
-          actions.failed(tabId, Object.assign(
-            new Error(error instanceof Error ? error.message : String(error), { cause: error }),
-            { name: 'RemoteError', isDSHRemoteError: true as const, code: 'gateway/internal' as const, details: {} },
-          ))
-          return
-        }
-        const result = settled.value
+      void readAll(file, lifetime).then((result) => {
+        if (lifetime.aborted) return
         if (!result.ok) {
           actions.failed(tabId, result.error)
           return
@@ -192,6 +183,12 @@ export function textFace(
         const file = result.value
         reads.version = file.version
         actions.complete(tabId, file)
+      }, (error: unknown) => {
+        if (lifetime.aborted) return
+        actions.failed(tabId, Object.assign(
+          new Error(error instanceof Error ? error.message : String(error), { cause: error }),
+          { name: 'RemoteError', isDSHRemoteError: true as const, code: 'gateway/internal' as const, details: {} },
+        ))
       })
     }
     const restart = (

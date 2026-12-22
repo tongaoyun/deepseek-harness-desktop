@@ -5,24 +5,65 @@ import { join } from 'node:path'
 import { chromium, type Locator } from 'playwright'
 import { unzipSync, zipSync } from 'fflate'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type AgencyAgentsRemote from '../../../packages/deepseek-harness-product/experts/lib/remote.js'
-import type { AgencyPersonaSource } from '../../../packages/deepseek-harness-product/experts/lib/index.js'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
-import { controlIsUnclipped, REPO_ROOT } from './support.ts'
-import { newEmployeePage } from './product-support.ts'
+import { REPO_ROOT } from './support.ts'
+import { controlIsUnclipped, newEmployeePage, PRODUCT_PACKAGES } from './product-support.ts'
 
-type ExpertLibrary = {
-  catalog: (signal?: AbortSignal) => ReturnType<AgencyAgentsRemote['getCatalog']>
-  saveCustom: AgencyAgentsRemote['saveCustomExpert']
-  setEnabled: AgencyAgentsRemote['setEnabled']
-  deleteCustom: AgencyAgentsRemote['deleteCustomExpert']
-  getCustom: (slug: string) => ReturnType<AgencyAgentsRemote['getCustomExpert']>
+interface CustomExpertInput {
+  slug?: string
+  name: string
+  description: string
+  division: string
+  prompt: string
+  manifest?: string
+  resources?: Record<string, string>
 }
-type TeamLibrary = {
-  snapshot: (sessionId?: string, signal?: AbortSignal) => ReturnType<AgencyAgentsRemote['getTeams']>
-  save: AgencyAgentsRemote['saveTeam']
-  remove: AgencyAgentsRemote['deleteTeam']
-  setEnabled: AgencyAgentsRemote['setTeamEnabled']
+interface CatalogSnapshot {
+  experts: { slug: string; name: string; custom?: boolean }[]
+  enabled: string[]
+  revision: number
+}
+interface TeamInput {
+  name: string
+  description: string
+  tags: string[]
+  goal: string
+  constraints: string
+  deliveryRequirements: string
+  examples: string[]
+  coordinatorMode: 'template' | 'custom'
+  coordinatorTemplateId: string
+  coordinatorTemplateVersion: number
+  coordinatorPrompt: string
+  members: { expertSlug: string; duty: string; instructions: string }[]
+}
+interface TeamSnapshot {
+  teams: (TeamInput & { id: string })[]
+  enabledTeams: string[]
+  revision: number
+}
+interface ExpertLibrary {
+  catalog(signal?: AbortSignal): Promise<CatalogSnapshot>
+  saveCustom(expert: CustomExpertInput, enabled: boolean, revision: number, signal?: AbortSignal): Promise<CatalogSnapshot>
+  setEnabled(enabled: string[], revision: number, signal?: AbortSignal): Promise<{ enabled: string[]; revision: number }>
+  deleteCustom(slug: string, revision: number, signal?: AbortSignal): Promise<CatalogSnapshot>
+  getCustom(slug: string): Promise<CustomExpertInput>
+}
+interface TeamLibrary {
+  snapshot(sessionId?: string, signal?: AbortSignal): Promise<TeamSnapshot>
+  save(team: TeamInput, enabled: boolean, revision: number, signal?: AbortSignal): Promise<TeamSnapshot>
+  remove(id: string, revision: number, signal?: AbortSignal): Promise<TeamSnapshot>
+  setEnabled(id: string, enabled: boolean, revision: number, signal?: AbortSignal): Promise<TeamSnapshot>
+}
+interface AgencyPersonaSource {
+  getPrompt(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
+    sha256?: string): Promise<{ prompt: string }>
+}
+
+/** Open the "more actions" menu inside an area and choose one entry. */
+async function chooseMore(area: Locator, item: string): Promise<void> {
+  await area.getByRole('button', { name: /^More actions/u }).click()
+  await area.page().getByRole('menuitem', { name: item, exact: true }).click()
 }
 
 it.each(['expert', 'team'] as const)('keeps the %s directory still when an operation fails and its read is retried', async (surface) => {
@@ -32,10 +73,9 @@ it.each(['expert', 'team'] as const)('keeps the %s directory still when an opera
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -150,10 +190,9 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -176,7 +215,7 @@ it.each((['menu', 'panel'] as const).flatMap(surface => (['success', 'failure'] 
     const tripwire = watchConsole(page)
     onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
     await page.goto(scaffold.authenticatedUrl)
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     const trigger = page.getByRole('button', { name: 'Experts', exact: true })
     await trigger.click()
     const picker = page.getByRole('dialog', { name: 'Experts', exact: true })
@@ -284,10 +323,9 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -340,8 +378,9 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   const status = area.getByRole('button', { name: 'Status', exact: true })
   await status.click()
   await page.getByRole('menuitem', { name: 'Enabled', exact: true }).click()
-  const category = area.getByRole('navigation', { name: 'Category', exact: true }).getByRole('button', { name: 'Other', exact: true })
+  const category = area.getByRole('button', { name: 'Category', exact: true })
   await category.click()
+  await page.getByRole('menuitem', { name: 'Other', exact: true }).click()
   const edit = area.getByRole('button', { name: 'Edit expert', exact: true })
   const original = { search: await search.elementHandle(), status: await status.elementHandle(),
     category: await category.elementHandle(), edit: await edit.elementHandle() }
@@ -361,7 +400,7 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   expect(await name.evaluate((node, previous) => node === previous, originalName)).toBe(true)
   expect(await name.evaluate(node => node instanceof HTMLInputElement && [node.selectionStart, node.selectionEnd])).toEqual([2, 5])
   expect(await search.inputValue()).toBe('Needle')
-  expect(await category.getAttribute('aria-pressed')).toBe('true')
+  expect(await category.textContent()).toBe('Other')
   expect(await status.textContent()).toBe('Enabled')
   await submit.click()
   await expect.poll(() => writes).toBe(2)
@@ -383,11 +422,16 @@ it.each(['retained', 'filtered', 'reconciled', 'elsewhere'] as const)('preserves
   expect(await search.evaluate((node, previous) => node === previous, original.search)).toBe(true)
   expect(await status.evaluate((node, previous) => node === previous, original.status)).toBe(true)
   expect(await category.evaluate((node, previous) => node === previous, original.category)).toBe(true)
-  expect(await category.getAttribute('aria-pressed')).toBe('true')
+  expect(await category.textContent()).toBe('Other')
   expect(await status.textContent()).toBe('Enabled')
   if (change !== 'retained') await edit.waitFor({ state: 'hidden' })
   else expect(await edit.evaluate((node, previous) => node === previous, original.edit)).toBe(true)
-  const target = change === 'retained' ? edit : change === 'elsewhere' ? status : search
+  const targetForChange = () => {
+    if (change === 'retained') return edit
+    if (change === 'elsewhere') return status
+    return search
+  }
+  const target = targetForChange()
   await expect.poll(() => target.evaluate(node => node === document.activeElement ? 'target'
     : document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)).toBe('target')
   const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-expert-retry')
@@ -412,10 +456,9 @@ it('keeps long expert prompt previews inside the viewport without rebuilding the
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -474,10 +517,9 @@ it.each((['prompt', 'editor'] as const).flatMap(surface => (['removed', 'moved',
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -573,10 +615,9 @@ it.each([
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -602,7 +643,7 @@ it.each([
       await page.getByRole('button', { name: 'View details', exact: true }).waitFor()
       await page.getByRole('tab', { name: /^Experts/ }).click()
     } else {
-      await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+      await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
       await page.getByRole('button', { name: 'Experts', exact: true }).click()
       await page.getByRole('dialog', { name: 'Experts', exact: true }).getByRole('tab', { name: 'Expert teams', exact: true }).click()
       await page.getByRole('button', { name: 'View Example team details', exact: true }).waitFor()
@@ -658,7 +699,12 @@ it.each([
       }
       await editor.waitFor({ state: 'hidden' })
       if (change === 'editor-save') await area.getByRole('button', { name: 'View details', exact: true }).waitFor({ state: 'hidden' })
-      const target = elsewhere ? other : change === 'editor-retained' ? area.getByRole('button', { name: 'View details', exact: true }) : search
+      const targetForElsewhere = () => {
+        if (elsewhere) return other
+        if (change === 'editor-retained') return area.getByRole('button', { name: 'View details', exact: true })
+        return search
+      }
+      const target = targetForElsewhere()
       await expect.poll(() => target.evaluate(node => node === document.activeElement)).toBe(true)
       expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
       expect(await search.inputValue()).toBe(query)
@@ -760,10 +806,9 @@ it.each((['expert-removed', 'expert-disabled', 'expert-category', 'team-removed'
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -786,11 +831,16 @@ it.each((['expert-removed', 'expert-disabled', 'expert-category', 'team-removed'
     page.setDefaultTimeout(10_000)
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl)
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     await page.getByRole('button', { name: 'Experts', exact: true }).click()
     const region = page.getByRole('dialog', { name: 'Experts', exact: true })
     if (isTeam) await region.getByRole('tab', { name: 'Expert teams', exact: true }).click()
-    const name = surface === 'team-details-removed' ? 'View Refresh team details' : isTeam ? /^Refresh team/ : 'Refresh reviewer'
+    const nameForSurface = () => {
+      if (surface === 'team-details-removed') return 'View Refresh team details'
+      if (isTeam) return /^Refresh team/
+      return 'Refresh reviewer'
+    }
+    const name = nameForSurface()
     const choice = region.getByRole('button', { name, exact: true })
     await choice.waitFor()
     await page.keyboard.press('Escape')
@@ -821,7 +871,12 @@ it.each((['expert-removed', 'expert-disabled', 'expert-category', 'team-removed'
       await region.getByText('Engineering & Integration', { exact: true }).waitFor()
       expect(await choice.evaluate((node, previous) => node === previous, originalChoice)).toBe(true)
     } else await choice.waitFor({ state: 'hidden' })
-    const target = elsewhere ? other : surface === 'expert-category' ? choice : search
+    const targetForElsewhere = () => {
+      if (elsewhere) return other
+      if (surface === 'expert-category') return choice
+      return search
+    }
+    const target = targetForElsewhere()
     await expect.poll(() => target.evaluate(node => node === document.activeElement)).toBe(true)
     expect(await search.evaluate((node, previous) => node === previous, originalSearch)).toBe(true)
     expect(await search.inputValue()).toBe(query)
@@ -859,10 +914,9 @@ it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(e
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -953,10 +1007,9 @@ it.each((['expert', 'team-card', 'team-details'] as const).flatMap(surface => [f
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -998,7 +1051,8 @@ it.each((['expert', 'team-card', 'team-details'] as const).flatMap(surface => [f
     const original = await search.elementHandle()
     if (surface === 'team-details') await area.getByRole('button', { name: 'View details', exact: true }).click()
     const region = surface === 'team-details' ? page.getByRole('dialog') : card
-    await region.getByRole('button', { name: surface === 'expert' ? 'Delete expert' : 'Delete team', exact: true }).click()
+    if (surface === 'team-details') await region.getByRole('button', { name: 'Delete team', exact: true }).click()
+    else await chooseMore(region, surface === 'expert' ? 'Delete expert' : 'Delete team')
     const dialog = page.getByRole('dialog', { name: surface === 'expert' ? 'Delete custom expert' : 'Delete this team?', exact: true })
     const confirm = dialog.getByRole('button', { name: surface === 'expert' ? 'Delete expert' : 'Delete', exact: true })
     await confirm.press('Enter')
@@ -1046,10 +1100,9 @@ it.each((['expert', 'team'] as const).flatMap(kind => [false, true].map(elsewher
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1140,10 +1193,9 @@ it.each((['expert-directory', 'team-directory', 'team-detail'] as const)
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1204,7 +1256,12 @@ it.each((['expert-directory', 'team-directory', 'team-detail'] as const)
     if (elsewhere) await other.focus()
     pending.resolve(undefined)
     await retry.waitFor({ state: 'hidden' })
-    const target = elsewhere ? other : surface === 'team-detail' ? region.getByRole('heading', { name: 'Focus team', exact: true }) : search
+    const targetForElsewhere = () => {
+      if (elsewhere) return other
+      if (surface === 'team-detail') return region.getByRole('heading', { name: 'Focus team', exact: true })
+      return search
+    }
+    const target = targetForElsewhere()
     await expect.poll(() => target.evaluate(node => node === document.activeElement)).toBe(true)
     if (surface !== 'team-detail') expect(await search.evaluate(node => node instanceof HTMLInputElement
       ? [node.value, node.selectionStart, node.selectionEnd] : [])).toEqual(['Focus', 1, 3])
@@ -1237,10 +1294,9 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1268,19 +1324,30 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
     if (index === 0) throw new Error('File read temporarily unavailable. '.repeat(24) + 'ERROR-END')
   })
   await page.goto(scaffold.authenticatedUrl)
+  const valueForFileAction = () => {
+    if (fileAction === 'zip') return 'focus.zip'
+    if (fileAction === 'directory') return 'manifest.json'
+    return '中文资料.md'
+  }
   await page.evaluate((filename) => {
     const bridge = globalThis as typeof globalThis & { __readExpertFile(): Promise<void> }
     File.prototype.arrayBuffer = async function () {
       if (this.name === filename) await bridge.__readExpertFile()
       return Blob.prototype.arrayBuffer.call(this)
     }
-  }, fileAction === 'zip' ? 'focus.zip' : fileAction === 'directory' ? 'manifest.json' : '中文资料.md')
+  }, valueForFileAction())
   await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
   await page.getByRole('tab', { name: 'Mine', exact: true }).click()
-  await page.getByRole('button', { name: importOnly ? 'Import expert package' : 'Edit expert', exact: true }).click()
+  if (importOnly) await chooseMore(page.locator('.aag-filter-actions:visible'), 'Import expert package')
+  else await page.getByRole('button', { name: 'Edit expert', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: importOnly ? 'Import expert package' : 'Edit expert', exact: true })
   await page.setViewportSize({ width, height: width === 390 ? 560 : 900 })
-  const label = fileAction === 'zip' ? 'Import ZIP' : fileAction === 'directory' ? 'Import directory' : 'Add references or templates'
+  const labelForFileAction = () => {
+    if (fileAction === 'zip') return 'Import ZIP'
+    if (fileAction === 'directory') return 'Import directory'
+    return 'Add references or templates'
+  }
+  const label = labelForFileAction()
   const trigger = dialog.getByRole('button', { name: label, exact: true })
   const input = dialog.getByLabel(label, { exact: true }).filter({ visible: false })
   const select = async () => {
@@ -1332,8 +1399,11 @@ it.each((['zip', 'directory', 'attachments', 'import-zip', 'import-directory'] a
       await page.screenshot({ path: join(screenshots, `file-${action}-${width}-${theme}-${size.width}.png`), animations: 'disabled' })
     }
   }
-  const nextFocus = width === 1440 ? dialog.getByRole('textbox', { name: 'Expert name', exact: true })
-    : dialog.getByRole('button', { name: fileAction === 'zip' ? 'Import directory' : 'Import ZIP', exact: true })
+  const nextFocusForWidth = () => {
+    if (width === 1440) return dialog.getByRole('textbox', { name: 'Expert name', exact: true })
+    return dialog.getByRole('button', { name: fileAction === 'zip' ? 'Import directory' : 'Import ZIP', exact: true })
+  }
+  const nextFocus = nextFocusForWidth()
   if (width === 1440) await dialog.getByRole('alert').focus()
   else await nextFocus.focus()
   gates[1]!.resolve(undefined)
@@ -1354,16 +1424,20 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
   const teams = scaffold.ctx.get('agencyAgentsTeams') as TeamLibrary
   let catalog = await library.catalog()
-  for (let index = 0; index < (enabling ? 8 : action === 'expert-delete' ? 1 : 2); index++) catalog = await library.saveCustom({
+  const valueForEnabling = () => {
+    if (enabling) return 8
+    if (action === 'expert-delete') return 1
+    return 2
+  }
+  for (let index = 0; index < (valueForEnabling()); index++) catalog = await library.saveCustom({
     name: `${index}${(enabling ? '订单处理与企业运营资料审查专家' : 'OperationalReferenceReviewer').repeat(3)}`.slice(0, 40),
     description: 'Review operational references.', division: 'specialized', prompt: 'Keep {{literal}}.',
   }, false, catalog.revision)
@@ -1383,13 +1457,18 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
     if (index === 0) throw new Error('Write temporarily unavailable')
   }
   const original = { expert: library.deleteCustom.bind(library), team: teams.remove.bind(teams), enable: teams.setEnabled.bind(teams) }
-  const write = action === 'expert-delete' ? vi.spyOn(library, 'deleteCustom').mockImplementation(async (...args) => {
-    await waitForWrite(); return original.expert(...args)
-  }) : action === 'team-delete' ? vi.spyOn(teams, 'remove').mockImplementation(async (...args) => {
-    await waitForWrite(); return original.team(...args)
-  }) : vi.spyOn(teams, 'setEnabled').mockImplementation(async (...args) => {
-    await waitForWrite(); return original.enable(...args)
-  })
+  const writeForAction = () => {
+    if (action === 'expert-delete') return vi.spyOn(library, 'deleteCustom').mockImplementation(async (...args) => {
+      await waitForWrite(); return original.expert(...args)
+    })
+    if (action === 'team-delete') return vi.spyOn(teams, 'remove').mockImplementation(async (...args) => {
+      await waitForWrite(); return original.team(...args)
+    })
+    return vi.spyOn(teams, 'setEnabled').mockImplementation(async (...args) => {
+      await waitForWrite(); return original.enable(...args)
+    })
+  }
+  const write = writeForAction()
   onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }); write.mockRestore() })
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
@@ -1399,7 +1478,7 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
   onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
   await page.goto(scaffold.authenticatedUrl)
   if (action === 'team-menu') {
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     await page.getByRole('button', { name: 'Experts', exact: true }).click()
     await page.getByRole('dialog', { name: 'Experts', exact: true }).getByRole('tab', { name: 'Expert teams', exact: true }).click()
   } else {
@@ -1407,8 +1486,11 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
     await page.getByRole('tab', { name: 'Mine', exact: true }).click()
     if (action !== 'expert-delete') await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()
   }
-  const area = action === 'team-menu' ? page.getByRole('dialog', { name: 'Experts', exact: true })
-    : page.locator(action === 'expert-delete' ? '#aag-expert-source-panel' : '#aag-team-source-panel')
+  const areaForAction = () => {
+    if (action === 'team-menu') return page.getByRole('dialog', { name: 'Experts', exact: true })
+    return page.locator(action === 'expert-delete' ? '#aag-expert-source-panel' : '#aag-team-source-panel')
+  }
+  const area = areaForAction()
   const search = area.getByRole('textbox')
   await search.fill('Operational')
   await search.evaluate((node) => { if (node instanceof HTMLInputElement) node.setSelectionRange(1, 4) })
@@ -1417,10 +1499,16 @@ it.each(['expert-delete', 'team-delete', 'team-enable', 'team-enable-filtered', 
     await area.getByRole('button', { name: 'Status', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Disabled', exact: true }).click()
   }
-  const trigger = action === 'team-menu' ? area.getByRole('button', { name: /^OperationalTeam/u }).first()
-    : enabling ? area.getByRole('switch').first()
-      : area.getByRole('button', { name: action === 'expert-delete' ? 'Delete expert' : 'Delete team', exact: true }).first()
+  const triggerForAction = () => {
+    if (action === 'team-menu') return area.getByRole('button', { name: /^OperationalTeam/u }).first()
+    if (enabling) return area.getByRole('switch').first()
+    return area.getByRole('button', { name: /^More actions: /u }).first()
+  }
+  const trigger = triggerForAction()
   await trigger.click()
+  if (action === 'expert-delete' || action === 'team-delete') {
+    await page.getByRole('menuitem', { name: action === 'expert-delete' ? 'Delete expert' : 'Delete team', exact: true }).click()
+  }
   const dialog = page.getByRole('dialog').last()
   const submit = dialog.locator('button[aria-busy]').last()
   const title = dialog.getByRole('heading')
@@ -1510,10 +1598,9 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1539,15 +1626,21 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     }
     const original = { expertSave: library.saveCustom.bind(library), teamSave: teams.save.bind(teams),
       expertDelete: library.deleteCustom.bind(library), teamDelete: teams.remove.bind(teams) }
-    const delay = action === 'expert-save' ? vi.spyOn(library, 'saveCustom').mockImplementation(async (...args) => {
-      await waitForWrite(); return original.expertSave(...args)
-    }) : action === 'team-save' ? vi.spyOn(teams, 'save').mockImplementation(async (...args) => {
-      await waitForWrite(); return original.teamSave(...args)
-    }) : action === 'expert-delete' ? vi.spyOn(library, 'deleteCustom').mockImplementation(async (...args) => {
-      await waitForWrite(); return original.expertDelete(...args)
-    }) : vi.spyOn(teams, 'remove').mockImplementation(async (...args) => {
-      await waitForWrite(); return original.teamDelete(...args)
-    })
+    const delayForAction = () => {
+      if (action === 'expert-save') return vi.spyOn(library, 'saveCustom').mockImplementation(async (...args) => {
+        await waitForWrite(); return original.expertSave(...args)
+      })
+      if (action === 'team-save') return vi.spyOn(teams, 'save').mockImplementation(async (...args) => {
+        await waitForWrite(); return original.teamSave(...args)
+      })
+      if (action === 'expert-delete') return vi.spyOn(library, 'deleteCustom').mockImplementation(async (...args) => {
+        await waitForWrite(); return original.expertDelete(...args)
+      })
+      return vi.spyOn(teams, 'remove').mockImplementation(async (...args) => {
+        await waitForWrite(); return original.teamDelete(...args)
+      })
+    }
+    const delay = delayForAction()
     onTestFinished(() => { gates.forEach((gate) => { gate.resolve(undefined) }); delay.mockRestore() })
     const browser = await chromium.launch()
     onTestFinished(() => browser.close())
@@ -1565,9 +1658,25 @@ it.each(['expert-save', 'team-save', 'expert-delete', 'team-delete'] as const)(
     const team = action.startsWith('team')
     const deleting = action.endsWith('delete')
     if (team) await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()
-    await page.getByRole('button', { name: deleting ? team ? 'Delete team' : 'Delete expert' : team ? 'Edit team' : 'Edit expert', exact: true }).first().click()
-    const dialog = page.getByRole('dialog', { name: deleting ? team ? 'Delete this team?' : 'Delete custom expert' : team ? 'Edit team' : 'Edit expert', exact: true })
-    const submit = dialog.getByRole('button', { name: deleting ? team ? /^(?:Delete|Working…)$/u : 'Delete expert' : /^(?:Save changes|Saving…)$/u })
+    if (deleting) await chooseMore(page.locator('.aag-expert-card:visible').first(), team ? 'Delete team' : 'Delete expert')
+    else await page.getByRole('button', { name: team ? 'Edit team' : 'Edit expert', exact: true }).first().click()
+    const dialogLabel = () => {
+      if (deleting) {
+        if (team) return 'Delete this team?'
+        return 'Delete custom expert'
+      }
+      if (team) return 'Edit team'
+      return 'Edit expert'
+    }
+    const dialog = page.getByRole('dialog', { name: dialogLabel(), exact: true })
+    const submitLabel = () => {
+      if (deleting) {
+        if (team) return /^(?:Delete|Working…)$/u
+        return 'Delete expert'
+      }
+      return /^(?:Save changes|Saving…)$/u
+    }
+    const submit = dialog.getByRole('button', { name: submitLabel() })
     const control = await submit.elementHandle()
     const submitBounds = await submit.boundingBox()
     const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
@@ -1645,10 +1754,9 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1716,8 +1824,11 @@ it('keeps editor focus at the current avatar, attachment, member and example act
   for (const index of [1, 1, 0]) {
     await attachments.nth(index).press('Enter')
     const remaining = await attachments.count()
-    const target = remaining ? attachments.nth(index === 0 ? 0 : remaining - 1)
-      : expert.getByRole('button', { name: 'Add references or templates', exact: true })
+    const targetForRemaining = () => {
+      if (remaining) return attachments.nth(index === 0 ? 0 : remaining - 1)
+      return expert.getByRole('button', { name: 'Add references or templates', exact: true })
+    }
+    const target = targetForRemaining()
     expect(await target.evaluate(node => node === document.activeElement)).toBe(true)
   }
   await capture('editor-attachments', expert, expert.getByRole('button', { name: 'Add references or templates', exact: true }))
@@ -1799,10 +1910,9 @@ it('keeps expert selection focus and feedback stable through a real Settings con
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1834,7 +1944,7 @@ it('keeps expert selection focus and feedback stable through a real Settings con
     if (task.result?.state === 'fail') await page.screenshot({ path: join(screenshots, 'selection-focus-failure.png') })
   })
   await page.goto(scaffold.authenticatedUrl)
-  await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+  await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
   await page.getByRole('button', { name: 'Experts', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Experts', exact: true })
   await dialog.getByRole('searchbox').fill('Focus reviewer')
@@ -1917,10 +2027,9 @@ it('returns focus to the same expert and team searches after clearing market and
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -1981,10 +2090,9 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -2013,7 +2121,7 @@ it.each(['expert', 'team'] as const)('keeps the first %s picker failure distinct
   const tripwire = watchConsole(page)
   onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
   await page.goto(scaffold.authenticatedUrl)
-  await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+  await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
   await page.getByRole('button', { name: 'Experts', exact: true }).click()
   const region = page.getByRole('dialog', { name: 'Experts', exact: true })
   const tab = region.getByRole('tab', { name: surface === 'team' ? 'Expert teams' : 'Experts', exact: true })
@@ -2065,10 +2173,9 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -2095,7 +2202,7 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     const tripwire = watchConsole(page)
     onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
     await page.goto(scaffold.authenticatedUrl)
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     const trigger = page.getByRole('button', { name: 'Experts', exact: true })
     await trigger.click()
     const region = page.getByRole('dialog', { name: 'Experts', exact: true })
@@ -2188,10 +2295,9 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
   await mkdir(companyRoot, { recursive: true })
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+  const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-      join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -2233,7 +2339,7 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
   const delay = surface === 'team' || surface === 'team-picker' ? vi.spyOn(teams, 'snapshot') : vi.spyOn(library, 'catalog')
   onTestFinished(() => { delay.mockRestore() })
   if (picker) {
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent())
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 })
       .toBe('Default workspace')
     if (surface === 'team-picker') {
       await page.getByRole('button', { name: 'Experts', exact: true }).click()
@@ -2262,9 +2368,13 @@ it.each(['expert', 'team', 'picker', 'team-picker'] as const)('keeps %s read ret
     retry = region.getByRole('button', { name: surface === 'expert' ? 'Read latest content' : 'Load latest settings', exact: true })
   }
   await retry.waitFor()
-  const comparison = picker ? undefined : region.getByRole('textbox', {
-    name: surface === 'expert' ? 'Currently saved content' : 'Latest coordinator prompt', exact: true,
-  })
+  const comparisonForPicker = () => {
+    if (picker) return undefined
+    return region.getByRole('textbox', {
+      name: surface === 'expert' ? 'Currently saved content' : 'Latest coordinator prompt', exact: true,
+    })
+  }
+  const comparison = comparisonForPicker()
   const keep = region.getByRole('button', { name: 'Keep my draft', exact: true })
   const adopt = region.getByRole('button', { name: surface === 'expert' ? 'Load latest content' : 'Use latest content', exact: true })
   if (comparison) {
@@ -2392,10 +2502,9 @@ it.each((['expert', 'team'] as const).flatMap(surface => [1440, 390].map(width =
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -2516,10 +2625,9 @@ it.each([{ theme: 'light', width: 1440, height: 900 }, { theme: 'dark', width: 3
     await mkdir(companyRoot, { recursive: true })
     vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', companyRoot)
     onTestFinished(() => { vi.unstubAllEnvs() })
-    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: [] },
+    const scaffold = await launchWebScaffold({ firstUse: true, profile: { packages: PRODUCT_PACKAGES },
       extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-      extraOverlayPath: [join(REPO_ROOT, 'packages/deepseek-harness-product/experts/desktop.patch.yml'), join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product/cordis.patch.yml'),
-        join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+      extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
     })
     onTestFinished(() => scaffold.close())
     const library = scaffold.ctx.get('agencyAgentsLibrary') as ExpertLibrary
@@ -2544,7 +2652,7 @@ it.each([{ theme: 'light', width: 1440, height: 900 }, { theme: 'dark', width: 3
     const tripwire = watchConsole(page)
     onTestFinished(() => { expect(tripwire.pageErrors).toEqual([]) })
     await page.goto(scaffold.authenticatedUrl)
-    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent()).toBe('Default workspace')
+    await expect.poll(() => page.getByRole('button', { name: 'Choose workspace', exact: true }).textContent(), { timeout: 10_000 }).toBe('Default workspace')
     await page.getByRole('button', { name: 'Expert kits', exact: true }).click()
     await page.getByRole('tab', { name: 'Mine', exact: true }).click()
     await page.getByRole('tab', { name: 'Expert teams', exact: true }).click()

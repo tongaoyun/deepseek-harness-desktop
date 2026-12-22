@@ -12,6 +12,13 @@ import * as Experts from '@deepseek-harness/product-experts/client'
 import * as ProductUi from '../src/client/index.ts'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
+// Load the expert page from source, as the product bundle does.
+vi.mock('@deepseek-harness/product-experts/client', async () => ({
+  // Cordis probes these optional plugin members; a module mock rejects undeclared names.
+  name: undefined, Config: undefined, reusable: undefined, filter: undefined, default: undefined,
+  ...await vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'),
+}))
+
 it('mounts the library while the expert module awaits its own native services', async () => {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())

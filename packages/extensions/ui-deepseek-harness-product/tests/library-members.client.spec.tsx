@@ -25,7 +25,7 @@ function fixture(meta: Library = library) {
     if (method === 'library.memberOptions.departments') return [{ id:'sales',name:'销售部' }]
     return { ...library, version: 2 }
   })
-  vi.stubGlobal('dshDesktop', { extensions: { invoke: async (_namespace: string, method: string, payload: unknown) => ({ ok:true,result:await read(method,payload) }), cancel:vi.fn(),subscribe:()=>()=>{} } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke: async (method: string, payload: unknown) => ({ ok:true,result:await read(method,payload) }), cancel:vi.fn(),subscribe:()=>()=>{} })
   const changed=vi.fn(), close=vi.fn(), confirmed=vi.fn((meta: Library) => meta)
   render(<LibraryMembers library={meta} t={t} onChanged={changed} onClose={close} onConfirmed={confirmed} />)
   return { read,changed,close,confirmed }
@@ -221,9 +221,18 @@ it.each(['invite', 'remove', 'transfer'] as const)('locks a conflicted %s until 
   const candidate = screen.getByRole('button', { name: 'Bob' })
   await waitFor(() => { expect(candidate.getAttribute('aria-disabled')).toBe('false') })
   fireEvent.click(candidate)
-  const method = action === 'invite' ? 'library.members.save' : action === 'remove' ? 'library.members.remove' : 'library.owner.transfer'
-  const submit = screen.getByRole('button', { name: action === 'invite' ? zh.libraryInvite
-    : action === 'remove' ? `${zh.libraryMemberRemove}: Bob` : zh.libraryTransfer })
+  const methodForAction = () => {
+    if (action === 'invite') return 'library.members.save'
+    if (action === 'remove') return 'library.members.remove'
+    return 'library.owner.transfer'
+  }
+  const method = methodForAction()
+  const nameForAction = () => {
+    if (action === 'invite') return zh.libraryInvite
+    if (action === 'remove') return `${zh.libraryMemberRemove}: Bob`
+    return zh.libraryTransfer
+  }
+  const submit = screen.getByRole('button', { name: nameForAction() })
   f.read.mockImplementation(async (name) => {
     if (name === method) throw new ProductError('LIBRARY_CONFLICT', 'Changed elsewhere', true)
     if (name === 'library.get') return { ...library, version: 3 }
@@ -253,8 +262,11 @@ it.each(['invite', 'remove', 'transfer'] as const)('locks a conflicted %s until 
   expect(document.activeElement).toBe(screen.getByRole('searchbox'))
   expect(submit.getAttribute('aria-disabled')).toBe('false')
   expect(f.changed).not.toHaveBeenCalled()
-  f.read.mockImplementation(async name => name === method || name === 'library.get'
-    ? { ...library, version: 4 } : name === 'library.members.list' ? page([alice]) : page([{ id: 'bob', name: 'Bob' }]))
+  f.read.mockImplementation(async (name) => {
+    if (name === method || name === 'library.get') return { ...library, version: 4 }
+    if (name === 'library.members.list') return page([alice])
+    return page([{ id: 'bob', name: 'Bob' }])
+  })
   fireEvent.click(submit)
   await waitFor(() => { expect(f.changed).toHaveBeenCalledOnce() })
   expect(f.read.mock.calls.filter(([name]) => name === method).at(-1)?.[1]).toMatchObject({ version: 3 })
@@ -339,7 +351,12 @@ it.each(['invite', 'access', 'remove'] as const)('keeps $action progress local a
   const remove = screen.getByRole('button', { name: `${zh.libraryMemberRemove}: Bob` })
   const employee = screen.getByRole<HTMLButtonElement>('tab', { name: zh.libraryEmployee })
   const department = screen.getByRole('tab', { name: zh.libraryDepartment })
-  const trigger = action === 'invite' ? invite : action === 'access' ? access : remove
+  const triggerForAction = () => {
+    if (action === 'invite') return invite
+    if (action === 'access') return access
+    return remove
+  }
+  const trigger = triggerForAction()
   const original = f.read.getMockImplementation()!
   let gate = Promise.withResolvers<unknown>(), committed = false, writes = 0
   f.read.mockImplementation(async (method, payload) => {
@@ -441,8 +458,11 @@ it('retains the chosen person and native access menu through failed search and r
   fireEvent.click(candidate)
   const search = screen.getByRole<HTMLInputElement>('searchbox')
   const gate = Promise.withResolvers<unknown>()
-  f.read.mockImplementation(async method => method === 'library.get' ? library
-    : method === 'library.members.list' ? page([alice, bob]) : gate.promise)
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.get') return library
+    if (method === 'library.members.list') return page([alice, bob])
+    return gate.promise
+  })
   search.focus(); fireEvent.change(search, { target: { value: 'missing' } }); search.setSelectionRange(1, 4)
   expect(screen.getByRole('button', { name: 'Bob' })).toBe(candidate)
   expect(candidate.getAttribute('aria-pressed')).toBe('true')
@@ -452,8 +472,11 @@ it('retains the chosen person and native access menu through failed search and r
   expect(document.activeElement).toBe(search)
   expect(search.selectionEnd).toBe(4)
   const retry = Promise.withResolvers<unknown>()
-  f.read.mockImplementation(async method => method === 'library.get' ? library
-    : method === 'library.members.list' ? page([alice, bob]) : retry.promise)
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.get') return library
+    if (method === 'library.members.list') return page([alice, bob])
+    return retry.promise
+  })
   fireEvent.click(screen.getByRole('button', { name: zh.retry }))
   expect(screen.getByRole('alert')).toBe(error)
   await act(async () => { retry.resolve(page([])) })
@@ -464,8 +487,11 @@ it('retains the chosen person and native access menu through failed search and r
   fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryEditor }))
   expect(access.textContent).toBe(zh.libraryEditor)
   expect(screen.getByRole('dialog', { name: zh.libraryMembers })).toBeDefined()
-  f.read.mockImplementation(async method => method === 'library.get' || method === 'library.members.save' ? { ...library, version: 2 }
-    : method === 'library.memberOptions.employees' ? page([{ id: 'bob', name: 'Bob' }]) : page([alice, bob]))
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.get' || method === 'library.members.save') return { ...library, version: 2 }
+    if (method === 'library.memberOptions.employees') return page([{ id: 'bob', name: 'Bob' }])
+    return page([alice, bob])
+  })
   fireEvent.click(screen.getByRole('button', { name: zh.libraryInvite }))
   await waitFor(() => { expect(f.changed).toHaveBeenCalledOnce() })
   expect(f.read).toHaveBeenCalledWith('library.members.save', expect.objectContaining({ subjectId: 'bob', role: 'EDITOR' }))
@@ -475,9 +501,12 @@ it('ignores an old people search after switching to departments', async () => {
   const f = fixture()
   await screen.findByRole('button', { name: 'Bob' })
   const late = Promise.withResolvers<unknown>()
-  f.read.mockImplementation(async method => method === 'library.get' ? library
-    : method === 'library.members.list' ? page([alice, bob])
-      : method === 'library.memberOptions.departments' ? [{ id: 'sales', name: '销售部' }] : late.promise)
+  f.read.mockImplementation(async (method) => {
+    if (method === 'library.get') return library
+    if (method === 'library.members.list') return page([alice, bob])
+    if (method === 'library.memberOptions.departments') return [{ id: 'sales', name: '销售部' }]
+    return late.promise
+  })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'old request' } })
   await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.memberOptions.employees', expect.objectContaining({ query: 'old request' })) })
   fireEvent.click(screen.getByRole('tab', { name: zh.libraryDepartment }))

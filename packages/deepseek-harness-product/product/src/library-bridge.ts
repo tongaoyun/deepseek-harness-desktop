@@ -1,6 +1,6 @@
 /** Validated metadata operations; original bytes stay in the main-owned file transport. */
 import { z } from 'zod'
-import { ProductError } from './errors.ts'
+import { ProductInternalError, ProductError } from './errors.ts'
 import type { DeepSeekHarnessApiClient } from './http-client.ts'
 import {
   LibrarySchema,
@@ -159,11 +159,16 @@ export async function invokeLibrary(
   }
   if (method === 'library.members.save' || method === 'library.members.remove' || method === 'library.owner.transfer') {
     const subject = { subjectType: z.enum(['EMPLOYEE', 'DEPARTMENT', 'COMPANY']), subjectId: z.string().min(1).max(128) }
-    const value = method === 'library.owner.transfer'
-      ? z.object({ libraryId: id, employeeId: z.string().min(1).max(128), version }).strict().parse(input)
-      : method === 'library.members.save'
-        ? z.object({ libraryId: id, ...subject, role: z.enum(['EDITOR', 'VIEWER']), version }).strict().parse(input)
-        : z.object({ libraryId: id, ...subject, version }).strict().parse(input)
+    const parseChange = () => {
+      if (method === 'library.owner.transfer') {
+        return z.object({ libraryId: id, employeeId: z.string().min(1).max(128), version }).strict().parse(input)
+      }
+      if (method === 'library.members.save') {
+        return z.object({ libraryId: id, ...subject, role: z.enum(['EDITOR', 'VIEWER']), version }).strict().parse(input)
+      }
+      return z.object({ libraryId: id, ...subject, version }).strict().parse(input)
+    }
+    const value = parseChange()
     const { libraryId, ...body } = value
     const path = 'employeeId' in value ? 'owner' : 'members'
     const result = LibrarySchema.parse(await api.request(`/api/v1/libraries/${libraryId}/${path}${method === 'library.members.remove' && 'subjectType' in value
@@ -272,5 +277,5 @@ export async function invokeLibrary(
     reply(result === true)
     return result
   }
-  throw new Error('Unsupported library metadata operation')
+  throw new ProductInternalError('Unsupported library metadata operation', 'PRODUCT_UNSUPPORTED_OPERATION')
 }

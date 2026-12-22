@@ -29,13 +29,13 @@ function fixture(initial: Promise<unknown> = Promise.resolve(alice)) {
     return true
   })
   const cancel = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
     cancel,
-    subscribe: (_namespace: string, listener: (event: unknown) => void) => {
+    subscribe: (listener: (event: unknown) => void) => {
       listeners.add(listener); return () => { listeners.delete(listener) }
     },
-  } })
+  })
   render(<><button type="button">Outside</button><EmployeeContent t={t}><LibraryPanel t={t} renderFactorySlot={() => null} /></EmployeeContent></>)
   return { read, session, cancel, change(next: typeof alice) {
     identity = next

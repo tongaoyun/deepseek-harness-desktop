@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** 自定义专家界面词条，合并到现有 agency 命名空间。 */
 export const customZh = {
   'custom.nameConflict': '名称冲突', 'custom.nameConflictHint': '部分专家名称冲突，已暂停召唤。请编辑冲突的自定义专家名称或删除它；共享专家名称冲突请调整共享内容。',

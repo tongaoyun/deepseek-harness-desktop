@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { Button, IconFolderCloseRegular, IconUploadOutlineRegular, fileSizeText, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryEntrySchema, LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { useLibraryRequests } from './library-data.ts'
 import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
@@ -118,7 +118,7 @@ export function LibraryUpload({
             }, signal))
             signal.throwIfAborted()
             if (entry.kind !== 'FOLDER' || entry.libraryId !== location.library.id || entry.parentId !== parentId || entry.name !== name.trim())
-              throw new Error('Invalid folder creation receipt')
+              throw new ProductInternalError('Invalid folder creation receipt', 'PRODUCT_INVALID_RESPONSE')
             folder.id = entry.id
             confirmed.current = true
           }
@@ -233,7 +233,7 @@ export function LibraryUpload({
           try {
             const bridge = (globalThis as { __DSH_HOST_PATHS__?: { pathFor: (file: File) => string } }).__DSH_HOST_PATHS__
             const paths = Array.from(event.dataTransfer.files, file => bridge?.pathFor(file) ?? '')
-            if (paths.some(path => path === '')) throw new Error('Native file path unavailable')
+            if (paths.some(path => path === '')) throw new ProductInternalError('Native file path unavailable', 'PRODUCT_UNAVAILABLE')
             void choose({ paths })
           } catch (failure) { setSelectionError(failure) }
         }}>

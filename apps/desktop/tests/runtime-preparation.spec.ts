@@ -121,9 +121,8 @@ it.each([
   expect(existsSync(join(state.root, 'runtime', 'versions.json'))).toBe(false)
 })
 
-it.each(['win-x64', 'mac-arm64', 'mac-x64'] as const)('overlaps %s payloads and drains each completion order before publishing CLI and versions', async (target) => {
-  state.target = target
-  const last = target === 'mac-arm64' ? 'primary' : 'electron'
+it.each(['electron', 'primary'] as const)('overlaps Windows payloads and waits for %s to finish last before publishing CLI and versions', async (last) => {
+  state.target = 'win-x64'
   const electron = Promise.withResolvers<undefined>()
   const primary = Promise.withResolvers<undefined>()
   const started = new Set<string>()
@@ -158,8 +157,8 @@ it.each(['win-x64', 'mac-arm64', 'mac-x64'] as const)('overlaps %s payloads and 
   }
 })
 
-it.each([['win-x64', 'electron'], ['win-x64', 'primary'], ['mac-arm64', 'electron'], ['mac-arm64', 'primary'], ['mac-x64', 'electron'], ['mac-x64', 'primary']] as const)('drains the sibling after %s %s failure without publishing CLI or versions', async (target, failed) => {
-  state.target = target
+it.each(['electron', 'primary'] as const)('drains the sibling after Windows %s failure without publishing CLI or versions', async (failed) => {
+  state.target = 'win-x64'
   const electron = Promise.withResolvers<undefined>()
   const primary = Promise.withResolvers<undefined>()
   const started = new Set<string>()
@@ -192,41 +191,23 @@ it.each([['win-x64', 'electron'], ['win-x64', 'primary'], ['mac-arm64', 'electro
   }
 })
 
-
-it.each(['mac-arm64', 'win-x64'] as const)('prepares %s payload before compilation and adds CLI without replacing the payload', async (target) => {
+it.each(['mac-arm64', 'mac-x64'] as const)('keeps %s primary preparation after Electron extraction', async (target) => {
   state.target = target
-  process.argv.push('--payload-only', '--defer-primary-runtime-smoke')
-  const runtime = join(state.root, 'runtime')
-  await import('../scripts/prepare-runtime.ts')
-  expect(existsSync(join(runtime, 'cli'))).toBe(false)
-  expect(existsSync(join(runtime, 'versions.json'))).toBe(false)
-  const versions = readFileSync(join(runtime, '.payload-versions.json'), 'utf8')
-  writeFileSync(join(runtime, 'primary-runtime', 'retained'), 'payload')
-  vi.resetModules()
-  process.argv = [process.execPath, 'prepare-runtime.ts', '--cli-only']
-  await import('../scripts/prepare-runtime.ts')
-  expect(existsSync(join(runtime, '.payload-versions.json'))).toBe(false)
-  expect(state.preparePrimary).toHaveBeenCalledOnce()
-  expect(state.extractElectron).toHaveBeenCalledOnce()
-  expect(readFileSync(join(runtime, 'versions.json'), 'utf8')).toBe(versions)
-  expect(readFileSync(join(runtime, 'primary-runtime', 'retained'), 'utf8')).toBe('payload')
-  expect(readFileSync(join(runtime, 'cli', 'command-manager.js'), 'utf8')).toBe('command manager fixture')
-})
-
-it('rejects CLI completion before payload preparation', async () => {
-  process.argv.push('--cli-only')
-  await expect(import('../scripts/prepare-runtime.ts')).rejects.toThrow()
-  expect(state.preparePrimary).not.toHaveBeenCalled()
-  expect(existsSync(join(state.root, 'runtime', 'cli'))).toBe(false)
-})
-
-
-it('does not publish prepared versions when the post-build CLI copy fails', async () => {
-  process.argv.push('--payload-only')
-  await import('../scripts/prepare-runtime.ts')
-  vi.resetModules()
-  process.argv = [process.execPath, 'prepare-runtime.ts', '--cli-only']
-  state.failure = 'cli'
-  await expect(import('../scripts/prepare-runtime.ts')).rejects.toThrow('command manager copy failed')
-  expect(existsSync(join(state.root, 'runtime', 'versions.json'))).toBe(false)
+  const electron = Promise.withResolvers<undefined>()
+  let extracting = false
+  state.extractElectron.mockImplementation(async () => {
+    extracting = true
+    await electron.promise
+  })
+  const outcome = import('../scripts/prepare-runtime.ts').then(() => undefined, (error: unknown) => error)
+  try {
+    await vi.waitFor(() => { expect(extracting).toBe(true) }, { timeout: 5000 })
+    expect(state.preparePrimary).not.toHaveBeenCalled()
+    electron.resolve(undefined)
+    expect(await outcome).toBeUndefined()
+    expect(state.preparePrimary).toHaveBeenCalledOnce()
+  } finally {
+    electron.resolve(undefined)
+    await outcome
+  }
 })

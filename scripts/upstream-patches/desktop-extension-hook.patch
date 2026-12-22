@@ -1,0 +1,58 @@
+diff --git a/apps/desktop/src/extension.ts b/apps/desktop/src/extension.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..55932f74a37ac5889c99e2c60efeec8b77a067b2
+--- /dev/null
++++ b/apps/desktop/src/extension.ts
+@@ -0,0 +1,30 @@
++/** Starts the application extension selected by this build before the official shell. */
++import { app } from 'electron'
++import { existsSync, readFileSync } from 'node:fs'
++import { createRequire } from 'node:module'
++import { join } from 'node:path'
++import { pathToFileURL } from 'node:url'
++
++interface DesktopExtension {
++  start(profile: { directory: string; installAnchor: string }): Promise<void>
++}
++
++/** Read the build's selection; the shell itself reports an application without a manifest. */
++function packagedExtension(): unknown {
++  const path = join(app.getAppPath(), 'package.json')
++  if (!existsSync(path)) return undefined
++  return (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>).dshDesktopExtension
++}
++
++/**
++ * Run the extension's `start` export and wait for it; builds without an extension start immediately.
++ * @param runtime - dsh runtime directory that installs the extension.
++ * @param profile - Desktop profile directory loaded by the Host.
++ */
++export async function startDesktopExtension(runtime: string, profile: string): Promise<void> {
++  const configured = app.isPackaged ? packagedExtension() : process.env.DSH_DESKTOP_EXTENSION
++  if (typeof configured !== 'string') return
++  const entry = createRequire(join(runtime, 'package.json')).resolve(configured)
++  const extension = await import(pathToFileURL(entry).href) as DesktopExtension
++  await extension.start({ directory: profile, installAnchor: join(runtime, 'node_modules', '@deepseek-ai', 'dsh', 'package.json') })
++}
+diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
+index ede9ee2cb1cda235cd9e0a8894ff04cd44bb5c68..9bf92d22ba36241d96c5efa56a089a3e79167cf7 100644
+--- a/apps/desktop/src/main.ts
++++ b/apps/desktop/src/main.ts
+@@ -72,6 +72,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
+ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
+ import { DesktopTray } from './tray.ts'
+ import { DesktopBackgroundNotice } from './background-notice.ts'
++import { startDesktopExtension } from './extension.ts'
+ 
+ let focusPrimaryWindow = (): void => {}
+ let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
+@@ -1707,7 +1708,8 @@ async function main(): Promise<void> {
+ 
+ const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+ 
+-if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
++const startExtension = () => startDesktopExtension(runtimeResources().dsh, resolveDesktopPaths().profile)
++if (ownsDesktopInstance) void app.whenReady().then(startExtension).then(main).catch(async (error: unknown) => {
+   const message = error instanceof Error ? error.message : String(error)
+   console.error(error)
+   const diagnosticFile = process.env.DSH_DESKTOP_DIAGNOSTIC_FILE

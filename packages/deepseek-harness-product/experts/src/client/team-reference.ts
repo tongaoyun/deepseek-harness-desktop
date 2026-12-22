@@ -3,7 +3,7 @@ import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-inpu
 import { teamText, type TeamLocale } from '../team-i18n.ts'
 import type { ExpertTeam } from '../team-contract.ts'
 import { confirmTeamAction } from './team-confirmation.tsx'
-import { referenceEdit, type ReferenceInsertionTarget } from './reference-insertion.ts'
+import { insertReferenceWithExample, referenceEdit, type ReferenceInsertionTarget } from './reference-insertion.ts'
 
 /** 专家团在原生输入引用中的来源标识。 */
 export const TEAM_REFERENCE_SOURCE = 'agency-agents:teams'
@@ -64,5 +64,5 @@ export async function insertTeamReference(
     if (!append) suffix = undefined
   }
   const reference = teamReference(team, locale)
-  return suffix === undefined ? target.insertReference(reference, span) : target.insertReference(reference, span, '\n\n' + suffix)
+  return insertReferenceWithExample(target, reference, span, suffix)
 }

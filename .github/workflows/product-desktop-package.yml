@@ -12,10 +12,6 @@ on:
         description: Internal delivery correlation ID
         type: string
         required: false
-      full_installer_regression:
-        description: Force all Windows installer languages even when identical inputs already passed
-        type: boolean
-        default: false
       signing:
         description: unsigned 开发包、internal 免费内部更新、signed 正式签名更新
         type: choice
@@ -75,21 +71,21 @@ jobs:
       - name: Test product source synchronization
         run: node --test apps/product-desktop/tests/github-delivery.test.mjs apps/product-desktop/tests/desktop-release.test.mjs
       - name: Test native product update publication
-        run: node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs apps/product-desktop/tests/native-update-integrity.test.mjs apps/product-desktop/tests/packaging-assembly.test.mjs apps/product-desktop/tests/package-mirror.test.mjs
+        run: node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs apps/product-desktop/tests/native-update-integrity.test.mjs apps/product-desktop/tests/product-packaging.test.mjs apps/product-desktop/tests/package-mirror.test.mjs
       - name: Test native update confirmation and configuration
         run: >-
           pnpm exec vitest run
           apps/desktop-publisher/tests/desktop-auto-update-environment.spec.ts
           apps/desktop/tests/desktop-package-environment.spec.ts
           apps/desktop/tests/desktop-policy-environment.spec.ts
-          apps/desktop/tests/update-coordinator.spec.ts apps/desktop/tests/update-mirror.spec.ts apps/desktop/tests/update-http-executor.spec.ts
+          apps/desktop/tests/update-coordinator.spec.ts
           apps/desktop/tests/update-schedule.spec.ts
       - name: Test acceptance process cleanup
         run: node --test apps/product-desktop/tests/acceptance-process.test.mjs apps/product-desktop/tests/ui-acceptance.test.mjs apps/product-desktop/tests/office-process-diagnostics.test.mjs apps/product-desktop/tests/builder-diagnostics.test.mjs apps/product-desktop/tests/windows-processes.test.mjs
       - name: Test Electron close lifecycle
-        run: pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts apps/product-desktop/tests/office-fixture.spec.ts apps/product-desktop/tests/native-update-dialog.spec.ts
+        run: pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts apps/product-desktop/tests/native-update-dialog.spec.ts
       - name: Test upstream boundaries
-        run: pnpm exec vitest run scripts/upstream-boundaries.spec.ts scripts/build.spec.ts apps/desktop/tests/desktop-package-plan.spec.ts apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/runtime-preparation.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts
+        run: pnpm exec vitest run scripts/upstream-boundaries.spec.ts scripts/build.spec.ts apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/runtime-preparation.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts
   package:
     needs: preflight
     name: ${{ matrix.target }} ${{ inputs.signing }}
@@ -197,28 +193,6 @@ jobs:
           pnpm exec vitest run
           packages/deepseek-harness-product/desktop/tests/builtin-capabilities.spec.ts
           packages/deepseek-harness-product/desktop/tests/company-plugins.spec.ts
-      - name: Test archived Host startup
-        run: >-
-          pnpm exec vitest run --config vitest.e2e.config.ts
-          apps/desktop/tests/host-process-archive.built.e2e.ts --retry=0
-      - name: Identify Windows installer test environment
-        if: matrix.target == 'win-x64'
-        id: installer-environment
-        run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync } from 'node:fs'
-          import { release } from 'node:os'
-          const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000))
-          appendFileSync(process.env.GITHUB_OUTPUT, `key=${process.version}-${process.env.ImageVersion || release()}-${week}\n`)
-          NODE
-      - name: Find verified Windows installer inputs
-        if: matrix.target == 'win-x64'
-        id: installer-regression
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: .artifacts/verified-installer-inputs
-          lookup-only: true
-          key: installer-regression-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.installer-environment.outputs.key }}-${{ hashFiles('.github/workflows/product-desktop-package.yml', 'package.json', 'pnpm-lock.yaml', 'apps/desktop/package.json', 'apps/desktop/installer/**', 'apps/desktop/resources/**', 'apps/desktop/assembly.json', 'scripts/libreoffice-packages.mjs', 'apps/desktop/scripts/**', 'apps/desktop/tests/windows-*', 'apps/desktop/electron-builder.config.mjs') }}
       - name: Validate Windows signatures
         if: matrix.target == 'win-x64'
         shell: pwsh
@@ -234,22 +208,6 @@ jobs:
               throw "Unexpected artifact signature: $File"
             }
           }
-      - name: Test all Windows installer languages
-        if: matrix.target == 'win-x64' && (inputs.full_installer_regression || steps.installer-regression.outputs.cache-hit != 'true')
-        shell: pwsh
-        run: |
-          pnpm --dir apps/desktop test:installer -- --headless
-          if ($LASTEXITCODE -ne 0) { throw 'Installer lifecycle smoke failed' }
-          New-Item -ItemType Directory -Force .artifacts/verified-installer-inputs | Out-Null
-          Set-Content .artifacts/verified-installer-inputs/passed $env:GITHUB_SHA
-      - name: Save verified Windows installer inputs
-        if: matrix.target == 'win-x64' && steps.installer-regression.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: .artifacts/verified-installer-inputs
-          key: ${{ steps.installer-regression.outputs.cache-primary-key }}
-      - name: Qualify native package mirror downloads
-        run: node apps/product-desktop/scripts/qualify-package-mirror.mjs
       - name: Test native Electron UI profiles
         env:
           DSH_DESKTOP_SMOKE: '1'

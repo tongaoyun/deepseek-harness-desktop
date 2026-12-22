@@ -6,14 +6,15 @@ import { ProductError, productFailure } from '@deepseek-harness/product/errors'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { newEnglishPage, REPO_ROOT } from './support.ts'
+import { PRODUCT_UI_PACKAGES } from './product-support.ts'
 
-const packageDir = join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product')
 const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-catalog')
 
 it('keeps library identity retry and renewal stable and disposes old employee edits', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -65,18 +66,18 @@ it('keeps library identity retry and renewal stable and disposes old employee ed
       __libraryIdentityInvoke(method: string): Promise<unknown>
       __libraryIdentityCancel(): Promise<void>
     }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
         const result = await api.__libraryIdentityInvoke(method)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => { void api.__libraryIdentityCancel() },
-      subscribe: (_namespace: string, listener: (event: unknown) => void) => {
+      subscribe: (listener: (event: unknown) => void) => {
         const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail) }
         globalThis.addEventListener('library-panel-identity', receive)
         return () => { globalThis.removeEventListener('library-panel-identity', receive) }
       },
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'alice', exact: true }).waitFor()
@@ -181,8 +182,9 @@ it('keeps library identity retry and renewal stable and disposes old employee ed
 
 it('keeps searched folder navigation and shrinking pagination stable in the real client', async () => {
   const scaffold = await launchWebScaffold({ firstUse: true,
+    profile: { packages: PRODUCT_UI_PACKAGES },
     extraInstallAnchors: [join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/package.json')],
-    extraOverlayPath: [join(packageDir, 'cordis.patch.yml'), join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
+    extraOverlayPath: [join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml')],
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch(), page = await newEnglishPage(browser)
@@ -223,23 +225,32 @@ it('keeps searched folder navigation and shrinking pagination stable in the real
           return { fixtureFailure: productFailure(new ProductError('EXTERNAL_SERVICE_ERROR', 'Tail page unavailable', true)) }
         }
         if (removed && pageIndex === 1) { correcting = true; await correction.promise }
-        const data = removed && pageIndex === 2 ? [] : [removed ? { ...file, id: parent.id, name: 'Remaining file.md' } : file]
+        const dataForRemoved = () => {
+          if (removed && pageIndex === 2) return []
+          return [removed ? { ...file, id: parent.id, name: 'Remaining file.md' } : file]
+        }
+        const data = dataForRemoved()
         return { data, pageIndex, pageSize: 20, totalCount: removed ? 20 : 21, totalPages: removed ? 1 : 2 }
       }
-      const data = payload?.query ? [nested] : payload?.parentId === nested.id ? [file] : [parent]
+      const dataForQuery = () => {
+        if (payload?.query) return [nested]
+        if (payload?.parentId === nested.id) return [file]
+        return [parent]
+      }
+      const data = dataForQuery()
       return { data, pageIndex, pageSize: 20, totalCount: 1, totalPages: 1 }
     }
     throw new Error(`Unexpected library browse method: ${method}`)
   })
   await page.addInitScript(() => {
     const api = globalThis as typeof globalThis & { __libraryBrowseInvoke(method: string, payload?: unknown): Promise<unknown> }
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (_namespace: string, method: string, payload?: unknown) => {
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string, payload?: unknown) => {
         const result = await api.__libraryBrowseInvoke(method, payload)
         return typeof result === 'object' && result !== null && 'fixtureFailure' in result
           ? { ok: false, failure: result.fixtureFailure } : { ok: true, result }
       }, cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   await page.goto(scaffold.authenticatedUrl)
   await page.getByRole('button', { name: 'Add files or run commands', exact: true }).click()

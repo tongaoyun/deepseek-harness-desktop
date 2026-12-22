@@ -48,9 +48,6 @@
       "path": "../../packages/util/file-drag"
     },
     {
-      "path": "../../packages/util/crypto"
-    },
-    {
       "path": "../../packages/client/ui-settings-general/tsconfig.host.json"
     },
     {

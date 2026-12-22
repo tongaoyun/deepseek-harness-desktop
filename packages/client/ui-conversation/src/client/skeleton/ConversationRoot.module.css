@@ -753,10 +753,8 @@
 
 .heroWorkspaceRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  row-gap: 4px;
   min-width: 0;
   margin-top: 4px;
   /* figma drew px 8; left nudged +12 so the chip's folder glyph lines up

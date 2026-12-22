@@ -5943,6 +5943,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-native -->
+<a id="deepseek-aidsh-tool-registry-native"></a>
+
+## `@deepseek-ai/dsh-tool-registry-native`
+
+- `inject`: `tools`
+- `source`: [`packages/core/tool-registry-native/src/index.ts`](../packages/core/tool-registry-native/src/index.ts)
+
+```ts config-catalog
+/** Limits on the tools offered by this root. */
+export interface Config {
+  /** Names this root may declare and execute. Omit to offer all visible tools or pass an empty list to offer none. */
+  allow?: string[] | undefined
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-native -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-ptc -->
 <a id="deepseek-aidsh-tool-registry-ptc"></a>
 
@@ -6552,6 +6569,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-working-directory -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-working-directory-context -->
+<a id="deepseek-aidsh-working-directory-context"></a>
+
+## `@deepseek-ai/dsh-working-directory-context`
+
+- `inject`: `systemPrompt` · `workingDirectory`
+- `source`: [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts)
+
+```ts config-catalog
+/** Visibility of the directory in model requests. */
+export interface Config {
+  /** Keep the directory when optional runtime context is suppressed. Defaults to true. */
+  required?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-working-directory-context -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-workspace -->
 <a id="deepseek-aidsh-workspace"></a>
 
@@ -6599,32 +6633,6 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
-
-<!-- BEGIN GENERATED config-catalog:@deepseek-harness/product-experts -->
-<a id="deepseek-harnessproduct-experts"></a>
-
-## `@deepseek-harness/product-experts`
-
-- `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
-- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/deepseek-harness-product/experts/src/index.ts:135`](../packages/deepseek-harness-product/experts/src/index.ts)
-
-```ts config-catalog
-/** AgentSpec root, native subagent provider, and available expert categories. */
-export interface Config {
-  /** Directory holding AgentSpec package directories. */
-  root: string
-  /** `ctx.subagents` provider name (default `spawn`). */
-  provider: string
-  /** Available catalog and personal-expert categories. */
-  divisions: string[]
-  /** Positive safe-integer subagent depth limit; omission uses the provider default. */
-  maxDepth?: number
-  /** 按员工隔离的个人内容设置。 */
-  personalLibraries?: Volatile<Record<string, unknown>>
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-harness/product-experts -->
 
 ## Loadable plugins with no config
 
@@ -6766,16 +6774,12 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
-| `@deepseek-ai/dsh-tool-registry-native` | `tools` | [`packages/core/tool-registry-native/src/index.ts`](../packages/core/tool-registry-native/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` · `systemPrompt` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
 | `@deepseek-ai/dsh-tool-session-control` | `tools` · `sessionController` · `workspaceRegistry` | [`packages/session/tool-session-control/src/index.ts`](../packages/session/tool-session-control/src/index.ts) |
 | `@deepseek-ai/dsh-tool-session-list` | `tools` · `sessions` · `sessionQuery` · `workspaceRegistry` · `sessionProjections` | [`packages/session-query/tool-session-list/src/index.ts`](../packages/session-query/tool-session-list/src/index.ts) |
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
-| `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
-| `@deepseek-harness/product-runtime` | `...CompanyContent.inject` · `workspaceFiles` · `fs` · `sandboxPolicy` | [`packages/deepseek-harness-product/runtime/src/index.ts`](../packages/deepseek-harness-product/runtime/src/index.ts) |
-| `@deepseek-harness/product-ui` | — | [`packages/extensions/ui-deepseek-harness-product/src/index.ts`](../packages/extensions/ui-deepseek-harness-product/src/index.ts) |
 <!-- END GENERATED config-catalog:no-config -->
 
 ## Seam packages (not directly loadable)
@@ -6892,6 +6896,4 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
-| `@deepseek-harness/product` | — | [`packages/deepseek-harness-product/product/src/index.ts`](../packages/deepseek-harness-product/product/src/index.ts) |
-| `@deepseek-harness/product-desktop` | — | [`packages/deepseek-harness-product/desktop/src/index.ts`](../packages/deepseek-harness-product/desktop/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

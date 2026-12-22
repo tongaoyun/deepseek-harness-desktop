@@ -12,6 +12,9 @@ import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 
+const ROLE_LABELS = { OWNER: 'libraryOwner', EDITOR: 'libraryEditor', VIEWER: 'libraryViewer' } as const
+const SUBJECT_LABELS = { EMPLOYEE: 'libraryEmployee', DEPARTMENT: 'libraryDepartment', COMPANY: 'libraryCompany' } as const
+
 type MemberAction = { readonly kind: 'invite' | 'transfer' }
   | { readonly kind: 'access' | 'remove'; readonly subjectType: LibraryMember['subjectType']; readonly subjectId: string }
 
@@ -162,7 +165,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
     finally { if (writing.current === controller) { writing.current = undefined; if (!controller.signal.aborted) setMutation(undefined) } }
   }, [capture, conflict, current, onChanged, owner, pending, readError, request, selected])
   const roleLabel = (value: LibraryMember['role']) =>
-    t(value === 'OWNER' ? 'libraryOwner' : value === 'EDITOR' ? 'libraryEditor' : 'libraryViewer')
+    t(ROLE_LABELS[value])
   const candidateItems = candidates?.filter(item => type !== 'EMPLOYEE' || item.id !== current.ownerId)
   const closeDialog = useCallback(() => { if (!writing.current) onClose() }, [onClose])
   const cancel = useCallback(() => {
@@ -269,7 +272,7 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
         <div className={css.libraryMemberRoster}>
           {members === undefined && pending && <div className={css.libraryMemberPlaceholder} aria-label={t('loading')} role="status" />}
           <ul className={css.libraryMembers}>{members?.data.map(member => <li key={`${member.subjectType}:${member.subjectId}`}>
-            <div><span>{member.name}</span><small>{t(member.subjectType === 'EMPLOYEE' ? 'libraryEmployee' : member.subjectType === 'DEPARTMENT' ? 'libraryDepartment' : 'libraryCompany')}</small></div>
+            <div><span>{member.name}</span><small>{t(SUBJECT_LABELS[member.subjectType])}</small></div>
             {owner && member.role !== 'OWNER' ? <MemberActions member={member} role={member.role} t={t} mutation={mutation}
               locked={busy || pending || readError !== undefined || conflict} write={write} /> : <span>{roleLabel(member.role)}</span>}
           </li>)}</ul>

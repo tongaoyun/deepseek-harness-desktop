@@ -7,7 +7,7 @@ import { composeEntries, initProfile, loadOptionalPatches, loadProfileDirectory,
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import * as atomicWrite from '@deepseek-ai/dsh-atomic-write'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { prepareNativeCapabilities } from '../src/native-capabilities.ts'
+import { PRODUCT_BUNDLES, prepareNativeCapabilities } from '../src/native-capabilities.ts'
 
 const installAnchor = fileURLToPath(new URL('../package.json', import.meta.url))
 
@@ -120,7 +120,7 @@ it.each(['darwin', 'win32'] as const)('composes native browser and voice capabil
     name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp', config: { mode: 'launch', headless: false },
   })
   expect(entries.find(entry => entry.id === 'ui-voice-input')?.disabled).toBeUndefined()
-  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'chat' })
+  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'standard' })
   expect(entries.filter(entry => entry.id === 'ui-cua')).toHaveLength(1)
 })
 
@@ -131,10 +131,10 @@ it('retains native plugin opt-outs and browser edits across subsequent preparati
   const path = join(root, 'cordis.patch.yml')
   const edited = readFileSync(path, 'utf8') + '\n- id: browser-use-playwright\n  disabled: true\n'
   writeFileSync(path, edited)
-  const before = readFileSync(join(root, 'package.json'), 'utf8')
   await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
   expect(readFileSync(path, 'utf8')).toBe(edited)
-  expect(readFileSync(join(root, 'package.json'), 'utf8')).toBe(before)
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles)
+    .toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...PRODUCT_BUNDLES])
 })
 
 it('preserves comments, expressions and an existing browser provider without inserting a second provider', async () => {

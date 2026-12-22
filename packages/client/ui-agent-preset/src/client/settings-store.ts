@@ -57,25 +57,6 @@ export function requiresCodingTools(preset: AgentPresetOption | undefined): bool
 /** One roster entry exactly as the host reports it. */
 export type RosterPreset = AgentPresetRoster['presets'][number]
 
-/** Resolve a derived composition to the selectable preset shown by mode controls.
- * @param id Actual composition identity recorded by a Session.
- * @param presets Complete roster, including hidden compositions.
- * @returns The displayed identity and its availability, preserving the recorded ID on failure.
- */
-export function resolvePresetSelection(
-  id: string | undefined,
-  presets: readonly RosterPreset[],
-): { current: string; currentUnavailable: boolean } {
-  if (id === undefined) return { current: '', currentUnavailable: false }
-  const preset = presets.find(row => row.id === id)
-  if (!preset || preset.broken !== undefined) return { current: id, currentUnavailable: true }
-  if (preset.selectionBase === undefined) return { current: id, currentUnavailable: !preset.selectable && preset.name === undefined }
-  const base = presets.find(row => row.id === preset.selectionBase)
-  return base?.selectable && base.broken === undefined && base.selectionBase === undefined
-    ? { current: base.id, currentUnavailable: false }
-    : { current: id, currentUnavailable: true }
-}
-
 /** The roster, or the message to show in its place. */
 export type RosterRead = { ok: true; value: AgentPresetRoster } | { ok: false; error: string }
 
@@ -133,15 +114,12 @@ export async function beginRosterRead<S extends { status: string; error: string 
  * undefined" different shapes — so the spread dance belongs in one place rather than
  * once per store.
  * @param presets - the roster the host answered with.
- * @param selectableOnly - whether hidden definitions are excluded from the picker.
  * @returns one option per selectable preset, in roster order.
  */
 export function presetOptions(
-  presets: readonly { id: string; name?: string; description?: string; broken?: string; selectable?: boolean }[],
-  selectableOnly = false,
+  presets: readonly { id: string; name?: string; description?: string; broken?: string }[],
 ): AgentPresetOption[] {
-  return presets.filter(preset => preset.broken === undefined
-    && (!selectableOnly || preset.selectable !== false)).map(preset => ({
+  return presets.filter(preset => preset.broken === undefined).map(preset => ({
     id: preset.id,
     ...preset.name === undefined ? {} : { name: preset.name },
     ...preset.description === undefined ? {} : { description: preset.description },
@@ -153,15 +131,12 @@ export interface AgentPresetSettingsState {
   status: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error'
   error: string | null
   options: readonly AgentPresetOption[]
-  /** Complete roster used to associate historical compositions with selectable modes. */
-  presets: readonly RosterPreset[]
 }
 
 const INITIAL: AgentPresetSettingsState = {
   status: 'idle',
   error: null,
   options: [],
-  presets: [],
 }
 
 /** Reads the roster for the surfaces that only display it. */
@@ -191,14 +166,13 @@ export class AgentPresetSettingsController {
     if (roster === undefined) return
     const { presets } = roster
     if (presets.length === 0) {
-      this.set({ status: 'unavailable', options: [], presets: [] })
+      this.set({ status: 'unavailable', options: [] })
       return
     }
     this.set({
       status: 'ready',
       error: null,
       options: presetOptions(presets),
-      presets,
     })
   }
 

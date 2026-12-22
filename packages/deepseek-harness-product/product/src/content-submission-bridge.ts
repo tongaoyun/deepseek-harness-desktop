@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { fitsEncodedContentLimits } from './content-paths.ts'
 import { companyResourceRevision, companyResourceVersionSchema, contentDigest, filesBelongToResource, validateContentFiles } from './company-content.ts'
+import { ProductInternalError } from './errors.ts'
 
 /** Validate one resource and either read its review status or submit it idempotently.
  * @param method - Product-owned submission operation.
@@ -14,10 +15,10 @@ export async function invokeContentSubmission(method: string, input: Readonly<Re
   api: { request(path: string, init?: RequestInit): Promise<unknown> }, lifetime: AbortSignal): Promise<unknown> {
   const candidate = z.object({ resourceKey: companyResourceVersionSchema.shape.resourceKey,
     files: z.record(z.string(), z.string()), catalog: companyResourceVersionSchema.shape.catalog.optional() }).strict().parse(input)
-  if (!fitsEncodedContentLimits(candidate.files)) throw new Error('提交内容超过大小限制')
+  if (!fitsEncodedContentLimits(candidate.files)) throw new ProductInternalError('提交内容超过大小限制', 'PRODUCT_LIMIT_REACHED')
   const files = validateContentFiles(candidate.files)
   const paths = Object.keys(files)
-  if (!filesBelongToResource(candidate.resourceKey, paths)) throw new Error('一次只能提交一个专家或专家团')
+  if (!filesBelongToResource(candidate.resourceKey, paths)) throw new ProductInternalError('一次只能提交一个专家或专家团', 'PRODUCT_INVALID_REQUEST')
   const sha256 = contentDigest(files)
   if (method === 'content.submissions.inspect') {
     const revision = companyResourceRevision(sha256, candidate.catalog ?? {})

@@ -1,4 +1,5 @@
-import { Button, Modal, Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
+/* oxlint-disable -- Imported community source keeps its upstream style. */
+import { Button, IconEllipsisOutlineRegular, Menu, Modal, Switch as PrimitiveSwitch, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
 
@@ -165,7 +166,31 @@ export function LibraryEditorFooter(props: {
   )
 }
 
-/** 专家与专家团共享卡片结构，业务差异仅由内容和操作传入。 */
+/** 收起次要操作；选中后先把焦点放回触发按钮，确认框关闭时可以回到这里。 */
+export function LibraryMoreMenu(props: {
+  label: string
+  variant?: 'outline' | 'ghost'
+  locked?: boolean
+  items: readonly LibraryMenuItem[]
+}) {
+  const [requestedOpen, setOpen] = React.useState(false)
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const pending = props.items.some(item => item.pending)
+  const locked = props.locked || pending
+  return <Menu portal align="end" open={requestedOpen && !locked} onClose={() => setOpen(false)}
+    items={props.items.map(({ id, label, icon, disabled, danger }) => ({ id, label, icon, disabled, danger }))}
+    onSelect={(id) => {
+      setOpen(false)
+      if (trigger.current) focusWithoutRing(trigger.current)
+      if (!locked) props.items.find(item => item.id === id)?.onSelect()
+    }}
+    anchor={<Button ref={trigger} variant={props.variant ?? 'ghost'} size="sm" title={props.label} aria-label={props.label}
+      aria-haspopup="menu" aria-expanded={requestedOpen && !locked} aria-disabled={locked || false} aria-busy={pending}
+      className={locked ? 'aag-more product-control-pending' : 'aag-more'}
+      onClick={() => { if (!locked) setOpen(open => !open) }}><IconEllipsisOutlineRegular size={16} /></Button>} />
+}
+
+/** 专家与专家团共享卡片结构，业务差异仅由内容和操作传入。首个附加操作直接显示，其余收进“更多”菜单。 */
 export function LibraryCard(props: {
   name: string
   avatar: React.ReactNode
@@ -180,8 +205,10 @@ export function LibraryCard(props: {
   toggle(): void
   actions: React.ReactNode
   moreItems: readonly LibraryMenuItem[]
+  moreLabel: string
   testId?: string
 }) {
+  const [first, ...rest] = props.moreItems
   return (
     <article className="aag-expert-card" data-testid={props.testId}>
       <div className="aag-card-body">
@@ -196,14 +223,15 @@ export function LibraryCard(props: {
       </div>
       <div className="aag-card-actions">
         {props.actions}
-        {props.moreItems.map((item) => (
-          <button key={item.id} type="button"
-            className={['aag-card-action', item.danger ? 'aag-card-action-danger' : '', (props.locked || item.pending) && !item.disabled ? 'product-control-pending' : ''].filter(Boolean).join(' ')}
-            disabled={item.disabled} aria-disabled={item.disabled || props.locked || item.pending || false} aria-busy={item.pending || false} title={item.label} aria-label={item.label}
-            onClick={() => { if (!props.locked && !item.disabled && !item.pending) item.onSelect() }}>
-            {item.icon}<span className="aag-card-action-text">{item.shortLabel ?? item.label}</span>
+        {first && (
+          <button type="button"
+            className={['aag-card-action', (props.locked || first.pending) && !first.disabled ? 'product-control-pending' : ''].filter(Boolean).join(' ')}
+            disabled={first.disabled} aria-disabled={first.disabled || props.locked || first.pending || false} aria-busy={first.pending || false} title={first.label} aria-label={first.label}
+            onClick={() => { if (!props.locked && !first.disabled && !first.pending) first.onSelect() }}>
+            {first.icon}<span className="aag-card-action-text">{first.shortLabel ?? first.label}</span>
           </button>
-        ))}
+        )}
+        {rest.length > 0 && <LibraryMoreMenu label={props.moreLabel} items={rest} {...(props.locked ? { locked: true } : {})} />}
         <div className="aag-switch" aria-disabled={props.disabled || props.locked || props.pending || false} aria-busy={props.pending || false} onClick={(event) => {
           if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
         }}>

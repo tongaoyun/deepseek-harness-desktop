@@ -66,7 +66,7 @@ export function LibraryArchive({
   useEffect(() => {
     return observeEmployeeSession(productApi(), (_session, changed) => {
       if (changed) reset(false)
-    }, () => reset(true))
+    }, () =>{  reset(true) })
   }, [reset])
   useEffect(
     () => () => {

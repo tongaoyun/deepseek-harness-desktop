@@ -11,6 +11,7 @@ import { credentialRef, normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { catalogModelInfo, registerDeepSeekProvider, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
 import { COMPANY_MODEL_KEY, companyModelProvider } from '@deepseek-harness/product/protocol'
 import z from '@deepseek-ai/schemastery'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 interface Options { baseURL: string; models: [string, ...string[]] }
 const companyCredential = credentialRef(COMPANY_MODEL_KEY)
@@ -83,7 +84,7 @@ export function apply(ctx: Context, config: Options): void {
   const repair = () => pending ??= (async () => {
     signal.throwIfAborted()
     const defaults = ctx.settings.describe().find(row => row.ns === 'agent-default-model')
-    if (defaults === undefined) throw new Error('Default model settings are unavailable')
+    if (defaults === undefined) throw new ProductInternalError('Default model settings are unavailable', 'PRODUCT_UNAVAILABLE')
     const previous = ctx.agentDefaultModel.currentSelection()
     if (await available(previous, defaults.user)) return
     signal.throwIfAborted()

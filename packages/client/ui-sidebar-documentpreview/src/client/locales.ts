@@ -30,7 +30,6 @@ export const zh = {
   'error.notRegularFile': '该路径不是普通文件，没有可显示的内容',
   'error.unavailable': '读取失败：{message}',
   retry: '重试',
-  readFailed: '无法读取文件，请重试',
 } satisfies Record<string, string>
 
 /** Text-preview dictionary key union. */
@@ -60,7 +59,6 @@ export const en = {
   'error.notRegularFile': 'Not a regular file, nothing to display.',
   'error.unavailable': 'Read failed: {message}',
   retry: 'Retry',
-  readFailed: 'Unable to read the file. Try again.',
 } satisfies Record<SidebarDocumentPreviewKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -87,7 +85,6 @@ export const ja = {
   'error.notRegularFile': '通常のファイルではないため、表示する内容がありません。',
   'error.unavailable': '読み込みに失敗しました: {message}',
   'retry': '再試行',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -114,7 +111,6 @@ export const es = {
   'error.notRegularFile': 'No es un archivo normal, no hay nada que mostrar.',
   'error.unavailable': 'Error de lectura: {message}',
   retry: 'Reintentar',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -141,7 +137,6 @@ export const fr = {
   'error.notRegularFile': "Ce n'est pas un fichier normal, rien à afficher.",
   'error.unavailable': 'Échec de lecture : {message}',
   retry: 'Réessayer',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -168,7 +163,6 @@ export const de = {
   'error.notRegularFile': 'Keine normale Datei, nichts zum Anzeigen.',
   'error.unavailable': 'Lesen fehlgeschlagen: {message}',
   retry: 'Erneut versuchen',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -195,7 +189,6 @@ export const ru = {
   'error.notRegularFile': 'Не обычный файл, отображать нечего.',
   'error.unavailable': 'Не удалось прочитать: {message}.',
   retry: 'Повторить',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -222,5 +215,4 @@ export const pt = {
   'error.notRegularFile': 'Não é um arquivo normal, nada para exibir.',
   'error.unavailable': 'Falha na leitura: {message}',
   retry: 'Tentar novamente',
-  readFailed: en.readFailed,
 } satisfies Record<keyof typeof en, string>

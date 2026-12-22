@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
-import { readDesktopAssembly } from '../apps/desktop/scripts/desktop-assembly.mjs'
 
 interface WorkflowStep {
   readonly name?: string
@@ -135,8 +134,7 @@ describe('DeepSeekHarness Electron workflows', () => {
     const smoke = readFileSync(resolve(root, 'apps/web/tests/deepseek-harness-desktop.e2e.ts'), 'utf8')
     expect(smoke).toContain("process.env.DSH_DESKTOP_SMOKE !== '1'")
     expect(smoke).toContain("...process.platform === 'darwin' ? ['--use-mock-keychain'] : []")
-    const paths = ['apps/desktop/electron-builder.config.mjs',
-      'packages/deepseek-harness-product/desktop/assembly.json']
+    const paths = ['apps/desktop/electron-builder.config.mjs', 'apps/product-desktop/electron-builder.config.mjs']
     for (const directory of ['apps/desktop/src', 'apps/desktop/scripts', 'apps/product-desktop/scripts',
       'packages/deepseek-harness-product/desktop/src']) {
       for (const path of readdirSync(resolve(root, directory), { recursive: true })) {
@@ -146,10 +144,10 @@ describe('DeepSeekHarness Electron workflows', () => {
     for (const path of paths) expect(readFileSync(resolve(root, path), 'utf8'), path).not.toContain('--use-mock-keychain')
   })
 
-  it('passes built product extension file URLs and startup diagnostics to UI acceptance', () => {
+  it('selects the built product extension and passes startup diagnostics to UI acceptance', () => {
     const root = resolve(import.meta.dirname, '..')
     const smoke = readFileSync(resolve(root, 'apps/web/tests/deepseek-harness-desktop.e2e.ts'), 'utf8')
-    expect(smoke).toContain("DSH_DESKTOP_EXTENSION: pathToFileURL(join(REPO_ROOT, 'packages/deepseek-harness-product/desktop/lib/index.js')).href")
+    expect(smoke).toContain("DSH_DESKTOP_EXTENSION: '@deepseek-harness/product-desktop'")
     expect(smoke).toContain('DSH_DESKTOP_DIAGNOSTIC_FILE: startupDiagnostic')
     expect(smoke).toContain("if (task.result?.state !== 'fail') return")
     const hosted = readFileSync(resolve(root, '.github/workflows/product-desktop-package.yml'), 'utf8')
@@ -218,21 +216,8 @@ describe('DeepSeekHarness Electron workflows', () => {
     }
   })
 
-  it('packages product resources through the application-owned assembly entry', () => {
-    const entry = readFileSync(resolve(import.meta.dirname, '..', 'apps/product-desktop/scripts/package.ts'), 'utf8')
-    expect(entry).toContain('DSH_DESKTOP_ASSEMBLY_MANIFEST: manifest')
-    expect(entry).toContain("import.meta.resolve('@deepseek-harness/product-desktop/assembly.json')")
-    const manifest = resolve(import.meta.dirname, '..', 'packages/deepseek-harness-product/desktop/assembly.json')
-    const assembly = readDesktopAssembly({ DSH_DESKTOP_ASSEMBLY_MANIFEST: manifest }, 'win32')
-    expect(assembly.runtimePackages).toContain('@deepseek-harness/product-desktop')
-    expect(assembly.resources.map(resource => resource.to)).toEqual(expect.arrayContaining([
-      'desktop-extension.json', 'deepseek-harness/product.json',
-    ]))
-    expect(assembly.buildSteps).toEqual([])
-  })
-
   it('keeps locked Windows runtime cache preparation available for local packaging', () => {
-    const source = readFileSync(resolve(import.meta.dirname, '..', 'apps/desktop/scripts/prepare-windows-runtime-cache.ps1'), 'utf8')
+    const source = readFileSync(resolve(import.meta.dirname, '..', 'apps/product-desktop/scripts/prepare-windows-runtime-cache.ps1'), 'utf8')
     expect(source).toContain('C:\\deepseek-harness-desktop-builder\\runtime-downloads')
     expect(source).toContain('New-Item -ItemType Junction')
     expect(source).toContain('[IO.Directory]::Delete($DownloadCache)')

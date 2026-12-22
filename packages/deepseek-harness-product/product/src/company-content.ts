@@ -5,6 +5,7 @@ import { publishedTeamDocument } from './company-team.ts'
 import { contentPackageVersion, COMPANY_CONTENT_MAX_BYTES, COMPANY_CONTENT_MAX_FILES, createArchivePathValidator } from './content-paths.ts'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
+import { ProductInternalError } from './errors.ts'
 
 /** One company-wide immutable release of expert and team documents. */
 export interface CompanyContentRelease {
@@ -24,7 +25,7 @@ export function companyContentRelease(value: unknown): CompanyContentRelease {
     || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(value.version)
     || !('sha256' in value) || typeof value.sha256 !== 'string'
     || !('files' in value) || typeof value.files !== 'object' || value.files === null || Array.isArray(value.files)) {
-    throw new Error('公司内容格式无效')
+    throw new ProductInternalError('公司内容格式无效', 'PRODUCT_INVALID_CONTENT')
   }
   const files = validateContentFiles(value.files, value.sha256)
   return Object.freeze({ version: value.version, sha256: value.sha256, files: Object.freeze(files) })
@@ -40,22 +41,22 @@ export function validateContentFiles(input: object, expectedSha256?: string): Re
     /^(?:experts\/[a-z0-9]+(?:-[a-z0-9]+)*|expert-versions\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9]{64})\/.+$/su
   const files: Record<string, string> = {}
   const validatePath = createArchivePathValidator((kind) => {
-    throw new Error(kind === 'conflict' ? '公司内容存在文件或目录名称冲突' : '公司内容包含非法路径或文件')
+    throw new ProductInternalError(kind === 'conflict' ? '公司内容存在文件或目录名称冲突' : '公司内容包含非法路径或文件', 'PRODUCT_INVALID_CONTENT')
   })
   let bytes = 0
-  if (Object.keys(input).length > COMPANY_CONTENT_MAX_FILES) throw new Error('公司内容文件过多')
+  if (Object.keys(input).length > COMPANY_CONTENT_MAX_FILES) throw new ProductInternalError('公司内容文件过多', 'PRODUCT_LIMIT_REACHED')
   for (const [path, encoded] of Object.entries(input)) {
     validatePath({ path, directory: false })
     if (typeof encoded !== 'string'
-      || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new Error('公司内容包含非法路径或文件')
+      || !(path === 'catalog.json' || expertRe.test(path) || /^teams\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(path))) throw new ProductInternalError('公司内容包含非法路径或文件', 'PRODUCT_INVALID_CONTENT')
     const data = decodeCanonicalBase64(encoded, COMPANY_CONTENT_MAX_BYTES - bytes)
-    if (!data) throw new Error('公司内容大小或编码无效')
+    if (!data) throw new ProductInternalError('公司内容大小或编码无效', 'PRODUCT_INVALID_CONTENT')
     bytes += data.byteLength
-    if (path.startsWith('teams/') && path.length > 91) throw new Error('专家团标识最多 80 个字符')
+    if (path.startsWith('teams/') && path.length > 91) throw new ProductInternalError('专家团标识最多 80 个字符', 'PRODUCT_LIMIT_REACHED')
     if (path.startsWith('teams/')) {
       const team = publishedTeamDocument(new TextDecoder('utf-8', { fatal: true }).decode(data))
       const key = path.slice('teams/'.length, -'.json'.length)
-      if (team.id !== key) throw new Error('专家团标识与文件名不一致')
+      if (team.id !== key) throw new ProductInternalError('专家团标识与文件名不一致', 'PRODUCT_INVALID_CONTENT')
     }
     files[path] = encoded
   }
@@ -63,20 +64,20 @@ export function validateContentFiles(input: object, expectedSha256?: string): Re
     .map(path => path.split('/').slice(0, path.startsWith('experts/') ? 2 : 3).join('/')))
   for (const root of expertRoots) {
     const manifest = files[`${root}/manifest.json`], soul = files[`${root}/config/SOUL.md`]
-    if (manifest === undefined || soul === undefined) throw new Error('专家包缺少 manifest.json 或 config/SOUL.md')
+    if (manifest === undefined || soul === undefined) throw new ProductInternalError('专家包缺少 manifest.json 或 config/SOUL.md', 'PRODUCT_INVALID_CONTENT')
     const metadata = agentSpecManifest(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(manifest, 'base64')))
     const id = root.split('/')[1]
-    if (metadata.worker.suggested_name !== id) throw new Error('AgentSpec 标识与专家包目录不一致')
+    if (metadata.worker.suggested_name !== id) throw new ProductInternalError('AgentSpec 标识与专家包目录不一致', 'PRODUCT_INVALID_CONTENT')
     for (const path of [`${root}/config/SOUL.md`, `${root}/config/AGENTS.md`]) {
       const encoded = files[path]
       if (encoded === undefined) continue
       const data = Buffer.from(encoded, 'base64')
       const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
       const schema = path.endsWith('/SOUL.md') ? agentSpecSoulSchema : agentSpecTextSchema
-      if (data.length > AGENT_SPEC_TEXT_MAX_BYTES || !schema.safeParse(text).success) throw new Error('专家说明无效')
+      if (data.length > AGENT_SPEC_TEXT_MAX_BYTES || !schema.safeParse(text).success) throw new ProductInternalError('专家说明无效', 'PRODUCT_INVALID_CONTENT')
     }
   }
-  if (expectedSha256 !== undefined && contentDigest(files) !== expectedSha256) throw new Error('公司内容校验失败')
+  if (expectedSha256 !== undefined && contentDigest(files) !== expectedSha256) throw new ProductInternalError('公司内容校验失败', 'PRODUCT_INVALID_CONTENT')
   return files
 }
 
@@ -95,7 +96,11 @@ export function filesBelongToResource(resourceKey: string, paths: readonly strin
  * @returns SHA-256 of sorted path, NUL, content hash and LF records.
  */
 export function contentDigest(files: Readonly<Record<string, string>>): string {
-  const canonical = Object.entries(files).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+  const canonical = Object.entries(files).sort(([left], [right]) => {
+    if (left < right) return -1
+    if (left > right) return 1
+    return 0
+  })
     .map(([path, encoded]) => `${path}\0${createHash('sha256').update(Buffer.from(encoded, 'base64')).digest('hex')}\n`).join('')
   return createHash('sha256').update(canonical).digest('hex')
 }
@@ -107,7 +112,11 @@ export function contentDigest(files: Readonly<Record<string, string>>): string {
  */
 export function companyResourceRevision(sha256: string, catalog: Readonly<Record<string, string | undefined>>): string {
   const entries = Object.entries(catalog).filter((entry): entry is [string, string] => entry[1] !== undefined)
-    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .sort(([left], [right]) => {
+      if (left < right) return -1
+      if (left > right) return 1
+      return 0
+    })
   if (entries.length === 0) return sha256
   return createHash('sha256').update(sha256 + '\n' + entries.map(([key, value]) => `${key}\0${value}\n`).join('')).digest('hex')
 }
@@ -149,23 +158,23 @@ const indexSchema = z.object({ protocolVersion: z.literal(2), version: z.string(
 export function companyContentIndex(value: unknown): CompanyContentIndex | null {
   if (value === null) return null
   const parsed = indexSchema.safeParse(value)
-  if (!parsed.success) throw new Error('公司内容协议已更新，请更新桌面端后重试。')
+  if (!parsed.success) throw new ProductInternalError('公司内容协议已更新，请更新桌面端后重试。', 'PRODUCT_INVALID_CONTENT')
   const index = parsed.data
   if (new Set(index.resources.map(item => item.resourceKey)).size !== index.resources.length
     || new Set(index.dependencies.map(item => item.resourceKey + '/' + item.sha256)).size !== index.dependencies.length
-    || index.dependencies.some(item => !item.resourceKey.startsWith('experts/'))) throw new Error('公司内容版本索引无效')
+    || index.dependencies.some(item => !item.resourceKey.startsWith('experts/'))) throw new ProductInternalError('公司内容版本索引无效', 'PRODUCT_INVALID_CONTENT')
   const records = [
     ...index.resources.map(item => `resource\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
     ...index.dependencies.map(item => `dependency\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
     ...index.resources.flatMap(item => Object.entries(item.catalog).map(([key, value]) => `catalog\0${item.resourceKey}\0${key}\0${value}\n`)),
   ].sort().join('')
-  if (createHash('sha256').update(records).digest('hex') !== index.sha256) throw new Error('公司内容版本索引校验失败')
+  if (createHash('sha256').update(records).digest('hex') !== index.sha256) throw new ProductInternalError('公司内容版本索引校验失败', 'PRODUCT_INVALID_CONTENT')
   const resources = index.resources.filter(item => item.resourceKey.startsWith('experts/') || item.resourceKey.startsWith('teams/'))
   const required = new Set<string>()
   for (const item of resources) for (const [key, hash] of Object.entries(item.dependencies)) {
     required.add(key + '/' + hash)
-    if (!index.dependencies.some(ref => ref.resourceKey === key && ref.sha256 === hash)) throw new Error('专家团固定版本缺失')
+    if (!index.dependencies.some(ref => ref.resourceKey === key && ref.sha256 === hash)) throw new ProductInternalError('专家团固定版本缺失', 'PRODUCT_INVALID_CONTENT')
   }
-  if (index.dependencies.some(ref => !required.has(ref.resourceKey + '/' + ref.sha256))) throw new Error('公司内容存在未引用的依赖')
+  if (index.dependencies.some(ref => !required.has(ref.resourceKey + '/' + ref.sha256))) throw new ProductInternalError('公司内容存在未引用的依赖', 'PRODUCT_INVALID_CONTENT')
   return Object.freeze({ ...index, resources })
 }

@@ -22,8 +22,8 @@ async function fixture() {
     mediaType: 'text/markdown', sizeBytes: bytes.length, version: 1,
     createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
   const api = new DeepSeekHarnessApiClient({ baseUrl: 'https://product.test', getSessionToken: () => 'token', fetch: async (input) => {
-    if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).endsWith('/access')) { accessed++; return Response.json({ success: true, data: true }) }
-    if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).includes('/content?')) return new Response(Uint8Array.from(content), { headers: { 'Content-Type': 'text/markdown' } })
+    if ((input instanceof Request ? input.url : String(input)).endsWith('/access')) { accessed++; return Response.json({ success: true, data: true }) }
+    if ((input instanceof Request ? input.url : String(input)).includes('/content?')) return new Response(Uint8Array.from(content), { headers: { 'Content-Type': 'text/markdown' } })
     return Response.json({ success: true, data: metadata })
   } })
   onTestFinished(() =>{  api.close() })

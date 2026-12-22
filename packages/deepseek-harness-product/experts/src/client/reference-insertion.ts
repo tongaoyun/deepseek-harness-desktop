@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 
 /** 输入机暴露给工具栏的最小原子引用写入面，避免依赖 slot 的非标准 owner 参数。 */
@@ -9,11 +10,35 @@ export interface ReferenceInsertionTarget {
       readonly occurrences?: ReadonlyArray<{ readonly source: string; readonly offset: number; readonly length?: number }>
     }
   }
-  insertReference(reference: ReferenceInsert, span: TokenSpan, appendText?: string): boolean
+  insertReference(reference: ReferenceInsert, span: TokenSpan): boolean
+  /** 官方输入框的文本插入；仅在需要追加示例时调用。 */
+  insertText?(text: string, span: TokenSpan): boolean
   notify?(level: 'info' | 'error', text: string): void
 }
 
 type Snapshot = ReturnType<ReferenceInsertionTarget['state']['getSnapshot']>
+
+/** 插入引用，再把示例追加到草稿末尾；引用未写入时不追加。
+ * @param target 当前会话输入框。
+ * @param reference 原生引用。
+ * @param span 引用替换的区间。
+ * @param example 需要追加的示例。
+ * @returns 编辑器是否接受了引用。
+ */
+export function insertReferenceWithExample(target: ReferenceInsertionTarget, reference: ReferenceInsert, span: TokenSpan, example?: string): boolean {
+  if (!target.insertReference(reference, span)) return false
+  if (example !== undefined) {
+    const { end, draftRev } = draftEnd(target.state.getSnapshot())
+    target.insertText?.(`\n\n${example}`, { start: end, end, draftRev })
+  }
+  return true
+}
+
+/** 每个原生引用在编辑器坐标中只占一位。 */
+function draftEnd(snapshot: Snapshot): { end: number; draftRev: number } {
+  const collapsed = (snapshot.occurrences ?? []).reduce((total, item) => total + Math.max(1, item.length ?? 1) - 1, 0)
+  return { end: snapshot.draft.length - collapsed, draftRev: snapshot.draftRev }
+}
 
 /** 将剪贴板文本和待替换的引用统一映射到编辑器坐标。
  * @param snapshot 当前草稿。
@@ -60,5 +85,5 @@ export function referenceEdit(snapshot: Snapshot, trigger?: TokenSpan, replaceSo
 export function insertExpertReference(target: ReferenceInsertionTarget | undefined, reference: ReferenceInsert, example?: string, triggerSpan?: TokenSpan): boolean {
   if (!target) return false
   const { span, hasBody } = referenceEdit(target.state.getSnapshot(), triggerSpan)
-  return !hasBody && example !== undefined ? target.insertReference(reference, span, '\n\n' + example) : target.insertReference(reference, span)
+  return insertReferenceWithExample(target, reference, span, hasBody ? undefined : example)
 }

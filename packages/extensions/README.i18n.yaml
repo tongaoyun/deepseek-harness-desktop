@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/extensions/README.md
 /:
-  en: 210e997051b90b5b
-  zh: 0960ac99ceff8f04
+  en: 622a9da424be9ad7
+  zh: f275f918a42b45ab
 /packages-extensions:
   en: 3629b9b795f2e174
   zh: 30dbc9ce39af47c4

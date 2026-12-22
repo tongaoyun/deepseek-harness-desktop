@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { localizedExpertName, localizedExpertDescription } from '../names.ts'
 import React from 'react'
 import type { ExpertView } from './catalog.ts'
@@ -44,14 +45,15 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
         onFocus: () => setFocused(null),
         onChange: (event: React.ChangeEvent<HTMLInputElement>) => props.onQuery(event.target.value) })),
     React.createElement('div', { className: 'aag-discovery-results', 'aria-busy': props.busy },
-      props.experts.length === 0 ? React.createElement('p', { className: 'aag-menu-empty',
-        role: emptyMessage === '' ? undefined : 'status', 'aria-hidden': emptyMessage === '' || undefined }, emptyMessage) : null,
+      props.experts.length === 0 && React.createElement('p', { className: 'aag-menu-empty',
+        role: emptyMessage === '' ? undefined : 'status', 'aria-hidden': emptyMessage === '' || undefined }, emptyMessage),
       props.hasMore ? React.createElement('p', { className: 'aag-menu-empty' }, props.t('discovery.refine')) : null,
       [...groups.entries()].flatMap(([division, experts]) => [
         React.createElement('div', { key: `division:${division}`, className: 'aag-menu-title' }, props.locale === 'en' ? experts[0].divisionEn : experts[0].divisionZh),
         ...experts.map(expert => {
           const name = localizedExpertName(expert, props.locale)
-          const action = expert.conflict ? props.t('discovery.conflict') : props.enabled.has(expert.slug) ? '' : props.t('discovery.enableSelect')
+          const enableAction = props.enabled.has(expert.slug) ? '' : props.t('discovery.enableSelect')
+          const action = expert.conflict ? props.t('discovery.conflict') : enableAction
           return React.createElement('button', {
             key: `expert:${expert.slug}`, ref: expert.slug === focused ? choiceFocus : undefined,
             onFocus: () => setFocused(expert.slug), type: 'button', className: 'aag-menu-item aag-discovery-row',

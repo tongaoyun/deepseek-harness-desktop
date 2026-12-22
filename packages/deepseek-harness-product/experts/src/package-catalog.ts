@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** AgentSpec persona adapter; package installation declarations are never executed. */
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { hasFileCode, readContentFile } from '@deepseek-harness/product/content-
 import type { ExpertSummary } from './expert-contract.ts'
 import { z } from 'zod'
 import { ZH_DIVISION } from './names.ts'
+import { ExpertError } from './expert-error.ts'
 
 /** Read literal instructions with the immutable package directory exposed to native file tools.
  * @param root - Fixed package directory.
@@ -36,10 +38,10 @@ export async function readPackageCatalog(root: string): Promise<Map<string, Expe
     metadata = [...index.resources, ...index.dependencies]
   } catch (error) { if (!hasFileCode(error, 'ENOENT')) throw error }
   for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory() || !agentSpecSlugSchema.safeParse(entry.name).success) throw new Error('专家包目录无效')
+    if (!entry.isDirectory() || !agentSpecSlugSchema.safeParse(entry.name).success) throw new ExpertError('专家包目录无效', 'EXPERT_INVALID_CONTENT')
     const bytes = await readContentFile(join(root, entry.name, 'manifest.json'), AGENT_SPEC_TEXT_MAX_BYTES)
     const manifest = agentSpecManifest(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    if (manifest.worker.suggested_name !== entry.name) throw new Error('AgentSpec 标识与目录不一致')
+    if (manifest.worker.suggested_name !== entry.name) throw new ExpertError('AgentSpec 标识与目录不一致', 'EXPERT_INVALID_CONTENT')
     const ref = metadata.find(item => item.resourceKey === 'experts/' + entry.name)
     experts.set(entry.name, { slug: entry.name, name: ref?.name ?? entry.name, nameEn: ref?.name ?? entry.name, description: manifest.description,
       descriptionEn: '', ...(ref ? { packageVersion: ref.version, packageSha256: ref.sha256 } : {}), emoji: '🧩', division: ref?.catalog.division ?? 'specialized', divisionZh: ZH_DIVISION[ref?.catalog.division ?? 'specialized'] ?? 'specialized', avatar: Number(ref?.catalog.avatar ?? 0), custom: false })

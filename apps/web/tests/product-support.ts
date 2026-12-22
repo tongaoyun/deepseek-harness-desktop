@@ -1,6 +1,12 @@
 /** Synthetic employee access for product browser tests using real native Remote services. */
-import type { Browser, Page } from 'playwright'
-import { newEnglishPage } from './support.ts'
+import type { Browser, Locator, Page } from 'playwright'
+import { join } from 'node:path'
+import { newEnglishPage, REPO_ROOT } from './support.ts'
+
+/** Product interface bundle, enabled the way the desktop profile selects it. */
+export const PRODUCT_UI_PACKAGES = [{ dir: join(REPO_ROOT, 'packages/extensions/ui-deepseek-harness-product'), enabled: true }]
+/** Product interface and expert bundles; expert settings stay editable above them. */
+export const PRODUCT_PACKAGES = [...PRODUCT_UI_PACKAGES, { dir: join(REPO_ROOT, 'packages/deepseek-harness-product/experts'), enabled: true }]
 
 /** Open an English product test page with a credential-free employee session.
  * @param browser Browser owning the isolated page.
@@ -10,14 +16,30 @@ import { newEnglishPage } from './support.ts'
 export async function newEmployeePage(browser: Browser, height = 1000): Promise<Page> {
   const page = await newEnglishPage(browser, height)
   await page.addInitScript(() => {
-    Object.defineProperty(globalThis, 'dshDesktop', { value: { extensions: {
-      invoke: async (namespace: string, method: string) => {
-        if (namespace !== 'product' || method !== 'auth.getSession')
-          throw new Error(`Unexpected employee operation: ${namespace}/${method}`)
+    Object.defineProperty(globalThis, 'deepseekHarnessProduct', { value: {
+      invoke: async (method: string) => {
+        if (method !== 'auth.getSession')
+          throw new Error(`Unexpected employee operation: ${method}`)
         return { ok: true, result: { authenticated: true, employeeId: 'product-reviewer', displayName: 'Product reviewer' } }
       },
       cancel: () => {}, subscribe: () => () => {},
-    } } })
+    } })
   })
   return page
+}
+
+/** Check the full control against viewport and ancestor scroll clipping.
+ * @param control Visible product control, sampled without scrolling it into view.
+ * @returns Whether its bounds fit all clipping ancestors and the viewport.
+ */
+export function controlIsUnclipped(control: Locator): Promise<boolean> {
+  return control.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent), bounds = parent.getBoundingClientRect()
+      if (/auto|scroll|hidden|clip/.test(style.overflowY) && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false
+      if (/auto|scroll|hidden|clip/.test(style.overflowX) && (rect.left < bounds.left || rect.right > bounds.right)) return false
+    }
+    return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
+  })
 }

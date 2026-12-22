@@ -1,7 +1,7 @@
 /** Run the internal source, hosted build and two-destination development release pipeline. */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
+import { digestDesktopBytes } from './release-artifacts.mjs'
 import { createReadStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -123,7 +123,7 @@ export function releaseDestination(name, client, repository, { github = false, t
       finally { body.destroy() }
     },
     finalize: (id, release) => client.request('PATCH', `${prefix}/${id}`, { draft: false,
-      ...(github ? { make_latest: release?.prerelease === false ? 'true' : 'false' } : {}) }),
+      ...(github && { make_latest: release?.prerelease === false ? 'true' : 'false' }) }),
   }
 }
 

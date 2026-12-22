@@ -217,12 +217,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     const callerCtx = this.ctx
     const owned = callerCtx.effect(async () => {
       const dispose = await this.enqueue(() => this.mountContribution(callerCtx, contribution))
-      // Namespace withdrawal can stop consumers that own other Remote mounts.
-      // Start withdrawal in order, then release the queue before draining those consumers.
-      return async () => {
-        const { closing } = await this.enqueue(() => ({ closing: dispose() }))
-        await closing
-      }
+      return () => this.enqueue(dispose)
     }, `api-gateway.client.$mount(${JSON.stringify(contribution.package)})`)
     await owned
     return async () => { await owned() }

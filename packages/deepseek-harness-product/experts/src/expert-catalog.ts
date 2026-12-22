@@ -1,9 +1,11 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localizedExpertName } from './names.ts'
 import { formatHost, type LocaleId } from './i18n.ts'
+import { ExpertError } from './expert-error.ts'
 
 const ROOT_ENV = 'AGENCY_AGENTS_ROOT'
 
@@ -45,7 +47,7 @@ export function truncate(text: string, limit: number): string {
  * @returns Literal instructions and the resource directory.
  */
 export async function readExpertPrompt(root: string, slug: string, signal?: AbortSignal): Promise<{ prompt: string }> {
-  if (!agentSpecSlugSchema.safeParse(slug).success) throw new Error('Invalid expert identifier')
+  if (!agentSpecSlugSchema.safeParse(slug).success) throw new ExpertError('Invalid expert identifier', 'EXPERT_INVALID_INPUT')
   return readPackagePrompt(join(root, slug), signal)
 }
 
@@ -56,11 +58,19 @@ async function assertDirectory(root: string, locale: LocaleId): Promise<void> {
     throw error
   })
   if (info === undefined) {
-    throw new Error(formatHost(locale, 'error.rootMissing', { root, env: ROOT_ENV }))
+    throw new ExpertError(formatHost(locale, 'error.rootMissing', { root, env: ROOT_ENV }), 'EXPERT_UNAVAILABLE')
   }
   if (!info.isDirectory()) {
-    throw new Error(formatHost(locale, 'error.rootNotDir', { root }))
+    throw new ExpertError(formatHost(locale, 'error.rootNotDir', { root }), 'EXPERT_UNAVAILABLE')
   }
+}
+
+/** Recognize operating-system failures by their errno code, such as `EIO`.
+ * @param error Caught read failure.
+ * @returns Whether the file system reported it.
+ */
+export function isSystemError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z0-9]+$/u.test(error.code)
 }
 
 function isMissingPath(error: unknown): boolean {
@@ -76,7 +86,7 @@ export async function loadCatalog(root: string, locale: LocaleId = 'zh'): Promis
   await assertDirectory(root, locale)
   const experts = await readPackageCatalog(root)
   if (new Set([...experts.values()].map(expert => expert.name.toLowerCase())).size !== experts.size) {
-    throw new Error('Duplicate expert names')
+    throw new ExpertError('Duplicate expert names', 'EXPERT_CONFLICT')
   }
   return experts
 }
@@ -94,7 +104,7 @@ function normalizeExpertName(value: unknown): string {
  */
 export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
   const q = normalizeExpertName(query)
-  if (q.length === 0) throw new Error(formatHost(locale, 'error.expertRequired'))
+  if (q.length === 0) throw new ExpertError(formatHost(locale, 'error.expertRequired'), 'EXPERT_INVALID_INPUT')
   const exactNames = experts.filter((expert) => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
   if (exactNames.length === 1) return exactNames[0]
   const matches = exactNames.length > 1
@@ -106,7 +116,7 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
       .map((expert) => localizedExpertName(expert, locale)))]
       .slice(0, 12)
       .join(', ')
-    throw new Error(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }))
+    throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }), 'EXPERT_AMBIGUOUS')
   }
-  throw new Error(formatHost(locale, 'error.expertMissing', { query: String(query) }))
+  throw new ExpertError(formatHost(locale, 'error.expertMissing', { query: String(query) }), 'EXPERT_NOT_FOUND')
 }

@@ -24,8 +24,8 @@ import clsx from 'clsx'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  FileTypeIcon, IconPauseOutlineRegular, IconPlayOutlineRegular,
-  IconRefreshOutlineRegular, Tooltip, classifyFileType,
+  FileTypeIcon, IconNowrapFillRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
+  IconRefreshOutlineRegular, IconWrapFillRegular, Menu, Tooltip, classifyFileType,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 // The `files` page type's parameters travel with an open of that kind.
@@ -39,10 +39,10 @@ import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/
 import { hostFileOf } from './rpc.ts'
 import type { TextStore } from './store.ts'
 import type { DocumentContent, DocumentScrollNavigation } from './document/contract.ts'
+import { binaryDocumentPath, matchingDocumentPreviews } from './document/registry.ts'
 import type { DocumentPreviewDefinition } from './document/registry.ts'
-import { useDocumentViewer } from './document/selection.ts'
-import { ViewerControls } from './document/ViewerControls.tsx'
 import { unviewableBinaryPath } from './document/unviewable.ts'
+import { PLAIN_BODY_ID } from './text/index.ts'
 import { clearLineMark, loadedPages, lastLineLoaded, markLine, scrollToLine } from './text/lines.ts'
 import css from './TextPreview.module.css'
 
@@ -90,7 +90,14 @@ export function TextPreview({
   const state = useStore(s => s.byTab[tab.id])
   const definitions = useDocumentPreviews(value => value)
   const unviewable = useMemo(() => unviewableBinaryPath(file.path), [file.path])
-  const { candidates, selected } = useDocumentViewer(definitions, file.path, state?.rendererId)
+  const candidates = useMemo(() => {
+    const matched = matchingDocumentPreviews(definitions, file.path)
+    if (matched.length > 0 && binaryDocumentPath(definitions, file.path)) return matched
+    if (matched.length === 0 && unviewable) return matched
+    const fallback = definitions.find(definition => definition.id === PLAIN_BODY_ID)
+    return fallback === undefined ? matched : [...matched, fallback]
+  }, [definitions, file.path, unviewable])
+  const selected = candidates.find(candidate => candidate.id === state?.rendererId) ?? candidates[0]
   const mode = selected?.loading
   const contentRendererId = mode === 'renderer' ? selected?.id : undefined
   const current = (state?.mode ?? 'text-pages') === mode && state?.contentRendererId === contentRendererId ? state : undefined
@@ -107,6 +114,7 @@ export function TextPreview({
   const [scrollport, setScrollport] = useState<HTMLElement | null>(null)
   const navigationRef = useRef<DocumentScrollNavigation | undefined>(undefined)
   const storedScrollTopRef = useRef(0)
+  const [menuOpen, setMenuOpen] = useState(false)
   const absolutePath = meta.value?.absolutePath ?? current?.complete?.absolutePath
   const displayPath = absolutePath ?? file.path
   // Contributions that hand the file to the Host wait for its Host path.
@@ -215,12 +223,9 @@ export function TextPreview({
   }, [canRead, mode, reloadPages, reloadAll, rendererReload, tab.id, file, signal, observedVersion])
   const selectViewer = useCallback((id: string): void => {
     actions.selected(tab.id, id)
+    setMenuOpen(false)
   }, [actions, tab.id])
-  const toggleWrap = useCallback((): void => {
-    actions.toggledWrap(tab.id)
-    const body = scrollport
-    if (body !== null) clearLineMark(body)
-  }, [actions, tab.id, scrollport])
+  const closeViewerMenu = useCallback((): void => { setMenuOpen(false) }, [])
   useEffect(() => tab.actions.bindCommands({ refresh: reload }), [tab.actions, reload])
   // A link may name a directory, which the Host refuses to read as a file: the
   // tab hands its place to the file browser, which reveals that folder. When
@@ -351,8 +356,46 @@ export function TextPreview({
         )}
       tools={(
         <>
-          <ViewerControls candidates={candidates} selected={selected} wrap={state.wrap}
-            onSelect={selectViewer} onWrap={toggleWrap} t={t} />
+          {candidates.length > 1
+            && (
+              <Menu
+                open={menuOpen}
+                anchor={(
+                  <button type="button" className={clsx(css.tool, css.viewerTool)} aria-label={t('openWith')} title={selected.title()} data-document-viewer-menu onClick={() => { setMenuOpen(value => !value) }}>
+                    {selected.title()}
+                  </button>
+                )}
+                items={candidates.map(candidate => ({ id: candidate.id, label: candidate.title() }))}
+                selectedId={selected.id}
+                onSelect={selectViewer}
+                onClose={closeViewerMenu}
+                align="end"
+                portal
+                dense
+              />
+            )}
+          {selected.wrap === true && (
+            // The tooltip names the action while the stable aria name and
+            // `aria-pressed` expose the control and its current state.
+            <Tooltip label={t(state.wrap ? 'wrap.disable' : 'wrap.enable')} side="bottom" delayMs={500}>
+              <button
+                type="button"
+                className={css.tool}
+                aria-pressed={state.wrap}
+                aria-label={t('wrap.aria')}
+                data-textpreview-tool="wrap"
+                onClick={() => {
+                  actions.toggledWrap(tab.id)
+                  // Wrapping reflows the lines under a line mark without resizing its scrollport.
+                  const body = scrollport
+                  /* v8 ignore next -- callback refs bind the scrollport during commit, before user input. */
+                  if (body !== null) clearLineMark(body)
+                }}
+              >
+                {state.wrap ? <IconNowrapFillRegular /> : <IconWrapFillRegular />}
+              </button>
+            </Tooltip>
+          )}
           {content !== undefined && renderSlot('sidebar.right.tab.document.action', { content }, { entryKey: selected.id, hookContext: useTabInfo })}
           <span hidden>
             <Tooltip label={t(state.autoRefresh ? 'autoRefresh.disable' : 'autoRefresh.enable')} side="bottom" delayMs={500}>

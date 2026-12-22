@@ -8,6 +8,7 @@ import { customExpertInputSchema } from './expert-contract.ts'
 import { matchMember } from './creation-contract.ts'
 import { EXPERT_DIVISION_ORDER } from './names.ts'
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
+import { ExpertError } from './expert-error.ts'
 
 const output = {
   schema: { type: 'object' as const, additionalProperties: false, properties: {
@@ -25,7 +26,7 @@ const output = {
 export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary, teams: AgencyTeamLibrary, locale: () => 'zh' | 'en'): void {
   const text = (zh: string, en: string) => locale() === 'zh' ? zh : en
   const main = (exec: ToolRunContext) => {
-    if (!exec.agent || exec.agent.session.header.parentSession !== undefined) throw new Error(text('请在主对话中创建专家或专家团', 'Create experts or teams in the main conversation.'))
+    if (!exec.agent || exec.agent.session.header.parentSession !== undefined) throw new ExpertError(text('请在主对话中创建专家或专家团', 'Create experts or teams in the main conversation.'), 'EXPERT_CONTEXT_UNAVAILABLE')
     exec.signal.throwIfAborted()
   }
   ctx.on('tools/pre-execute', (exec, next) => {
@@ -57,14 +58,14 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
       const catalog = await library.catalog(exec.signal)
       const resources: Record<string, string> = {}
       for (const file of args.files ?? []) {
-        if (!/^(references|assets)\//u.test(file.path) || Object.hasOwn(resources, file.path)) throw new Error(text('资料路径必须唯一，且位于 references/ 或 assets/ 下。', 'Resource paths must be unique and under references/ or assets/.'))
+        if (!/^(references|assets)\//u.test(file.path) || Object.hasOwn(resources, file.path)) throw new ExpertError(text('资料路径必须唯一，且位于 references/ 或 assets/ 下。', 'Resource paths must be unique and under references/ or assets/.'), 'EXPERT_INVALID_INPUT')
         resources[file.path] = Buffer.from(file.content).toString('base64')
       }
       const { files: _files, ...fields } = args
       const input = customExpertInputSchema.parse({ ...fields, resources })
       const saved = await library.saveCustom(input, true, catalog.revision, exec.signal)
       const created = saved.experts.find(item => item.custom && item.name === input.name)
-      if (!created) throw new Error('Saved expert is missing from the catalog')
+      if (!created) throw new ExpertError('Saved expert is missing from the catalog', 'EXPERT_UNAVAILABLE')
       return { id: created.slug, name: created.name, markdown: text(`已创建并启用专家「${created.name}」。可在「我的」中使用、编辑及管理资料。`, `Created and enabled expert “${created.name}”. Use it or manage its files in Mine.`) }
     },
   })))
@@ -106,12 +107,12 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
       const catalog = await library.catalog(exec.signal)
       const members = args.members.map((member) => {
         const match = matchMember(catalog.experts, member.expertSlug)
-        if (match.kind !== 'match') throw new Error(text('成员不明确或不可用，请指定完整标识：', 'Member is ambiguous or unavailable; use a full slug: ') + member.expertSlug + '\n' + JSON.stringify(match.candidates.map(expert => ({ slug: expert.slug, name: expert.name, nameEn: expert.nameEn }))))
+        if (match.kind !== 'match') throw new ExpertError(text('成员不明确或不可用，请指定完整标识：', 'Member is ambiguous or unavailable; use a full slug: ') + member.expertSlug + '\n' + JSON.stringify(match.candidates.map(expert => ({ slug: expert.slug, name: expert.name, nameEn: expert.nameEn }))), 'EXPERT_AMBIGUOUS')
         return { ...member, expertSlug: match.slug }
       })
       const saved = await teams.save({ ...args, members, coordinatorMode: args.coordinatorPrompt?.trim() ? 'custom' : 'template', coordinatorTemplateVersion: 1, coordinatorPrompt: args.coordinatorPrompt ?? '' }, true, catalog.revision, exec.signal)
       const created = saved.teams.find(item => !item.company && item.name === args.name.trim())
-      if (!created) throw new Error('Saved team is missing from the catalog')
+      if (!created) throw new ExpertError('Saved team is missing from the catalog', 'EXPERT_UNAVAILABLE')
       return { id: created.id, name: created.name, markdown: text(`已创建并启用专家团「${created.name}」，成员版本已固定。可在「我的」中使用或编辑。`, `Created and enabled team “${created.name}” with fixed member versions. Use or edit it in Mine.`) }
     },
   })))

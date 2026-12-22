@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import type { LocaleId } from './i18n.ts';
 import { teamText } from './team-i18n.ts';
 import { createHash } from 'node:crypto';
@@ -7,6 +8,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session';
 import type SubagentService from '@deepseek-ai/dsh-subagent';
 import type { TeamService, TeamTaskId } from '@deepseek-ai/dsh-agent-team';
 import { dispatchTeamMembers } from './team-runtime.ts';
+import type { StartExpert } from './expert-personas.ts';
+import { ExpertError } from './expert-error.ts';
 /** Native methods consumed by expert teams; the optional service remains Host-owned. */
 export type NativeTeamService = Pick<TeamService,
     'isEnabled' | 'createTask' | 'updateTask'>;
@@ -28,12 +31,12 @@ export function blocksNativeDelegation(service: Pick<SubagentService, 'namesOf'>
 export function requireAgentTeam(ctx: Context, agent: Agent, locale: LocaleId): NativeTeamService {
     const service = ctx.get('agentTeams');
     if (service === undefined)
-        throw new Error(teamText(locale, 'Agent Team 服务不可用，请重新启动应用。'));
+        throw new ExpertError(teamText(locale, 'Agent Team 服务不可用，请重新启动应用。'), 'EXPERT_UNAVAILABLE');
     if (!service.isEnabled(agent))
-        throw new Error(teamText(locale, '请在当前会话开启 Agent Team 后再召唤专家团。'));
+        throw new ExpertError(teamText(locale, '请在当前会话开启 Agent Team 后再召唤专家团。'), 'EXPERT_CONTEXT_UNAVAILABLE');
     const tools = agent.ctx.get('tools');
     if (tools === undefined || !['send_message', 'wait_agent', 'team_task_update', 'team_task_list'].every(name => tools.get(name, agent) !== undefined))
-        throw new Error(teamText(locale, 'Agent Team 工具未就绪，请检查插件配置后重试。'));
+        throw new ExpertError(teamText(locale, 'Agent Team 工具未就绪，请检查插件配置后重试。'), 'EXPERT_UNAVAILABLE');
     return service;
 }
 /**
@@ -41,14 +44,15 @@ export function requireAgentTeam(ctx: Context, agent: Agent, locale: LocaleId): 
  * @param teamId Stable team id.
  * @param slug Expert id.
  * @param sha256 Pinned package digest.
- * @param agentPreset Exact expert composition id.
+ * @param persona Exact expert instructions.
  * @returns A native agent name within the 32-character limit.
  */
-export function nativeTeamMemberName(teamId: string, slug: string, sha256: string, agentPreset: string): string {
-    return `agency-${createHash('sha256').update(JSON.stringify([teamId, slug, sha256, agentPreset])).digest('hex').slice(0, 20)}`;
+export function nativeTeamMemberName(teamId: string, slug: string, sha256: string, persona: string): string {
+    return `agency-${createHash('sha256').update(JSON.stringify([teamId, slug, sha256, persona])).digest('hex').slice(0, 20)}`;
 }
 type NativeDispatchArgs = Omit<Parameters<typeof dispatchTeamMembers>[0], 'dispatch'> & {
     service: NativeTeamService;
+    startExpert: StartExpert;
     subagents: Pick<SubagentService, 'startActivation' | 'listDescendants' | 'sendMessage' | 'interrupt'>;
     maxDepth?: number;
     agent: Agent;
@@ -64,7 +68,7 @@ export function createTeamDispatcher() {
     return async (args: NativeDispatchArgs) => {
         args.signal.throwIfAborted();
         if (activeLeads.has(args.agent))
-            throw new Error(teamText(args.locale ?? 'zh', "当前会话正在创建专家团，请等待本次委派完成。"));
+            throw new ExpertError(teamText(args.locale ?? 'zh', "当前会话正在创建专家团，请等待本次委派完成。"), 'EXPERT_CONFLICT');
         activeLeads.add(args.agent);
         try {
             return await dispatchNativeTeam(args);
@@ -99,12 +103,12 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
     try {
         const report = await dispatchTeamMembers({ ...args, team, dispatch: async (member) => {
                 args.signal.throwIfAborted();
-                const name = nativeTeamMemberName(team.id, member.slug, member.sha256, member.agentPreset);
+                const name = nativeTeamMemberName(team.id, member.slug, member.sha256, member.persona);
                 roster ??= readRoster();
                 const existing = (await roster).get(name);
                 args.signal.throwIfAborted();
                 if (existing && (existing.activity !== 'inactive' || existing.mode !== 'continuable'))
-                    throw new Error(tx("专家队友仍在运行或不可恢复：{0}", [existing.activity]));
+                    throw new ExpertError(tx("专家队友仍在运行或不可恢复：{0}", [existing.activity]), 'EXPERT_CONFLICT');
                 const task = await args.service.createTask(args.agent, {
                     subject: `${team.name}：${member.name}`.slice(0, 180),
                     // 原生任务板描述最多 16384 个字符；完整说明仍原样传给队友，不在此截断执行输入。
@@ -126,7 +130,7 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
                         childId = existing.id;
                     }
                     else {
-                        const started = await args.subagents.startActivation({ name, label: member.name.slice(0, 180), parent: args.agent, agentPreset: member.agentPreset, prompt: [{ type: 'text', text }], provider: args.provider, signal: args.signal, delivery: 'parent', ...(args.maxDepth === undefined ? {} : { maxDepth: args.maxDepth }) });
+                        const started = await args.startExpert(member.persona, childId => args.subagents.startActivation({ childId, name, label: member.name.slice(0, 180), parent: args.agent, prompt: [{ type: 'text', text }], provider: args.provider, signal: args.signal, delivery: 'parent', ...(args.maxDepth === undefined ? {} : { maxDepth: args.maxDepth }) }));
                         // Parent delivery owns the visible terminal result; observe capture failures locally.
                         void started.result.catch(() => undefined);
                         childId = started.childId;
@@ -142,7 +146,8 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
                             tasks.delete(member.slug);
                         }
                         catch (cleanup) {
-                            const failure = new AggregateError([error, cleanup], tx("委派失败且任务 {0} 清理失败，请检查任务板。", [task.id]));
+                            const failure = new ExpertError(tx("委派失败且任务 {0} 清理失败，请检查任务板。", [task.id]), 'EXPERT_CLEANUP_FAILED', {
+                                cause: /* plain-error: ExpertError reports this list of failures as its cause. */ new AggregateError([error, cleanup]) });
                             // Cancellation discards individual dispatch results.
                             cleanupErrors.push(failure);
                             throw failure;
@@ -175,7 +180,8 @@ async function dispatchNativeTeam(args: NativeDispatchArgs) {
                 if (result.status === 'rejected') errors.push(result.reason);
             }
             if (errors.length)
-                throw new AggregateError([error, ...errors], tx("已取消委派，部分队友未能中断或任务未能清理，请检查团队状态和任务板。"));
+                throw new ExpertError(tx("已取消委派，部分队友未能中断或任务未能清理，请检查团队状态和任务板。"), 'EXPERT_CLEANUP_FAILED', {
+                    cause: /* plain-error: ExpertError reports this list of failures as its cause. */ new AggregateError([error, ...errors]) });
         }
         throw error;
     }

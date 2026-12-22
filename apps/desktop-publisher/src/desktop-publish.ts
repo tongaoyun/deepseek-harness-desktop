@@ -1,10 +1,10 @@
 /** Resume Desktop publication by reconciling object bytes before changing update feeds. */
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { load } from 'js-yaml'
 import { gt, valid } from 'semver'
 import { z } from 'zod'
 import type { DesktopUploadArtifact, DesktopUploadPlan } from './desktop-upload-types.ts'
-import { digestDesktopBytes, reconcileDesktopArtifacts } from './desktop-artifacts.mjs'
 
 /** File identity computed from bytes, never inferred from COS ETags. */
 export interface DesktopObjectDigest { readonly size: number; readonly sha512: string }
@@ -49,10 +49,12 @@ export class DesktopPublishError extends Error {
  * @returns Byte length and SHA-512 for input reconciliation.
  */
 export async function desktopArtifactDigest(artifact: DesktopUploadArtifact): Promise<DesktopObjectDigest> {
+  const hash = createHash('sha512')
+  let size = 0
   const stream = artifact.contents === undefined
     ? createReadStream(artifact.path) as AsyncIterable<Buffer> : [Buffer.from(artifact.contents)]
-  const { size, digest } = await digestDesktopBytes(stream, 'sha512', 'base64')
-  return { size, sha512: digest }
+  for await (const bytes of stream) { hash.update(bytes); size += bytes.length }
+  return { size, sha512: hash.digest('base64') }
 }
 
 function same(left: DesktopObjectDigest | null, right: DesktopObjectDigest | null): boolean {
@@ -102,12 +104,12 @@ export async function publishDesktopRelease(plan: DesktopUploadPlan, operations:
     }
     snapshots.set(feed.key, remote)
   }
-  const reconcile = async (artifact: DesktopUploadArtifact): Promise<void> => {
+  for (const artifact of [...files, ...feeds]) {
     const digest = await desktopArtifactDigest(artifact)
     const remote = await operations.transport.read(artifact.key, artifact.channelMetadata)
     if (same(remote, digest)) {
       await operations.record({ type: 'object-present', key: artifact.key })
-      return
+      continue
     }
     if (!artifact.channelMetadata && remote !== null) throw new DesktopPublishError('conflict', `desktop publish: object differs: ${artifact.key}`)
     if (artifact.channelMetadata && !same(remote, snapshots.get(artifact.key) ?? null)) {
@@ -120,9 +122,6 @@ export async function publishDesktopRelease(plan: DesktopUploadPlan, operations:
     if (!same(actual, digest)) throw new DesktopPublishError('verification-failed', `desktop publish: remote bytes differ: ${artifact.key}`)
     await operations.record({ type: 'put-verified', key: artifact.key })
   }
-  await reconcileDesktopArtifacts(plan.artifacts, artifact => artifact.channelMetadata, async (artifacts) => {
-    for (const artifact of artifacts) await reconcile(artifact)
-  })
   await operations.record({ type: 'feeds-complete' })
   if (plan.environment === 'production') {
     try { await operations.tag() } catch (cause) {

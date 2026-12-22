@@ -1,4 +1,4 @@
-import { app, shell, type BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import { currentBuild } from '../src/updates.ts'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
@@ -6,11 +6,11 @@ import { ModelAccessUnavailableError, type ProductBridgeOptions } from '@deepsee
 import type { ProductSession } from '@deepseek-harness/product'
 import { ProductError } from '@deepseek-harness/product/errors'
 import { DeepSeekHarnessApiError } from '@deepseek-harness/product'
-import { createExtension } from '../src/index.ts'
+import { createExtension } from '../src/product-extension.ts'
 import { isProductMethod } from '@deepseek-harness/product/protocol'
 import { setImmediate } from 'node:timers/promises'
 
-const fixture = vi.hoisted(() => ({ authenticate: vi.fn<typeof import('@deepseek-harness/product/dingtalk-auth').ensureDingTalkSession>(),
+const fixture = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => {}), authenticate: vi.fn<typeof import('@deepseek-harness/product/dingtalk-auth').ensureDingTalkSession>(),
   session: { authenticated: true, employeeId: 'fixture' } as ProductSession,
   invokeRuntime: vi.fn(async (..._args: unknown[]): Promise<unknown> => []),
   dialog: vi.fn(async (..._args: unknown[]) => ({ response: 0 })), quit: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs
   rmSync: fixture.removeFile, readFileSync: fixture.readFile }))
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '/unused-fixture', getAppPath: () => '/unused-fixture', getVersion: () => '0.1.0', quit: fixture.quit },
-  dialog: { showMessageBox: fixture.dialog }, shell: { openExternal: vi.fn(async () => {}) },
+  dialog: { showMessageBox: fixture.dialog }, shell: { openExternal: fixture.openExternal },
   safeStorage: { isEncryptionAvailable: fixture.encryptionAvailable,
     encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
   screen: { getAllDisplays: () => [{ scaleFactor: 2 }] },
@@ -181,11 +181,11 @@ it('does not open a late direct authorization after cancellation', async () => {
     caller.abort(new Error('View closed'))
     return { state: 'state-12345678', authorizationUrl: 'https://login.test/' }
   })
-  vi.mocked(shell.openExternal).mockClear()
+  fixture.openExternal.mockClear()
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
     await expect(extension.invoke('auth.beginDingTalk', undefined, caller.signal)).rejects.toThrow('View closed')
-    expect(shell.openExternal).not.toHaveBeenCalled()
+    expect(fixture.openExternal).not.toHaveBeenCalled()
   } finally { await extension.close() }
 })
 
@@ -194,7 +194,7 @@ it('stops shared browser authorization on sign-out and permits another login', a
   fixture.authenticate.mockImplementationOnce(async (_bridge, _open, options) => {
     const signal = options!.signal!
     entered.resolve(undefined)
-    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+    return new Promise((_resolve, reject) =>{  signal.addEventListener('abort', () =>{  reject(signal.reason as Error) }, { once: true }) })
   })
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
@@ -239,7 +239,7 @@ it('cancels a shared sign-in only after its last caller cancels and allows a new
   } finally { first.abort(); second.abort(); await extension.close() }
 })
 
-it('retries expired DingTalk sign-in and supplies only model configuration and profile overlays to Host', async () => {
+it('retries expired DingTalk sign-in and supplies only model configuration and company content to Host', async () => {
   fixture.authenticate.mockRejectedValueOnce(new DingTalkAuthorizationTimeoutError())
   const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
   try {
@@ -250,12 +250,9 @@ it('retries expired DingTalk sign-in and supplies only model configuration and p
     expect(environment?.DEEPSEEK_HARNESS_SESSION_TOKEN).toBeUndefined()
     expect(environment).not.toHaveProperty('DEEPSEEK_API_KEY')
     expect(environment).not.toHaveProperty('DEEPSEEK_BASE_URL')
-    const saved = String(fixture.writeFile.mock.calls[0]?.[1])
-    expect(saved).toContain('deepseek-v4-flash')
-    expect(saved).toContain('gpt-example')
-    expect(saved).not.toContain('model-key')
-    expect(JSON.parse(environment!.DSH_DESKTOP_PROFILE_PATCHES!)).toContain('/unused-fixture/product-inference.patch.json')
-    expect(Object.keys(environment!)).toEqual(['DSH_COMPANY_EXPERTS_ROOT', 'DEEPSEEK_HARNESS_SESSION_TOKEN', 'DSH_PRODUCT_MODEL_API_KEY', 'DSH_DESKTOP_PROFILE_PATCHES'])
+    expect(JSON.parse(environment!.DSH_PRODUCT_MODELS!)).toEqual({ baseURL: 'https://example.test/v1',
+      models: ['deepseek-v4-flash', 'gpt-example'] })
+    expect(Object.keys(environment!)).toEqual(['DSH_COMPANY_EXPERTS_ROOT', 'DEEPSEEK_HARNESS_SESSION_TOKEN', 'DSH_PRODUCT_MODEL_API_KEY', 'DSH_PRODUCT_MODELS'])
   } finally { await extension.close() }
   expect(fixture.dispose).toHaveBeenCalledOnce()
   const signal = fixture.authenticate.mock.calls[0]?.[2]?.signal as AbortSignal
@@ -341,14 +338,14 @@ it('checks updates at startup and on demand without polling access', async () =>
     Object.defineProperty(process, 'arch', { value: 'arm64' })
     Object.assign(app, { isPackaged: true })
     extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
-    vi.mocked(shell.openExternal).mockClear()
+    fixture.openExternal.mockClear()
     fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
     const bootstrap = { modelApiKey: 'model-key', modelBaseURL: 'https://example.test/v1', models: ['chat'], macArm64Build: currentBuild + 1 }
     fixture.bootstrap.mockClear().mockResolvedValueOnce(bootstrap)
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     await vi.advanceTimersByTimeAsync(600_000)
     expect(fixture.bootstrap).toHaveBeenCalledOnce()
-    expect(shell.openExternal).toHaveBeenCalledWith(`http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases/tag/internal-mac-${currentBuild + 1}`)
+    expect(fixture.openExternal).toHaveBeenCalledWith(`http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases/tag/internal-mac-${currentBuild + 1}`)
     fixture.dialog.mockResolvedValueOnce({ response: 0 })
     extension.updateMenu?.click()
     await vi.advanceTimersByTimeAsync(0)
@@ -710,7 +707,7 @@ it('does not focus the login window or launch a browser after shutdown during na
     await open('https://example.test/authorize', options!.signal!)
     return fixture.session
   })
-  vi.mocked(shell.openExternal).mockClear()
+  fixture.openExternal.mockClear()
   const browserWindow: Partial<BrowserWindow> = window
   const extension = createExtension({ getWindow: () => browserWindow as BrowserWindow,
     isQuitting: () => false, requestHost: async () => ({}) })
@@ -721,7 +718,7 @@ it('does not focus the login window or launch a browser after shutdown during na
   await Promise.all([prepared, closing])
   expect(window.show).not.toHaveBeenCalled()
   expect(window.focus).not.toHaveBeenCalled()
-  expect(shell.openExternal).not.toHaveBeenCalled()
+  expect(fixture.openExternal).not.toHaveBeenCalled()
 })
 
 it('shows the shared startup page and never navigates away from an existing workspace for reauthorization', async () => {

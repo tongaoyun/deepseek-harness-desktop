@@ -33,7 +33,6 @@ const repositoryRoot = fileURLToPath(new URL('../../../../../', import.meta.url)
 const BASELINE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ['packages/client/web/lib/index.js', 'imports .css, which bare Node cannot load'],
   ['packages/test-support/client-runtime/lib/index.js', "needs vitest's internal state"],
-  ['packages/deepseek-harness-product/desktop/lib/index.js', 'requires Electron main-process exports'],
 ])
 
 let failures = 0

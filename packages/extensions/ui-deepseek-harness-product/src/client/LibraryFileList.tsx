@@ -6,6 +6,8 @@ import type { LibraryText } from './library-data.ts'
 import type { LibraryLocation } from './library-data.ts'
 import type { LibraryDragProps } from './useLibraryDrag.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
+
+const SOURCE_LABELS = { CONVERSATION: 'libraryFromConversation', UPLOAD: 'libraryFromUpload' } as const
 /** Directory entries and global files share presentation without inventing file metadata for folders. */
 export interface LibraryItem {
   readonly entry: LibraryEntry
@@ -34,9 +36,9 @@ export function LibraryFileList({ files, t, pending, directory = false, location
   if (files.length === 0) return null
   return (
     <div>
-      <div className={css.libraryFileHead} aria-hidden="true"><span>{t('libraryName')}</span><span>{t(directory ? 'updatedAt' : 'libraryAccessed')}</span><span>{t('librarySize')}</span><span>{t('librarySource')}</span><span /></div>
+      <div className={css.libraryFileHead} data-directory={directory || undefined} aria-hidden="true"><span>{t('libraryName')}</span><span>{t(directory ? 'updatedAt' : 'libraryAccessed')}</span><span>{t('librarySize')}</span>{!directory && <span>{t('librarySource')}</span>}<span /></div>
       <ul className={css.libraryFileRows} aria-label={t('libraryFiles')}>
-        {files.map(file => <li key={file.entry.id} className={css.libraryFileRow}
+        {files.map(file => <li key={file.entry.id} className={css.libraryFileRow} data-directory={directory || undefined}
           {...(file.entry.kind === 'FOLDER' && location ? dragProps?.(
             { library: location.library, parentId: file.entry.id, parentName: file.entry.name },
             undefined, trail.map(folder => folder.id),
@@ -45,16 +47,16 @@ export function LibraryFileList({ files, t, pending, directory = false, location
             {...dragProps?.(undefined, file)}
             onClick={() => { onOpen(file) }}>
             {file.entry.kind === 'FOLDER' ? <FileTypeIcon kind="folder" size={24} /> : <FileTypeIcon path={file.entry.name} size={24} />}
-            <span><strong>{file.entry.name}</strong><small>{file.libraryName}</small></span>
+            <span><strong>{file.entry.name}</strong>{!directory && <small>{file.libraryName}</small>}</span>
           </button>
           <time className={css.libraryFileDate} dateTime={file.lastAccessedAt ?? undefined}>
             {file.lastAccessedAt ? new Date(file.lastAccessedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—'}
           </time>
           <span className={css.libraryFileSize}>{file.entry.kind === 'FOLDER' ? '—' : fileSizeText(file.entry.sizeBytes)}</span>
-          <span className={css.libraryFileSource}
-            data-empty={!file.sourceKind && !(file.sourceSessionId && onSource) || undefined}>{file.sourceSessionId && onSource
-              ? <button type="button" onClick={() => { onSource(file.sourceSessionId as string) }}>{t('libraryFromConversation')}</button>
-              : file.sourceKind ? t(file.sourceKind === 'CONVERSATION' ? 'libraryFromConversation' : 'libraryFromUpload') : '—'}</span>
+          {!directory && <span className={css.libraryFileSource}
+            data-empty={!file.sourceKind && !(file.sourceSessionId && onSource) || undefined}>
+            {!!file.sourceSessionId && onSource && <button type="button" onClick={() => { onSource(file.sourceSessionId as string) }}>{t('libraryFromConversation')}</button>}
+            {!(file.sourceSessionId && onSource) && (file.sourceKind ? t(SOURCE_LABELS[file.sourceKind]) : '—')}</span>}
           {file.canManage && <LibraryFileActions file={file} t={t} pending={pending}
             onEdit={onEdit} />}
         </li>)}

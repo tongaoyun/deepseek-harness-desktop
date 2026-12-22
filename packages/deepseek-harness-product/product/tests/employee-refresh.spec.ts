@@ -239,16 +239,16 @@ it('clears revoked or expired remembered login only after the server rejects the
 })
 
 it('detaches a cancelled write after 401 without cancelling the shared refresh or replaying the write', async () => {
-  const started = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<undefined>()
   const response = Promise.withResolvers<Response>()
   let writes = 0
   let rotations = 0
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
     sessionToken: 'old-access', refreshToken: 'remembered-login',
-    initialSession: { authenticated: true, employeeId: '10001' }, fetch: async input => {
+    initialSession: { authenticated: true, employeeId: '10001' }, fetch: async (input) => {
       if (new Request(input).url.endsWith('/session/refresh')) {
         rotations++
-        started.resolve()
+        started.resolve(undefined)
         return response.promise
       }
       writes++

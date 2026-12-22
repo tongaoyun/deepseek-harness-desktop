@@ -312,8 +312,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * the document body because the docked composer contains them.
      */
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
-    /** Task context references inside the composer card, before the editable draft. */
-    'conversation.input.references': { kind: 'list'; scope: 'session' }
     /**
      * Ambient entries below the composer card; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -680,7 +678,6 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
 const baseComposerChildren = {
   'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
   'conversation.input.overlay': { kind: 'list', scope: 'session' },
-  'conversation.input.references': { kind: 'list', scope: 'session' },
   'conversation.input.permission': { kind: 'single', scope: 'session' },
   'conversation.input.left': { kind: 'list', scope: 'session' },
   'conversation.input.plan': { kind: 'single', scope: 'session' },

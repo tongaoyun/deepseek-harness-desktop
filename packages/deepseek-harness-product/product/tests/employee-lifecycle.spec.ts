@@ -20,11 +20,11 @@ function authorized() {
   return Response.json({ success: true, data: { status: 'completed', session: sessionReceipt('employee-a', 'token-a') } })
 }
 
-it.each(['expired', 'invalid'])('retires a %s authorization before a late successful poll can sign in', async status => {
+it.each(['expired', 'invalid'])('retires a %s authorization before a late successful poll can sign in', async (status) => {
   const late = Promise.withResolvers<Response>()
-  const started = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<undefined>()
   const fetch = vi.fn().mockResolvedValueOnce(authorization())
-    .mockImplementationOnce(() => { started.resolve(); return late.promise })
+    .mockImplementationOnce(() => { started.resolve(undefined); return late.promise })
     .mockResolvedValueOnce(Response.json({ success: true, data: { status, session: sessionReceipt('employee-a', 'token-a') } }))
     .mockResolvedValueOnce(authorization('replacement-state')).mockResolvedValueOnce(authorized())
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
@@ -47,7 +47,7 @@ it.each(['expired', 'invalid'])('retires a %s authorization before a late succes
   }
 })
 
-it.each(['pending', 'unknown', undefined])('never accepts credentials in a %s poll before sign-out', async status => {
+it.each(['pending', 'unknown', undefined])('never accepts credentials in a %s poll before sign-out', async (status) => {
   const fetch = vi.fn().mockResolvedValueOnce(authorization())
     .mockResolvedValueOnce(Response.json({ success: true, data: { status, session: sessionReceipt('employee-a', 'token-a') } }))
   const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
@@ -153,14 +153,19 @@ it.each(['refresh', 'begin', 'poll'] as const)('propagates cancelled sign-in thr
     const rejected = expect(pending).rejects.toThrow('Caller cancelled login')
     await started.promise
     controller.abort(new Error('Caller cancelled login'))
-    response.resolve(stage === 'refresh' ? refreshed('employee-a', 'new-token') : stage === 'begin' ? authorization() : authorized())
+    const valueForStage = () => {
+      if (stage === 'refresh') return refreshed('employee-a', 'new-token')
+      if (stage === 'begin') return authorization()
+      return authorized()
+    }
+    response.resolve(valueForStage())
     await rejected
     expect(bridge.getSession().authenticated).toBe(stage === 'refresh')
   } finally { response.resolve(authorized()); await bridge.dispose() }
 })
 
 it('expires a stalled browser launch before polling and invalidates its opener', async () => {
-  const navigation = Promise.withResolvers<void>()
+  const navigation = Promise.withResolvers<undefined>()
   const invoke = vi.fn(async (method: string) => method === 'auth.beginDingTalk'
     ? { state: 'state-12345678', authorizationUrl: 'https://login.test/' } : undefined)
   let lifetime: AbortSignal | undefined
@@ -172,7 +177,7 @@ it('expires a stalled browser launch before polling and invalidates its opener',
     await expect(login).rejects.toBeInstanceOf(DingTalkAuthorizationTimeoutError)
     expect(lifetime?.aborted).toBe(true)
     expect(invoke.mock.calls.map(([method]) => method)).toEqual(['auth.refresh', 'auth.beginDingTalk'])
-  } finally { navigation.resolve() }
+  } finally { navigation.resolve(undefined) }
 })
 
 it('times out a sign-in while waiting for an authorization response', async () => {

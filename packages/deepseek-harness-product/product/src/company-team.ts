@@ -1,6 +1,7 @@
 import { agentSpecSlugSchema } from './agent-spec.ts'
 import { contentPackageVersion } from './content-paths.ts'
 import { z } from 'zod'
+import { ProductInternalError } from './errors.ts'
 
 const text = (max: number) =>
   z
@@ -94,6 +95,6 @@ export const COMPANY_TEAM_MAX_BYTES = 2 * 1024 * 1024
  * @returns Team rules and immutable member references.
  */
 export function publishedTeamDocument(text: string): PublishedTeam {
-  if (new TextEncoder().encode(text).length > COMPANY_TEAM_MAX_BYTES) throw new Error('专家团发布文件最多 2 MiB')
+  if (new TextEncoder().encode(text).length > COMPANY_TEAM_MAX_BYTES) throw new ProductInternalError('专家团发布文件最多 2 MiB', 'PRODUCT_LIMIT_REACHED')
   return publishedTeamSchema.parse(JSON.parse(text))
 }

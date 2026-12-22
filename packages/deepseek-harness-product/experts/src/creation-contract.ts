@@ -13,8 +13,9 @@ export function matchMember(experts: readonly ExpertSummary[], query: string):
   const available = experts.filter(expert => !expert.conflict && !expert.teamMember)
   const exact = available.filter(expert => normalize(expert.slug) === q)
   const names = exact.length ? exact : available.filter(expert => [expert.name, expert.nameEn].some(name => normalize(name) === q))
-  const matches = names.length ? names : q === '' ? [] : available.filter(expert =>
+  const partial = q === '' ? [] : available.filter(expert =>
     [expert.name, expert.nameEn, expert.slug.replace(/^[^-]+-/u, '')].some(name => normalize(name).includes(q)))
-  return matches.length === 1 ? { kind: 'match', slug: matches[0].slug }
-    : { kind: matches.length ? 'ambiguous' : 'missing', candidates: matches }
+  const matches = names.length ? names : partial
+  if (matches.length === 1) return { kind: 'match', slug: matches[0].slug }
+  return { kind: matches.length ? 'ambiguous' : 'missing', candidates: matches }
 }

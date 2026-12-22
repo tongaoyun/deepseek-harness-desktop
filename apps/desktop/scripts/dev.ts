@@ -1,7 +1,6 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
-import { execFileSync } from 'node:child_process'
-import { execa } from 'execa'
+import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -14,7 +13,6 @@ import { prepareDevelopmentApp } from './development-app.ts'
 import { prepareDevelopmentState } from './development-state.ts'
 import { nativeBuildEnvironment } from './native-package-builds.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
-import { readDesktopAssembly } from './desktop-assembly.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -42,7 +40,14 @@ function debugPort(name: string, fallback: number): number {
 }
 
 async function run(command: string, args: readonly string[], cwd: string, environment = process.env): Promise<void> {
-  await execa(command, args, { cwd, env: environment, stdio: 'inherit' })
+  await new Promise<void>((resolvePromise, reject) => {
+    const child = spawn(command, args, { cwd, env: environment, stdio: 'inherit' })
+    child.once('error', reject)
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolvePromise()
+      else reject(new Error(`desktop development: ${args.join(' ')} exited with ${String(code ?? signal)}`))
+    })
+  })
 }
 
 async function runPackageScript(script: string, cwd: string): Promise<void> {
@@ -61,11 +66,10 @@ async function launchElectron(): Promise<void> {
   const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
   const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
   const { home, userData } = prepareDevelopmentState(APP_ROOT)
-  const primaryRuntime = resolve(process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory())
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     DSH_HOME: home,
-    DSH_DESKTOP_PRIMARY_RUNTIME_DIR: primaryRuntime,
+    DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',
     ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? '1',
@@ -75,9 +79,7 @@ async function launchElectron(): Promise<void> {
   console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
   if (process.platform === 'darwin') {
     const executable = prepareDevelopmentApp({ electron, appRoot: APP_ROOT, directory: DEVELOPMENT_ROOT, home, userData,
-      ...readDesktopAssembly().icons.development === undefined ? {} : { applicationIcon: readDesktopAssembly().icons.development! },
-      extensionEnvironment: JSON.parse(process.env.DSH_DESKTOP_EXTENSION_ENV ?? '{}'), primaryRuntime, mainPort, rendererPort, hostPort,
-      openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
+      mainPort, rendererPort, hostPort, openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
     await run(executable, [], APP_ROOT, environment)
     return
   }

@@ -13,8 +13,6 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
-import { DesktopUpdateMirrorProvider } from './update-mirror-provider.ts'
-import type { DesktopUpdateMirror } from './update-mirror.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -61,7 +59,6 @@ export class DesktopUpdateCoordinator {
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
-   * @param mirror - Product installer distribution, when configured.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -77,7 +74,6 @@ export class DesktopUpdateCoordinator {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     },
-    mirror?: DesktopUpdateMirror,
   ) {
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
@@ -86,9 +82,8 @@ export class DesktopUpdateCoordinator {
       transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
-        mirror,
       )
-      if (mirror === undefined) installDesktopUpdateProvider(updater, () => {
+      installDesktopUpdateProvider(updater, () => {
         const state = this.feedState?.()
         const clientVersion = this.currentVersion()
         return {
@@ -99,10 +94,6 @@ export class DesktopUpdateCoordinator {
           bundledDshVersion: state?.bundledDshVersion ?? clientVersion,
         }
       })
-    }
-    if (mirror !== undefined) {
-      this.updater.setFeedURL({ provider: 'custom', updateProvider: DesktopUpdateMirrorProvider,
-        url: `https://github.com/${mirror.githubRepository}/releases/latest/download/`, channel: 'nightly', mirror })
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false

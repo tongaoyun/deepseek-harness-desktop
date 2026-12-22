@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import * as childProcess from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, INDEX_INJECTIONS_DEADLINE_MS, QUIT_INSPECTION_DEADLINE_MS, type DesktopHostChannel } from '../src/host-process.ts'
+import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, QUIT_INSPECTION_DEADLINE_MS, type DesktopHostChannel } from '../src/host-process.ts'
 import { OperationJournal } from '../src/operation-journal.ts'
 import { readOperationHistory } from '../src/operation-history.ts'
 import { renderCrashReport } from '../src/crash-report.ts'
@@ -14,7 +14,6 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 const roots: string[] = []
-const aliases: string[] = []
 const hosts: DesktopHostProcess[] = []
 
 const HTTP_HOST = `
@@ -69,11 +68,6 @@ process.on('message', message => {
       ...(message.address === 'denied' ? { error: 'File read denied' } : {}) })
     return
   }
-  if (message.type === 'index-injections') {
-    setTimeout(() => process.send({ type: 'index-injections', requestId: message.requestId,
-      injections: [{ type: 'script', src: 'plugins/client.js?rev=' + message.requestId }] }), message.requestId === 1 ? 20 : 0)
-    return
-  }
   if (message.type === 'update-tasks') {
     process.send({ type: 'update-tasks', requestId: message.requestId, active: message.action === 'lock' })
     return
@@ -82,10 +76,6 @@ process.on('message', message => {
     // Ids divisible by three never answer; the others report scheduled work for odd ids.
     if (message.requestId % 3 === 0) return
     process.send({ type: 'quit-inspection', requestId: message.requestId, activeTasks: false, scheduledTasks: message.requestId % 2 === 1 })
-    return
-  }
-  if (message.type === "extension-control") {
-    process.send({ type: "extension-control", requestId: message.requestId, result: { namespace: message.namespace, method: message.method, payload: message.payload } })
     return
   }
   if (message.type !== 'shutdown') return
@@ -118,7 +108,6 @@ function hostProcess(
 
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map(host => host.stop()))
-  for (const alias of aliases.splice(0)) unlinkSync(alias)
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -284,63 +273,6 @@ ${HTTP_HOST}`)
     await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
   })
 
-  it('reads current boot injections with independent correlation and rejects a stopped Host', async () => {
-    const host = hostProcess(projectWithHost())
-    await expect(host.readIndexInjections()).rejects.toThrow('desktop boot: Host is unavailable')
-    await host.start()
-    expect(await Promise.all([host.readIndexInjections(), host.updateTasks('inspect'), host.readIndexInjections()]))
-      .toEqual([
-        [{ type: 'script', src: 'plugins/client.js?rev=1' }], false,
-        [{ type: 'script', src: 'plugins/client.js?rev=3' }],
-      ])
-    expect(await host.readIndexInjections()).toEqual([{ type: 'script', src: 'plugins/client.js?rev=4' }])
-    await host.stop(true)
-    await expect(host.readIndexInjections()).rejects.toThrow('desktop boot: Host is unavailable')
-  })
-
-  it('expires an unanswered boot injection request and ignores its late reply during a later request', async () => {
-    const runtime = projectWithHost(HTTP_HOST.replace("if (message.type === 'index-injections') {", `
-      if (message.type === 'index-injections' && message.requestId === 1) return
-      if (message.type === 'index-injections' && message.requestId === 2) {
-        process.send({ type: 'index-injections', requestId: 1, injections: [{ type: 'script', src: 'plugins/client.js?rev=expired' }] })
-      }
-      if (message.type === 'index-injections') {`))
-    const host = hostProcess(runtime)
-    await host.start()
-    const started = Date.now()
-    await expect(host.readIndexInjections()).rejects.toThrow('desktop boot: index injection request timed out')
-    expect(Date.now() - started).toBeGreaterThanOrEqual(INDEX_INJECTIONS_DEADLINE_MS - 50)
-    expect(await host.readIndexInjections()).toEqual([{ type: 'script', src: 'plugins/client.js?rev=2' }])
-  }, 15_000)
-
-  it('propagates boot injection errors without falling back to ready metadata', async () => {
-    const runtime = projectWithHost(HTTP_HOST.replace("if (message.type === 'index-injections') {", `
-      if (message.type === 'index-injections') {
-        process.send({ type: 'index-injections', requestId: message.requestId, injections: [], error: 'module graph unavailable' })
-        return
-      }
-      if (message.type === 'index-injections') {`))
-    const host = hostProcess(runtime)
-    await host.start()
-    await expect(host.readIndexInjections()).rejects.toThrow('module graph unavailable')
-  })
-
-  it.each([
-    "{ type: 'index-injections', requestId: message.requestId, injections: 'invalid' }",
-    "{ type: 'update-tasks', requestId: message.requestId, active: false }",
-  ])('rejects an invalid or mismatched boot injection response: %s', async (response) => {
-    const runtime = projectWithHost(HTTP_HOST.replace("if (message.type === 'index-injections') {", `
-      if (message.type === 'index-injections') {
-        process.send(${response})
-        return
-      }
-      if (message.type === 'index-injections') {`))
-    const host = hostProcess(runtime)
-    await host.start()
-    await expect(host.readIndexInjections()).rejects.toThrow(response.includes("'invalid'")
-      ? 'invalid IPC event' : 'Host answered with a different control response')
-  })
-
   it('correlates quit inspections with task requests and fails an unanswered one at its own deadline', async () => {
     const host = hostProcess(projectWithHost())
     await expect(host.inspectQuit()).rejects.toThrow('desktop quit: Host is unavailable')
@@ -353,14 +285,6 @@ ${HTTP_HOST}`)
     expect(Date.now() - started).toBeGreaterThanOrEqual(QUIT_INSPECTION_DEADLINE_MS - 50)
     expect(await host.inspectQuit()).toEqual({ activeTasks: false, scheduledTasks: false })
   }, 15_000)
-
-  it('correlates namespace control requests without interpreting business payloads', async () => {
-    const host = hostProcess(projectWithHost())
-    await expect(host.requestExtension('fixture', 'prepare', { id: 'content' })).rejects.toThrow('Host is unavailable')
-    await host.start()
-    await expect(host.requestExtension('fixture', 'prepare', { id: 'content' }))
-      .resolves.toEqual({ namespace: 'fixture', method: 'prepare', payload: { id: 'content' } })
-  })
 
   it.each([
     'process.exit(17)',
@@ -538,7 +462,7 @@ process.send({ type: 'starting', runId: randomUUID() })
     })
     const { url } = await host.start()
     const response = await fetch(url)
-    expect(await response.json()).toEqual({ runtime: realpathSync.native(runtime), profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', runAsNode: '1', internals: true, privateAuth: true })
+    expect(await response.json()).toEqual({ runtime, profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', runAsNode: '1', internals: true, privateAuth: true })
   })
 
   it.each([

@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
@@ -9,6 +10,7 @@ import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { z } from 'zod'
 import { CUSTOM_EXPERT_LIMIT, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.ts'
 import { ZH_DIVISION } from './names.ts'
+import { ExpertError } from './expert-error.ts'
 
 export const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
 export interface AgencySettings { enabled: string[]; customExperts?: CustomExpert[]; customTeams?: ExpertTeam[]; enabledTeams?: string[] }
@@ -19,7 +21,7 @@ export function validateAgencySettings(value: AgencySettings, locale: 'zh' | 'en
   const teamNames = new Set<string>()
   for (const team of teams) {
     if (!TEAM_CUSTOM_ID.test(team.id) || teamIds.has(team.id) || teamNames.has(normalizeName(team.name))) {
-      throw new Error(teamText(locale, '专家团标识或名称重复。'))
+      throw new ExpertError(teamText(locale, '专家团标识或名称重复。'), 'EXPERT_CONFLICT')
     }
     teamIds.add(team.id)
     teamNames.add(normalizeName(team.name))
@@ -69,7 +71,7 @@ export interface AgencyExpertLibrary {
   /** Cancellation stops catalog preparation before the atomic Settings transaction starts. */
   setEnabled(enabled: string[], expectedRevision: number, signal?: AbortSignal): Promise<{ enabled: string[]; revision: number }>
 }
-export const normalizeName = (value: string): string => value.trim().toLowerCase()
+const normalizeName = (value: string): string => value.trim().toLowerCase()
 
 const summary = (expert: CustomExpert): ExpertSummary => ({
   slug: expert.slug, name: expert.name, nameEn: expert.name,

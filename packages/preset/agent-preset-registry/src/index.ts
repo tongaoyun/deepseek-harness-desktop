@@ -24,22 +24,6 @@ export type { AgentPresetInspection } from './composition-inventory.ts'
 export type { AgentPreset, Config } from './preset.ts'
 
 declare module '@deepseek-ai/cordis' {
-  interface Events {
-    /** Resolve a requested composition before selection commits.
-     * @mode waterfall
-     * @param agent Target Agent whose blank-turn guard remains owned by the registry.
-     * @param requested Requested Preset identity.
-     * @param next Delegate to subsequent resolvers.
-     * @returns Registered composition to select; rejection leaves the selection unchanged.
-     */
-    'agent-preset/resolve-selection'(agent: Agent, requested: string, next: () => Promise<string>): Promise<string>
-    /**
-     * Restore a stored definition before a Session mounts its recorded preset.
-     * @mode serial
-     * @param id The requested preset id.
-     */
-    'agent-preset/restore-definition'(id: string): Promise<void>
-  }
   interface Context {
     agentPresets: AgentPresetRegistry
   }
@@ -140,12 +124,6 @@ export class AgentPresetRegistry extends TypertRemoteService {
     const context = this.ctx
     if (!definition.id.trim()) throw new Error('Preset id must not be empty')
     if (this.definitions.has(definition.id)) throw new Error(`Duplicate agent preset: ${definition.id}`)
-    if (definition.selectionBase !== undefined) {
-      if (definition.selectable !== false || !definition.selectionBase.trim()
-        || definition.selectionBase === definition.id) {
-        throw new Error(`Preset ${definition.id} must name a nonempty, distinct selection base for its hidden composition`)
-      }
-    }
     const record: Definition = { config: definition, context, ready: Promise.resolve() }
     this.definitions.set(definition.id, record)
     let disposed = false
@@ -170,7 +148,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
     try {
       const problem = entryListProblem(record.config.plugins)
       if (problem !== undefined) throw new Error(problem)
-      const context = scope.ctx.extend({ baseUrl: record.config.resolutionBase ?? record.context.baseUrl })
+      const context = scope.ctx.extend({ baseUrl: record.context.baseUrl })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
       const generation: Generation = { scope, key, mount, users: 0, retired: false }
       context.effect(() => {
@@ -191,8 +169,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * A mount failure is final. A mounted tree is re-audited on every read: a
    * row waiting for a Host service activates by itself once that provider
    * finishes, so the audit waits for the Host Loader tree to settle before
-   * reporting the row as unusable. A missing selection base also waits for
-   * settlement because Host declarations start concurrently. Callers must not run inside a
+   * reporting the row as unusable. Callers therefore must not run inside a
    * Host row's own activation, which the settlement would wait on.
    * @param record - the definition to audit.
    * @returns one line per unusable row, or undefined when the definition is usable.
@@ -202,19 +179,11 @@ export class AgentPresetRegistry extends TypertRemoteService {
     if (record.generation === undefined) return record.broken
     const tree = record.generation.mount.tree
     let audit = await auditRows(tree)
-    const selectionBase = record.config.selectionBase
-    if (audit.pending.length > 0 || (selectionBase !== undefined && !this.definitions.has(selectionBase))) {
+    if (audit.pending.length > 0) {
       await this.owner.loader.await()
       audit = await auditRows(tree)
     }
     const lines = [...audit.failed, ...audit.pending]
-    if (selectionBase !== undefined) {
-      const base = this.definitions.get(selectionBase)
-      if (base === undefined) lines.push(`Selection base ${selectionBase} is not registered`)
-      else if (base.config.selectable === false || base.config.selectionBase !== undefined) {
-        lines.push(`Selection base ${selectionBase} must be selectable and must not name another selection base`)
-      }
-    }
     return lines.length === 0 ? undefined : lines.join('\n')
   }
 
@@ -255,9 +224,6 @@ export class AgentPresetRegistry extends TypertRemoteService {
         ...(record.config.name === undefined ? {} : { name: record.config.name }),
         ...(record.config.description === undefined ? {} : { description: record.config.description }),
         ...(record.config.order === undefined ? {} : { order: record.config.order }),
-        selectable: record.config.selectable !== false,
-        defaultable: record.config.defaultable !== false,
-        ...(record.config.selectionBase === undefined ? {} : { selectionBase: record.config.selectionBase }),
         ...(broken === undefined ? {} : { broken }),
       }
     }))
@@ -270,12 +236,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('list')
   async remoteExportList(): Promise<AgentPresetRoster> {
     const defaultId = this.defaultId
-    return { presets: (await this.list()).map(row => ({
-      ...row,
-      selectable: row.selectable !== false,
-      defaultable: row.defaultable !== false,
-      isDefault: row.id === defaultId,
-    })) }
+    return { presets: (await this.list()).map(row => ({ ...row, isDefault: row.id === defaultId })) }
   }
 
   /** Resolve an identity without starting an Agent.
@@ -289,11 +250,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
     if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,
       { agentPreset: wanted, available: [...this.definitions.keys()] })
     const broken = await this.diagnostic(record)
-    return { id: wanted,
-      ...(record.config.selectable === undefined ? {} : { selectable: record.config.selectable }),
-      ...(record.config.defaultable === undefined ? {} : { defaultable: record.config.defaultable }),
-      ...(record.config.selectionBase === undefined ? {} : { selectionBase: record.config.selectionBase }),
-      ...(broken === undefined ? {} : { broken }) }
+    return { id: wanted, ...(broken === undefined ? {} : { broken }) }
   }
 
   /** Read one declaration's child plugin list as YAML, for viewing only.
@@ -315,32 +272,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
     })
   }
 
-  /** Derive a detached composition without parsing its display document.
-   * @param baseId Registered composition to extend.
-   * @param definition Metadata and additional plugin rows; additional rows resolve in the base context.
-   * @returns Detached definition retaining the base Loader resolution context and, when hidden, selectable origin.
-   */
-  derive(baseId: string, definition: PresetDefinition): PresetDefinition {
-    const base = this.definitions.get(baseId)
-    if (base === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${baseId}`, { agentPreset: baseId, available: [...this.definitions.keys()] })
-    const resolutionBase = base.config.resolutionBase ?? base.context.baseUrl
-    const selectionBase = definition.selectable === false ? base.config.selectionBase ?? baseId : undefined
-    if (definition.selectionBase !== undefined && definition.selectionBase !== selectionBase) {
-      throw new Error('Derived preset selectionBase must identify its selectable origin')
-    }
-    return {
-      ...structuredClone(definition),
-      ...(selectionBase === undefined ? {} : { selectionBase }),
-      ...(resolutionBase === undefined ? {} : { resolutionBase }),
-      plugins: structuredClone([...base.config.plugins, ...definition.plugins]),
-    }
-  }
-
   private async retain(id?: string): Promise<Generation> {
     const wanted = this.requested(id)
-    if (id !== undefined && !this.definitions.has(wanted)) {
-      await this.owner.serial('agent-preset/restore-definition', wanted)
-    }
     while (true) {
       const record = this.definitions.get(wanted)
       if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,
@@ -470,19 +403,14 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('select')
   async select(agent: Agent, agentPreset: string): Promise<string> {
     const turn = (this.switches.get(agent.id) ?? Promise.resolve()).then(async () => {
-      const assertSelectable = () => {
-        const boundary = this.owner.agents.turnBoundaryOf(agent.session)
-        if (boundary.openTurnStartSeq !== null || this.selectableProjectionHandle.stateOf(agent.session) === 'started') {
-          throw new RemoteError('agent-preset/locked', 'This session has already started', { sessionId: agent.id, agentPreset })
-        }
+      const boundary = this.owner.agents.turnBoundaryOf(agent.session)
+      if (boundary.openTurnStartSeq !== null || this.selectableProjectionHandle.stateOf(agent.session) === 'started') {
+        throw new RemoteError('agent-preset/locked', 'This session has already started', { sessionId: agent.id, agentPreset })
       }
-      assertSelectable()
-      const resolved = await this.owner.waterfall('agent-preset/resolve-selection', agent, agentPreset, () => Promise.resolve(agentPreset))
-      assertSelectable()
-      const current = this.definitions.get(resolved)?.generation
+      const current = this.definitions.get(agentPreset)?.generation
       if (current !== undefined && this.generationFor(agent.ctx) === current
-        && this.agentPresetProjectionHandle.stateOf(agent.session) === resolved) return resolved
-      const preset = await this.recompose(agent.ctx, resolved)
+        && this.agentPresetProjectionHandle.stateOf(agent.session) === agentPreset) return agentPreset
+      const preset = await this.recompose(agent.ctx, agentPreset)
       agent.session.append('agent-preset/selected', { agentPreset: preset.id })
       return preset.id
     })

@@ -13,7 +13,7 @@ import { writeInternalBuildRecord } from '../scripts/internal-record.mjs'
 import { artifactManifest } from '../scripts/github-package.mjs'
 import { PRODUCT_DESKTOP_TARGETS } from '../scripts/package-targets.mjs'
 import { collectDesktopRelease } from '../scripts/desktop-release.mjs'
-import { productUpdateUrl } from '../scripts/update-release.mjs'
+import { PRODUCT_PACKAGE_URL, productUpdateUrl } from '../scripts/update-release.mjs'
 import { createElectronBuilderConfig } from '../../desktop/scripts/electron-builder-config.mjs'
 
 const pem = await readFile(new URL('./fixtures/internal-test-certificate.pem', import.meta.url), 'utf8')
@@ -104,9 +104,6 @@ test('embeds internal native feeds without changing the official unsigned or Dev
   assert.deepEqual(mac.mac.target, ['dmg', 'zip'])
   assert.equal(mac.publish[0].url, productUpdateUrl(repository))
   assert.equal(mac.extraMetadata.dshMandatoryUpdatePolicy, undefined)
-  assert.equal(mac.extraMetadata.dshDesktopUpdateMirror.githubRepository, repository)
-  assert.equal(mac.extraMetadata.dshDesktopUpdateMirror.packageUrl,
-    'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-internal/')
   assert.equal(mac.dmg.format, 'ULFO')
   assert.equal(official.dmg.format, 'ULMO')
   assert.equal(official.publish, null)
@@ -117,10 +114,10 @@ test('embeds internal native feeds without changing the official unsigned or Dev
   await config.afterPack({ appOutDir: directory, packager: { getResourcesDir: path => path } })
   assert.equal(packed, true)
   assert.equal(load(await readFile(join(directory, 'app-update.yml'), 'utf8')).url, productUpdateUrl(repository))
-  const windows = internalBuilderConfig(createElectronBuilderConfig({ DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_APP_ID: INTERNAL_APP_ID }, 'win32', 'x64'), environment, 'win32')
+  const windows = internalBuilderConfig(createElectronBuilderConfig({ DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_APP_ID: INTERNAL_APP_ID,
+    DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.invalid' }, 'win32', 'x64'), environment, 'win32')
   assert.equal(windows.win.forceCodeSigning, false)
   assert.equal(windows.win.signtoolOptions.publisherName, undefined)
-  assert.deepEqual(windows.extraMetadata.dshDesktopUpdateMirror, mac.extraMetadata.dshDesktopUpdateMirror)
 })
 
 test('requires certificate secrets and keeps internal and formal feeds separate before queuing jobs', () => {
@@ -176,8 +173,9 @@ test('publishes self-signed Mac and unsigned Windows as explicit internal native
     { signing: 'internal', downloadRepository: repository, internalCertificateSHA256: pin })
   assert.equal(release.prerelease, false)
   assert.match(release.body, /未经过 Apple 公证/u)
-  assert.equal(load(await readFile(join(directory, 'nightly-mac.yml'), 'utf8')).files.length, 2)
-  assert.equal(load(await readFile(join(directory, 'nightly.yml'), 'utf8')).files.length, 1)
+  const feeds = await Promise.all(['nightly-mac.yml', 'nightly.yml'].map(async name => load(await readFile(join(directory, name), 'utf8'))))
+  assert.deepEqual(feeds.map(feed => feed.files.length), [2, 1])
+  for (const feed of feeds) for (const file of feed.files) assert.ok(file.url.startsWith(`${PRODUCT_PACKAGE_URL}${version}/`))
 })
 
 test('rejects changed certificate, false signing facts, stale source and corrupt native update payloads', async t => {

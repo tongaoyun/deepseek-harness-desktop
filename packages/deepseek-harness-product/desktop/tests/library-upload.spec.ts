@@ -27,7 +27,7 @@ async function fixture() {
       version: 1, createdAt: timestamp, updatedAt: timestamp }
   })
   const api = new DeepSeekHarnessApiClient({ baseUrl: 'https://product.test', getSessionToken: () => 'token', fetch: async (input, init) => {
-    const url = new URL((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url))
+    const url = new URL((input instanceof Request ? input.url : String(input)))
     return Response.json({ success: true, data: url.pathname.endsWith('/file-policy') ? 1024 : await upload(init) })
   } })
   onTestFinished(() =>{  api.close() })
@@ -108,7 +108,7 @@ it('does not publish a cancelled native picker result', async () => {
 it('takes conversation origin only from the validated main-owned deliverable selection', async () => {
   let origin: FormDataEntryValue | null = null
   const api = new DeepSeekHarnessApiClient({ baseUrl: 'https://product.test', getSessionToken: () => 'token', fetch: async (input, init) => {
-    if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).includes('/file-policy')) return Response.json({ success: true, data: 1024 })
+    if ((input instanceof Request ? input.url : String(input)).includes('/file-policy')) return Response.json({ success: true, data: 1024 })
     const form = init?.body
     if (!(form instanceof FormData)) throw new Error('Missing upload')
     origin = form.get('sourceSessionId')

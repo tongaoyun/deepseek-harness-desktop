@@ -38,10 +38,6 @@ vi.mock('node:fs', async importOriginal => ({
 
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks() })
 
-const localPack = `exec ${process.execPath} --import tsx/esm apps/desktop/scripts/pack-local-packages.ts`
-const releasePack = `exec ${process.execPath} --import tsx/esm scripts/release/pack.ts --family`
-const officialBuild = 'run build:artifacts --profile official --stage-dsh-docs'
-
 const environment = { DSH_DESKTOP_APP_ID: 'com.example.test', DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
   DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com', DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
   DSH_DESKTOP_WINDOWS_TOKEN_PIN: 'fixture-pin', DSH_DESKTOP_WINDOWS_SIGNATURE_CACHE_CONCURRENCY: '2' }
@@ -61,9 +57,9 @@ it.each([false, true])('smokes the local Linux payload after packaging with dir=
   const { run, stages } = supervisor()
   const invocation = parseDesktopPackageInvocation(directory ? ['--dir', '--unsigned'] : ['--unsigned'], 'linux', 'x64')
   await packageTarget(invocation, {}, run)
-  expect(stages[0]).toBe('run build:artifacts --profile local --stage-dsh-docs')
+  expect(stages[0]).toBe('run build --profile local')
   expect(stages.slice(-5)).toEqual([
-    'run prepare:runtime --cli-only', 'run prepare:packages', 'run prepare:dsh',
+    'run prepare:runtime', 'run prepare:packages', 'run prepare:dsh',
     `exec electron-builder --config electron-builder.config.mjs --linux --x64 --publish never${directory ? ' --dir' : ''}`,
     'exec tsx scripts/smoke-packaged-runtime.ts --unsigned',
   ])
@@ -73,7 +69,7 @@ it.each([false, true])('smokes the local Linux payload after packaging with dir=
 it('builds the official Linux AppImage and records its selected feed after smoke', async () => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation([], 'linux', 'x64'), { ...environment, DSH_DESKTOP_UPDATE_CHANNEL: 'develop' }, run)
-  expect(stages[0]).toBe(officialBuild)
+  expect(stages[0]).toBe('run build:official')
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts')
   expect(writeFileSync).toHaveBeenCalledWith(expect.stringContaining('linux-x64-release.json.tmp'),
     expect.stringContaining('feeds/linux-x64/'))
@@ -87,14 +83,20 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('builds %s native addons b
     await packageTarget(invocation, environment, run)
     const native = `run build:native --arch ${invocation.target.arch}`
     expect(stages.filter(stage => stage.startsWith('run build'))).toEqual([
-      mode === '--unsigned' ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild, native,
+      mode === '--unsigned' ? 'run build --profile local' : 'run build:official', native,
     ])
-    const pack = mode === '--unsigned' ? localPack : `${releasePack} dsh `
+    const pack = mode === '--unsigned' ? 'exec tsx apps/desktop/scripts/pack-local-packages.ts' : 'run release:pack'
     const packIndex = stages.findIndex(stage => stage.startsWith(pack))
     expect(stages.indexOf(native)).toBeLessThan(packIndex)
-    if (target === 'win-x64') expect(stages.slice(0, packIndex)).toEqual(expect.arrayContaining([buildHelper, buildCaptureHelper]))
-    else expect(stages.some(stage => stage.startsWith('--dir packages/experimental/cua-windows '))).toBe(false)
-    expect(stages.indexOf(native)).toBeLessThan(stages.indexOf('run prepare:runtime --cli-only'))
+    if (target === 'win-x64') {
+      expect(stages.slice(0, packIndex)).toEqual(expect.arrayContaining([buildHelper, buildCaptureHelper]))
+      const capture = run.run.mock.calls.find(([stage]) => stage === buildCaptureHelper)!
+      expect(capture[3].env).toMatchObject({ VSCMD_ARG_TGT_ARCH: 'x64' })
+      expect(capture[3].env).not.toHaveProperty('DSH_DESKTOP_WINDOWS_TOKEN_PIN')
+    } else {
+      expect(stages.some(stage => stage.startsWith('--dir packages/experimental/'))).toBe(false)
+    }
+    expect(stages.indexOf(native)).toBeLessThan(stages.findIndex(stage => stage.startsWith('run prepare:runtime')))
     const nativeCall = run.run.mock.calls.find(([stage]) => stage === native)!
     expect(nativeCall[3].env).not.toHaveProperty('DSH_DESKTOP_WINDOWS_TOKEN_PIN')
   }
@@ -107,8 +109,8 @@ it.each(['pack', 'runtime'] as const)('overlaps Windows preparation and waits fo
   const finished = new Set<string>()
   run.run.mockImplementation(async (stage) => {
     stages.push(stage)
-    if (stage.startsWith(`${releasePack} dsh `)) await pack.promise
-    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke --payload-only') {
+    if (stage.startsWith('run release:pack --family dsh ')) await pack.promise
+    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke') {
       await runtime.promise
       finished.add('runtime')
     }
@@ -119,8 +121,8 @@ it.each(['pack', 'runtime'] as const)('overlaps Windows preparation and waits fo
   const outcome = operation.then(() => undefined, (error: unknown) => error)
   try {
     await vi.waitFor(() => {
-      expect(stages.some(stage => stage.startsWith(`${releasePack} dsh `))).toBe(true)
-      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke --payload-only')
+      expect(stages.some(stage => stage.startsWith('run release:pack --family dsh '))).toBe(true)
+      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke')
     })
     expect(stages).not.toContain('run sign:primary-runtime')
     ;(first === 'pack' ? pack : runtime).resolve(undefined)
@@ -146,8 +148,8 @@ it.each(['pack', 'runtime'] as const)('drains the other Windows preparation afte
   let settled = false
   run.run.mockImplementation(async (stage) => {
     stages.push(stage)
-    if (stage.startsWith(`${releasePack} dsh `)) await pack.promise
-    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke --payload-only') await runtime.promise
+    if (stage.startsWith('run release:pack --family dsh ')) await pack.promise
+    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke') await runtime.promise
   })
   const outcome = packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run).then(
     () => { settled = true; return undefined },
@@ -155,8 +157,8 @@ it.each(['pack', 'runtime'] as const)('drains the other Windows preparation afte
   )
   try {
     await vi.waitFor(() => {
-      expect(stages.some(stage => stage.startsWith(`${releasePack} dsh `))).toBe(true)
-      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke --payload-only')
+      expect(stages.some(stage => stage.startsWith('run release:pack --family dsh '))).toBe(true)
+      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke')
     })
     ;(failed === 'pack' ? pack : runtime).reject(failure)
     await setImmediate()
@@ -164,7 +166,7 @@ it.each(['pack', 'runtime'] as const)('drains the other Windows preparation afte
     expect(writeFileSync).not.toHaveBeenCalled()
     ;(failed === 'pack' ? runtime : pack).resolve(undefined)
     expect(await outcome).toBe(failure)
-    expect(stages.filter(stage => stage.startsWith(releasePack))).toHaveLength(1)
+    expect(stages.filter(stage => stage.startsWith('run release:pack'))).toHaveLength(1)
     expect(stages.some(stage => stage.startsWith('--dir apps/desktop-host pack'))).toBe(false)
     expect(stages.some(stage => stage.startsWith('--dir native/system'))).toBe(false)
     expect(stages.some(stage => stage.startsWith('run sign:primary-runtime'))).toBe(false)
@@ -195,7 +197,7 @@ it.each([undefined, '2'])('uses bounded Windows packing while retaining signing 
   const { run, stages } = supervisor()
   const settings = workers === undefined ? environment : { ...environment, DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY: workers }
   await packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), settings, run)
-  const packs = stages.filter(stage => stage.startsWith(releasePack))
+  const packs = stages.filter(stage => stage.startsWith('run release:pack'))
   expect(packs).toHaveLength(2)
   for (const stage of packs) expect(stage).toContain(`--concurrency ${workers ?? '4'}`)
   expect(stages).toContain('preflight:windows-signing')
@@ -206,8 +208,7 @@ it.each([undefined, '2'])('uses bounded Windows packing while retaining signing 
 it('requires one signing preflight before building, then records only the complete release', async () => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run)
-  expect(stages[0]).toBe('preflight:windows-signing')
-  expect(stages.indexOf(officialBuild)).toBeGreaterThan(0)
+  expect(stages.slice(0, 2)).toEqual(['preflight:windows-signing', 'run build:official'])
   expect(stages.filter(stage => stage === 'preflight:windows-signing')).toHaveLength(1)
   expect(vi.mocked(withWindowsSigningStage).mock.calls.map(([options]) => options.stage))
     .toEqual(['preflight', 'artifacts'])
@@ -239,13 +240,13 @@ it('initializes shared storage only after acquiring the preflight stage lock', a
   await packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run)
 })
 
-it.each(['preflight:windows-signing', officialBuild, 'run build:native --arch x64', buildHelper, 'run sign:primary-runtime', 'run prepare:dsh --defer-runtime-smoke', 'run sign:primary-runtime --dsh',
+it.each(['preflight:windows-signing', 'run build:official', 'run build:native --arch x64', buildHelper, buildCaptureHelper, 'run sign:primary-runtime', 'run prepare:dsh --defer-runtime-smoke', 'run sign:primary-runtime --dsh',
   'exec tsx scripts/smoke-packaged-runtime.ts',
   'exec electron-builder --config electron-builder.config.mjs --win --x64 --publish never'])
 ('never continues or records a release after %s fails', async (failure) => {
   const { run, stages } = supervisor(failure)
   await expect(packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run)).rejects.toThrow('stage refused')
-  expect(stages.filter(stage => stage !== 'run prepare:runtime --defer-primary-runtime-smoke --payload-only').at(-1)).toBe(failure)
+  expect(stages.at(-1)).toBe(failure)
   expect(stages.filter(stage => stage === failure)).toHaveLength(1)
   expect(writeFileSync).not.toHaveBeenCalled()
 })
@@ -253,8 +254,7 @@ it.each(['preflight:windows-signing', officialBuild, 'run build:native --arch x6
 it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no release record', async (mode) => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['win-x64', mode], 'win32', 'x64'), environment, run)
-  expect(stages.find(stage => stage.startsWith('run build:artifacts'))).toBe(
-    mode === '--unsigned' ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild)
+  expect(stages[0]).toBe(mode === '--unsigned' ? 'run build --profile local' : 'run build:official')
   expect(stages).not.toContain('preflight:windows-signing')
   expect(stages).not.toContain('run sign:primary-runtime')
   expect(stages).not.toContain('run sign:primary-runtime --dsh')
@@ -281,19 +281,19 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the
       DSH_CLIENT_TITLE: 'Inherited title',
     }, run)
     const build = stages.find(stage => stage.startsWith('run build'))
-    expect(build).toBe(unsigned ? 'run build:artifacts --profile local --stage-dsh-docs' : officialBuild)
-    expect(stages.some(stage => stage.startsWith(localPack))).toBe(unsigned)
-    expect(stages.some(stage => stage.startsWith(`${releasePack} dsh`))).toBe(!unsigned)
+    expect(build).toBe(unsigned ? 'run build --profile local' : 'run build:official')
+    expect(stages.some(stage => stage.startsWith('exec tsx apps/desktop/scripts/pack-local-packages.ts'))).toBe(unsigned)
+    expect(stages.some(stage => stage.startsWith('run release:pack --family dsh'))).toBe(!unsigned)
   }
 })
 
 it.each([
-  ['mac-arm64', 'run build:artifacts --profile local --stage-dsh-docs'],
-  ['win-x64', 'run build:artifacts --profile local --stage-dsh-docs'],
+  ['mac-arm64', 'run build --profile local'],
+  ['win-x64', 'run build --profile local'],
   ['mac-arm64', 'run build:native --arch arm64'],
   ['win-x64', 'run build:native --arch x64'],
-  ['mac-arm64', localPack],
-  ['win-x64', localPack],
+  ['mac-arm64', 'exec tsx apps/desktop/scripts/pack-local-packages.ts'],
+  ['win-x64', 'exec tsx apps/desktop/scripts/pack-local-packages.ts'],
 ] as const)('stops unsigned %s packaging when %s fails', async (target, failure) => {
   const { run, stages } = supervisor(failure)
   const invocation = parseDesktopPackageInvocation([target, '--unsigned'],
@@ -302,7 +302,7 @@ it.each([
   const failedAt = stages.findIndex(stage => stage.startsWith(failure))
   expect(failedAt).toBeGreaterThanOrEqual(0)
   expect(stages.slice(failedAt + 1)).toEqual(
-    failure === 'run build:artifacts --profile local --stage-dsh-docs' ? ['run prepare:runtime --defer-primary-runtime-smoke --payload-only'] : [])
+    target === 'win-x64' && failure.startsWith('exec tsx') ? ['run prepare:runtime'] : [])
   expect(stages.some(stage => stage.startsWith('--dir apps/desktop-host pack'))).toBe(false)
   expect(writeFileSync).not.toHaveBeenCalled()
 })
@@ -326,8 +326,7 @@ it.each([
     ...environment, CSC_LINK: 'unused.p12', CSC_KEY_PASSWORD: 'unused-secret', APPLE_API_KEY: 'unused.p8',
     DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Unused identity', DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
   }, run)
-  if (directory) expect(stages.at(-2)).toBe(`exec electron-builder --config electron-builder.config.mjs --mac --${target === 'mac-arm64' ? 'arm64' : 'x64'} --publish never --dir`)
-  else expect(stages.at(-2)).toContain('--mac zip')
+  expect(stages.at(-2)).toBe(`exec electron-builder --config electron-builder.config.mjs --mac --${target === 'mac-arm64' ? 'arm64' : 'x64'} --publish never${directory ? ' --dir' : ''}`)
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
   for (const call of run.run.mock.calls) {
     expect(call[3].env).toMatchObject({ DSH_DESKTOP_UNSIGNED: '1', CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
@@ -373,11 +372,11 @@ it.each([undefined, '2'])('passes macOS pack concurrency %s only to workspace pa
     DSH_DESKTOP_MACOS_NOTARIZATION_PROXY: 'http://apple.example:8081',
   }, run)
   const calls = run.run.mock.calls
-  const packs = calls.filter(call => call[0].startsWith(releasePack))
+  const packs = calls.filter(call => call[0].startsWith('run release:pack'))
   expect(packs).toHaveLength(2)
   for (const call of packs) expect(call[2].slice(-2)).toEqual(['--concurrency', concurrency ?? '4'])
   for (const call of calls) {
-    expect(call[3].env.HTTP_PROXY).toBe(/^run prepare:(?:runtime --(?:defer-primary-runtime-smoke --payload-only|cli-only)|dsh)$/u.test(call[0]) ? 'http://downloads.example:8080' : undefined)
+    expect(call[3].env.HTTP_PROXY).toBe(/^run prepare:(?:runtime|dsh)$/u.test(call[0]) ? 'http://downloads.example:8080' : undefined)
   }
   expect(withMacOSNotarizationProxy).not.toHaveBeenCalled()
 })
@@ -481,89 +480,4 @@ it.each([undefined, '7'])('applies file-owned compression only to the final nota
   expect(zip?.[3].env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBe(level ?? '3')
   expect(dmg?.[3].env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBe('9')
   expect(writeFileSync).toHaveBeenCalledOnce()
-})
-
-it.each(['mac-arm64', 'mac-x64'] as const)('overlaps %s packing and runtime preparation before assembling packages', async (target) => {
-  const { run, stages } = supervisor()
-  const pack = Promise.withResolvers<undefined>()
-  const runtime = Promise.withResolvers<undefined>()
-  run.run.mockImplementation(async (stage) => {
-    stages.push(stage)
-    if (stage.startsWith(localPack)) await pack.promise
-    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke --payload-only') await runtime.promise
-  })
-  const operation = packageTarget(parseDesktopPackageInvocation([target, '--unsigned'], 'darwin', target === 'mac-arm64' ? 'arm64' : 'x64'), environment, run)
-  try {
-    await vi.waitFor(() => {
-      expect(stages.some(stage => stage.startsWith(localPack))).toBe(true)
-      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke --payload-only')
-    })
-    runtime.resolve(undefined)
-    await setImmediate()
-    expect(stages).not.toContain('run prepare:packages')
-    pack.resolve(undefined)
-    await operation
-    expect(stages).toContain('run prepare:packages')
-  } finally {
-    pack.resolve(undefined)
-    runtime.resolve(undefined)
-    await operation
-  }
-})
-
-it.each(['mac-arm64', 'mac-x64'] as const)('applies configured ZIP compression to %s unsigned artifacts after assembling the application once', async (target) => {
-  const { run, stages } = supervisor()
-  await packageTarget(parseDesktopPackageInvocation([target, '--unsigned'], 'darwin', target === 'mac-arm64' ? 'arm64' : 'x64'),
-    { ...environment, DSH_DESKTOP_MACOS_ZIP_COMPRESSION_LEVEL: '1' }, run)
-  const builder = run.run.mock.calls.filter(([stage]) => stage.startsWith('exec electron-builder'))
-  expect(builder).toHaveLength(3)
-  expect(builder[0]![0]).toContain('--dir')
-  expect(builder[1]![0]).toContain('--mac dmg')
-  expect(builder[2]![0]).toContain('--mac zip')
-  expect(builder[2]![3].env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBe('1')
-  expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
-})
-
-
-it.each([true, false])('launches long package selections through the native Node executable (unsigned=%s)', async (unsigned) => {
-  const { run } = supervisor()
-  await packageTarget(parseDesktopPackageInvocation(['win-x64', ...(unsigned ? ['--unsigned'] : [])], 'win32', 'x64'), environment, run)
-  const call = run.run.mock.calls.find(([, , args]) => args.includes('--filter'))!
-  expect(call[2].join(' ').length).toBeGreaterThan(8191)
-  expect(call[2].slice(1, 5)).toEqual(['exec', process.execPath, '--import', 'tsx/esm'])
-  expect(call[2]).not.toContain('tsx')
-  expect(call[2]).not.toContain('run')
-})
-
-
-it('starts source build and runtime downloads together, then copies CLI only after both complete', async () => {
-  const { run, stages } = supervisor()
-  const source = Promise.withResolvers<undefined>()
-  const payload = Promise.withResolvers<undefined>()
-  run.run.mockImplementation(async (stage) => {
-    stages.push(stage)
-    if (stage === 'run build:artifacts --profile local --stage-dsh-docs') await source.promise
-    if (stage === 'run prepare:runtime --defer-primary-runtime-smoke --payload-only') await payload.promise
-  })
-  const operation = packageTarget(parseDesktopPackageInvocation(['win-x64', '--unsigned'], 'win32', 'x64'), environment, run)
-  const outcome = operation.then(() => undefined, (error: unknown) => error)
-  try {
-    await vi.waitFor(() => {
-      expect(stages).toContain('run build:artifacts --profile local --stage-dsh-docs')
-      expect(stages).toContain('run prepare:runtime --defer-primary-runtime-smoke --payload-only')
-    })
-    const runtime = run.run.mock.calls.find(([stage]) => stage.endsWith('--payload-only'))!
-    expect(runtime[3].env.TSX_TSCONFIG_PATH).toBe(resolve(import.meta.dirname, '../../../tsconfig.json'))
-    expect(stages).not.toContain('run prepare:runtime --cli-only')
-    source.resolve(undefined)
-    await vi.waitFor(() => { expect(stages.some(stage => stage.startsWith(localPack))).toBe(true) })
-    expect(stages).not.toContain('run prepare:runtime --cli-only')
-    payload.resolve(undefined)
-    expect(await outcome).toBeUndefined()
-    expect(stages.indexOf('run prepare:runtime --cli-only')).toBeLessThan(stages.indexOf('run prepare:packages'))
-  } finally {
-    source.resolve(undefined)
-    payload.resolve(undefined)
-    await outcome
-  }
 })

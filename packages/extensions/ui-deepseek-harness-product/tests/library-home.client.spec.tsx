@@ -44,10 +44,10 @@ function fixture() {
     if (method === 'library.entries.list') return page([file.entry])
     return page()
   })
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, input: unknown) => ({ ok: true, result: await read(method, input) }),
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, input: unknown) => ({ ok: true, result: await read(method, input) }),
     cancel: vi.fn(), subscribe: () => () => {},
-  } })
+  })
   const create = vi.fn(), source = vi.fn()
   const rendered = render(<LibraryHome t={t} renderFactorySlot={() => null} startLibraryCreation={create} openLibrarySource={source} />)
   return { read, create, source, rendered }
@@ -169,9 +169,13 @@ it.each(['row', 'date', 'size', 'actions'])('moves into a folder when dropped on
   fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
   const destination = await screen.findByRole('button', { name: /^归档/ })
   const row = destination.closest('li')!
-  const target = area === 'date' ? row.querySelector('time')!
-    : area === 'size' ? within(row).getAllByText('—')[0]!
-      : area === 'actions' ? within(row).getByRole('button', { name: /更多操作/ }) : row
+  const targetForArea = () => {
+    if (area === 'date') return row.querySelector('time')!
+    if (area === 'size') return within(row).getAllByText('—')[0]!
+    if (area === 'actions') return within(row).getByRole('button', { name: /更多操作/ })
+    return row
+  }
+  const target = targetForArea()
   const source = screen.getByRole('button', { name: /^产品方案/ })
   const transfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
   fireEvent.dragStart(source, { dataTransfer: transfer })
@@ -840,7 +844,7 @@ it('refreshes a renamed folder path and reuses the confirmed path while searchin
   const preview = await screen.findByRole('dialog', { name: child.name })
   fireEvent.click(within(preview).getAllByRole('button', { name: zh.close }).at(-1)!)
   await screen.findByRole('heading', { name: '更新后的目录' })
-  expect(within(screen.getByRole('navigation', { name: zh.libraryPath })).getByRole('button', { name: '更新后的目录' })).toBeDefined()
+  expect(within(screen.getByRole('navigation', { name: zh.libraryPath })).getByRole('heading', { name: '更新后的目录' })).toBeDefined()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
   expect(screen.getByRole('searchbox')).toBe(search)
   fireEvent.change(search, { target: { value: '产品' } })
@@ -890,7 +894,7 @@ it.each([true, false])('renames the current folder through its title only when e
   await act(async () => { saving.resolve(folder) })
   await screen.findByRole('heading', { name: folder.name })
   expect(screen.getByRole('button', { name: `${zh.libraryRename}: ${folder.name}` })).toBe(trigger)
-  expect(within(screen.getByRole('navigation', { name: zh.libraryPath })).getByRole('button', { name: folder.name })).toBeDefined()
+  expect(within(screen.getByRole('navigation', { name: zh.libraryPath })).getByRole('heading', { name: folder.name })).toBeDefined()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
   expect(screen.getByRole('searchbox')).toBe(search)
   expect(document.activeElement).toBe(trigger)
@@ -918,7 +922,12 @@ it('retains the open descendant on failed ancestor deletion and returns to the s
     if (method === 'library.entries.list') {
       const parentId = input && typeof input === 'object' && 'parentId' in input ? input.parentId : null
       if (deleted) { expect(parentId).toBeNull(); return page([]) }
-      return page(parentId === null ? [ancestor] : parentId === ancestor.id ? [child] : [])
+      const valueForParentId = () => {
+        if (parentId === null) return [ancestor]
+        if (parentId === ancestor.id) return [child]
+        return []
+      }
+      return page(valueForParentId())
     }
     return page()
   })
@@ -971,7 +980,7 @@ it('retains member-dialog permissions when closing into an unavailable directory
   expect(screen.queryByRole('button', { name: /更多操作/ })).toBeNull()
   expect(row.closest('[draggable="true"]')).toBeNull()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
-  expect(row.textContent).toContain(latest.name)
+  expect(screen.getByRole('heading', { name: latest.name, hidden: true })).toBeDefined()
   expect(search.value).toBe('方案')
   expect(document.activeElement).toBe(members)
   expect(f.read.mock.calls).toHaveLength(readsBeforeClose)
@@ -1025,7 +1034,13 @@ it.each(['metadata', 'entries', 'newer-metadata'] as const)('reconciles confirme
   const expected = stage === 'newer-metadata' ? newest : latest
   let reads = 0, entriesPending = false
   f.read.mockImplementation(async (name) => {
-    if (name === 'library.get') return ++reads === 1 ? stage === 'entries' ? team : metadata.promise : latest
+    if (name === 'library.get') {
+      if (++reads === 1) {
+        if (stage === 'entries') return team
+        return metadata.promise
+      }
+      return latest
+    }
     if (name === 'library.entries.list' && stage === 'entries') { entriesPending = true; return metadata.promise }
     throw new Error('Member list unavailable')
   })
@@ -1035,14 +1050,19 @@ it.each(['metadata', 'entries', 'newer-metadata'] as const)('reconciles confirme
   members.focus(); fireEvent.click(members)
   const dialog = await screen.findByRole('dialog')
   await within(dialog).findByRole('alert')
-  await waitFor(() => { expect(row.textContent).toContain(latest.name) })
+  await waitFor(() => { expect(screen.getByRole('heading', { name: latest.name, hidden: true })).toBeDefined() })
   f.read.mockImplementation(async name => name === 'library.entries.list' ? page([file.entry]) : latest)
-  await act(async () => { metadata.resolve(stage === 'entries' ? page([file.entry]) : stage === 'newer-metadata' ? newest : team) })
+  await act(async () => { const valueForStage = () => {
+    if (stage === 'entries') return page([file.entry])
+    if (stage === 'newer-metadata') return newest
+    return team
+  }
+  metadata.resolve(valueForStage()) })
   fireEvent.click(within(dialog).getAllByRole('button', { name: commonZh.close }).at(-1)!)
   expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
   expect(screen.queryByRole('button', { name: /更多操作/ })).toBeNull()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
-  expect(row.textContent).toContain(expected.name)
+  expect(screen.getByRole('heading', { name: expected.name, hidden: true })).toBeDefined()
   expect(row.closest('[draggable="true"]')).toBeNull()
   expect(document.activeElement).toBe(members)
 })
@@ -1077,11 +1097,11 @@ it.each(['button', 'escape', 'older-confirmed'] as const)('does not restore stal
   else await within(dialog).findByRole('alert')
   const latest = { ...team, name: '最新共享空间', role: 'VIEWER', canManage: false, version: 2 }
   await act(async () => { metadata.resolve(latest) })
-  await waitFor(() => { expect(row.textContent).toContain(latest.name) })
+  await waitFor(() => { expect(screen.getByRole('heading', { name: latest.name, hidden: true })).toBeDefined() })
   if (method === 'older-confirmed') {
     await act(async () => { memberMetadata.resolve(team) })
     await within(dialog).findByRole('alert')
-    expect(row.textContent).toContain(latest.name)
+    expect(screen.getByRole('heading', { name: latest.name, hidden: true })).toBeDefined()
     expect(within(dialog).queryByRole('button', { name: zh.libraryInvite })).toBeNull()
   }
   const readsBeforeClose = reads
@@ -1091,7 +1111,7 @@ it.each(['button', 'escape', 'older-confirmed'] as const)('does not restore stal
   expect(screen.queryByRole('button', { name: zh.libraryUpload })).toBeNull()
   expect(screen.queryByRole('button', { name: /更多操作/ })).toBeNull()
   expect(screen.getByRole('button', { name: /^产品方案/ })).toBe(row)
-  expect(row.textContent).toContain(latest.name)
+  expect(screen.getByRole('heading', { name: latest.name, hidden: true })).toBeDefined()
   expect(row.closest('[draggable="true"]')).toBeNull()
   expect(search.value).toBe('产品')
   expect(document.activeElement).toBe(members)
@@ -1151,4 +1171,34 @@ it.each([false, true])('retains the current root search rows and errors when cle
   expect(screen.getByRole('button', { name: /^产品方案-已更新/ })).toBe(row)
   expect(screen.getByRole('searchbox')).toBe(search)
   expect(document.activeElement).toBe(search)
+})
+
+it('offers one action for an empty list and names the source library only for recent files', async () => {
+  const f = fixture()
+  const recent = await screen.findByRole('button', { name: /^产品方案/ })
+  expect(recent.textContent).toContain(personal.name)
+  const original = f.read.getMockImplementation()!
+  f.read.mockImplementation(async (method, payload) => {
+    if (method === 'library.entries.list') return page((payload as { query: string }).query === '' ? [file.entry] : [])
+    return original(method, payload)
+  })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
+  await waitFor(() => { expect(screen.getByRole('button', { name: file.entry.name }).textContent).toBe(file.entry.name) })
+  const search = screen.getByRole<HTMLInputElement>('searchbox')
+  fireEvent.change(search, { target: { value: '不存在' } })
+  fireEvent.click(await screen.findByRole('button', { name: zh.libraryClearSearch }))
+  expect(search.value).toBe('')
+  expect(document.activeElement).toBe(search)
+  await screen.findByRole('button', { name: file.entry.name })
+  f.read.mockImplementation(async (method, payload) => method === 'library.entries.list' ? page([]) : original(method, payload))
+  fireEvent.change(search, { target: { value: ' ' } })
+  await screen.findByText(zh.libraryNoMatches)
+  fireEvent.change(search, { target: { value: '' } })
+  await screen.findByText(zh.libraryEmptyHint)
+  const upload = screen.getByRole('button', { name: zh.libraryUpload })
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryUploadFirst }))
+  await screen.findByRole('dialog', { name: zh.libraryUpload })
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  expect(document.activeElement).toBe(upload)
 })

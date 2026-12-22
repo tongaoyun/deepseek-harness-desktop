@@ -1,5 +1,5 @@
 ---
-description: "运行时 API 检查、进程内 runner 与 Cordis 生命周期卡片。"
+description: "运行时 API 检查、进程内 runner 与历史 Cordis 卡片。"
 kind: "package-group"
 ---
 

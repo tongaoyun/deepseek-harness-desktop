@@ -1,6 +1,7 @@
-/** The upstream preview factory owns document rendering and Office conversion. */
+/** Preview dialog for one library file; the official document bodies render its content. */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from './LibraryDocument.tsx'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryText } from './library-data.ts'
@@ -90,7 +91,7 @@ export function LibraryPreview({
       }
     >
       {renderFactorySlot(
-        'document.preview',
+        'product.library.document',
         { fileName: entry.name, read, renderOffice, revision: entry.sha256 ?? '', failureText },
         { fallback: <p role="alert">{t('unavailable')}</p> },
       )}

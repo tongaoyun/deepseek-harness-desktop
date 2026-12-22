@@ -17,7 +17,6 @@ import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { resolveKitModule } from './locate.ts'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { isOfficePreviewExtension } from './types.ts'
 import { OfficeKitError } from './errors.ts'
 import type { OfficeKitGeneration, OfficeSourceKey } from './identity.ts'
 import type {
@@ -427,7 +426,8 @@ export class OfficeKit extends TypertRemoteService {
     try {
       signal.throwIfAborted()
       const extension = extname(path).slice(1).toLowerCase()
-      if (!isOfficePreviewExtension(extension)) {
+      if (extension !== 'doc' && extension !== 'docx' && extension !== 'xls'
+        && extension !== 'xlsx' && extension !== 'ppt' && extension !== 'pptx') {
         throw new OfficeKitError('unsupported-format', 'The path must end in doc, docx, xls, xlsx, ppt, or pptx.')
       }
       const files = this.ctx.get('workspaceFiles')

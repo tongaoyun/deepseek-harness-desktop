@@ -18,8 +18,9 @@ export function useResultFocus(area: RefObject<HTMLElement | null>, fallback: Re
     const hidden = focused.closest('[hidden]') !== null
     const active = focused.ownerDocument.activeElement
     if (active !== focused.ownerDocument.body && !(hidden && active === focused) && !active?.matches(':disabled')) return
-    const target = focused !== focused.ownerDocument.body && focused.isConnected && !hidden && !focused.matches(':disabled') ? focused
-      : typeof fallback === 'function' ? fallback : fallback.current
+    const reusable = focused !== focused.ownerDocument.body && focused.isConnected && !hidden && !focused.matches(':disabled')
+    const replacement = typeof fallback === 'function' ? fallback : fallback.current
+    const target = reusable ? focused : replacement
     if (typeof target === 'function') target()
     else if (target) focusWithoutRing(target, { preventScroll: true })
   })

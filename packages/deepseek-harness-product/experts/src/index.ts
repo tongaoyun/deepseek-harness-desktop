@@ -1,8 +1,9 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import z from '@deepseek-ai/schemastery'
 import { EXPERT_PACKAGE_SOURCE, readExpertPackage, type ExpertPackageSource } from './package-transfer.ts'
 import { registerCreationTools } from './creation-tools.ts'
 import { localizeTeamTool } from './team-tool-locale.ts'
-import { bindExpertPresets } from './expert-presets.ts'
+import { bindExpertPersonas } from './expert-personas.ts'
 import { ExpertPackageStore } from './expert-packages.ts'
 import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
 import { readCompanyTeams } from './company-teams.ts'
@@ -13,6 +14,7 @@ import { createTeamLibrary, AGENCY_TEAM_SERVICE } from './team-library.ts'
 import { effectiveCoordinator, resolveEnabledTeam } from './team-contract.ts'
 import { TEAM_TASK_MAX_CHARS } from './team-runtime.ts'
 import { type Context, type Volatile } from '@deepseek-ai/cordis'
+import { ContentFileReadError } from '@deepseek-harness/product/content-files'
 import { type CompanyContentSource } from '@deepseek-harness/product/protocol'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { requireAgentTeam, createTeamDispatcher, blocksNativeDelegation } from './team-engine.ts'
@@ -23,8 +25,9 @@ import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, ty
 import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
 import { SUMMON_TASK_MAX_CHARS, summonTaskDescription, normalizeTask, validateSummonSpecs } from './summon-specs.ts'
-import { type Expert, truncate, readExpertPrompt, loadCatalog, resolveExpert, resolveCatalogRoot } from './expert-catalog.ts'
+import { type Expert, isSystemError, truncate, readExpertPrompt, loadCatalog, resolveExpert, resolveCatalogRoot } from './expert-catalog.ts'
 import type {} from '@deepseek-ai/dsh-subagent'
+import { ExpertError } from './expert-error.ts'
 
 export { SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, validateSummonSpecs } from './summon-specs.ts'
 export { truncate, readExpertPrompt, loadCatalog, resolveExpert } from './expert-catalog.ts'
@@ -39,8 +42,8 @@ export { default as AgencyAgentsRemote } from './remote.ts'
  *   - `summon_expert(expert, task)` delegate a task to a subagent whose
  *     persona is that expert's, through the `ctx.subagents` spawn provider.
  *
- * Expert instructions are installed as a native Agent Preset. The Subagent
- * runtime delivers results to the parent conversation.
+ * Experts keep the parent's native composition and add their own instructions.
+ * The Subagent runtime delivers results to the parent conversation.
  *
  * @module @deepseek-harness/product-experts
  */
@@ -100,7 +103,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   async function ensureReady(): Promise<void> {
     await ready
-    if (loadError !== null) throw new Error(formatHost(activeLocale(), 'error.catalogLoad', { detail: loadError }))
+    if (loadError !== null) throw new ExpertError(formatHost(activeLocale(), 'error.catalogLoad', { detail: loadError }), 'EXPERT_UNAVAILABLE')
   }
 
   const companyCatalog = (root: string) => {
@@ -113,13 +116,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
         const teams = await readCompanyTeams(root, company)
         for (const [slug, expert] of teams.experts) {
-          if (company.has(slug)) throw new Error(teamTx('公司专家标识与专家团成员冲突'))
+          if (company.has(slug)) throw new ExpertError(teamTx('公司专家标识与专家团成员冲突'), 'EXPERT_CONFLICT')
           company.set(slug, expert)
         }
         return { experts: company, teams }
       }).catch((cause: unknown) => {
         if (companyCatalogs.get(root) === pending) companyCatalogs.delete(root)
-        if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {
+        if (cause instanceof ContentFileReadError || isSystemError(cause)) {
           throw new PersonaError('CATALOG_READ_FAILED', activeLocale(), cause)
         }
         throw cause
@@ -130,9 +133,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   const companyRoot = async (sessionId?: string, signal?: AbortSignal): Promise<string | undefined> => {
     const source = ctx.get('companyContent') as CompanyContentSource | undefined
-    return source
-      ? (await (sessionId === undefined ? source.read(signal) : source.forSession(sessionId, signal))).expertsRoot
-      : process.env.DSH_COMPANY_EXPERTS_ROOT
+    if (source) return (await (sessionId === undefined ? source.read(signal) : source.forSession(sessionId, signal))).expertsRoot
+    return process.env.DSH_COMPANY_EXPERTS_ROOT
   }
   const summaries = new Map<string, Array<Expert & { custom: false }>>()
   const readRootSummaries = async (root: string | undefined) => {
@@ -151,7 +153,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     readRootSummaries(await companyRoot(sessionId, signal))
   const personalRoot = await companyRoot()
   const personalLibraries = config.personalLibraries
-  if (!personalLibraries) throw new Error(formatHost(activeLocale(), 'error.settingsLiveUnsupported'))
+  if (!personalLibraries) throw new ExpertError(formatHost(activeLocale(), 'error.settingsLiveUnsupported'), 'EXPERT_UNAVAILABLE')
   const readLibraries = () => personalLibrariesSchema.parse(personalLibraries.get())
   const scope = personalRoot ? personalRoot.split(/[\\/]/u).at(-3)! : 'local'
   const settingsSource = (): AgencySettings => readAgencySettings((readLibraries()[scope] ?? {}) as object, activeLocale())
@@ -160,7 +162,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     read: settingsSource,
     revision: () => {
       const descriptor = ctx.settings.describe().find(item => item.ns === settingsNamespace)
-      if (descriptor === undefined) throw new Error(formatHost(activeLocale(), 'error.settingsMissing'))
+      if (descriptor === undefined) throw new ExpertError(formatHost(activeLocale(), 'error.settingsMissing'), 'EXPERT_UNAVAILABLE')
       return descriptor.revision
     },
     mutate: (ops, revision) => ctx.settings.mutate(settingsNamespace, ops.map(op => ({ ...op, ...op.op === 'set' && op.path.length === 1 && op.path[0] === 'customTeams' ? { value: personalTeamDocuments(op.value) } : {}, path: ['personalLibraries', scope, ...op.path] })), revision),
@@ -168,14 +170,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const divisions = [...new Set([...DEFAULT_DIVISIONS, ...config.divisions])]
   const packages = new ExpertPackageStore(async () => {
     const root = await companyRoot()
-    if (!root) throw new Error('Employee-scoped personal expert storage is unavailable')
-    if (root.split(/[\\/]/u).at(-3) !== scope) throw new Error('Employee changed. Reopen the expert library.')
+    if (!root) throw new ExpertError('Employee-scoped personal expert storage is unavailable', 'EXPERT_UNAVAILABLE')
+    if (root.split(/[\\/]/u).at(-3) !== scope) throw new ExpertError('Employee changed. Reopen the expert library.', 'EXPERT_STALE_STATE')
     return join(root, '..', '..', 'personal-experts')
   })
   let personalReady: Promise<void> | undefined
   const ensurePersonal = async (): Promise<void> => {
     const root = await companyRoot()
-    if ((root ? root.split(/[\\/]/u).at(-3) : 'local') !== scope) throw new Error('Employee changed. Reopen the expert library.')
+    if ((root ? root.split(/[\\/]/u).at(-3) : 'local') !== scope) throw new ExpertError('Employee changed. Reopen the expert library.', 'EXPERT_STALE_STATE')
     if (personalReady) return personalReady
     personalReady = (async () => {
       if (Object.hasOwn(readLibraries(), scope)) return
@@ -192,14 +194,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const catalog = await createExpertLibrary(() => readRootSummaries(companyDirectory),
         store, divisions, activeLocale, packages, ensurePersonal).catalog(signal)
       const expert = catalog.experts.find(item => item.slug === slug && !item.conflict && !item.teamMember)
-      if (!expert) throw new Error(formatHost(activeLocale(), 'error.expertMissing', { query: slug }))
+      if (!expert) throw new ExpertError(formatHost(activeLocale(), 'error.expertMissing', { query: slug }), 'EXPERT_NOT_FOUND')
       let files: Record<string, string>
       if (expert.custom) {
-        if (expert.packageSha256 === undefined) throw new Error('Expert package is unavailable')
+        if (expert.packageSha256 === undefined) throw new ExpertError('Expert package is unavailable', 'EXPERT_UNAVAILABLE')
         files = await packages.readFiles(slug, expert.packageSha256, signal)
       } else {
         const root = expert.company ? companyDirectory : catalogRoot
-        if (root === undefined) throw new Error('Expert package is unavailable')
+        if (root === undefined) throw new ExpertError('Expert package is unavailable', 'EXPERT_UNAVAILABLE')
         files = await readExpertPackage(join(root, slug), slug, signal, expert.packageSha256)
       }
       return { resourceKey: 'experts/' + slug, files, catalog: { name: expert.name, division: expert.division, avatar: String(expert.avatar ?? 0) } }
@@ -227,7 +229,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       await ensurePersonal()
       const expert = settingsSource().customExperts?.find(item => item.slug === slug)
       if (expert) {
-        if (expert.division !== division) throw new Error(formatHost(locale, 'error.expertMissing', { query: slug }))
+        if (expert.division !== division) throw new ExpertError(formatHost(locale, 'error.expertMissing', { query: slug }), 'EXPERT_NOT_FOUND')
         return { prompt: await library.getPrompt(slug, sha256) }
       }
       const root = await companyRoot(sessionId, signal)
@@ -235,7 +237,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         const company = await companyCatalog(root)
         const catalog = await createExpertLibrary(() => readRootSummaries(root), store, divisions, activeLocale, packages).catalog()
         if (catalog.experts.some(expert => expert.slug === slug && expert.conflict)) {
-          throw new Error(formatHost(locale, 'error.expertAmbiguous', { query: slug, candidates: slug }))
+          throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: slug, candidates: slug }), 'EXPERT_AMBIGUOUS')
         }
         const member = company.teams.experts.get(slug)
         if (member) {
@@ -306,41 +308,39 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   }))
 
-  const selectExpertPreset = bindExpertPresets(ctx, personalRoot ? join(personalRoot, '..', '..', 'expert-presets') : undefined)
+  const startExpert = bindExpertPersonas(ctx, personalRoot ? join(personalRoot, '..', '..', 'expert-personas') : undefined)
 
-  function expertPresetFor(agent: NonNullable<ToolRunContext['agent']>, locale: LocaleId, signal: AbortSignal) {
+  function expertPersonaFor(agent: NonNullable<ToolRunContext['agent']>, locale: LocaleId, signal: AbortSignal) {
     const provider = ctx.subagents.getProvider(config.provider)
-    if (provider === undefined) throw new Error(formatHost(locale, 'error.providerMissing', { provider: config.provider }))
-    if (maxDepth !== undefined && !provider.capabilities.depthLimit) throw new Error(formatHost(locale, 'error.providerNoMaxDepth', { provider: config.provider }))
-    if (!provider.capabilities.agentPreset) throw new Error(formatHost(locale, 'error.expertPresetUnavailable'))
-    const presets = ctx.get('agentPresets')
-    if (presets === undefined) throw new Error(formatHost(locale, 'error.expertPresetUnavailable'))
-    const base = presets.composedPreset(agent.ctx) ?? null
+    if (provider === undefined) throw new ExpertError(formatHost(locale, 'error.providerMissing', { provider: config.provider }), 'EXPERT_UNSUPPORTED_PROVIDER')
+    if (maxDepth !== undefined && !provider.capabilities.depthLimit) throw new ExpertError(formatHost(locale, 'error.providerNoMaxDepth', { provider: config.provider }), 'EXPERT_UNSUPPORTED_PROVIDER')
+    if (provider.continuable !== true) throw new ExpertError(formatHost(locale, 'error.expertProviderUnsupported'), 'EXPERT_UNSUPPORTED_PROVIDER')
     return async (expert: { slug: string; division: string; packageSha256?: string }) => {
       const { prompt } = await personaSource.getPrompt(expert.slug, expert.division, locale, agent.id, signal, expert.packageSha256)
-      return selectExpertPreset(presets, base, prompt, signal)
+      return prompt
     }
   }
 
   async function runExpert(query: unknown, task: unknown, exec: ToolRunContext): Promise<{ expert: string; agent: string }> {
     const locale = activeLocale()
     const taskText = normalizeTask(task, locale)
-    if (exec.agent === undefined) throw new Error(formatHost(locale, 'error.summonRequiresAgent'))
-    const selectPreset = expertPresetFor(exec.agent, locale, exec.signal)
-    const expert = resolveExpert((await catalogForSession(exec.agent.id, exec.signal)).experts.filter(expert => !expert.conflict && !expert.teamMember), query, locale)
-    if (!enabledSet().has(expert.slug)) throw new Error(formatHost(locale, 'error.expertDisabled', { name: localizedExpertName(expert, locale) }))
-    const agentPreset = await selectPreset(expert)
+    const parent = exec.agent
+    if (parent === undefined) throw new ExpertError(formatHost(locale, 'error.summonRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
+    const readPersona = expertPersonaFor(parent, locale, exec.signal)
+    const expert = resolveExpert((await catalogForSession(parent.id, exec.signal)).experts.filter(expert => !expert.conflict && !expert.teamMember), query, locale)
+    if (!enabledSet().has(expert.slug)) throw new ExpertError(formatHost(locale, 'error.expertDisabled', { name: localizedExpertName(expert, locale) }), 'EXPERT_DISABLED')
+    const persona = await readPersona(expert)
     const name = localizedExpertName(expert, locale)
-    const activation = await ctx.subagents.startActivation({
+    const activation = await startExpert(persona, childId => ctx.subagents.startActivation({
+      childId,
       provider: config.provider,
       label: name,
       prompt: [{ type: 'text', text: taskText }],
-      parent: exec.agent,
-      agentPreset,
+      parent,
       ...(maxDepth === undefined ? {} : { maxDepth }),
       signal: exec.signal,
       delivery: 'parent',
-    })
+    }))
     // The native inbox owns output delivery. Observe capture failures without delaying startup.
     void activation.result.catch(() => undefined)
     return { expert: name, agent: activation.name }
@@ -348,7 +348,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   ctx.tools.register(defineTool({
     name: 'summon_expert',
-    description: "Summon a domain expert from the available personal and team-shared roster to complete a task: starts a specialist subagent using the expert's preset. The result arrives as a native subagent message. If the user already named this expert, call this immediately. Do not read the project or do the analysis yourself. Call list_experts first only if you do not know the expert name.",
+    description: "Summon a domain expert from the available personal and team-shared roster to complete a task: starts a specialist subagent with the expert's instructions. The result arrives as a native subagent message. If the user already named this expert, call this immediately. Do not read the project or do the analysis yourself. Call list_experts first only if you do not know the expert name.",
     parameters: {
       expert: { type: 'string', required: true, description: 'Expert name to summon (e.g. "Frontend Developer").' },
       task: { type: 'string', required: true, description: summonTaskDescription('single') },
@@ -388,7 +388,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     async execute(args, exec) {
       await ensureReady()
       const locale = activeLocale()
-      if (exec.agent === undefined) throw new Error(formatHost(locale, 'error.summonManyRequiresAgent'))
+      if (exec.agent === undefined) throw new ExpertError(formatHost(locale, 'error.summonManyRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
       const specs = validateSummonSpecs(args.experts, locale)
       const results = await Promise.all(specs.map(async (spec): Promise<{ ok: true; expert: string; agent: string } | { ok: false; expert: string; error: string }> => {
         try {
@@ -404,10 +404,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 const requireParent = (exec: ToolRunContext) => {
     if (!exec.agent)
-        throw new Error(teamTx("专家团只能在主会话中召唤。"));
+        throw new ExpertError(teamTx("专家团只能在主会话中召唤。"), 'EXPERT_CONTEXT_UNAVAILABLE');
     const parent = exec.agent.session.header.parentSession;
     if (parent !== undefined)
-        throw new Error(teamTx("专家成员不能继续召唤专家团。"));
+        throw new ExpertError(teamTx("专家成员不能继续召唤专家团。"), 'EXPERT_CONTEXT_UNAVAILABLE');
     return exec.agent;
 };
 const teamOutput = { schema: { type: 'object' as const, additionalProperties: false, properties: { report: { type: 'string' as const, required: true as const } } }, render: (_args: unknown, value: {
@@ -430,13 +430,13 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
         const agent = requireParent(exec);
         const [snapshot, catalog] = await Promise.all([teamLibrary.snapshot(agent.id, exec.signal), catalogForSession(agent.id, exec.signal)]);
         if (snapshot.revision !== catalog.revision)
-            throw new Error(teamTx("名册已更新，请重新读取专家团。"));
+            throw new ExpertError(teamTx("名册已更新，请重新读取专家团。"), 'EXPERT_STALE_STATE');
         const team = resolveEnabledTeam(snapshot, String(args.team), activeLocale());
         const locale = activeLocale();
         const service = requireAgentTeam(ctx, agent, locale);
         const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision,
             signal: exec.signal, agent, service, subagents: ctx.subagents, maxDepth, provider: config.provider,
-            selectPreset: expertPresetFor(agent, locale, exec.signal) });
+            startExpert, readPersona: expertPersonaFor(agent, locale, exec.signal) });
         return { report: JSON.stringify(result) };
     },
 }), activeLocale, [TEAM_TASK_MAX_CHARS]));

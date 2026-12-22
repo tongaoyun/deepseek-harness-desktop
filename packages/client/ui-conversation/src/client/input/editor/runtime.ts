@@ -327,18 +327,16 @@ export class DraftEditorRuntime {
    * Insert a reference chip with the existing trailing-space rule.
    * @param span - detect-coordinate range.
    * @param ref - reference fields.
-   * @param appendText - optional draft suffix committed with the chip.
    * @param tail - the character following the range before editing.
    * @returns whether the range mapped and the edit applied.
    */
-  insertReference(span: DetectSpan, ref: ReferenceInsert, tail: string, appendText?: string): boolean {
+  insertReference(span: DetectSpan, ref: ReferenceInsert, tail: string): boolean {
     let applied = false
     this.applyEdit(() => {
       const nodes = tail === ' '
         ? [$createReferenceChipNode(ref)]
         : [$createReferenceChipNode(ref), $createTextNode(' ')]
       applied = $replaceDetectSpanWithNodes(span, nodes)
-      if (applied && appendText) $getRoot().selectEnd().insertText(appendText)
     })
     return applied
   }

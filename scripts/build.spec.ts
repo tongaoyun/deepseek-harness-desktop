@@ -25,8 +25,7 @@ const artifactGraph = {
   'native': [],
   'host-typert': [],
   'host-src': ['native', 'host-typert'],
-  'host-generator': ['host-src'],
-  'host-bundle': ['host-generator'],
+  'host-bundle': ['host-src'],
   'desktop-bundle': ['host-bundle'],
   'client-src': ['desktop-bundle'],
   'client-bundle': ['client-src'],
@@ -226,7 +225,7 @@ describe('repository build steps', () => {
   it('starts each aggregate check after its own package compilation in the complete build', () => {
     expect(graph(buildGates(root, 'complete', compiler))).toEqual({
       ...artifactGraph,
-      'host-check': ['host-bundle'],
+      'host-check': ['host-src'],
       'client-check': ['client-src'],
     })
   })

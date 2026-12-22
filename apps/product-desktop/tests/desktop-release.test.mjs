@@ -87,8 +87,15 @@ test('distinguishes inherited GitHub jobs from real reruns before selecting immu
     1: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target)),
     2: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target, target === 'mac-arm64' ? 2 : 1,
       { id: `copied-2-${target}`, run_attempt: 2 })),
-    3: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => packageJob(target,
-      target === 'win-x64' ? 3 : target === 'mac-arm64' ? 2 : 1, { id: `copied-3-${target}`, run_attempt: 3 })),
+    3: ['preflight', ...PRODUCT_DESKTOP_TARGETS].map(target => {
+      const valueForTarget = () => {
+        if (target === 'win-x64') return 3
+        if (target === 'mac-arm64') return 2
+        return 1
+      }
+      return packageJob(target,
+      valueForTarget(), { id: `copied-3-${target}`, run_attempt: 3 })
+    }),
   }
   const latest = { ...run, run_attempt: 3 }
   assert.deepEqual(await desktopPackageAttempts(attemptRequest(attempt => rows[attempt]), 'owner/build', latest, 'unsigned'), {
@@ -165,9 +172,13 @@ test('the internal publisher requires existing hosted assets with matching provi
     let draft = true
     let finalized = false
     const file = release.files[0]
+    const digestForKind = () => {
+      if (kind === 'digest-missing') return null
+      return `sha256:${kind === 'digest-wrong' ? 'c'.repeat(64) : file.sha256}`
+    }
     const asset = { id: 7, name: file.name, size: kind === 'size' ? 1 : file.size,
       state: kind === 'starter' ? 'starter' : 'uploaded',
-      digest: kind === 'digest-missing' ? null : `sha256:${kind === 'digest-wrong' ? 'c'.repeat(64) : file.sha256}` }
+      digest: digestForKind() }
     const client = { request: async (method, path) => {
       if (method === 'PATCH') { finalized = true; draft = false; return {} }
       assert.equal(method, 'GET', 'Internal verification must never create, upload or delete hosted assets')

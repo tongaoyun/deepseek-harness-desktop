@@ -13,10 +13,6 @@ const owned = new Set(['UPSTREAM_COMMIT', 'UPSTREAM_TAG', 'UPSTREAM_REPOSITORY',
   'scripts/upstream-boundaries.d.mts',
   'scripts/sync-upstream.mjs',
   'scripts/deepseek-harness-electron-workflows.spec.ts', 'scripts/release/gitea-release.mjs',
-  '.jscpd.json', 'scripts/verify-package-dependencies.ts',
-  'packages/extensions/README.i18n.yaml', 'packages/extensions/README.md', 'packages/extensions/README.zh.md',
-  'docs/deepseek-harness-electron-architecture.md', 'docs/deepseek-harness-electron-architecture.zh.md', 'docs/deepseek-harness-electron-architecture.i18n.yaml',
-  'docs/subsystems/deepseek-harness-product.md', 'docs/subsystems/deepseek-harness-product.zh.md', 'docs/subsystems/deepseek-harness-product.i18n.yaml',
   'apps/web/tests/deepseek-harness-catalog.e2e.ts',
   'apps/web/tests/deepseek-harness-desktop.e2e.ts',
   'apps/web/tests/deepseek-harness-library-identity.e2e.ts',
@@ -57,6 +53,12 @@ export function verifyPinnedBaseline(root, tag, commit) {
   if (actual !== commit) throw new Error(`upstream tag ${tag} must resolve to ${commit}, got ${actual}`)
 }
 
+function readWorktreeFile(target, stat) {
+  if (stat === undefined) return { content: Buffer.alloc(0), mode: undefined }
+  if (stat.isSymbolicLink()) return { content: Buffer.from(readlinkSync(target)), mode: '120000' }
+  return { content: readFileSync(target), mode: stat.mode & 0o111 ? '100755' : '100644' }
+}
+
 export function inventory(root, baseline) {
   const original = new Map(list(git(root, ['ls-tree', '-r', '-z', baseline]))
     .map(row => {
@@ -73,10 +75,9 @@ export function inventory(root, baseline) {
       && existsSync(resolve(root, path.replace(/\.(?:js|d\.ts)(?:\.map)?$/, '.ts')))) continue
     const target = resolve(root, path)
     const stat = lstatSync(target, { throwIfNoEntry: false })
-    const after = stat === undefined ? Buffer.alloc(0) : stat.isSymbolicLink() ? Buffer.from(readlinkSync(target)) : readFileSync(target)
+    const { content: after, mode } = readWorktreeFile(target, stat)
     const entry = original.get(path)
     if (entry === undefined && stat === undefined) continue
-    const mode = stat === undefined ? undefined : stat.isSymbolicLink() ? '120000' : stat.mode & 0o111 ? '100755' : '100644'
     if (entry !== undefined && stat !== undefined && entry.mode === mode
       && createHash('sha1').update(`blob ${after.length}\0`).update(after).digest('hex') === entry.sha) continue
     const before = entry === undefined ? Buffer.alloc(0) : git(root, ['show', entry.sha])

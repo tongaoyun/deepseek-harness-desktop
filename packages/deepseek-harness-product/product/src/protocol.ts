@@ -1,7 +1,11 @@
-/** Product operations carried by the desktop namespace transport. */
+/** Product operations carried by the desktop transport. */
+import { ProductInternalError } from './errors.ts'
 
 /** Credential reference shared by the desktop launcher and company model providers. */
 export const COMPANY_MODEL_KEY = 'DSH_PRODUCT_MODEL_API_KEY'
+
+/** Launch variable holding the company model endpoint and exact model IDs; it contains no credential. */
+export const COMPANY_MODELS = 'DSH_PRODUCT_MODELS'
 
 /** Select the native provider for an employee model.
  * @param model Exact model ID supplied by employee bootstrap.
@@ -164,7 +168,7 @@ export function isProductMethod(value: unknown): value is ProductMethod {
  * @returns Nothing when the value is valid.
  */
 export function assertProductMethod(value: unknown): asserts value is ProductMethod {
-  if (!isProductMethod(value)) throw new Error('deepseek-harness product: unsupported method')
+  if (!isProductMethod(value)) throw new ProductInternalError('deepseek-harness product: unsupported method', 'PRODUCT_UNSUPPORTED_OPERATION')
 }
 
 /** Validate and normalize an optional bridge payload object.
@@ -174,7 +178,7 @@ export function assertProductMethod(value: unknown): asserts value is ProductMet
 export function assertProductPayload(value: unknown): Record<string, unknown> {
   if (value === undefined) return {}
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('deepseek-harness product: payload must be an object')
+    throw new ProductInternalError('deepseek-harness product: payload must be an object', 'PRODUCT_INVALID_REQUEST')
   }
   return value as Record<string, unknown>
 }

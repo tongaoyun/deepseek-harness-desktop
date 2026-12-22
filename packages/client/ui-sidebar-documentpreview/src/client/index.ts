@@ -45,7 +45,6 @@ import { apply as registerExcel } from './excel/index.ts'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type { DocumentPreviewConfig } from '../types.ts'
 import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from '../defaults.ts'
-import { applyDocumentSurface } from './document/surface.tsx'
 
 // Values stay package-private unless another package needs them; the plugin
 // surface is `apply`, `inject`, and the store factory another registration may
@@ -57,7 +56,6 @@ export type { ReadDocumentBytes, DocumentFileBytes, ReadWorkspaceFilePage, Sessi
 export type { TextPage, TextState, TextStore, TextTabState } from './store.ts'
 export type { DocumentContent, DocumentPreviewProps, DocumentScrollNavigation, DocumentTextPage } from './document/contract.ts'
 export type { DocumentLoadMode, DocumentPreviewDefinition } from './document/registry.ts'
-export type { DocumentPreviewInput, DocumentPreviewFile, DocumentPreviewSource, DocumentPreviewSurfaceBodyProps } from './document/surface-contract.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -145,7 +143,6 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   registerPdf(ctx)
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)
   registerExcel(ctx, config.excel.get() ?? EXCEL_DEFAULTS)
-  applyDocumentSurface(ctx, { excel: config.excel.get() ?? EXCEL_DEFAULTS })
   registerCode(ctx)
   registerSource(ctx, config.newFilePreview)
   const summaryId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction'

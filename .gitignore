@@ -1,17 +1,11 @@
 CLAUDE.local.md
-/packages/experimental/cua-macos/native/.build/
-/packages/experimental/cua-macos/native/bin/darwin-arm64/
-/packages/experimental/cua-animations/native/bin/darwin-arm64/
 .env
-.env.local
 apps/desktop/.env.windows
 apps/desktop/.env.linux
 apps/desktop/.env.macos
 apps/desktop/*.p12
 node_modules/
 lib/
-lib.previous/
-lib.previous2/
 *.tsbuildinfo
 pnpm-debug.log
 .pnpm-store/
@@ -56,7 +50,6 @@ worktrees/
 .agents/worktrees/
 .typert-*/
 native/system/test/bin/
-native/deepseek-harness/target/
 
 # Generated company-signed CUA release record.
 /packages/computer-use/cua-macos/cua-helper.json

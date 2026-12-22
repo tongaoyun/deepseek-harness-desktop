@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { waitForProductOperation } from '@deepseek-harness/product'
 import type { CompanyContentRoots, CompanyContentSource } from '@deepseek-harness/product/protocol'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 const rootsSchema = z.object({ version: z.string().min(1).max(80), sha256: z.string().regex(/^[a-f0-9]{64}$/u),
   expertsRoot: z.string().min(1) }).strict()
@@ -45,7 +46,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
       return next()
     })
     ctx.effect(() => async () => {
-      this.lifecycle.abort(new Error('Company content plugin unloaded'))
+      this.lifecycle.abort(new ProductInternalError('Company content plugin unloaded', 'PRODUCT_CLOSED'))
       await Promise.allSettled([...this.operations])
     }, 'company-content.lifecycle')
   }
@@ -54,7 +55,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
     const version = await this.forSession(agent.id, signal)
     if (this.prompted.has(agent)) return
     const prompt = agent.ctx.get('systemPrompt')
-    if (!prompt) throw new Error('Company content requires the native system prompt service')
+    if (!prompt) throw new ProductInternalError('Company content requires the native system prompt service', 'PRODUCT_UNAVAILABLE')
     agent.ctx.effect(() => prompt.context({ name: 'company-content-version', order: 120, required: true,
       text: `Company content version: ${version.version}; SHA-256: ${version.sha256}.`,
     }), 'company-content.session-version')
@@ -112,7 +113,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
     let pending = this.pendingBindings.get(sessionId)
     if (!pending) {
       const session = this.ctx.sessions.get(SessionId(sessionId))
-      if (!session) throw new Error('Company content requires an existing Session')
+      if (!session) throw new ProductInternalError('Company content requires an existing Session', 'PRODUCT_UNAVAILABLE')
       const controller = new AbortController()
       const operationSignal = AbortSignal.any([controller.signal, this.lifecycle.signal])
       const result = (async () => {
@@ -120,7 +121,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
         operationSignal.throwIfAborted()
         const value = await this.product.invoke('runtime.companyContent.pin', { sessionId,
           ...session.header.parentSession === undefined ? {} : { parentSessionId: session.header.parentSession },
-          started: observation.events.some(event => event.type === 'request/header'),
+          started: (await observation.data.readEvents()).some(event => event.type === 'request/header'),
         }, operationSignal)
         operationSignal.throwIfAborted()
         return rootsSchema.parse(value)
@@ -140,7 +141,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
     finally {
       if (--pending.readers === 0) {
         if (this.pendingBindings.get(sessionId) === pending) this.pendingBindings.delete(sessionId)
-        pending.controller.abort(new Error('Company content has no remaining readers'))
+        pending.controller.abort(new ProductInternalError('Company content has no remaining readers', 'PRODUCT_CLOSED'))
       }
     }
   }

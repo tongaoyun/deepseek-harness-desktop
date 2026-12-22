@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 /**
  * 宿主侧用户可见文案。zh 为 key 集真相源；en 用 satisfies 校验完整性。
  * 模板占位符使用 {word}，与客户端 locale 服务约定一致。
@@ -22,7 +23,7 @@ export const zhHost = {
   'error.expertMissing': '没有匹配 "{query}" 的专家。请调用 list_experts 查看花名册。',
   'error.expertDisabled': '专家 "{name}" 已停用',
   'error.summonRequiresAgent': 'summon_expert 需要由智能体调用',
-  'error.expertPresetUnavailable': '专家委派需要支持 Agent Preset 的子代理服务',
+  'error.expertProviderUnsupported': '专家委派需要本机子代理服务',
   'expert.dispatched': '已启动专家 {expert}（{agent}），请等待成员消息。',
   'error.summonManyRequiresAgent': 'summon_experts 需要由智能体调用',
   'error.expertsEmpty': 'experts 必须是非空数组',
@@ -59,7 +60,7 @@ export const enHost = {
   'error.expertMissing': 'No expert matched "{query}". Call list_experts to see the roster.',
   'error.expertDisabled': 'expert "{name}" is disabled',
   'error.summonRequiresAgent': 'summon_expert requires a calling agent',
-  'error.expertPresetUnavailable': 'Expert delegation requires a subagent provider that supports Agent Presets',
+  'error.expertProviderUnsupported': 'Expert delegation requires the local subagent provider',
   'expert.dispatched': 'Started expert {expert} ({agent}). Wait for the member result.',
   'error.summonManyRequiresAgent': 'summon_experts requires a calling agent',
   'error.expertsEmpty': 'experts must be a non-empty array',

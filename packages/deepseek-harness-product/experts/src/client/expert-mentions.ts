@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
 import { type ReferenceInsert } from '@deepseek-ai/dsh-client-ui-input-trigger/client'

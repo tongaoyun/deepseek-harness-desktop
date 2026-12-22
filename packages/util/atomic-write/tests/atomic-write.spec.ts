@@ -15,7 +15,6 @@ const state = vi.hoisted(() => ({
   lockPermissionFailures: 0,
   releaseLockBeforeProbe: false,
   renameAttempts: 0,
-  onRenameFailure: undefined as (() => void) | undefined,
   renameFailures: [] as string[],
 }))
 
@@ -27,7 +26,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       state.renameAttempts += 1
       const code = state.renameFailures.shift()
       if (code !== undefined) {
-        state.onRenameFailure?.()
         if (code === 'NO_CODE') throw new Error('injected rename failure without a code')
         throw Object.assign(new Error(`${code}: injected rename failure`), { code })
       }
@@ -72,7 +70,6 @@ afterEach(async () => {
   state.lockRemovalFails = false
   state.lockPermissionFailures = 0
   state.releaseLockBeforeProbe = false
-  state.onRenameFailure = undefined
   state.renameAttempts = 0
   state.renameFailures.length = 0
   await Promise.all(scratchDirs.splice(0).map(dir => rm(dir, {
@@ -180,20 +177,6 @@ describe('writeFileAtomic', () => {
     expect(state.renameAttempts).toBe(4)
     expect(await readFile(target, 'utf8')).toBe('new')
     expect((await readdir(dir)).filter(entry => entry.includes('.tmp'))).toEqual([])
-  })
-
-  it('keeps the old file when cancelled between Windows rename attempts', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const dir = await scratch()
-    const target = join(dir, 'document')
-    await writeFile(target, 'old')
-    state.renameFailures.push('EBUSY')
-    const controller = new AbortController()
-    state.onRenameFailure = () => controller.abort(new Error('Publication cancelled'))
-    await expect(writeFileAtomic(target, 'new', { mode: 0o600, signal: controller.signal })).rejects.toThrow('Publication cancelled')
-    expect(state.renameAttempts).toBe(1)
-    expect(await readFile(target, 'utf8')).toBe('old')
-    expect(await readdir(dir)).toEqual(['document'])
   })
 
   it('leaves no temp sibling after bounded Windows rename retries expire', async () => {

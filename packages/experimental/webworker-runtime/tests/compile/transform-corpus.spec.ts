@@ -17,31 +17,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, test, TestRunner } from 'vitest'
 
 const runner = fileURLToPath(new URL('./transform-corpus-check.ts', import.meta.url))
-const root = new URL('../../../../../', import.meta.url)
-
-function runCorpusBundleFixture(bundle: string, source: string) {
-  const script = `
-    import { registerHooks } from 'node:module'
-    const target = ${JSON.stringify(new URL(bundle, root).href)}
-    registerHooks({
-      resolve(specifier, context, nextResolve) {
-        if (specifier === target) return { url: target, shortCircuit: true }
-        return nextResolve(specifier, context)
-      },
-      load(url, context, nextLoad) {
-        if (url === target) {
-          return { format: 'module', shortCircuit: true, source: ${JSON.stringify(source)} }
-        }
-        return nextLoad(url, context)
-      },
-    })
-    process.argv = [process.execPath, 'corpus-classification', ${JSON.stringify(bundle)}]
-    await import(${JSON.stringify(pathToFileURL(runner).href)})
-  `
-  return spawnSync(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '-e', script], {
-    cwd: fileURLToPath(root), encoding: 'utf8', timeout: TestRunner.getCurrentTest()!.timeout,
-  })
-}
 
 test('every built bundle imports under Node', (context) => {
   const finished = spawnSync(process.execPath, ['--import', 'tsx/esm', runner], { encoding: 'utf8' })
@@ -65,10 +40,31 @@ test.each([
   ['packages/client/ui-dockkit/lib/index.js', 'throw', 1, '- UNEXPECTED BASELINE FAILURE packages/client/ui-dockkit/lib/index.js: corpus-negative-control\n'],
   ['packages/client/ui-dockkit/lib/index.js', 'clean', 0, 'ok=1 baselineExempt=0 unexpectedBaselineFailure=0'],
 ] as const)('classifies %s when its import does %s', (bundle, mode, status, finding) => {
+  const root = new URL('../../../../../', import.meta.url)
   const source = mode === 'clean'
     ? 'export {}'
     : 'throw new Error("corpus-negative-control")'
-  const finished = runCorpusBundleFixture(bundle, source)
+  const script = `
+    import { registerHooks } from 'node:module'
+    const target = ${JSON.stringify(new URL(bundle, root).href)}
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === target) return { url: target, shortCircuit: true }
+        return nextResolve(specifier, context)
+      },
+      load(url, context, nextLoad) {
+        if (url === target) {
+          return { format: 'module', shortCircuit: true, source: ${JSON.stringify(source)} }
+        }
+        return nextLoad(url, context)
+      },
+    })
+    process.argv = [process.execPath, 'corpus-classification', ${JSON.stringify(bundle)}]
+    await import(${JSON.stringify(pathToFileURL(runner).href)})
+  `
+  const finished = spawnSync(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '-e', script], {
+    cwd: fileURLToPath(root), encoding: 'utf8', timeout: TestRunner.getCurrentTest()!.timeout,
+  })
   const output = `${finished.stdout}${finished.stderr}`
   expect(finished.error).toBeUndefined()
   expect(finished.signal).toBeNull()

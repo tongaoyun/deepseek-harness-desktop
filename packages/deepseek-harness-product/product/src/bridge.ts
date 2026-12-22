@@ -6,7 +6,7 @@ import { DeepSeekHarnessApiClient, DeepSeekHarnessApiError } from './http-client
 import { assertProductMethod, assertProductPayload,
   type LibraryFileMethod, type ProductEvent, type ProductMethod, type ProductRuntimeMethod, type ProductSession } from './protocol.ts'
 import { invokeLibrary } from './library-bridge.ts'
-import { ProductError } from './errors.ts'
+import { ProductInternalError, ProductError } from './errors.ts'
 import { z } from 'zod'
 import { invokeContentSubmission } from './content-submission-bridge.ts'
 
@@ -26,21 +26,23 @@ const runtimeBootstrapSchema = z.object({
   endpoints: z.object({ sub2api: z.string().min(1) }),
 })
 
-export class ModelAccessUnavailableError extends Error {
+/** The signed-in employee has no enabled company model key. */
+export class ModelAccessUnavailableError extends ProductInternalError {
   constructor() {
-    super('当前账号未开通模型访问')
+    super('当前账号未开通模型访问', 'PRODUCT_MODEL_ACCESS_DENIED')
+    this.name = 'ModelAccessUnavailableError'
   }
 }
 
 function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
   if (z.object({ modelApiKey: z.literal('') }).safeParse(value).success) throw new ModelAccessUnavailableError()
   const parsed = runtimeBootstrapSchema.safeParse(value)
-  if (!parsed.success) throw new Error('deepseek-harness product: invalid runtime bootstrap')
+  if (!parsed.success) throw new ProductInternalError('deepseek-harness product: invalid runtime bootstrap', 'PRODUCT_INVALID_RESPONSE')
   const { endpoints, modelApiKey, models } = parsed.data
   const endpoint = new URL(endpoints.sub2api)
   if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== ''
     || endpoint.search !== '' || endpoint.hash !== '') {
-    throw new Error('deepseek-harness product: invalid inference endpoint')
+    throw new ProductInternalError('deepseek-harness product: invalid inference endpoint', 'PRODUCT_INVALID_RESPONSE')
   }
   // The Messages adapter appends /messages, not /v1/messages.
   if (endpoint.pathname === '/') endpoint.pathname = '/v1'
@@ -104,10 +106,12 @@ export class DeepSeekHarnessProductBridge {
    */
   getSession(): ProductSession { return this.session }
 
-  /** Fetch only the published Mac build for a manual update check. */
+  /** Fetch only the published Mac build for a manual update check.
+   * @returns The published build number, or undefined when none is published.
+   */
   async loadMacBuild(): Promise<number | undefined> {
     const api = this.api
-    if (!api) throw new Error('Product server is unavailable')
+    if (!api) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
     return this.withEmployeeSession(undefined, async (signal) => {
       const build = await api.request<unknown>('/api/v1/bootstrap/build', { signal })
       return z.number().int().nonnegative().max(999999999999).parse(build) || undefined
@@ -118,7 +122,7 @@ export class DeepSeekHarnessProductBridge {
    * @returns Employee-scoped model configuration kept outside the Renderer.
    */
   async loadRuntimeBootstrap(): Promise<ProductRuntimeBootstrap> {
-    if (this.api === undefined) throw new Error('deepseek-harness product: server URL is not configured')
+    if (this.api === undefined) throw new ProductInternalError('deepseek-harness product: server URL is not configured', 'PRODUCT_UNAVAILABLE')
     const api = this.api
     return this.withEmployeeSession(undefined, async signal => runtimeBootstrap(await api.bootstrap<unknown>(signal)))
   }
@@ -128,7 +132,7 @@ export class DeepSeekHarnessProductBridge {
    * @returns Current validated release payload, or null when no content is published.
    */
   async loadCompanyContent(signal?: AbortSignal): Promise<unknown> {
-    if (this.api === undefined) throw new Error('Product server is unavailable')
+    if (this.api === undefined) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
     const api = this.api
     return this.withEmployeeSession(signal, signal => api.request<unknown>('/api/v1/company-content', { signal, headers: { 'X-Harness-Content-Protocol': '2' } }))
   }
@@ -139,7 +143,7 @@ export class DeepSeekHarnessProductBridge {
    * @returns Package files whose digest is checked before local installation.
    */
   async loadCompanyResource(ref: { resourceKey: string; version: string; sha256: string }, signal?: AbortSignal): Promise<unknown> {
-    if (this.api === undefined) throw new Error('Product server is unavailable')
+    if (this.api === undefined) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
     const api = this.api
     const query = new URLSearchParams(ref)
     return this.withEmployeeSession(signal, signal => api.request<unknown>('/api/v1/company-content/resource-versions?' + query.toString(), { signal }))
@@ -168,7 +172,7 @@ export class DeepSeekHarnessProductBridge {
     this.refreshToken = refreshToken
     if (identityChanged || credentialChanged) {
       if (!establishesEmployee) {
-        this.identityLifecycle.abort(new Error('Product employee identity changed'))
+        this.identityLifecycle.abort(new ProductInternalError('Product employee identity changed', 'PRODUCT_STALE_SESSION'))
         this.identityLifecycle = new AbortController()
         this.sessionRefresh = undefined
         this.sessionSignOut = undefined
@@ -196,7 +200,7 @@ export class DeepSeekHarnessProductBridge {
   /** Cancel and await background requests, suppressing later events and timers. */
   async dispose(): Promise<void> {
     this.closed = true
-    this.identityLifecycle.abort(new Error('Product bridge closed'))
+    this.identityLifecycle.abort(new ProductInternalError('Product bridge closed', 'PRODUCT_CLOSED'))
     this.endAuthorization('Product bridge closed')
     this.listeners.clear()
     this.api?.close()
@@ -207,7 +211,7 @@ export class DeepSeekHarnessProductBridge {
   private endAuthorization(reason: string): void {
     const attempt = this.authorizationAttempt
     this.authorizationAttempt = undefined
-    attempt?.controller.abort(new Error(reason))
+    attempt?.controller.abort(new ProductInternalError(reason, 'PRODUCT_CANCELLED'))
   }
 
   /** Validate and dispatch one allowlisted product operation.
@@ -218,11 +222,11 @@ export class DeepSeekHarnessProductBridge {
    * @returns The operation result.
    */
   async invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown> {
-    if (this.closed) throw new Error('Product bridge has been disposed')
+    if (this.closed) throw new ProductInternalError('Product bridge has been disposed', 'PRODUCT_CLOSED')
     assertProductMethod(method)
     const input = assertProductPayload(payload)
     if (method === 'auth.getSession') return this.session
-    if (this.api === undefined) throw new Error('deepseek-harness product: server URL is not configured')
+    if (this.api === undefined) throw new ProductInternalError('deepseek-harness product: server URL is not configured', 'PRODUCT_UNAVAILABLE')
     if (method === 'auth.beginDingTalk') {
       signal?.throwIfAborted()
       this.endAuthorization('DingTalk authorization was superseded')
@@ -239,9 +243,9 @@ export class DeepSeekHarnessProductBridge {
     }
     if (method === 'auth.pollDingTalk') {
       const state = input.state
-      if (typeof state !== 'string' || state.length < 8) throw new Error('deepseek-harness product: authorization state is required')
+      if (typeof state !== 'string' || state.length < 8) throw new ProductInternalError('deepseek-harness product: authorization state is required', 'PRODUCT_INVALID_REQUEST')
       const attempt = this.authorizationAttempt
-      if (attempt?.state !== state) throw new Error('DingTalk authorization is no longer current')
+      if (attempt?.state !== state) throw new ProductInternalError('DingTalk authorization is no longer current', 'PRODUCT_STALE_SESSION')
       const lifetime = AbortSignal.any([attempt.signal, ...signal ? [signal] : []])
       lifetime.throwIfAborted()
       const result = await this.api.pollDingTalk<Record<string, unknown>>(state, lifetime)
@@ -277,7 +281,7 @@ export class DeepSeekHarnessProductBridge {
    */
   async invokeRuntime(method: ProductRuntimeMethod, payload?: unknown, signal?: AbortSignal): Promise<unknown> {
     if (method.startsWith('runtime.library.preview.')) {
-      if (this.closed) throw new Error('Product bridge has been disposed')
+      if (this.closed) throw new ProductInternalError('Product bridge has been disposed', 'PRODUCT_CLOSED')
       return this.withEmployeeSession(signal, async (lifetime) => {
         if (this.api === undefined || this.libraryFiles === undefined) throw new ProductError('LIBRARY_PREVIEW_UNAVAILABLE', 'File transport is unavailable', true)
         return await this.libraryFiles(method as LibraryFileMethod, assertProductPayload(payload), this.api, this.session, lifetime)
@@ -291,7 +295,7 @@ export class DeepSeekHarnessProductBridge {
     input: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
   ): Promise<unknown> {
-    if (this.api === undefined) throw new Error('deepseek-harness product: server URL is not configured')
+    if (this.api === undefined) throw new ProductInternalError('deepseek-harness product: server URL is not configured', 'PRODUCT_UNAVAILABLE')
     if (method.startsWith('support.')) {
       if (!this.session.authenticated || !this.session.employeeId) throw new ProductError('EMPLOYEE_UNAUTHORIZED', 'Employee sign-in is required')
       if (!this.support) throw new ProductError('FEATURE_UNAVAILABLE', 'Desktop support is unavailable')
@@ -306,7 +310,7 @@ export class DeepSeekHarnessProductBridge {
       return this.libraryFiles(method as LibraryFileMethod, input, this.api, this.session, signal)
     }
     if (method.startsWith('library.')) return invokeLibrary(this.api, method, input, signal)
-    throw new Error('Unsupported authenticated product operation')
+    throw new ProductInternalError('Unsupported authenticated product operation', 'PRODUCT_UNSUPPORTED_OPERATION')
   }
 
   private signOutEmployee(): Promise<void> {
@@ -367,10 +371,10 @@ export class DeepSeekHarnessProductBridge {
     const refreshToken = this.refreshToken
     const refresh = this.api.refreshSession<unknown>(refreshToken, refreshLifetime).then((result) => {
       refreshLifetime.throwIfAborted()
-      if (this.refreshToken !== refreshToken || this.sessionToken !== tokenBeforeRefresh) throw new Error('Product employee session changed')
+      if (this.refreshToken !== refreshToken || this.sessionToken !== tokenBeforeRefresh) throw new ProductInternalError('Product employee session changed', 'PRODUCT_STALE_SESSION')
       const receipt = employeeSessionReceipt(result)
       if (receipt.refreshToken !== refreshToken || this.session.employeeId !== undefined
-        && receipt.session.employeeId !== this.session.employeeId) throw new Error('Product employee session changed')
+        && receipt.session.employeeId !== this.session.employeeId) throw new ProductInternalError('Product employee session changed', 'PRODUCT_STALE_SESSION')
       this.commitSession(receipt.session, receipt.token, receipt.refreshToken, this.session.employeeId === undefined)
     }).catch((error: unknown) => {
       if (!refreshLifetime.aborted && this.sessionToken === tokenBeforeRefresh) {
@@ -452,7 +456,7 @@ function employeeSessionReceipt(value: unknown): { session: ProductSession; toke
     employee: z.object({ employeeId: z.string().min(1), employeeName: z.string(), teamId: z.string() }),
   }).parse(value)
   if (receipt.expiresAt <= Date.now() / 1000 || receipt.refreshExpiresAt < receipt.expiresAt) {
-    throw new Error('Product employee session receipt has expired')
+    throw new ProductInternalError('Product employee session receipt has expired', 'PRODUCT_STALE_SESSION')
   }
   return { token: receipt.sessionToken, refreshToken: receipt.refreshToken, session: { authenticated: true,
     employeeId: receipt.employee.employeeId, displayName: receipt.employee.employeeName,

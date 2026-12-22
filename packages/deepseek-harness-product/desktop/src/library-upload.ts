@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { LIBRARY_UPLOAD_LIMITS, LibraryArchiveSelectionSchema, LibraryEntrySchema, LibrarySelectionSchema, type LibraryEntry } from '@deepseek-harness/product/library'
 import { decodeCanonicalBase64, readLibraryUploadLimit, type DeepSeekHarnessApiClient } from '@deepseek-harness/product'
 import { readContentFile, ContentFileReadError } from '@deepseek-harness/product/content-files'
-import { ProductError } from '@deepseek-harness/product/errors'
+import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 interface Selection {
   readonly kind: 'FILE' | 'FOLDER'
   readonly name: string
@@ -75,14 +75,14 @@ export class LibraryUploads {
         const prepared: Selection[] = []
         if (method === 'library.files.archive.select') {
           const value = LibraryArchiveSelectionSchema.parse(input)
-          if (!this.readArchive) throw new Error('Native result reading unavailable')
+          if (!this.readArchive) throw new ProductInternalError('Native result reading unavailable', 'PRODUCT_UNAVAILABLE')
           const result = z
             .object({ name: z.string().min(1).max(180), dataBase64: z.string() })
             .strict()
             .parse(await this.readArchive({ ...value, maxBytes: limit }, signal))
           check()
           const bytes = decodeCanonicalBase64(result.dataBase64, limit)
-          if (!bytes?.length) throw new Error('Invalid native file snapshot')
+          if (!bytes?.length) throw new ProductInternalError('Invalid native file snapshot', 'PRODUCT_INVALID_CONTENT')
           prepared.push({
             kind: 'FILE',
             name: basename(result.name),
@@ -161,11 +161,11 @@ export class LibraryUploads {
     selection.touchedAt = Date.now()
     if (method === 'library.files.upload.discard') {
       z.object({ selectionId: z.uuid() }).strict().parse(input)
-      if (selection.pending) throw new Error('Upload in progress')
+      if (selection.pending) throw new ProductInternalError('Upload in progress', 'PRODUCT_CONFLICT')
       this.selections.delete(selectionId)
       return true
     }
-    if (method !== 'library.files.upload') throw new Error('Unsupported upload operation')
+    if (method !== 'library.files.upload') throw new ProductInternalError('Unsupported upload operation', 'PRODUCT_UNSUPPORTED_OPERATION')
     if ('directory' in selection.source) throw new ProductError('LIBRARY_FILE_INVALID', 'Directories use folder creation', false)
     const value = z
       .object({
@@ -176,7 +176,7 @@ export class LibraryUploads {
       })
       .strict()
       .parse(input)
-    if (selection.pending) throw new Error('Upload in progress')
+    if (selection.pending) throw new ProductInternalError('Upload in progress', 'PRODUCT_CONFLICT')
     const fingerprint = JSON.stringify([value.libraryId, value.parentId, value.key])
     if (selection.fingerprint && selection.fingerprint !== fingerprint)
       throw new ProductError('IDEMPOTENCY_KEY_REUSED', 'Retry must keep the original destination', false)

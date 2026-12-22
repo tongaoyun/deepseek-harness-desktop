@@ -1,7 +1,7 @@
 /** Prepare credential-free CI settings and record the produced installer identities. */
 import { appendFileSync, createReadStream, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { digestDesktopBytes } from '../../desktop-publisher/src/desktop-artifacts.mjs'
+import { digestDesktopBytes } from './release-artifacts.mjs'
 import { relative, resolve, sep } from 'node:path'
 import { desktopBuildRecordFilename } from '../../desktop-publisher/src/desktop-auto-update-environment.mjs'
 import { desktopCiVersion } from '../../desktop/scripts/desktop-ci-version.mjs'
@@ -46,7 +46,7 @@ export async function artifactManifest(directory, target, commit, version, optio
     const updateUrl = productUpdateUrl(options.downloadRepository)
     if (record.schemaVersion !== 1 || record.target !== target || record.version !== version || record.commit !== commit
       || record.dirty !== false || signing === 'signed' && record.environment !== 'production'
-      || record.channel !== 'nightly' || record.publicUrl !== updateUrl) {
+      || record.channel !== 'nightly' || signing === 'internal' && record.publicUrl !== updateUrl) {
       throw new Error('Native signed release completion record does not match this build')
     }
     if (signing === 'internal') {
@@ -92,16 +92,18 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
         DSH_PACKAGING_PRESET: 'production', DSH_PACKAGING_CONFIG_DIR: environment.PACKAGE_SIGNING_CONFIG_DIR })
       if (selected.DSH_DESKTOP_APP_ID !== 'com.instudio.deepseek-harness.desktop'
         || selected.DSH_DESKTOP_AUTO_UPDATE_ENV !== 'production'
-        || selected.DSH_DESKTOP_UPDATE_URL !== productUpdateUrl(environment.PACKAGE_DOWNLOAD_REPOSITORY)
-        || selected.DSH_DESKTOP_UPDATE_CHANNEL !== 'nightly'
-        || selected.DSH_DESKTOP_MANDATORY_UPDATE_ENABLED !== '0') {
-        throw new Error('Signing preset must select the product identity, public nightly feed and optional updates')
+        || selected.DSH_DESKTOP_UPDATE_CHANNEL !== 'nightly') {
+        throw new Error('Signing preset must select the product identity and the production nightly channel')
       }
       validateDesktopPackageEnvironment(selected, { platform: process.platform, arch: process.arch })
       if (/[\r\n]/u.test(environment.PACKAGE_SIGNING_CONFIG_DIR)) throw new Error('Signing configuration path cannot contain newlines')
       appendFileSync(environment.GITHUB_ENV, `DSH_PACKAGING_PRESET=production\nDSH_PACKAGING_CONFIG_DIR=${environment.PACKAGE_SIGNING_CONFIG_DIR}\n`)
     } else if (process.platform === 'win32') {
-      writeFileSync(resolve(root, 'apps/desktop/.env.windows'), 'DSH_DESKTOP_APP_ID=com.instudio.deepseek-harness.desktop\n', { flag: 'wx' })
+      writeFileSync(resolve(root, 'apps/desktop/.env.windows'), [
+        'DSH_DESKTOP_APP_ID=com.instudio.deepseek-harness.desktop',
+        // The official Windows packager requires a policy origin; the product builder removes that policy from the application.
+        'DSH_DESKTOP_AUTO_UPDATE_ENV=production', 'DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://policy.invalid', '',
+      ].join('\n'), { flag: 'wx' })
     }
     appendFileSync(environment.GITHUB_ENV, `PACKAGE_VERSION=${version}\n`)
     appendFileSync(environment.GITHUB_ENV, `PACKAGE_ARTIFACT_DIRECTORY=${relative(root, productArtifactDirectory(environment.PACKAGE_TARGET, signing, environment)).split(sep).join('/')}\n`)

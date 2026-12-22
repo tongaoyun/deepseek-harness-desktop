@@ -8,6 +8,7 @@ import css from '../DeepSeekHarnessProduct.module.css'
 import { invokeProduct, observeEmployeeSession, productApi } from './product-api.ts'
 import { productErrorMessage, type ProductFailureReport } from './product-errors.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 const FEEDBACK_CATEGORY_LABELS = { BUG: 'feedbackBug', SUGGESTION: 'feedbackSuggestion', QUESTION: 'feedbackQuestion', OTHER: 'feedbackOther' } as const
 
@@ -83,7 +84,7 @@ export function DesktopFeedback({ open, onClose, t }: {
         message, category, images: attachments }, controller.signal)
       controller.signal.throwIfAborted()
       if (typeof value !== 'object' || value === null || !('id' in value) || typeof value.id !== 'string' || !value.id.trim()) {
-        throw new Error('Feedback receipt is missing')
+        throw new ProductInternalError('Feedback receipt is missing', 'PRODUCT_INVALID_RESPONSE')
       }
       focusDraft.current = sendButton.current !== null && sendButton.current.ownerDocument.activeElement === sendButton.current
       setError(undefined); setReceipt(value.id); setMessage(''); setImages([]); operationId.current = randomUUID()

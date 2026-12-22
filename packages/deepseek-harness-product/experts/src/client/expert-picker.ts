@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import React from 'react'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { canMention, expertSearchKeys } from './catalog-search.ts'
@@ -151,7 +152,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       if (request !== epoch.current || signal.aborted) return
       let refreshed = false
       if (writeStarted) {
-        try { await props.cache.catalog.refresh(); refreshed = true } catch { /* 保留原错误并明确刷新是否成功。 */ }
+        refreshed = await props.cache.catalog.refresh().then(() => true, () => false)
       }
       if (request === epoch.current && !signal.aborted) setInsertError({ failure: error, refreshed })
     } finally {
@@ -164,8 +165,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
   const index = React.useMemo(() => new TextSearchIndex(catalog.experts.filter(expert => !expert.teamMember), expertSearchKeys), [catalog.experts])
   const matches = index.search(query).filter(expert => searching || catalog.enabled.has(expert.slug))
   const results = searching ? matches.slice(0, 8) : groupByDivision(matches, props.getActive()).flatMap(group => group.experts)
-  const menu = open
-    ? React.createElement(MenuSurface, {
+  const renderMenu = () => React.createElement(MenuSurface, {
       className: 'aag-menu aag-discovery', ref: menuRef, id: menuId, role: 'dialog', 'aria-modal': 'true', 'aria-label': props.t('settings.nav'),
       style: anchorStyle,
     },
@@ -182,13 +182,13 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       React.createElement(ExpertDiscovery, { experts: results, enabled: catalog.enabled, locale: props.getActive(), t: props.t, avatarSrc: expertAvatarUrl,
         query, onQuery: setQuery, busy, ready: catalog.revision >= 0,
         hasMore: searching && matches.length > results.length, onPick: slug => { void pick(slug) } }),
-      mode === 'teams' ? null : React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
+      mode !== 'teams' && React.createElement('div', { className: 'aag-discovery-feedback', ref: feedbackRef },
         React.createElement('div', { className: 'aag-editor-feedback' }, insertError === null ? null :
           React.createElement('div', { className: 'aag-error', role: 'alert', tabIndex: 0 }, expertMessage(insertError, props.t))),
-        insertError === null ? null : React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy,
+        insertError !== null && React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy,
           'aria-disabled': busy || reading, 'aria-busy': reading, className: busy || reading ? 'product-control-pending' : undefined,
           onClick: () => load() }, props.t('btn.refresh'))))
-    : null
+  const menu = open ? renderMenu() : null
 
   return React.createElement('div', { className: 'aag-btn-wrap', ref: rootRef, style: anchorStyle },
     React.createElement('button', { type: 'button', className: 'aag-btn', title: props.t('button.title'), 'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-controls': open ? menuId : undefined, onMouseDown: keepComposerFocus, onClick }, React.createElement(IconAgentPresetOutlineMedium, { size: 14 }), props.t('settings.nav')),

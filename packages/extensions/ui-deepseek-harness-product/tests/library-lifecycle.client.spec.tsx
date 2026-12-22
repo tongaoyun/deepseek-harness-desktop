@@ -32,13 +32,13 @@ function fixture(initial: Promise<unknown> = Promise.resolve(alice)) {
   })
   read.mockImplementationOnce(() => initial)
   const cancel = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: {
-    invoke: async (_namespace: string, method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
+  vi.stubGlobal('deepseekHarnessProduct', {
+    invoke: async (method: string, payload?: unknown) => ({ ok: true, result: await read(method, payload) }),
     cancel,
-    subscribe: (_namespace: string, listener: (event: unknown) => void) => {
+    subscribe: (listener: (event: unknown) => void) => {
       listeners.add(listener); return () => { listeners.delete(listener) }
     },
-  } })
+  })
   return { read, cancel, change(next: typeof alice) {
     identity = next
     for (const listener of listeners) listener({ type: 'session.changed', payload: next })
@@ -144,12 +144,18 @@ it.each(['count', 'bytes'] as const)('explains the attachment %s limit and recov
     renderFactorySlot, subscribeOpen, attachLibraryFiles: attach }
   const view = render(<TaskLibraryInput {...props} t={t} />)
   await act(async () => { await Promise.resolve() })
-  const files = Array.from({ length: limit === 'count' ? 21 : 3 }, (_, index) => LibraryEntrySchema.parse({
-    id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id, parentId: null,
-    name: `资料 ${index}.md`, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/markdown',
-    sizeBytes: limit === 'count' || index === 2 ? 1 : (index === 0 ? 60 : 40) * 1024 * 1024,
-    version: 1, createdAt: library.createdAt, updatedAt: library.updatedAt,
-  }))
+  const files = Array.from({ length: limit === 'count' ? 21 : 3 }, (_, index) => {
+    const sizeBytesForLimit = () => {
+      if (limit === 'count' || index === 2) return 1
+      return (index === 0 ? 60 : 40) * 1024 * 1024
+    }
+    return LibraryEntrySchema.parse({
+      id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, libraryId: library.id, parentId: null,
+      name: `资料 ${index}.md`, kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'text/markdown',
+      sizeBytes: sizeBytesForLimit(),
+      version: 1, createdAt: library.createdAt, updatedAt: library.updatedAt,
+    })
+  })
   const original = f.read.getMockImplementation()!
   f.read.mockImplementation(async (method, payload) => {
     if (method === 'library.entries.list') {

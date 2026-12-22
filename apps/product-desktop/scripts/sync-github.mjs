@@ -193,7 +193,8 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
         env: { ...process.env, GIT_ASKPASS: askpass, GIT_TERMINAL_PROMPT: '0', GITHUB_DESKTOP_TOKEN: token },
       })
     } catch (error) {
-      const reason = error.signal ? 'process interrupted' : Number.isInteger(error.status) ? `exit ${error.status}` : 'process failed'
+      const exitReason = Number.isInteger(error.status) ? `exit ${error.status}` : 'process failed'
+      const reason = error.signal ? 'process interrupted' : exitReason
       throw new Error(`GitHub atomic push failed (${gitPushFailureCode(error)}, ${reason}). Actions remain disabled unless both remote refs confirm completion; inspect remote main and baseline before retrying`)
     }
     finally { rmSync(temporary, { recursive: true, force: true }) }

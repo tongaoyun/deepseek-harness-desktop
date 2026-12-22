@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-root",
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.4",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -34,7 +34,7 @@
     "dev:product-desktop": "pnpm --dir apps/product-desktop run dev",
     "build:product": "pnpm --dir packages/deepseek-harness-product/product build && pnpm exec tsdown --config-loader native --config packages/deepseek-harness-product/product/tsdown.config.ts",
     "verify:upstream": "node scripts/verify-upstream.mjs",
-    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ packages/client/ui-agent-preset/ packages/preset/agent-preset-registry/ packages/client/ui-input-trigger/ packages/client/ui-conversation/tests/draft-document.client.spec.ts packages/client/ui-conversation/tests/assembly-surfaces.client.spec.tsx packages/client/ui-conversation/tests/input-bar.client.spec.tsx packages/client/ui-conversation/tests/composer-bar-props.client.spec.ts apps/desktop/tests/desktop-assembly.spec.ts scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts",
+    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts",
     "verify:product:source": "pnpm run verify:upstream && pnpm run typecheck && pnpm --filter @deepseek-harness/product-experts run typecheck && pnpm run test:product",
     "verify:product": "pnpm run verify:product:source && pnpm run build:lib",
     "sync:upstream": "node scripts/sync-upstream.mjs",

@@ -1,5 +1,5 @@
 ---
-description: "Runtime API inspection, process-local runners, and Cordis lifecycle cards."
+description: "Runtime API inspection, process-local runners, and historical Cordis cards."
 kind: "package-group"
 ---
 

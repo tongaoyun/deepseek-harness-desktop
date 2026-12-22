@@ -367,17 +367,7 @@ export class SessionInputShell implements SessionInput {
       return 'applied'
     }
     if (whenDraftExists === 'keep') return 'preserved'
-    if (typeof options.prompt === 'string') this.draftEditor.appendDraft(options.prompt)
-    else if (options.prompt.text !== '') {
-      const current = this.draftSnapshot
-      const offset = current.text.length + (current.text === '' ? 0 : 1)
-      this.setDraft({
-        text: `${current.text}${current.text === '' ? '' : '\n'}${options.prompt.text}`,
-        references: [...current.references, ...options.prompt.references.map(ref => ({ ...ref, offset: ref.offset + offset }))],
-        quotes: [...current.quotes ?? [], ...options.prompt.quotes?.map(quote => ({ ...quote, offset: quote.offset + offset })) ?? []],
-        ...(current.command === undefined ? {} : { command: current.command }),
-      })
-    }
+    this.draftEditor.appendDraft(options.prompt)
     return 'applied'
   }
 
@@ -637,16 +627,15 @@ export class SessionInputShell implements SessionInput {
    * body): the editor replaces the span with one chip node, followed by a
    * separating space unless one is already next.
    * @param ref - the reference insertion from the pick path.
-   * @param appendText - optional plain text for the end of this draft.
    * @param span - pick-time span snapshot (detect coordinates).
    * @returns whether the edit applied.
    */
-  insertReference(ref: ReferenceInsert, span: TokenSpan, appendText?: string): boolean {
+  insertReference(ref: ReferenceInsert, span: TokenSpan): boolean {
     const phase = this.core.state.phase
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
     const tail = this.projection.detectText.slice(span.end, span.end + 1)
-    return this.draftEditor.insertReference(span, ref, tail, appendText)
+    return this.draftEditor.insertReference(span, ref, tail)
   }
 
   /**

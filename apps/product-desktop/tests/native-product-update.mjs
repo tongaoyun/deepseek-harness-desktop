@@ -14,7 +14,6 @@ import { expect } from 'vitest'
 import { verifyRuntimeArchive } from '../../desktop/scripts/verify-runtime-archive.ts'
 import { createElectronBuilderConfig } from '../../desktop/scripts/electron-builder-config.mjs'
 import { rewriteWindowsArchiveIntegrity, writeUpdateArchive } from './native-update-integrity.mjs'
-import { nativeUpdateFeedBootstrap } from './native-update-feed-bootstrap.mjs'
 import { stopInstalledProcesses } from '../scripts/installed-processes.mjs'
 import { INTERNAL_APP_ID, resignInternalApplicationResources, verifyInternalApplication } from '../scripts/internal-package.mjs'
 import { originalWindowsProcesses, windowsProcessDescendants, windowsProcessSnapshot } from './windows-processes.mjs'
@@ -96,14 +95,13 @@ export async function dialogWithButton(application, name, timeout = 120_000) {
   return matching
 }
 
-async function rewriteApplication(appPath, version, bootstrap, mirror) {
+async function rewriteApplication(appPath, version, bootstrap) {
   const resources = join(appPath, windows ? 'resources' : 'Contents/Resources')
   const archive = join(resources, 'app.asar')
   const manifest = JSON.parse(asar.extractFile(archive, 'package.json'))
   const entry = manifest.main
   manifest.version = version
   manifest.main = 'internal-update-qualification.mjs'
-  if (mirror) manifest.dshDesktopUpdateMirror = mirror
   const replacements = new Map([
     ['package.json', Buffer.from(JSON.stringify(manifest))],
     ['internal-update-qualification.mjs', Buffer.from(bootstrap + `\nawait import(${JSON.stringify('./' + entry)})\n`)],
@@ -146,13 +144,12 @@ export async function prepareNativeProductUpdate(options) {
   if (windows) await cp(appPath, nextApp, { recursive: true })
   else await run('/bin/cp', ['-cR', appPath, nextApp])
   const current = JSON.parse(asar.extractFile(join(appPath, windows ? 'resources/app.asar' : 'Contents/Resources/app.asar'), 'package.json'))
-  assert.ok(current.dshDesktopUpdateMirror, 'Internal qualification requires the packaged mirror configuration')
   const version = current.version
   assert.equal(version, environment.PACKAGE_VERSION, 'Installed update payload must match the requested build version')
   const initialVersion = version.replace(/\.\d{8}\.\d+\.\d+$/u, '.20000101.1.1')
   assert.notEqual(initialVersion, version)
   const stop = join(directory, 'stop')
-  const bootstrap = `import { app, session } from 'electron'
+  const bootstrap = `import { app } from 'electron'
 import { watch, writeFileSync } from 'node:fs'
 process.env.DSH_HOME = ${JSON.stringify(home)}
 process.env.DSH_DESKTOP_USER_DATA_DIR = ${JSON.stringify(userData)}
@@ -177,17 +174,12 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
   let initialWindowsProcess
   let updatedWindowsProcess
   const requests = []
-  let payloadPath
+  const feedPath = windows ? '/nightly.yml' : '/nightly-mac.yml'
+  const payloadPath = `/api/packages/fixture/generic/desktop/${version}/${zipName}`
   const server = createServer((request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname
     requests.push(path)
-    if (path === '/github/releases/latest' && metadata) {
-      response.end(JSON.stringify({ tag_name: `v${metadata.version}`, draft: false,
-        assets: ['nightly.yml', 'nightly-mac.yml'].map((name, index) => ({ name,
-          url: `https://api.github.com/repos/${current.dshDesktopUpdateMirror.githubRepository}/releases/assets/${index + 1}` })) })); return
-    }
-    if (/^\/github\/releases\/assets\/[12]$/u.test(path) && metadata) { response.end(JSON.stringify(metadata)); return }
-    if (path === (windows ? '/nightly.yml' : '/nightly-mac.yml') && metadata) { response.end(JSON.stringify(metadata)); return }
+    if (path === feedPath && metadata) { response.end(JSON.stringify(metadata)); return }
     if (path === payloadPath) {
       assert.equal(request.headers.authorization, undefined)
       assert.equal(request.headers.cookie, undefined)
@@ -197,16 +189,12 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}/`
-  const mirror = { ...current.dshDesktopUpdateMirror,
-    packageUrl: new URL('api/packages/fixture/generic/desktop/', origin).href }
-  payloadPath = new URL(`${version}/${zipName}`, mirror.packageUrl).pathname
-  const qualifiedBootstrap = bootstrap + nativeUpdateFeedBootstrap({ githubRepository: mirror.githubRepository, origin })
   let cache
   try {
     console.log('Native product update: preparing private versions and integrity records')
     cache = await mkdtemp(join(windows ? environment.LOCALAPPDATA ?? join(homedir(), 'AppData/Local') : join(homedir(), 'Library/Caches'), 'harness-qualification-'))
     for (const [application, selected] of [[appPath, initialVersion], [nextApp, version]]) {
-      await rewriteApplication(application, selected, qualifiedBootstrap, mirror)
+      await rewriteApplication(application, selected, bootstrap)
       const configPath = join(application, windows ? 'resources' : 'Contents/Resources', 'deepseek-harness/product.json')
       const config = JSON.parse(await readFile(configPath, 'utf8'))
       await writeFile(configPath, JSON.stringify({ ...config, serverUrl }))
@@ -222,6 +210,7 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
       await mkdir(project)
       await writeFile(join(project, 'package.json'), JSON.stringify({ ...current, version }))
       const config = createElectronBuilderConfig({ ...environment, DSH_DESKTOP_UNSIGNED: '1',
+        DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.invalid',
         DSH_DESKTOP_BUILD_VERSION: version, DSH_DESKTOP_APP_ID: INTERNAL_APP_ID }, 'win32', 'x64')
       // Use the shipped directory-staging NSIS adapter, resources and install identity for an already assembled product.
       await build({ projectDir: project, prepackaged: nextApp, targets: Platform.WINDOWS.createTarget('nsis', Arch.x64), publish: 'never',
@@ -237,7 +226,7 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
     let size = 0
     for await (const chunk of createReadStream(zip)) { hash.update(chunk); size += chunk.length }
     const sha512 = hash.digest('base64')
-    const payloadUrl = `https://github.com/${mirror.githubRepository}/releases/download/v${version}/${zipName}`
+    const payloadUrl = new URL(payloadPath, origin).href
     metadata = { version, path: payloadUrl, sha512, files: [{ url: payloadUrl, sha512, size }] }
     console.log('Native product update: private update feed is ready')
   } catch (error) {
@@ -266,9 +255,8 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
       await expect.poll(() => composer.textContent()).toBe(draft)
       console.log('Native product update: downloading the prepared next version')
       const install = await openNativeUpdateDialog(application, page, restartConfirmation)
-      assert.ok(requests.includes(payloadPath), 'Product update action must download the next version through its configured provider before restart confirmation')
-      assert.ok(requests.includes('/github/releases/latest'), 'Product update must discover the release through its HTTPS API provider')
-      assert.ok(requests.includes(`/github/releases/assets/${windows ? 1 : 2}`), 'Product update must parse its platform feed from the published API asset')
+      assert.ok(requests.includes(feedPath), 'Product update must read its platform feed')
+      assert.ok(requests.includes(payloadPath), 'Product update must download the package named by the feed before restart confirmation')
       await install.locator('#close').click()
       assert.equal(await application.evaluate(({ app }) => app.getVersion()), initialVersion)
       await expect.poll(() => composer.textContent()).toBe(draft)
@@ -335,7 +323,7 @@ app.whenReady().then(() => writeFileSync(${JSON.stringify(directory)} + '/boot-'
       await mkdir(evidence, { recursive: true })
       await writeFile(join(evidence, `native-${windows ? 'windows' : 'macos'}-update-${process.arch}.json`), JSON.stringify({ passed: true, from: initialVersion, to: version,
         nativeInstaller: windows ? 'NSIS' : 'Squirrel.Mac', deferredRestartRetainedVersion: true, sessionAndDraftRetained: true,
-        packageMirrorDownloaded: true,
+        companyPackageDownloaded: true,
         oldProcessExited: true, hostExited: host.pid,
         oldChildProcessesExited: previousChildren.map(child => child.pid),
         ...(windows ? { oldProcessIdentities: [initialWindowsProcess, ...previousChildren]

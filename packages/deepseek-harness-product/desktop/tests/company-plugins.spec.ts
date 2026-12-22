@@ -1,5 +1,5 @@
 /** Company files enter the native catalogs through a real file-backed Loader profile. */
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -35,8 +35,11 @@ import Typert from '@deepseek-ai/dsh-typert-registry'
 import Gateway from '@deepseek-ai/dsh-api-gateway'
 import Access from '@deepseek-ai/dsh-api-remote-access'
 import { expertFiles, versionRef, contentIndex } from '../../product/tests/content-fixtures.ts'
-import * as Agency from '@deepseek-harness/product-experts'
 const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
+interface AgencyPersonaSource {
+  getPrompt(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
+    sha256?: string): Promise<{ prompt: string }>
+}
 interface AgencyExpertLibrary {
   catalog(): Promise<{
     experts: readonly { slug: string; name: string; company?: boolean; custom?: boolean; division: string; conflict?: boolean }[]
@@ -49,10 +52,6 @@ import { installCompanyContent } from '../src/company-content.ts'
 const expertPatches = loadOverlayPatches('test', fileURLToPath(import.meta.resolve('@deepseek-harness/product-experts/desktop.patch.yml')))
 import { CompanyContent } from '@deepseek-harness/product-runtime/company-content'
 import { CompanyContentSync } from '../src/company-content-sync.ts'
-
-declare module '@deepseek-ai/cordis' {
-  interface Context { agencyAgentsLibrary: AgencyExpertLibrary; agencyAgentsPersona: Agency.AgencyPersonaSource }
-}
 
 it.each([{ published: false, refresh: false, collision: false }, { published: true, refresh: false, collision: false }, { published: true, refresh: true, collision: false }, { published: true, refresh: false, collision: true }, { published: true, refresh: true, collision: false, lateCompany: true }])('loads native company catalogs and isolates refreshed content (%j)', async ({ published, refresh, collision, lateCompany }) => {
   const home = mkdtempSync(join(tmpdir(), 'company-profile-'))
@@ -155,7 +154,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   }, new URL('../', import.meta.url).href)
   onTestFinished(() => ctx.fiber.dispose())
   if (lateCompany) await ctx.plugin(ctx.loader.builtins.company)
-  const library = ctx.get(AGENCY_LIBRARY_SERVICE)
+  const library = ctx.get(AGENCY_LIBRARY_SERVICE) as AgencyExpertLibrary | undefined
   expect(library).toBeDefined()
   expect(ctx.get('agentTeams')).toBeDefined()
   const teamLead = await ctx.agents.create({ sessionId: SessionId('default-native-team'), agentOptions: { provider: 'fixture', model: 'fixture' } })
@@ -172,7 +171,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect(catalog.experts.every(expert => expert.company)).toBe(true)
     expect(catalog.experts.find(expert => expert.slug === 'long-header')?.company).toBe(true)
     expect(expert?.division).toBe('operations')
-    const persona = ctx.get(Agency.AGENCY_PERSONA_SERVICE)
+    const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource | undefined
     expect((await persona!.getPrompt('orders', 'operations', 'zh')).prompt).toContain('Company order expert persona.')
   }
   if (collision) {
@@ -180,7 +179,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect(catalog.experts.filter(expert => expert.slug === 'chief-executive-officer')).toHaveLength(1)
     expect(catalog.experts.find(expert => expert.slug === 'chief-executive-officer')).toMatchObject({ name: '冲突公司专家', conflict: false })
     expect(conflicts.map(expert => expert.slug)).toEqual(expect.arrayContaining(['duplicate-one', 'duplicate-two']))
-    const persona = ctx.get(Agency.AGENCY_PERSONA_SERVICE)!
+    const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
     for (const expert of conflicts) await expect(persona.getPrompt(expert.slug, expert.division, 'zh')).rejects.toThrow()
     const healthy = catalog.experts.find(expert => expert.slug === 'orders')!
     expect((await persona.getPrompt(healthy.slug, healthy.division, 'zh')).prompt.length).toBeGreaterThan(0)
@@ -188,15 +187,22 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   if (published && !refresh) {
     const task = await ctx.agents.create({ sessionId: SessionId('cancel-company-plugin'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => task.dispose())
-    const persona = ctx.get(Agency.AGENCY_PERSONA_SERVICE)!
+    const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
     const beforeRead = pinCount
     expect((await persona.getPrompt('orders', 'operations', 'zh', task.agent.id)).prompt).toContain('Company order expert persona.')
     expect(pinCount - beforeRead).toBe(1)
     const actions: Record<string, (signal: AbortSignal) => Promise<unknown>> = {
       'expert-persona': signal => persona.getPrompt('orders', 'operations', 'zh', task.agent.id, signal),
       ...Object.fromEntries(['list_experts', 'summon_expert', 'summon_expert_team'].map(name => [name,
-        (signal: AbortSignal) => ctx.tools.execute({ signal, agent: task.agent, calls: [{ type: 'tool-call', name, id: ToolCallId(`cancel-${name}`),
-          arguments: JSON.stringify(name === 'list_experts' ? {} : name === 'summon_expert' ? { expert: 'orders', task: 'fixture' } : { team: 'fixture', task: 'fixture' }) }] }),
+        (signal: AbortSignal) => {
+          const valueForName = () => {
+            if (name === 'list_experts') return {}
+            if (name === 'summon_expert') return { expert: 'orders', task: 'fixture' }
+            return { team: 'fixture', task: 'fixture' }
+          }
+          return ctx.tools.execute({ signal, agent: task.agent, calls: [{ type: 'tool-call', name, id: ToolCallId(`cancel-${name}`),
+            arguments: JSON.stringify(valueForName()) }] })
+        },
       ])),
     }
     for (const [name, action] of Object.entries(actions)) {
@@ -231,7 +237,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     now += 2000
     await source.refresh()
     expect((await library!.catalog()).experts.find(expert => expert.slug === 'orders')?.company).toBe(true)
-    const persona = ctx.get(Agency.AGENCY_PERSONA_SERVICE)!
+    const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
     expect((await persona.getPrompt('orders', 'operations', 'zh')).prompt).toContain('Second company expert.')
     expect((await persona.getPrompt('orders', 'operations', 'zh', old.agent.session.id)).prompt).toContain('Company order expert persona.')
     const fresh = await ctx.agents.create({ sessionId: SessionId('fresh-company-task'), agentOptions: { provider: 'fixture', model: 'fixture' } })
@@ -255,7 +261,7 @@ it('restores personal experts through the builtin profile and official Settings 
   const personalRoots = await installCompanyContent(join(home, 'company-content'), 'employee', null, new AbortController().signal)
   vi.stubEnv('DSH_COMPANY_EXPERTS_ROOT', personalRoots.expertsRoot)
   const directory = join(home, 'profile')
-  initProfile(directory, [])
+  initProfile(directory, ['experts-fixture'])
   writeFileSync(join(directory, 'cordis.yml'), '[]\n')
   writeFileSync(join(directory, 'cordis.patch.yml'), JSON.stringify([
     { insert: [{ id: 'sessions', name: 'cordis:sessions' }, { id: 'session-data', name: 'cordis:sessionData' },
@@ -263,12 +269,14 @@ it('restores personal experts through the builtin profile and official Settings 
       { id: 'executor', name: 'cordis:executor' }, { id: 'tools', name: 'cordis:tools' }, { id: 'prompt', name: 'cordis:prompt' },
       { id: 'web', name: 'cordis:web', config: { host: '127.0.0.1', port: 0 } }] },
   ]))
-  const overlay = join(directory, 'experts.overlay.yml')
-  writeFileSync(overlay, JSON.stringify(expertPatches.flatMap(patch => 'insert' in patch && patch.insert !== undefined
+  const bundle = join(directory, 'node_modules', 'experts-fixture')
+  mkdirSync(bundle, { recursive: true })
+  writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'experts-fixture', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+  writeFileSync(join(bundle, 'cordis.patch.yml'), JSON.stringify(expertPatches.flatMap(patch => 'insert' in patch && patch.insert !== undefined
     ? [{ ...patch, insert: patch.insert.filter(entry => entry.id === 'agency-agents') }] : [])))
-  const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
+  const profile: ProfileContext = { name: 'test', startedBundles: ['experts-fixture'], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),
-    cwd: home, home, overlayPaths: [overlay], telemetryDisabledEnv: undefined }
+    cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
   const start = () => boot('test', join(directory, 'cordis.yml'), readProfilePatches('test', profile), (ctx) => {
     ctx.provide('profileContext', profile)
     ctx.provide('subagents', { getProvider: () => ({ capabilities: {} }) })
@@ -281,7 +289,7 @@ it('restores personal experts through the builtin profile and official Settings 
   onTestFinished(() => first.fiber.dispose())
   await first.loader.await()
   expect(first.settings.describe().find(item => item.ns === 'agency-agents')?.autoGenerate).toBe(false)
-  const library = first.get(AGENCY_LIBRARY_SERVICE)
+  const library = first.get(AGENCY_LIBRARY_SERVICE) as AgencyExpertLibrary | undefined
   if (!library) throw new Error('Builtin expert library missing')
   const before = await library.catalog()
   const saved = await library.saveCustom({ name: '个人审查专家', description: 'review fixture', division: 'engineering', prompt: 'Personal review instructions.' }, true, before.revision)
@@ -290,9 +298,9 @@ it('restores personal experts through the builtin profile and official Settings 
   onTestFinished(() => second.fiber.dispose())
   await second.loader.await()
   expect(second.settings.describe().find(item => item.ns === 'agency-agents')?.autoGenerate).toBe(false)
-  const restored = await second.get(AGENCY_LIBRARY_SERVICE)?.catalog()
+  const restored = await (second.get(AGENCY_LIBRARY_SERVICE) as AgencyExpertLibrary | undefined)?.catalog()
   expect(restored).toMatchObject({ experts: saved.experts, enabled: saved.enabled })
   const expert = saved.experts.find((item: { custom?: boolean }) => item.custom)
   if (!expert) throw new Error('Saved personal expert missing')
-  expect((await second.get(Agency.AGENCY_PERSONA_SERVICE)?.getPrompt(expert.slug, 'engineering', 'zh'))?.prompt).toContain('Personal review instructions.')
+  expect((await (second.get('agencyAgentsPersona') as AgencyPersonaSource).getPrompt(expert.slug, 'engineering', 'zh')).prompt).toContain('Personal review instructions.')
 })

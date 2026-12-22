@@ -13,6 +13,7 @@ import { invokeProduct, observeEmployeeSession, productApi, type ProductApi } fr
 import type { EmployeeSignInActions } from './employee-sign-in.ts'
 import { ProductActionLabel } from './ProductActionLabel.tsx'
 import { useResultFocus } from './useResultFocus.ts'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 type EmployeeStatus = { readonly phase: 'checking' | 'unavailable' }
   | { readonly phase: 'ready'; readonly session: Awaited<ReturnType<ProductApi['getSession']>> }
@@ -106,7 +107,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       const session = await api.getSession()
       controller.signal.throwIfAborted()
       if (revision !== sessionRevision.current) return
-      if (session.authenticated !== true) throw new Error('Employee authorization did not complete')
+      if (!session.authenticated) throw new ProductInternalError('Employee authorization did not complete', 'PRODUCT_UNAUTHENTICATED')
       setEmployee({ phase: 'ready', session })
       finishAuthorization()
     } catch {
@@ -132,17 +133,21 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       if (!session.authenticated) { setFeedbackOpen(false); requireSignIn() }
       else if (initial) signInRequested.current = false
       else finishAuthorization()
-    }, () => setEmployee({ phase: 'unavailable' }))
+    }, () =>{  setEmployee({ phase: 'unavailable' }) })
     return () => {
       unsubscribe()
       authorization.current?.abort()
       authorization.current = undefined
     }
   }, [finishAuthorization, requireSignIn])
-  const signedIn = employee.phase === 'ready' && employee.session.authenticated === true
-  const employeeLabel = employee.phase === 'ready'
-    ? signedIn ? employee.session.displayName?.trim() || t('employeeSignedIn') : t('employeeSignedOut')
-    : t(employee.phase === 'checking' ? 'loading' : 'employeeStatusUnavailable')
+  const signedIn = employee.phase === 'ready' && employee.session.authenticated
+  const labelEmployee = () => {
+    if (employee.phase === 'checking') return t('loading')
+    if (employee.phase !== 'ready') return t('employeeStatusUnavailable')
+    if (!employee.session.authenticated) return t('employeeSignedOut')
+    return employee.session.displayName?.trim() || t('employeeSignedIn')
+  }
+  const employeeLabel = labelEmployee()
   const closeMenu = useCallback(() => { setOpen(false) }, [])
   const selectAction = useCallback((id: string) => {
     if (employeeButton.current) focusWithoutRing(employeeButton.current)

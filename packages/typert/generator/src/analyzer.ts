@@ -559,10 +559,7 @@ export class WorkspaceAnalyzer {
           manifest,
           ...(exportSubpaths === undefined ? {} : { exportSubpaths }),
         })
-        const splitFaces = existsSync(join(packageRoot, 'tsconfig.host.json'))
-          && existsSync(join(packageRoot, 'tsconfig.client.json'))
-          && clientExportSubpaths(manifest).length > 0
-        if (!isDualFacePackage(manifest) && !splitFaces) {
+        if (!isDualFacePackage(manifest)) {
           registrations.push(register(face))
         } else if (configPath === join(packageRoot, 'tsconfig.json')) {
           registrations.push(

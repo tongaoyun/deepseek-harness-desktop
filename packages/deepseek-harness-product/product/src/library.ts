@@ -84,7 +84,7 @@ export const LibraryArchiveSelectionSchema = z.object({
 }).strict()
 
 /** Cross-library file row; source sessions remain subject to native session access. */
-export const LibraryFileSchema = z.object({
+const LibraryFileSchema = z.object({
   entry: LibraryEntrySchema.refine(value => value.kind === 'FILE'),
   libraryName: z.string().min(1).max(180),
   canManage: z.boolean(),
@@ -106,7 +106,7 @@ export const LibraryFileQuerySchema = z.object({
 export const LibraryFilePageSchema = LibraryPageSchema.extend({ data: z.array(LibraryFileSchema).readonly() })
 
 /** One employee or organization group with access to a team library. */
-export const LibraryMemberSchema = z.object({
+const LibraryMemberSchema = z.object({
   subjectType: z.enum(['EMPLOYEE', 'DEPARTMENT', 'COMPANY']),
   subjectId: z.string().min(1).max(128),
   name: z.string().min(1).max(180),
@@ -120,3 +120,13 @@ export const LibraryMemberPageSchema = LibraryPageSchema.extend({ data: z.array(
 export const LibraryCandidateSchema = z.object({ id: z.string().min(1).max(128), name: z.string().min(1).max(180) }).readonly()
 /** Server-paginated employee directory. */
 export const LibraryCandidatePageSchema = LibraryPageSchema.extend({ data: z.array(LibraryCandidateSchema).readonly() })
+
+const OFFICE_PREVIEW_EXTENSIONS = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'] as const
+
+/** Match a library file against the formats the official Office viewer opens.
+ * @param extension Lowercase file suffix without the leading dot.
+ * @returns Whether the official viewer accepts the format.
+ */
+export function isOfficePreviewExtension(extension: string): extension is typeof OFFICE_PREVIEW_EXTENSIONS[number] {
+  return (OFFICE_PREVIEW_EXTENSIONS as readonly string[]).includes(extension)
+}

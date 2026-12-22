@@ -1,7 +1,7 @@
 /** Check that maintained packages have effective product use or an explicit non-default role. */
 
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
-import { dirname, extname, join, relative, resolve } from 'node:path'
+import { dirname, extname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
@@ -15,17 +15,10 @@ import { PRODUCT_PACKAGE_POLICY, type ProductPackagePolicy } from './product-pac
 import { collectRuntimeLocalSourceSpecifiers, collectRuntimeSourceSpecifiers } from './verify-client-packages.ts'
 
 const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
-const ON_DEMAND_SOURCE = PROFILE_SOURCE
 const PROFILES = ['acp', 'web', 'headless', 'sdk', 'sdk-minimal', 'sdk-preset', 'cua-mcp']
 const PICKER_SOURCE = 'packages/host/directory-picker-auto/src/index.ts'
-const ASSEMBLY_GLOB = ['packages/*/*/assembly.json', 'apps/*/assembly.json']
 const DYNAMIC_MOUNTS: Readonly<Record<string, readonly string[]>> = {
   [PICKER_SOURCE]: ['BACKEND_PACKAGES'],
-}
-// These product-only client entries stay local to this source-plane gate;
-// putting them in the global client tsconfig would cross the extension rootDir.
-const PRODUCT_SOURCE_PATHS: Readonly<Record<string, string>> = {
-  '@deepseek-harness/product-experts/client': 'packages/deepseek-harness-product/experts/src/client/index.ts',
 }
 
 interface Package {
@@ -53,8 +46,6 @@ export interface ProductUseResult {
   packageCount: number
   /** Distinct source modules reached across both selections. */
   sourceCount: number
-  /** Distinct source modules reached from independent application assemblies. */
-  assemblySourceCount: number
   /** Effective compositions read, including Include files. */
   configCount: number
 }
@@ -75,7 +66,6 @@ export function verifyProductUse(
   const configs = new Set<string>()
   const defaults: Reachability = { packages: new Set(), sources: new Set() }
   const optional: Reachability = { packages: new Set(), sources: new Set() }
-  const assembly: Reachability = { packages: new Set(), sources: new Set() }
   const config = ts.readConfigFile(resolve(root, 'tsconfig.base.json'), path => ts.sys.readFile(path))
   if (config.error !== undefined) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'))
   const converted = ts.convertCompilerOptionsFromJson(
@@ -109,20 +99,10 @@ export function verifyProductUse(
     return undefined
   }
   const resolveModule = (specifier: string, from: string): string | undefined => {
-    const productSource = PRODUCT_SOURCE_PATHS[specifier]
-    if (productSource !== undefined) return sourceFile(resolve(root, productSource))
     const resolved = ts.resolveModuleName(specifier, from, converted.options, host, resolutionCache).resolvedModule
     if (resolved === undefined || resolved.resolvedFileName.replaceAll('\\', '/').includes('/node_modules/')) return undefined
-    let path = resolve(resolved.resolvedFileName)
-    if (/(?:^|\/)lib\//.test(display(path))) return undefined
-    // Generated Typert Remotes are checked-in source-plane JavaScript. TypeScript
-    // resolves their explicit `.js` imports to the paired declaration file;
-    // follow the runtime sibling so product-use scans the generated source.
-    if (path.endsWith('.d.ts')) {
-      const runtime = path.replace(/\.d\.ts$/u, '.js')
-      if (!existsSync(runtime)) return undefined
-      path = runtime
-    }
+    const path = resolve(resolved.resolvedFileName)
+    if (/(?:^|\/)lib\//.test(display(path)) || path.endsWith('.d.ts')) return undefined
     return path
   }
   const scanSource = (path: string, reach: Reachability): void => {
@@ -203,63 +183,13 @@ export function verifyProductUse(
       scanEntries(entries, filename, reach, new Set([...stack, filename]))
     }
   }
-  /** Follow source entrypoints listed by each independent application assembly. */
-  for (const assemblyRelativePath of globSync(ASSEMBLY_GLOB, { cwd: root }).map(path => path.replaceAll('\\', '/')).sort()) {
-    const assemblyPath = resolve(root, assemblyRelativePath)
-    let value: unknown
-    try {
-      value = JSON.parse(readFileSync(assemblyPath, 'utf8'))
-    } catch (error) {
-      failures.push(`${assemblyRelativePath}: invalid assembly JSON (${String(error)})`)
-      continue
-    }
-    if (!isRecord(value)) {
-      failures.push(`${assemblyRelativePath}: assembly must be an object`)
-      continue
-    }
-    if (!Array.isArray(value.runtimePackages)
-      || !value.runtimePackages.every((entry): entry is string => typeof entry === 'string')) {
-      failures.push(`${assemblyRelativePath}: runtimePackages must be a string array`)
-    } else {
-      for (const packageName of value.runtimePackages) {
-        if (!packages.has(packageName)) {
-          failures.push(`${assemblyRelativePath}: runtime package ${packageName} has no workspace package`)
-          continue
-        }
-        mount(packageName, assemblyPath, assembly)
-      }
-    }
-    if (!Array.isArray(value.packageDirectories)
-      || !value.packageDirectories.every((entry): entry is string => typeof entry === 'string')) {
-      failures.push(`${assemblyRelativePath}: packageDirectories must be a string array`)
-      continue
-    }
-    for (const directory of value.packageDirectories) {
-      const absolute = resolve(dirname(assemblyPath), directory)
-      const packageDirectory = display(absolute)
-      if (directories.get(absolute) === undefined) {
-        failures.push(`${assemblyRelativePath}: package directory ${packageDirectory} has no workspace package`)
-        continue
-      }
-      const serverEntry = sourceFile(join(absolute, 'src/index.ts'))
-      if (serverEntry === undefined) {
-        failures.push(`${assemblyRelativePath}: ${packageDirectory} has no src/index.ts entry`)
-      } else scanSource(serverEntry, assembly)
-      // Client extensions are reached by the Web loader through the package's
-      // dsh.client declaration rather than by the Host entrypoint.
-      const clientEntry = sourceFile(join(absolute, 'src/client/index.ts'))
-      if (clientEntry !== undefined) scanSource(clientEntry, assembly)
-    }
-  }
   const profilePath = resolve(root, PROFILE_SOURCE)
   const profileFile = ts.createSourceFile(profilePath, readFileSync(profilePath, 'utf8'), ts.ScriptTarget.Latest, true)
   const templates = literalDeclaration(profileFile, 'PROFILE_TEMPLATES')
   const fallback = stringList(literalDeclaration(profileFile, 'DEFAULT_PROFILE_BUNDLES'), PROFILE_SOURCE)
-  const catalogPath = resolve(root, ON_DEMAND_SOURCE)
-  const catalogFile = ts.createSourceFile(catalogPath, readFileSync(catalogPath, 'utf8'), ts.ScriptTarget.Latest, true)
   const optionals = [
     ...stringList(literalDeclaration(profileFile, 'OPTIONAL_BUNDLES'), PROFILE_SOURCE),
-    ...stringList(literalDeclaration(catalogFile, 'ON_DEMAND_BUNDLES'), ON_DEMAND_SOURCE),
+    ...stringList(literalDeclaration(profileFile, 'ON_DEMAND_BUNDLES'), PROFILE_SOURCE),
   ]
   if (!isRecord(templates)) throw new Error(`${PROFILE_SOURCE}: PROFILE_TEMPLATES must be a literal object`)
   for (const name of PROFILES) if (!isRecord(templates[name])) failures.push(`${PROFILE_SOURCE}: missing shipped ${name} profile`)
@@ -305,31 +235,26 @@ export function verifyProductUse(
       continue
     }
     if (entry.reason.trim() === '') failures.push(`${path} (${pkg.name}): package policy requires a reason`)
-    if (!validCategory(path, entry.category, assembly.packages)) failures.push(`${path} (${pkg.name}): invalid policy category ${entry.category}`)
+    if (!validCategory(path, entry.category)) failures.push(`${path} (${pkg.name}): invalid policy category ${entry.category}`)
     if (entry.category !== 'web-distribution' && defaults.packages.has(path)) {
       failures.push(`${path} (${pkg.name}): stale ${entry.category} policy; default runtime use requires removing this declaration`)
     }
     if (entry.category === 'web-distribution' && !defaults.packages.has(path)) {
       failures.push(`${path} (${pkg.name}): stale web-distribution policy; restore its product source entry or correct its role`)
     }
-    if (entry.category === 'product' && !assembly.packages.has(path)) {
-      failures.push(`${path} (${pkg.name}): stale product policy; restore its independent assembly entry or correct its role`)
-    }
   }
   for (const pkg of packages.values()) {
     if (!pkg.directory.startsWith('packages/') || pkg.directory.startsWith('packages/experimental/')) continue
-    if (!defaults.packages.has(pkg.directory) && !optional.packages.has(pkg.directory) && !assembly.packages.has(pkg.directory)
-      && policy[pkg.directory] === undefined) {
+    if (!defaults.packages.has(pkg.directory) && !optional.packages.has(pkg.directory) && policy[pkg.directory] === undefined) {
       failures.push(`${pkg.directory} (${pkg.name}): no product runtime use; mount it, declare its maintained role, or move it to experimental`)
     }
   }
   return { failures: [...new Set(failures)].sort(), defaultPackages: [...defaults.packages].sort(),
     optionalPackages: [...optional.packages].filter(path => !defaults.packages.has(path)).sort(), packageCount: packages.size,
-    sourceCount: new Set([...defaults.sources, ...optional.sources]).size,
-    assemblySourceCount: assembly.sources.size, configCount: configs.size }
+    sourceCount: new Set([...defaults.sources, ...optional.sources]).size, configCount: configs.size }
 }
 
-function validCategory(path: string, category: ProductPackagePolicy['category'], assemblyPackages: ReadonlySet<string>): boolean {
+function validCategory(path: string, category: ProductPackagePolicy['category']): boolean {
   switch (category) {
     case 'optional': return !path.startsWith('packages/test-support/')
     case 'test': return path.startsWith('packages/test-support/')
@@ -337,7 +262,6 @@ function validCategory(path: string, category: ProductPackagePolicy['category'],
     case 'build': return path === 'packages/typert/generator'
     case 'web-distribution': return path === 'packages/client/web' || path === 'packages/client/ui-dockkit'
     case 'declarations': return path === 'packages/util/package-manifest' || path === 'packages/client/config'
-    case 'product': return assemblyPackages.has(path)
     default: return assertNever(category)
   }
 }

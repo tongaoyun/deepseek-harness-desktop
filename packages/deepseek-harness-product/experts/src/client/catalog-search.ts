@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import type { ExpertSummary } from '../expert-contract.ts'

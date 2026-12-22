@@ -50,8 +50,12 @@ it.each(['grow', 'shrink', 'rewrite', 'rewrite-preserving-mtime'] as const)('rej
     const stat = handle.stat.bind(handle), createStream = handle.createReadStream.bind(handle)
     vi.spyOn(handle, 'stat').mockImplementationOnce(async () => {
       const info = await stat()
-      await writeFile(file, change === 'grow' ? Buffer.alloc(1024 * 1024)
-        : change === 'shrink' ? content.subarray(0, 1) : Buffer.alloc(content.length, 42))
+      const valueForChange = () => {
+        if (change === 'grow') return Buffer.alloc(1024 * 1024)
+        if (change === 'shrink') return content.subarray(0, 1)
+        return Buffer.alloc(content.length, 42)
+      }
+      await writeFile(file, valueForChange())
       if (change === 'rewrite') await fs.utimes(file, info.atime, new Date(info.mtimeMs + 2000))
       if (change === 'rewrite-preserving-mtime') await fs.utimes(file, info.atime, info.mtime)
       return info
@@ -65,7 +69,12 @@ it.each(['grow', 'shrink', 'rewrite', 'rewrite-preserving-mtime'] as const)('rej
   })
   try {
     await expect(readContentFile(file, 1024 * 1024)).rejects.toMatchObject({ code: 'error.contentFile.changed' })
-    expect(readBytes).toBe(change === 'grow' ? content.length + 1 : change === 'shrink' ? 1 : content.length)
+    const valueForChange = () => {
+      if (change === 'grow') return content.length + 1
+      if (change === 'shrink') return 1
+      return content.length
+    }
+    expect(readBytes).toBe(valueForChange())
     expect(handles.map(handle => handle.fd)).toEqual([-1])
   } finally { probe.mockRestore() }
   if (change.startsWith('rewrite')) expect(await readContentFile(file, content.length)).toEqual(Buffer.alloc(content.length, 42))

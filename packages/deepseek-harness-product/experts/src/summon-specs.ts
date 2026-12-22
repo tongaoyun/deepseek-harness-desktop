@@ -1,4 +1,6 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { formatHost, type LocaleId } from './i18n.ts'
+import { ExpertError } from './expert-error.ts'
 
 /** 一次批量召唤的专家数量上限，避免无界并行拖垮宿主。 */
 export const SUMMON_EXPERTS_MAX = 8
@@ -28,14 +30,14 @@ export function normalizeTask(task: unknown, locale: LocaleId, index?: number): 
   const text = task === undefined || task === null ? '' : String(task)
   const length = Array.from(text).length
   if (text.trim() === '') {
-    throw new Error(index === undefined
+    throw new ExpertError(index === undefined
       ? formatHost(locale, 'error.taskRequired')
-      : formatHost(locale, 'error.taskEmpty', { index }))
+      : formatHost(locale, 'error.taskEmpty', { index }), 'EXPERT_INVALID_INPUT')
   }
   if (length > SUMMON_TASK_MAX_CHARS) {
-    throw new Error(index === undefined
+    throw new ExpertError(index === undefined
       ? formatHost(locale, 'error.taskLimit', { length, max: SUMMON_TASK_MAX_CHARS })
-      : formatHost(locale, 'error.taskTooLong', { index, length, max: SUMMON_TASK_MAX_CHARS }))
+      : formatHost(locale, 'error.taskTooLong', { index, length, max: SUMMON_TASK_MAX_CHARS }), 'EXPERT_LIMIT_REACHED')
   }
   return text
 }
@@ -47,16 +49,16 @@ export function normalizeTask(task: unknown, locale: LocaleId, index?: number): 
  */
 export function validateSummonSpecs(specs: unknown, locale: LocaleId): SummonExpertSpec[] {
   if (!Array.isArray(specs) || specs.length === 0) {
-    throw new Error(formatHost(locale, 'error.expertsEmpty'))
+    throw new ExpertError(formatHost(locale, 'error.expertsEmpty'), 'EXPERT_INVALID_INPUT')
   }
   if (specs.length > SUMMON_EXPERTS_MAX) {
-    throw new Error(formatHost(locale, 'error.expertsTooMany', { max: SUMMON_EXPERTS_MAX, count: specs.length }))
+    throw new ExpertError(formatHost(locale, 'error.expertsTooMany', { max: SUMMON_EXPERTS_MAX, count: specs.length }), 'EXPERT_LIMIT_REACHED')
   }
   return specs.map((item, index) => {
     const record = item as { expert?: unknown; task?: unknown } | null | undefined
     const expert = record === null || record === undefined ? undefined : record.expert
     if (typeof expert !== 'string' || expert.trim() === '') {
-      throw new Error(formatHost(locale, 'error.expertEmpty', { index: index + 1 }))
+      throw new ExpertError(formatHost(locale, 'error.expertEmpty', { index: index + 1 }), 'EXPERT_INVALID_INPUT')
     }
     const task = normalizeTask(record?.task, locale, index + 1)
     return { expert, task }

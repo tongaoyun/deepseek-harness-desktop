@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { z } from 'zod'
 import { LibraryEntryPageSchema, LibraryEntrySchema, LibraryFilePageSchema, LibraryPageSchema, LibrarySchema, LibrarySelectionSchema, libraryTransferHandle, readLibraryTransfer, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
-import type { DocumentPreviewFile } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { invokeProduct, productApi } from './product-api.ts'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
+/** Complete private bytes of one library file or its converted PDF. */
+export interface LibraryFile {
+  readonly data: Uint8Array<ArrayBuffer>
+  readonly missingFonts?: readonly string[]
+  readonly mediaType?: string
+}
 /** Resolve a product locale key in the active language. */
 export type LibraryText = (key: DeepSeekHarnessProductKey) => string
 /** Selected folder or root in an authorized library. */
@@ -51,7 +57,7 @@ export async function readLibrary(request: LibraryRequest, id: string | undefine
   const value = id === undefined ? await request('library.personal.ensure', {}, signal) : await request('library.get', { libraryId: id }, signal)
   signal.throwIfAborted()
   const library = LibrarySchema.parse(value)
-  if (id !== undefined && library.id !== id) throw new Error('Invalid library identity')
+  if (id !== undefined && library.id !== id) throw new ProductInternalError('Invalid library identity', 'PRODUCT_INVALID_RESPONSE')
   return library
 }
 
@@ -68,7 +74,7 @@ export async function readLibraryEntry(
   const value = await request('library.entries.get', { libraryId, entryId }, signal)
   signal.throwIfAborted()
   const entry = LibraryEntrySchema.parse(value)
-  if (entry.libraryId !== libraryId || entry.id !== entryId) throw new Error('Invalid library entry identity')
+  if (entry.libraryId !== libraryId || entry.id !== entryId) throw new ProductInternalError('Invalid library entry identity', 'PRODUCT_INVALID_RESPONSE')
   return entry
 }
 
@@ -134,11 +140,11 @@ export async function readLibraryTrail(
   const visited = new Set([entry.id])
   let parentId = entry.parentId
   while (parentId !== null) {
-    if (visited.has(parentId)) throw new Error('Invalid library folder ancestry')
+    if (visited.has(parentId)) throw new ProductInternalError('Invalid library folder ancestry', 'PRODUCT_INVALID_RESPONSE')
     visited.add(parentId)
     const parent = await readLibraryEntry(request, entry.libraryId, parentId, signal)
     if (parent.kind !== 'FOLDER') {
-      throw new Error('Invalid library folder ancestry')
+      throw new ProductInternalError('Invalid library folder ancestry', 'PRODUCT_INVALID_RESPONSE')
     }
     ancestors.unshift(parent)
     parentId = parent.parentId
@@ -150,7 +156,7 @@ export async function readLibraryTrail(
  * @param entry Selected library record.
  * @returns File identity and its digest when supplied by the server.
  */
-export function libraryFileIdentity(entry: Pick<LibraryEntry, 'libraryId' | 'id' | 'sha256'>) {
+export function libraryFileIdentity(entry: Pick<LibraryEntry, 'libraryId' | 'id' | 'sha256'>): { libraryId: string; entryId: string; sha256?: string } {
   return { libraryId: entry.libraryId, entryId: entry.id, ...(entry.sha256 ? { sha256: entry.sha256 } : {}) }
 }
 
@@ -170,7 +176,7 @@ export async function readLibraryFile(
     readonly sha256?: string
   },
   signal: AbortSignal,
-): Promise<DocumentPreviewFile> {
+): Promise<LibraryFile> {
   const descriptor = await request('library.files.preview.open', payload, signal)
   const file = await readLibraryTransfer(descriptor, {
     read: (transferId, offset, lifetime) => request('library.files.preview.read', { transferId, offset }, lifetime),
@@ -194,7 +200,7 @@ export async function invokeLibraryRequest(
   signal: AbortSignal = new AbortController().signal,
 ): Promise<unknown> {
   const api = productApi()
-  if (api === undefined) throw new Error('Product transport unavailable')
+  if (api === undefined) throw new ProductInternalError('Product transport unavailable', 'PRODUCT_UNAVAILABLE')
   const timeoutMs = [
     'library.files.preview.open',
     'library.files.download',
@@ -230,7 +236,7 @@ export async function invokeLibraryRequest(
               const results = await Promise.allSettled(selections.map(({ selectionId }) =>
                 api.invoke('library.files.upload.discard', { selectionId })))
               const failures = results.filter(result => result.status === 'rejected')
-              if (failures.length) throw new AggregateError(failures.map((result): unknown => result.reason), 'Library selection cleanup failed')
+              if (failures.length) throw /* plain-error: AggregateError keeps every failure of one cleanup. */ new AggregateError(failures.map((result): unknown => result.reason), 'Library selection cleanup failed')
             }
           },
           () => undefined,

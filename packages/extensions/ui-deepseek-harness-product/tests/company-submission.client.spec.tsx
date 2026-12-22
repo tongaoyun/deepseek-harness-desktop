@@ -16,11 +16,16 @@ const candidate = { resourceKey: 'experts/orders', files: {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function fixture(initialSession = Promise.resolve({ authenticated: true, employeeId: 'alice' })) {
   let listener: ((event: { type: string; payload?: unknown }) => void) | undefined
-  const invoke = vi.fn(async (_namespace: string, method: string): Promise<unknown> => ({ ok: true, result: method === 'auth.getSession'
-    ? await initialSession
-    : method.endsWith('inspect') ? { status: null } : { status: 'SUBMITTED', reviewNote: '' } }))
+  const invoke = vi.fn(async (method: string): Promise<unknown> => {
+    const resultForMethod = async () => {
+      if (method === 'auth.getSession') return await initialSession
+      if (method.endsWith('inspect')) return { status: null }
+      return { status: 'SUBMITTED', reviewNote: '' }
+    }
+    return { ok: true, result: await resultForMethod() }
+  })
   const cancel = vi.fn()
-  vi.stubGlobal('dshDesktop', { extensions: { invoke, cancel, subscribe: (_namespace: string, next: typeof listener) => { listener = next; return () => { listener = undefined } } } })
+  vi.stubGlobal('deepseekHarnessProduct', { invoke, cancel, subscribe: (next: typeof listener) => { listener = next; return () => { listener = undefined } } })
   const view = render(<CompanyContentSubmission t={t} />)
   return { invoke, cancel, view,
     changeSession: (payload: unknown) => listener?.({ type: 'session.changed', payload }),
@@ -52,15 +57,20 @@ it.each((['prepare', 'inspect', 'submit'] as const).flatMap(stage => [false, tru
     action.focus()
     act(() => { action.click(); action.click() })
     if (elsewhere) closes[0]!.focus()
-    const status = { status: stage === 'prepare' ? 'PUBLISHED' : stage === 'inspect' ? 'REJECTED' : 'SUBMITTED', reviewNote: '' }
+    const statusForStage = () => {
+      if (stage === 'prepare') return 'PUBLISHED'
+      if (stage === 'inspect') return 'REJECTED'
+      return 'SUBMITTED'
+    }
+    const status = { status: statusForStage(), reviewNote: '' }
     await act(async () => { response.resolve(stage === 'submit' ? status : { status }) })
     const notice = screen.getByRole('status')
     expect(document.activeElement).toBe(elsewhere ? closes[0] : closes.at(-1))
     const completed = screen.getByRole<HTMLButtonElement>('button', { name: zh.companySubmitTitle })
     expect(completed.disabled).toBe(true)
     fireEvent.click(completed)
-    expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.submit')).toHaveLength(stage === 'submit' ? 1 : 0)
-    expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.inspect')).toHaveLength(stage === 'inspect' ? 2 : 1)
+    expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.submit')).toHaveLength(stage === 'submit' ? 1 : 0)
+    expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.inspect')).toHaveLength(stage === 'inspect' ? 2 : 1)
     expect({ status: notice.textContent, focus: elsewhere ? 'header-close' : 'footer-close', disabled: completed.disabled }).toMatchSnapshot()
   },
 )
@@ -98,7 +108,7 @@ it('keeps the failed submission and its button stable while retrying once', asyn
   fireEvent.click(screen.getAllByRole('button', { name: t('close') }).at(-1)!)
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByRole('status')).toBeNull()
-  expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.submit')).toHaveLength(2)
+  expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.submit')).toHaveLength(2)
   expect({ message: notice.textContent, action: submit.querySelector('[aria-hidden="false"]')?.textContent, focused: document.activeElement === submit })
     .toMatchSnapshot('Pending submission retry')
   await act(async () => { response.resolve({ status: 'SUBMITTED', reviewNote: '' }) })
@@ -138,16 +148,16 @@ it('retains a recognized permission diagnostic when the submission language chan
   f.view.rerender(<CompanyContentSubmission t={english} />)
   expect(screen.getByRole('alert').textContent).toBe(en.employeeSignInRequired)
   expect(screen.getByRole('dialog').textContent).not.toContain('Private authentication diagnostic')
-  expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.submit')).toHaveLength(1)
+  expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.submit')).toHaveLength(1)
 })
 
 it('requires confirmation, submits only once and shows durable review status', async () => {
   const { invoke } = fixture(); await open()
-  expect(invoke.mock.calls.filter(call => call[1] !== 'auth.getSession').map(call => call[1])).toEqual(['content.submissions.inspect'])
+  expect(invoke.mock.calls.filter(call => call[0] !== 'auth.getSession').map(call => call[0])).toEqual(['content.submissions.inspect'])
   expect(screen.getByRole('dialog').textContent).toMatchSnapshot()
   fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))
   await screen.findByText('已提交，等待管理员审核。')
-  expect(invoke.mock.calls.filter(call => call[1].endsWith('submit'))).toHaveLength(1)
+  expect(invoke.mock.calls.filter(call => call[0].endsWith('submit'))).toHaveLength(1)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: zh.companySubmitTitle }).disabled).toBe(true)
 })
 it('retains content after failure and closes stale dialogs on identity changes', async () => {
@@ -174,7 +184,7 @@ it.each(['prepare', 'inspect'] as const)('retries a failed %s without closing th
   const notice = await screen.findByRole('alert')
   const retry = screen.getByRole<HTMLButtonElement>('button', { name: t('retry') })
   expect(screen.getByRole('dialog').textContent).toMatchSnapshot()
-  expect(f.invoke.mock.calls.filter(call => call[1].endsWith('submit'))).toHaveLength(0)
+  expect(f.invoke.mock.calls.filter(call => call[0].endsWith('submit'))).toHaveLength(0)
   const response = Promise.withResolvers<undefined>()
   onTestFinished(() => { f.view.unmount(); response.resolve(undefined) })
   if (stage === 'prepare') prepare.mockImplementationOnce(async () => { await response.promise; return candidate })
@@ -198,10 +208,10 @@ it.each(['prepare', 'inspect'] as const)('retries a failed %s without closing th
   expect(document.activeElement).toBe(retry)
   expect(prepare).toHaveBeenCalledTimes(2)
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(f.invoke.mock.calls.filter(call => call[1].endsWith('submit'))).toHaveLength(0)
+  expect(f.invoke.mock.calls.filter(call => call[0].endsWith('submit'))).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: zh.companySubmitTitle }))
   await screen.findByText('已提交，等待管理员审核。')
-  expect(f.invoke.mock.calls.filter(call => call[1].endsWith('submit'))).toHaveLength(1)
+  expect(f.invoke.mock.calls.filter(call => call[0].endsWith('submit'))).toHaveLength(1)
 })
 
 it('cancels a preparation retry on close and ignores its late result', async () => {
@@ -218,7 +228,7 @@ it('cancels a preparation retry on close and ignores its late result', async () 
   expect(signal.aborted).toBe(true)
   await act(async () => { prepared.resolve(candidate) })
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(f.invoke.mock.calls.filter(call => call[1] !== 'auth.getSession')).toHaveLength(0)
+  expect(f.invoke.mock.calls.filter(call => call[0] !== 'auth.getSession')).toHaveLength(0)
 })
 
 it('uses the review status recovered by a retry to prevent a duplicate submission', async () => {
@@ -232,7 +242,7 @@ it('uses the review status recovered by a retry to prevent a duplicate submissio
   fireEvent.click(screen.getByRole('button', { name: t('retry') }))
   await screen.findByText('已提交，等待管理员审核。')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: zh.companySubmitTitle }).disabled).toBe(true)
-  expect(f.invoke.mock.calls.filter(call => call[1].endsWith('submit'))).toHaveLength(0)
+  expect(f.invoke.mock.calls.filter(call => call[0].endsWith('submit'))).toHaveLength(0)
 })
 
 it('replaces a pending retry with a new content intent without accepting the old result', async () => {
@@ -255,10 +265,10 @@ it('replaces a pending retry with a new content intent without accepting the old
   await act(async () => { previous.resolve(candidate) })
   expect(screen.queryByText('包含 2 个文件')).toBeNull()
   expect(screen.getByRole('button', { name: t('companySubmitWorking') }).getAttribute('aria-busy')).toBe('true')
-  expect(f.invoke.mock.calls.filter(call => call[1] !== 'auth.getSession')).toHaveLength(0)
+  expect(f.invoke.mock.calls.filter(call => call[0] !== 'auth.getSession')).toHaveLength(0)
   await act(async () => { next.resolve(candidate) })
   expect(await screen.findByText('包含 2 个文件')).toBeDefined()
-  expect(f.invoke.mock.calls.filter(call => call[1] === 'content.submissions.inspect')).toHaveLength(1)
+  expect(f.invoke.mock.calls.filter(call => call[0] === 'content.submissions.inspect')).toHaveLength(1)
 })
 
 it('cancels preparation when closed or unmounted without submitting', async () => {
@@ -268,7 +278,7 @@ it('cancels preparation when closed or unmounted without submitting', async () =
   fireEvent.click(screen.getAllByRole('button', { name: '关闭' }).at(-1)!)
   expect(signal?.aborted).toBe(true)
   f.view.unmount()
-  await waitFor(() => { expect(f.invoke.mock.calls.filter(call => call[1] !== 'auth.getSession')).toHaveLength(0) })
+  await waitFor(() => { expect(f.invoke.mock.calls.filter(call => call[0] !== 'auth.getSession')).toHaveLength(0) })
 })
 
 it('keeps an in-flight submission open when the same employee renews their login', async () => {

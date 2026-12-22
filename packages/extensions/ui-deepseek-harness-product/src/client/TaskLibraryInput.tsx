@@ -23,7 +23,7 @@ export function TaskLibraryInput({
   attachLibraryFiles,
   openEmployeeSignIn,
   focusInput,
-}: Pick<PropsRuntime<'conversation.input.references'>, 'sessionId'> &
+}: Pick<PropsRuntime<'conversation.input.overlay'>, 'sessionId'> &
   PropsLocale<typeof NS> &
   PropsRenderFactories & Pick<EmployeeSignInActions, 'openEmployeeSignIn'> & {
     readonly focusInput: () => void
@@ -73,7 +73,7 @@ export function TaskLibraryInput({
       const requested = pickerRequested.current
       if (changed) close()
       capture()
-      const authorized = session.authenticated === true && !!session.employeeId
+      const authorized =  session.authenticated && !!session.employeeId
       if (!authorized) {
         close()
         if (requested) requestSignIn.current()

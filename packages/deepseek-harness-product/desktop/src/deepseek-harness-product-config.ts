@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { libraryFilePolicySchema } from './library-file-policy.ts'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 const productConfigSchema = z.strictObject({
   version: z.literal(1, { error: 'Product configuration must use schema version 1' }),
@@ -33,15 +34,15 @@ export type DeepSeekHarnessProductConfig = Readonly<
 
 function validateServerUrl(value: unknown, source: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`deepseek-harness product: ${source} must define a non-empty serverUrl`)
+    throw new ProductInternalError(`deepseek-harness product: ${source} must define a non-empty serverUrl`, 'PRODUCT_INVALID_CONFIG')
   }
   let url: URL
   try { url = new URL(value.trim()) } catch {
-    throw new Error(`deepseek-harness product: ${source} serverUrl must be an absolute HTTP(S) URL`)
+    throw new ProductInternalError(`deepseek-harness product: ${source} serverUrl must be an absolute HTTP(S) URL`, 'PRODUCT_INVALID_CONFIG')
   }
   if (!['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== ''
     || url.search !== '' || url.hash !== '' || !['', '/'].includes(url.pathname)) {
-    throw new Error(`deepseek-harness product: ${source} serverUrl must be an HTTP(S) origin without credentials, path, query, or fragment`)
+    throw new ProductInternalError(`deepseek-harness product: ${source} serverUrl must be an HTTP(S) origin without credentials, path, query, or fragment`, 'PRODUCT_INVALID_CONFIG')
   }
   return url.origin
 }
@@ -61,7 +62,7 @@ export function resolveDeepSeekHarnessProductConfig(options: DeepSeekHarnessProd
     const raw = (options.readFile ?? ((file: string) => readFileSync(file, 'utf8')))(path)
     document = JSON.parse(raw)
   } catch (error) {
-    throw new Error(`deepseek-harness product: unable to read ${path}`, { cause: error })
+    throw new ProductInternalError(`deepseek-harness product: unable to read ${path}`, 'PRODUCT_INVALID_CONFIG', { cause: error })
   }
   const { version: _version, serverUrl: configuredUrl, ...policies } = productConfigSchema.parse(document)
   const environment = options.environment ?? process.env

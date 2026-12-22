@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 /** Bounded AgentSpec ZIP and directory transfer for the expert editor. */
 import type { FileActions } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { unzipSync, zipSync } from 'fflate/browser'
@@ -5,15 +6,19 @@ import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { base64ToBytes, bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
 import { COMPANY_CONTENT_MAX_BYTES as MAX_BYTES, COMPANY_CONTENT_MAX_FILES as MAX_FILES, createArchivePathValidator } from '@deepseek-harness/product/content-paths'
 import { customExpertInputSchema, type CustomExpertInput } from '../expert-contract.ts'
+import { ExpertError } from '../expert-error.ts'
 import { assembleExpertPackage } from '../package-manifest.ts'
 
 /** Localized package validation failure displayed by the editor. */
-export class PackageTransferError extends Error {
+export class PackageTransferError extends ExpertError {
   /** Create a localized package transfer error.
    * @param key - Editor translation key.
    * @param options - Original parsing or decompression failure.
    */
-  constructor(readonly key: 'custom.packageInvalid' | 'custom.packageTooLarge' | 'custom.instructionsInvalid', options?: ErrorOptions) { super(key, options) }
+  constructor(readonly key: 'custom.packageInvalid' | 'custom.packageTooLarge' | 'custom.instructionsInvalid', options?: ErrorOptions) {
+    super(key, key === 'custom.packageTooLarge' ? 'EXPERT_LIMIT_REACHED' : 'EXPERT_INVALID_CONTENT', options)
+    this.name = 'PackageTransferError'
+  }
 }
 function packagePaths(entries: Record<string, Uint8Array>): Record<string, string> {
   const paths = Object.keys(entries)
@@ -133,7 +138,7 @@ export async function addPackageResources(draft: CustomExpertInput, selection: r
  * @returns Decoded byte length, excluding padding.
  */
 export function base64ByteLength(value: string): number {
-  return value.length * 3 / 4 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0)
+  return value.length * 3 / 4 - Number(value.endsWith('=')) - Number(value.endsWith('=='))
 }
 /** Download a complete AgentSpec ZIP using its existing package identifier, checking final size before decoding or compression.
  * @param files - Complete base64-encoded package files.

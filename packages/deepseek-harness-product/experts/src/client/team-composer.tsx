@@ -1,3 +1,4 @@
+/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { teamSearchIndex } from './catalog-search.ts';
 import { acceptTeamMutation, type ExpertClientState } from './client-state.ts'
 import { teamForDraft, teamReviewIsCurrent, teamMemberName } from './team-shared.tsx'
@@ -8,6 +9,7 @@ import { TeamAvatars, TeamConfirm, teamIssue } from './team-shared.tsx';
 import { useTeamDirectoryView } from './team-directory.ts';
 import { Button, Input, focusWithoutRing, IconEyeOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { useLibraryRemovalFocus } from './library-ui.tsx';
+import { ExpertError } from '../expert-error.ts';
 /** 对话中的专家团选择；后台移除聚焦条目时返回搜索，不抢占其他控件。 */
 export function TeamMenu(props: {
     cache: ExpertClientState;
@@ -88,7 +90,7 @@ export function TeamMenu(props: {
             const selected = teamForDraft(props.cache, team.id, locale);
             const inserted = await insert?.(selected, example);
             if (signal.aborted) return;
-            if (!inserted) throw new Error(tx("无法插入团队，请确认当前聊天草稿后重试。"));
+            if (!inserted) throw new ExpertError(tx("无法插入团队，请确认当前聊天草稿后重试。"), 'EXPERT_UNAVAILABLE');
             setError('');
             props.onSelected();
         }
@@ -128,7 +130,8 @@ export function TeamMenu(props: {
             </button>
           </div>))}
         {!teams.length && (<p className="aag-note" aria-hidden={snapshot === null && Boolean(error) || undefined}>
-            {snapshot ? tx("搜索并启用一个专家团。") : error ? '' : tx("正在加载…")}
+            {snapshot && tx("搜索并启用一个专家团。")}
+            {!snapshot && !error && tx("正在加载…")}
           </p>)}
       </div>
       <div className="aag-discovery-feedback" ref={feedbackRef}>
