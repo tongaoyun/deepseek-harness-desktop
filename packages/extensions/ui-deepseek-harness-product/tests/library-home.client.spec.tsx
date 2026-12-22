@@ -1259,7 +1259,11 @@ it('keeps the folder tree and an open folder unread when a preview closes', asyn
   await preview()
   expect([count('library.files.list'), count('library.list')]).toEqual([2, libraries])
   fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
-  await waitFor(() => { expect(screen.getByRole('region', { name: zh.libraryFiles, busy: false })).toBeDefined() })
+  await waitFor(() => {
+    expect(count('library.entries.list')).toBe(1)
+    expect(screen.getByRole('button', { name: /^产品方案/ })).toBeDefined()
+    expect(screen.queryByRole('region', { name: zh.libraryFiles, busy: true })).toBeNull()
+  })
   const calls = f.read.mock.calls.length
   await preview()
   expect(f.read.mock.calls).toHaveLength(calls)
