@@ -11307,6 +11307,9 @@ importers:
       '@deepseek-ai/dsh-browser-use':
         specifier: workspace:*
         version: link:../../browser-use/browser-use
+      '@deepseek-ai/dsh-client-ui-connectors':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-connectors
       '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp':
         specifier: workspace:*
         version: link:../../experimental/browser-use-playwright-mcp
@@ -17302,10 +17305,6 @@ importers:
         version: 19.3.1
 
   packages/extensions/ui-deepseek-harness-product:
-    dependencies:
-      '@deepseek-ai/dsh-client-ui-connectors':
-        specifier: workspace:*
-        version: link:../../experimental/client-ui-connectors
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -17325,6 +17324,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-commands':
         specifier: workspace:*
         version: link:../../client/ui-commands
+      '@deepseek-ai/dsh-client-ui-connectors':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-connectors
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../../client/ui-conversation

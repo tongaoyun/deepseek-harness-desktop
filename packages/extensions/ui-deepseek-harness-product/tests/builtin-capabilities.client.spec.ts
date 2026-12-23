@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Builtin pages register without catalog readiness and release all UI effects. */
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -42,6 +44,29 @@ it('mounts the library while the expert module awaits its own native services', 
   expect(slots.entries('main')).toHaveLength(0)
   expect(slots.entries('connectors.items')).toHaveLength(0)
   expect(removeCommand).toHaveBeenCalledOnce()
+})
+
+it('follows the official connectors switch instead of turning the tab on itself', async () => {
+  const patch = await readFile(join(import.meta.dirname, '../cordis.patch.yml'), 'utf8')
+  expect(patch).not.toContain('client-ui-connectors')
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(SlotRegistry).await()
+  const slots = ctx.get('slots') as SlotRegistry
+  ctx.provide('locale', new LocaleRuntime(ctx))
+  ctx.provide('sessions', {} as never)
+  ctx.provide('conversation', {} as never)
+  ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
+  ctx.reflect.provide('commandUi', { register: vi.fn(() => vi.fn()) })
+  await ctx.plugin(ProductUi).await()
+  expect(slots.entries('connectors.items')).toHaveLength(0)
+  for (let round = 0; round < 2; round++) {
+    const closeTab = slots.register({ name: 'root', children: { 'connectors.items': { kind: 'list', scope: 'root' } } },
+      (props: PropsRenderSlots<'connectors.items'>) => { void props.renderSlot; return null })
+    await vi.waitFor(() => { expect(slots.entries('connectors.items').map(entry => entry.options.id)).toEqual(['product-company-connectors']) })
+    closeTab()
+    await vi.waitFor(() => { expect(slots.entries('connectors.items')).toHaveLength(0) })
+  }
 })
 
 it('owns main pages, mention sources and remote mounts across unload and reload', async () => {

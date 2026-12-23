@@ -18,7 +18,7 @@ index 40d1db192c5d68cfe8b11a7ca50bd088145aafa3..a40d95d2177e2568a2faef12084f91ec
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78ab7ecc07 100644
+index bf3fb01193f56793d6b540e2c0463288ffd777a1..62b6f83f4e1444fcf844fd19aada973dba0a5ec5 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1142,6 +1142,25 @@ importers:
@@ -47,7 +47,7 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
    apps/web:
      dependencies:
        '@deepseek-ai/dsh-message-quotes':
-@@ -11274,87 +11293,180 @@ importers:
+@@ -11274,94 +11293,63 @@ importers:
          specifier: workspace:*
          version: link:../../util/launch-environment
  
@@ -57,60 +57,112 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 -        specifier: workspace:~
 -        version: link:../../../vendor/cordis
 -      '@deepseek-ai/dsh-session-data-persisted':
-+  packages/deepseek-harness-product/desktop:
-+    dependencies:
-+      '@deepseek-ai/dsh-anonymous-user-id':
-         specifier: workspace:*
+-        specifier: workspace:*
 -        version: link:../../session/session-data-persisted
 -      '@deepseek-ai/dsh-session-projection':
-+        version: link:../../identity/anonymous-user-id
-+      '@deepseek-ai/dsh-app-boot':
-         specifier: workspace:*
+-        specifier: workspace:*
 -        version: link:../../session/session-projection
 -      '@deepseek-ai/dsh-system-prompt':
-+        version: link:../../boot/app-boot
-+      '@deepseek-ai/dsh-atomic-write':
-         specifier: workspace:*
+-        specifier: workspace:*
 -        version: link:../../core/system-prompt
 -
 -  packages/deliverables/tool-present:
--    dependencies:
++  packages/deepseek-harness-product/desktop:
+     dependencies:
 -      '@deepseek-ai/schemastery':
 -        specifier: link:../../../vendor/schemastery
 -        version: link:../../../vendor/schemastery
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+-      '@deepseek-ai/dsh-agent':
+-        specifier: workspace:*
+-        version: link:../../core/agent
+-      '@deepseek-ai/dsh-agent-loop':
+-        specifier: workspace:*
+-        version: link:../../core/agent-loop
+-      '@deepseek-ai/dsh-agent-loop-testkit':
++      '@deepseek-ai/dsh-anonymous-user-id':
+         specifier: workspace:*
+-        version: link:../../test-support/agent-loop-testkit
+-      '@deepseek-ai/dsh-brand':
++        version: link:../../identity/anonymous-user-id
++      '@deepseek-ai/dsh-app-boot':
+         specifier: workspace:*
+-        version: link:../../util/brand
+-      '@deepseek-ai/dsh-fs':
++        version: link:../../boot/app-boot
++      '@deepseek-ai/dsh-atomic-write':
+         specifier: workspace:*
+-        version: link:../../fs/fs
+-      '@deepseek-ai/dsh-fs-local':
 +        version: link:../../util/atomic-write
 +      '@deepseek-ai/dsh-browser-use':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/fs-local
+-      '@deepseek-ai/dsh-llm':
 +        version: link:../../browser-use/browser-use
++      '@deepseek-ai/dsh-client-ui-connectors':
+         specifier: workspace:*
+-        version: link:../../llm/llm
+-      '@deepseek-ai/dsh-scope':
++        version: link:../../experimental/client-ui-connectors
 +      '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../core/scope
+-      '@deepseek-ai/dsh-session':
 +        version: link:../../experimental/browser-use-playwright-mcp
 +      '@deepseek-ai/dsh-experimental-voice-input-bundle':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../core/session
+-      '@deepseek-ai/dsh-session-data-persisted':
 +        version: link:../../experimental/voice-input-bundle
 +      '@deepseek-ai/dsh-home-paths':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../session/session-data-persisted
+-      '@deepseek-ai/dsh-session-projection':
 +        version: link:../../util/home-paths
 +      '@deepseek-ai/dsh-official-bundles':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../session/session-projection
+-      '@deepseek-ai/dsh-session-store':
 +        version: link:../../util/official-bundles
 +      '@deepseek-ai/dsh-util-crypto':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../core/session-store
+-      '@deepseek-ai/dsh-tool-registry-native':
 +        version: link:../../util/crypto
 +      '@deepseek-ai/dsh-util-file-drag':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../core/tool-registry-native
+-      '@deepseek-ai/dsh-tool-testkit':
 +        version: link:../../util/file-drag
 +      '@deepseek-harness/product':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../test-support/tool-testkit
+-      '@deepseek-ai/dsh-tools':
 +        version: link:../product
 +      '@deepseek-harness/product-experts':
 +        specifier: workspace:~
 +        version: link:../experts
 +      '@deepseek-harness/product-runtime':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../core/tools
+-      '@deepseek-ai/dsh-working-directory':
 +        version: link:../runtime
 +      '@deepseek-harness/product-ui':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../session/working-directory
+-
+-  packages/deliverables/workspace-changes:
+-    dependencies:
+-      '@deepseek-ai/schemastery':
+-        specifier: link:../../../vendor/schemastery
+-        version: link:../../../vendor/schemastery
+-      diff:
+-        specifier: ^9.0.0
+-        version: 9.0.0
 +        version: link:../../extensions/ui-deepseek-harness-product
 +      yaml:
 +        specifier: ^2.8.1
@@ -122,12 +174,13 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
        '@deepseek-ai/cordis':
          specifier: workspace:~
          version: link:../../../vendor/cordis
-+      '@deepseek-ai/cordis-plugin-loader':
-+        specifier: workspace:~
-+        version: link:../../../vendor/loader
-       '@deepseek-ai/dsh-agent':
-         specifier: workspace:*
-         version: link:../../core/agent
+-      '@deepseek-ai/cordis-plugin-include':
+-        specifier: workspace:~
+-        version: link:../../../vendor/include
+       '@deepseek-ai/cordis-plugin-loader':
+         specifier: workspace:~
+         version: link:../../../vendor/loader
+@@ -11371,21 +11359,30 @@ importers:
        '@deepseek-ai/dsh-agent-loop':
          specifier: workspace:*
          version: link:../../core/agent-loop
@@ -158,18 +211,15 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
        '@deepseek-ai/dsh-fs-local':
          specifier: workspace:*
          version: link:../../fs/fs-local
+-      '@deepseek-ai/dsh-fs-observation-policy':
 +      '@deepseek-ai/dsh-host-webserver':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/fs-observation-policy
 +        version: link:../../host/webserver
        '@deepseek-ai/dsh-llm':
          specifier: workspace:*
          version: link:../../llm/llm
--      '@deepseek-ai/dsh-scope':
--        specifier: workspace:*
--        version: link:../../core/scope
-       '@deepseek-ai/dsh-session':
-         specifier: workspace:*
-         version: link:../../core/session
+@@ -11395,62 +11392,83 @@ importers:
        '@deepseek-ai/dsh-session-data-persisted':
          specifier: workspace:*
          version: link:../../session/session-data-persisted
@@ -185,11 +235,15 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
        '@deepseek-ai/dsh-session-store':
          specifier: workspace:*
          version: link:../../core/session-store
+-      '@deepseek-ai/dsh-subprocess':
 +      '@deepseek-ai/dsh-settings':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../subprocess/subprocess
+-      '@deepseek-ai/dsh-subprocess-local':
 +        version: link:../../settings/settings
 +      '@deepseek-ai/dsh-skill':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../subprocess/subprocess-local
 +        version: link:../../skill/skill
 +      '@deepseek-ai/dsh-subagent':
 +        specifier: workspace:*
@@ -197,22 +251,26 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      '@deepseek-ai/dsh-subagent-spawn-in-process':
 +        specifier: workspace:*
 +        version: link:../../subagent/subagent-spawn-in-process
-+      '@deepseek-ai/dsh-system-prompt':
-+        specifier: workspace:*
-+        version: link:../../core/system-prompt
+       '@deepseek-ai/dsh-system-prompt':
+         specifier: workspace:*
+         version: link:../../core/system-prompt
+-      '@deepseek-ai/dsh-tool-fs':
 +      '@deepseek-ai/dsh-tool-agent-team':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/tool-fs
 +        version: link:../../team/tool-agent-team
        '@deepseek-ai/dsh-tool-registry-native':
          specifier: workspace:*
          version: link:../../core/tool-registry-native
--      '@deepseek-ai/dsh-tool-testkit':
+-      '@deepseek-ai/dsh-tool-str-replace-editor':
 +      '@deepseek-ai/dsh-tool-subagent':
          specifier: workspace:*
--        version: link:../../test-support/tool-testkit
+-        version: link:../../fs/tool-str-replace-editor
+-      '@deepseek-ai/dsh-tool-testkit':
 +        version: link:../../subagent/tool-subagent
 +      '@deepseek-ai/dsh-tool-subagent-control':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../test-support/tool-testkit
 +        version: link:../../subagent/tool-subagent-control
        '@deepseek-ai/dsh-tools':
          specifier: workspace:*
@@ -233,15 +291,27 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +        specifier: ^44.11.5
 +        version: 44.11.5(supports-color@9.4.0)
  
--  packages/deliverables/workspace-changes:
+-  packages/document/office-kit:
 +  packages/deepseek-harness-product/experts:
      dependencies:
+-      '@deepseek-ai/dsh-brand':
+-        specifier: workspace:*
+-        version: link:../../util/brand
+-      '@deepseek-ai/dsh-home-paths':
+-        specifier: workspace:*
+-        version: link:../../util/home-paths
+-      '@deepseek-ai/dsh-subprocess':
+-        specifier: workspace:*
+-        version: link:../../subprocess/subprocess
+-      '@deepseek-ai/dsh-typert-protocol':
+-        specifier: workspace:*
+-        version: link:../../typert/protocol
+-      '@deepseek-ai/libreoffice-kit':
+-        specifier: 0.2.5
+-        version: 0.2.5
        '@deepseek-ai/schemastery':
          specifier: link:../../../vendor/schemastery
          version: link:../../../vendor/schemastery
--      diff:
--        specifier: ^9.0.0
--        version: 9.0.0
 +      '@deepseek-harness/product':
 +        specifier: workspace:*
 +        version: link:../product
@@ -254,40 +324,84 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      fflate:
 +        specifier: ^0.8.3
 +        version: 0.8.3
-+      zod:
+       zod:
+-        specifier: 4.6.6
 +        specifier: ^4.6.6
-+        version: 4.6.6
+         version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
+@@ -11462,58 +11480,564 @@ importers:
+       '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
-@@ -11374,45 +11486,454 @@ importers:
+         version: link:../../../vendor/loader
+-      '@deepseek-ai/dsh-api-workspace-files':
+-        specifier: workspace:*
+-        version: link:../../api/workspace-files
+-      '@deepseek-ai/dsh-fs':
+-        specifier: workspace:*
+-        version: link:../../fs/fs
+-      '@deepseek-ai/dsh-session':
+-        specifier: workspace:*
+-        version: link:../../core/session
+-      '@deepseek-ai/dsh-subprocess-local':
+-        specifier: workspace:*
+-        version: link:../../subprocess/subprocess-local
+-
+-  packages/document/tool-document:
+-    dependencies:
+-      '@deepseek-ai/dsh-brand':
+-        specifier: workspace:*
+-        version: link:../../util/brand
+-      '@deepseek-ai/schemastery':
+-        specifier: link:../../../vendor/schemastery
+-        version: link:../../../vendor/schemastery
+-    devDependencies:
+-      '@deepseek-ai/cordis':
+-        specifier: workspace:~
+-        version: link:../../../vendor/cordis
+       '@deepseek-ai/dsh-agent':
+         specifier: workspace:*
+         version: link:../../core/agent
++      '@deepseek-ai/dsh-agent-loop':
++        specifier: workspace:*
++        version: link:../../core/agent-loop
        '@deepseek-ai/dsh-agent-loop-testkit':
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
--      '@deepseek-ai/dsh-brand':
+-      '@deepseek-ai/dsh-attachment':
 +      '@deepseek-ai/dsh-agent-preset':
          specifier: workspace:*
--        version: link:../../util/brand
--      '@deepseek-ai/dsh-fs':
+-        version: link:../../attachment/attachment
+-      '@deepseek-ai/dsh-attachment-local':
 +        version: link:../../preset/agent-preset
 +      '@deepseek-ai/dsh-agent-preset-registry':
          specifier: workspace:*
--        version: link:../../fs/fs
+-        version: link:../../attachment/attachment-local
+-      '@deepseek-ai/dsh-error':
 +        version: link:../../preset/agent-preset-registry
 +      '@deepseek-ai/dsh-agent-team':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../util/error
+-      '@deepseek-ai/dsh-fs':
 +        version: link:../../team/agent-team
 +      '@deepseek-ai/dsh-api-gateway':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/fs
+-      '@deepseek-ai/dsh-fs-local':
 +        version: link:../../api/gateway
 +      '@deepseek-ai/dsh-api-remote-access':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/fs-local
+-      '@deepseek-ai/dsh-llm':
 +        version: link:../../api/remote-access
 +      '@deepseek-ai/dsh-api-remotes':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../llm/llm
+-      '@deepseek-ai/dsh-office-kit':
 +        version: link:../../api/remotes
 +      '@deepseek-ai/dsh-api-session-controller':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../office-kit
 +        version: link:../../api/session-controller
 +      '@deepseek-ai/dsh-app-boot':
 +        specifier: workspace:*
@@ -337,48 +451,41 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      '@deepseek-ai/dsh-error':
 +        specifier: workspace:*
 +        version: link:../../util/error
-       '@deepseek-ai/dsh-fs-local':
-         specifier: workspace:*
-         version: link:../../fs/fs-local
--      '@deepseek-ai/dsh-fs-observation-policy':
--        specifier: workspace:*
--        version: link:../../fs/fs-observation-policy
-       '@deepseek-ai/dsh-llm':
-         specifier: workspace:*
-         version: link:../../llm/llm
++      '@deepseek-ai/dsh-fs-local':
++        specifier: workspace:*
++        version: link:../../fs/fs-local
++      '@deepseek-ai/dsh-llm':
++        specifier: workspace:*
++        version: link:../../llm/llm
 +      '@deepseek-ai/dsh-ptc-runtime':
 +        specifier: workspace:*
 +        version: link:../../ptc-runtime/ptc-runtime
 +      '@deepseek-ai/dsh-sandbox-policy':
 +        specifier: workspace:*
 +        version: link:../../sandbox/sandbox-policy
-       '@deepseek-ai/dsh-session':
-         specifier: workspace:*
-         version: link:../../core/session
-       '@deepseek-ai/dsh-session-data-persisted':
-         specifier: workspace:*
-         version: link:../../session/session-data-persisted
++      '@deepseek-ai/dsh-session':
++        specifier: workspace:*
++        version: link:../../core/session
++      '@deepseek-ai/dsh-session-data-persisted':
++        specifier: workspace:*
++        version: link:../../session/session-data-persisted
 +      '@deepseek-ai/dsh-session-persistence-jsonl':
 +        specifier: workspace:*
 +        version: link:../../session/session-persistence-jsonl
-       '@deepseek-ai/dsh-session-projection':
-         specifier: workspace:*
-         version: link:../../session/session-projection
++      '@deepseek-ai/dsh-session-projection':
++        specifier: workspace:*
++        version: link:../../session/session-projection
 +      '@deepseek-ai/dsh-session-query-sqlite':
 +        specifier: workspace:*
 +        version: link:../../session-query/session-query-sqlite
-       '@deepseek-ai/dsh-session-store':
-         specifier: workspace:*
-         version: link:../../core/session-store
--      '@deepseek-ai/dsh-subprocess':
++      '@deepseek-ai/dsh-session-store':
++        specifier: workspace:*
++        version: link:../../core/session-store
 +      '@deepseek-ai/dsh-settings':
-         specifier: workspace:*
--        version: link:../../subprocess/subprocess
--      '@deepseek-ai/dsh-subprocess-local':
++        specifier: workspace:*
 +        version: link:../../settings/settings
 +      '@deepseek-ai/dsh-subagent':
-         specifier: workspace:*
--        version: link:../../subprocess/subprocess-local
++        specifier: workspace:*
 +        version: link:../../subagent/subagent
 +      '@deepseek-ai/dsh-subagent-fork-in-process':
 +        specifier: workspace:*
@@ -386,13 +493,11 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      '@deepseek-ai/dsh-subagent-spawn-in-process':
 +        specifier: workspace:*
 +        version: link:../../subagent/subagent-spawn-in-process
-       '@deepseek-ai/dsh-system-prompt':
-         specifier: workspace:*
-         version: link:../../core/system-prompt
--      '@deepseek-ai/dsh-tool-fs':
++      '@deepseek-ai/dsh-system-prompt':
++        specifier: workspace:*
++        version: link:../../core/system-prompt
 +      '@deepseek-ai/dsh-tool-agent-team':
-         specifier: workspace:*
--        version: link:../../fs/tool-fs
++        specifier: workspace:*
 +        version: link:../../team/tool-agent-team
 +      '@deepseek-ai/dsh-tool-registry-native':
 +        specifier: workspace:*
@@ -725,18 +830,115 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      '@deepseek-ai/dsh-tool-fs':
 +        specifier: workspace:*
 +        version: link:../../fs/tool-fs
-       '@deepseek-ai/dsh-tool-registry-native':
++      '@deepseek-ai/dsh-tool-registry-native':
++        specifier: workspace:*
++        version: link:../../core/tool-registry-native
++      '@deepseek-ai/dsh-tool-str-replace-editor':
++        specifier: workspace:*
++        version: link:../../fs/tool-str-replace-editor
++      '@deepseek-ai/dsh-tool-testkit':
++        specifier: workspace:*
++        version: link:../../test-support/tool-testkit
++      '@deepseek-ai/dsh-tools':
++        specifier: workspace:*
++        version: link:../../core/tools
++      '@deepseek-ai/dsh-working-directory':
++        specifier: workspace:*
++        version: link:../../session/working-directory
++
++  packages/document/office-kit:
++    dependencies:
++      '@deepseek-ai/dsh-brand':
++        specifier: workspace:*
++        version: link:../../util/brand
++      '@deepseek-ai/dsh-home-paths':
++        specifier: workspace:*
++        version: link:../../util/home-paths
++      '@deepseek-ai/dsh-subprocess':
++        specifier: workspace:*
++        version: link:../../subprocess/subprocess
++      '@deepseek-ai/dsh-typert-protocol':
++        specifier: workspace:*
++        version: link:../../typert/protocol
++      '@deepseek-ai/libreoffice-kit':
++        specifier: 0.2.5
++        version: 0.2.5
++      '@deepseek-ai/schemastery':
++        specifier: link:../../../vendor/schemastery
++        version: link:../../../vendor/schemastery
++      zod:
++        specifier: 4.6.6
++        version: 4.6.6
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/cordis-plugin-include':
++        specifier: workspace:~
++        version: link:../../../vendor/include
++      '@deepseek-ai/cordis-plugin-loader':
++        specifier: workspace:~
++        version: link:../../../vendor/loader
++      '@deepseek-ai/dsh-api-workspace-files':
++        specifier: workspace:*
++        version: link:../../api/workspace-files
++      '@deepseek-ai/dsh-fs':
++        specifier: workspace:*
++        version: link:../../fs/fs
++      '@deepseek-ai/dsh-session':
++        specifier: workspace:*
++        version: link:../../core/session
++      '@deepseek-ai/dsh-subprocess-local':
++        specifier: workspace:*
++        version: link:../../subprocess/subprocess-local
++
++  packages/document/tool-document:
++    dependencies:
++      '@deepseek-ai/dsh-brand':
++        specifier: workspace:*
++        version: link:../../util/brand
++      '@deepseek-ai/schemastery':
++        specifier: link:../../../vendor/schemastery
++        version: link:../../../vendor/schemastery
++    devDependencies:
++      '@deepseek-ai/cordis':
++        specifier: workspace:~
++        version: link:../../../vendor/cordis
++      '@deepseek-ai/dsh-agent':
++        specifier: workspace:*
++        version: link:../../core/agent
++      '@deepseek-ai/dsh-agent-loop-testkit':
++        specifier: workspace:*
++        version: link:../../test-support/agent-loop-testkit
++      '@deepseek-ai/dsh-attachment':
++        specifier: workspace:*
++        version: link:../../attachment/attachment
++      '@deepseek-ai/dsh-attachment-local':
++        specifier: workspace:*
++        version: link:../../attachment/attachment-local
++      '@deepseek-ai/dsh-error':
++        specifier: workspace:*
++        version: link:../../util/error
++      '@deepseek-ai/dsh-fs':
++        specifier: workspace:*
++        version: link:../../fs/fs
++      '@deepseek-ai/dsh-fs-local':
++        specifier: workspace:*
++        version: link:../../fs/fs-local
++      '@deepseek-ai/dsh-llm':
++        specifier: workspace:*
++        version: link:../../llm/llm
++      '@deepseek-ai/dsh-office-kit':
++        specifier: workspace:*
++        version: link:../office-kit
+       '@deepseek-ai/dsh-scope':
          specifier: workspace:*
-         version: link:../../core/tool-registry-native
-@@ -16780,6 +17301,91 @@ importers:
+         version: link:../../core/scope
+@@ -16780,6 +17304,90 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
 +  packages/extensions/ui-deepseek-harness-product:
-+    dependencies:
-+      '@deepseek-ai/dsh-client-ui-connectors':
-+        specifier: workspace:*
-+        version: link:../../experimental/client-ui-connectors
 +    devDependencies:
 +      '@deepseek-ai/cordis':
 +        specifier: workspace:~
@@ -756,6 +958,9 @@ index bf3fb01193f56793d6b540e2c0463288ffd777a1..97ceaa30e7e88eae6be4da1aa7718b78
 +      '@deepseek-ai/dsh-client-ui-commands':
 +        specifier: workspace:*
 +        version: link:../../client/ui-commands
++      '@deepseek-ai/dsh-client-ui-connectors':
++        specifier: workspace:*
++        version: link:../../experimental/client-ui-connectors
 +      '@deepseek-ai/dsh-client-ui-conversation':
 +        specifier: workspace:*
 +        version: link:../../client/ui-conversation
