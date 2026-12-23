@@ -35,6 +35,6 @@
 
 ## 同步与存储
 
-服务端通过 Nacos 的 `deepseek-harness-content` 命名空间管理内容。专家使用 AgentSpec，团队文档保存在 Config 的 `DEEPSEEK_HARNESS_CONTENT` Group。PostgreSQL 保存归属、审核记录、版本引用和发布索引。
+服务端将正式正文存放在 OSS 私有桶：专家和技能每个版本一个 ZIP，专家团一个 JSON。PostgreSQL 保存归属、审核记录、版本引用和发布索引。桌面只通过服务端获取内容，不直接访问 OSS。
 
 桌面按员工缓存资源。同步时按索引复用或下载指定版本，校验 SHA-256、文件归属和数量，完整目录就绪后启用。新会话固定资源版本，子会话继承。执行前重新校验固定内容，缺失或损坏时停止执行并保留会话记录。[专家模块](../../../packages/deepseek-harness-product/experts/README.md)

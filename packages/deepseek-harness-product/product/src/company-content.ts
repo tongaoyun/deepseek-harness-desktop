@@ -121,7 +121,7 @@ export function companyResourceRevision(sha256: string, catalog: Readonly<Record
   return createHash('sha256').update(sha256 + '\n' + entries.map(([key, value]) => `${key}\0${value}\n`).join('')).digest('hex')
 }
 
-/** Published resource coordinates and catalog presentation, with no Nacos credentials. */
+/** Published resource coordinates and catalog presentation, with no storage address or credentials. */
 export const companyResourceVersionSchema = z.object({
   resourceKey: z.string().regex(/^(?:experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   version: z.string().regex(/^0\.0\.0-[a-f0-9]{56}$/u), sha256: z.string().regex(/^[a-f0-9]{64}$/u),
