@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { ConnectorsTab, type ConnectorsActionOwnerProps, type ConnectorsTabProps } from '../src/client/ConnectorsTab.tsx'
+import { ConnectorsTab, type ConnectorsActionOwnerProps, type ConnectorsItemOwnerProps, type ConnectorsTabProps } from '../src/client/ConnectorsTab.tsx'
 import type { ConnectorsState } from '../src/client/connectors-store.ts'
 import type { CustomServersOwnerProps } from '../src/client/CustomServersSection.tsx'
 import { en, type ConnectorsLocaleKey } from '../src/client/locales.ts'
@@ -25,7 +25,9 @@ function renderTab(state: TabState, version: string | undefined, language = 'en'
   const locale = createSnapshotStore({ active: language })
   // The custom servers section, reduced to a button that asks the tab for one server's page from its list and for the
   // list from a page, and the tab's actions, reduced to a button that asks for the form of a new server.
-  const renderSlot = vi.fn((_name: string, owner: ConnectorsActionOwnerProps | CustomServersOwnerProps) => {
+  const renderSlot = vi.fn((_name: string, owner: ConnectorsItemOwnerProps | ConnectorsActionOwnerProps | CustomServersOwnerProps) => {
+    // A connector another plugin adds, reduced to a button that asks for its own page.
+    if ('openPage' in owner) return <button type="button" data-items-slot={owner.page ?? 'list'} onClick={() => { owner.openPage('acme') }}>acme</button>
     if (!('view' in owner)) return <button type="button" data-actions-slot="" onClick={() => { owner.setView({ kind: 'new' }) }}>add</button>
     return owner.view.kind === 'list'
       ? <button type="button" data-custom-servers-slot="list" onClick={() => { owner.setView({ kind: 'server', id: 'mcp-server-docs' }) }}>docs</button>
@@ -201,4 +203,14 @@ it('opens the form of a new server as a page of its own once an action asks for 
   expect(actions.closePage).toHaveBeenCalledOnce()
   expect(document.querySelector('[data-actions-slot]')).not.toBeNull()
   expect(document.querySelector('[data-custom-servers-slot="list"]')).not.toBeNull()
+})
+
+it('lists connectors other plugins add above the official ones and shows only their slot while one is open', () => {
+  const { actions } = renderTab({ status: 'ready', connectors: {} }, '1.2.3')
+  const item = document.querySelector('[data-items-slot="list"]') as HTMLElement
+  expect(item.compareDocumentPosition(row('feishu'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  fireEvent.click(item)
+  expect(actions.openPage).toHaveBeenCalledExactlyOnceWith('item:acme')
+  expect(document.querySelector('[data-connectors]')?.children).toHaveLength(1)
+  expect(document.querySelector('[data-items-slot="acme"]')).not.toBeNull()
 })

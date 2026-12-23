@@ -30,14 +30,17 @@ it('mounts the library while the expert module awaits its own native services', 
   ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
   const removeCommand = vi.fn()
   ctx.reflect.provide('commandUi', { register: vi.fn(() => removeCommand) })
-  slots.register({ name: 'root', children: { main: { kind: 'keyed', scope: 'root' } } },
-    (props: PropsRenderSlots<'main'>) => { void props.renderSlot; return null })
+  slots.register({ name: 'root', children: {
+    main: { kind: 'keyed', scope: 'root' }, 'connectors.items': { kind: 'list', scope: 'root' },
+  } }, (props: PropsRenderSlots<'main' | 'connectors.items'>) => { void props.renderSlot; return null })
   const owner = ctx.plugin(ProductUi)
   await owner.await()
   expect(slots.entries('main').map(entry => entry.options.key)).toEqual(['deepseek-harness-library'])
+  expect(slots.entries('connectors.items').map(entry => entry.options.id)).toEqual(['product-company-connectors'])
   expect(ctx.get('remote')).toBeUndefined()
   await owner.dispose()
   expect(slots.entries('main')).toHaveLength(0)
+  expect(slots.entries('connectors.items')).toHaveLength(0)
   expect(removeCommand).toHaveBeenCalledOnce()
 })
 

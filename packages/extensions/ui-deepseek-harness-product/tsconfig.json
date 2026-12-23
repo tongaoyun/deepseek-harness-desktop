@@ -76,6 +76,9 @@
       "path": "../../../packages/deepseek-harness-product/product"
     },
     {
+      "path": "../../experimental/client-ui-connectors/tsconfig.client.json"
+    },
+    {
       "path": "../../client/ui-deliverables/tsconfig.client.json"
     },
     {

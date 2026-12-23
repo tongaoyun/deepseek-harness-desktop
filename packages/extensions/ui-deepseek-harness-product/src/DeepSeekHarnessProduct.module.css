@@ -394,3 +394,25 @@ h2.libraryNavGroup { padding: 0 10px; }
 /* Management dialogs share the same origin while tall content stays within the native overlay. */
 :global([role='presentation']):has(> .libraryModal) { align-items: flex-start; padding-top: max(24px, min(12dvh, 96px), var(--dsh-frame-overlay-top, 24px)); }
 .detailModal.libraryModal { width: min(560px, 100%); }
+
+/* Company connectors follow the official connector rows they stand above; the margin closes the tab's section gap. */
+.connectorList { display: flex; flex-direction: column; gap: 2px; margin: 0 0 -10px; padding: 0; list-style: none; }
+.connectorRow { position: relative; display: flex; align-items: center; gap: 14px; margin: 0 -8px; padding: 8px; border-radius: var(--dsw-radius-xl); }
+.connectorRow:active { background: var(--dsw-alias-interactive-bg-active); }
+@media (hover: hover) { .connectorRow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.connectorIcon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 48px; height: 48px; border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); color: var(--dsw-alias-state-business-primary); }
+.connectorMain { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.connectorOpen { align-self: flex-start; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.connectorOpen::after { content: ''; position: absolute; inset: 0; border-radius: var(--dsw-radius-xl); }
+.connectorOpen:focus-visible { outline: none; }
+.connectorOpen:focus-visible::after { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.connectorSummary { overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.connectorEnd { position: relative; z-index: 1; display: inline-flex; flex: none; align-items: center; gap: 8px; pointer-events: none; }
+.connectorEnd > button { pointer-events: auto; }
+.connectorNotice { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 18px; }
+.connectorPageHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.connectorPageTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.connectorPage h3 { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; }
+.connectorPage h4 { margin: 24px 0 8px; color: var(--dsw-alias-label-secondary); font-size: 14px; font-weight: 500; line-height: 20px; }
+.connectorPage p { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; }
+.connectorPage ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin: 0; padding-inline-start: 20px; font-size: 14px; line-height: 22px; }

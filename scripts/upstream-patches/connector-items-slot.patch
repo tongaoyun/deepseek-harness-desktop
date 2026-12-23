@@ -1,0 +1,294 @@
+diff --git a/packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx b/packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx
+index dd784c9eeabaed2eb6f29ed741b5088c5f99a7b9..d76ea2e04bb18b88675ddc3f8537b5e2d280d09f 100644
+--- a/packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx
++++ b/packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx
+@@ -35,6 +35,8 @@ const ICONS: Readonly<Record<ConnectorId, string>> = {
+ const NEW_PAGE = 'new'
+ const SERVER_PAGE = 'server:'
+ const CONNECTOR_PAGE = 'connector:'
++/** Prefix of a page of a connector another plugin adds. */
++const ITEM_PAGE = 'item:'
+ 
+ /** The custom servers view a page key of the Plugins page names; no key is the lists. */
+ function viewOf(page: string | undefined): CustomServersView {
+@@ -42,6 +44,14 @@ function viewOf(page: string | undefined): CustomServersView {
+   return page.startsWith(SERVER_PAGE) ? { kind: 'server', id: page.slice(SERVER_PAGE.length) } : { kind: 'new' }
+ }
+ 
++/** What the Connectors tab passes to the connectors other plugins add. */
++export interface ConnectorsItemOwnerProps {
++  /** Key of the entry's own page while it is open; absent while the tab shows its lists. */
++  readonly page: string | undefined
++  /** Open the entry's own page by a key unique among the entries. */
++  readonly openPage: (page: string) => void
++}
++
+ /** What the Connectors tab passes to each of its actions: the change of the view it shows. */
+ export interface ConnectorsActionOwnerProps {
+   readonly setView: (view: CustomServersView) => void
+@@ -51,7 +61,7 @@ export interface ConnectorsActionOwnerProps {
+  * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
+  * the dictionary, and the injected face.
+  */
+-export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
++export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.items' | 'connectors.actions' | 'connectors.custom'>
+   & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
+ 
+ /**
+@@ -78,6 +88,14 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
+       </section>
+     )
+   }
++  const openItemPage = (key: string): void => { openPage(`${ITEM_PAGE}${key}`) }
++  if (page?.startsWith(ITEM_PAGE)) {
++    return (
++      <section className={css.section} data-connectors>
++        {props.renderSlot('connectors.items', { page: page.slice(ITEM_PAGE.length), openPage: openItemPage })}
++      </section>
++    )
++  }
+   const customView = viewOf(page)
+   const setCustomView = (view: CustomServersView): void => {
+     switch (view.kind) {
+@@ -109,6 +127,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
+       {failed === undefined
+         ? null
+         : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
++      {props.renderSlot('connectors.items', { page: undefined, openPage: openItemPage })}
+       <ul className={css.list} aria-busy={state.status === 'loading'}>
+         {CONNECTORS.map(connector => (
+           <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
+diff --git a/packages/experimental/client-ui-connectors/src/client/index.ts b/packages/experimental/client-ui-connectors/src/client/index.ts
+index 3ca141be85619c6d86405010ab40073f59d1baca..330485c9912ece2b3f3b7cc8484fedd1fc3e7106 100644
+--- a/packages/experimental/client-ui-connectors/src/client/index.ts
++++ b/packages/experimental/client-ui-connectors/src/client/index.ts
+@@ -6,7 +6,7 @@
+  */
+ import type { Context as ClientContext } from '@deepseek-ai/cordis'
+ import remote from '@deepseek-ai/dsh-client-ui-connectors/remote'
+-import type { ConnectorsActionOwnerProps } from './ConnectorsTab.tsx'
++import type { ConnectorsActionOwnerProps, ConnectorsItemOwnerProps } from './ConnectorsTab.tsx'
+ import type { CustomServersOwnerProps } from './CustomServersSection.tsx'
+ import type { ConnectorsLocaleKey } from './locales.ts'
+ import { mountConnectors } from './mount.ts'
+@@ -19,6 +19,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+     connectors: ConnectorsLocaleKey
+   }
+   interface SlotMap {
++    /**
++     * Connectors other plugins add to the Connectors tab, above the official ones. The tab passes the entry's own page
++     * key and the action that opens one; while a key is open, the tab shows only this slot, under the Plugins page's
++     * crumb.
++     */
++    'connectors.items': { kind: 'list'; scope: 'root'; owner: ConnectorsItemOwnerProps }
+     /**
+      * The Connectors tab's actions at the end of its first heading's row, shown while the tab shows its lists; once
+      * the manager's Remote exists, this plugin registers there the button that opens the import of the MCP servers of
+diff --git a/packages/experimental/client-ui-connectors/src/client/mount.ts b/packages/experimental/client-ui-connectors/src/client/mount.ts
+index b4bb72657273cfa2473c73e3ffee332155876e57..dd1a1d9d30be0d4dd0bf0690986a0ee9ed237f31 100644
+--- a/packages/experimental/client-ui-connectors/src/client/mount.ts
++++ b/packages/experimental/client-ui-connectors/src/client/mount.ts
+@@ -50,7 +50,7 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
+   const t = ctx.locale.bind(NS)
+   ctx.slots.inject('plugins.tab', () => ctx.slots.register({
+     name: 'plugins.tab', id: TAB, label: () => t('title'), locale: NS, inject: () => face,
+-    children: { 'connectors.actions': { kind: 'list', scope: 'root' }, 'connectors.custom': { kind: 'single', scope: 'root' } },
++    children: { 'connectors.items': { kind: 'list', scope: 'root' }, 'connectors.actions': { kind: 'list', scope: 'root' }, 'connectors.custom': { kind: 'single', scope: 'root' } },
+   }, ConnectorsTab))
+   const unmountRemote = await ctx.remote.$mount(contribution)
+   // A profile without the MCP manager keeps the tab without the section and its actions.
+diff --git a/packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx b/packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx
+index 61ab2870c8645bff30f7d00cd1737ee2d249e868..f1e7f96a6b23b998947655194160b67f256efe3e 100644
+--- a/packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx
++++ b/packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx
+@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
+ import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+ import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+-import { ConnectorsTab, type ConnectorsActionOwnerProps, type ConnectorsTabProps } from '../src/client/ConnectorsTab.tsx'
++import { ConnectorsTab, type ConnectorsActionOwnerProps, type ConnectorsItemOwnerProps, type ConnectorsTabProps } from '../src/client/ConnectorsTab.tsx'
+ import type { ConnectorsState } from '../src/client/connectors-store.ts'
+ import type { CustomServersOwnerProps } from '../src/client/CustomServersSection.tsx'
+ import { en, type ConnectorsLocaleKey } from '../src/client/locales.ts'
+@@ -25,7 +25,9 @@ function renderTab(state: TabState, version: string | undefined, language = 'en'
+   const locale = createSnapshotStore({ active: language })
+   // The custom servers section, reduced to a button that asks the tab for one server's page from its list and for the
+   // list from a page, and the tab's actions, reduced to a button that asks for the form of a new server.
+-  const renderSlot = vi.fn((_name: string, owner: ConnectorsActionOwnerProps | CustomServersOwnerProps) => {
++  const renderSlot = vi.fn((_name: string, owner: ConnectorsItemOwnerProps | ConnectorsActionOwnerProps | CustomServersOwnerProps) => {
++    // A connector another plugin adds, reduced to a button that asks for its own page.
++    if ('openPage' in owner) return <button type="button" data-items-slot={owner.page ?? 'list'} onClick={() => { owner.openPage('acme') }}>acme</button>
+     if (!('view' in owner)) return <button type="button" data-actions-slot="" onClick={() => { owner.setView({ kind: 'new' }) }}>add</button>
+     return owner.view.kind === 'list'
+       ? <button type="button" data-custom-servers-slot="list" onClick={() => { owner.setView({ kind: 'server', id: 'mcp-server-docs' }) }}>docs</button>
+@@ -202,3 +204,13 @@ it('opens the form of a new server as a page of its own once an action asks for
+   expect(document.querySelector('[data-actions-slot]')).not.toBeNull()
+   expect(document.querySelector('[data-custom-servers-slot="list"]')).not.toBeNull()
+ })
++
++it('lists connectors other plugins add above the official ones and shows only their slot while one is open', () => {
++  const { actions } = renderTab({ status: 'ready', connectors: {} }, '1.2.3')
++  const item = document.querySelector('[data-items-slot="list"]') as HTMLElement
++  expect(item.compareDocumentPosition(row('feishu'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
++  fireEvent.click(item)
++  expect(actions.openPage).toHaveBeenCalledExactlyOnceWith('item:acme')
++  expect(document.querySelector('[data-connectors]')?.children).toHaveLength(1)
++  expect(document.querySelector('[data-items-slot="acme"]')).not.toBeNull()
++})
+diff --git a/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts b/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
+index 110398276445ba37091bfe11a0b1c22b31a26903..c95a2a67458ca2914adf491ded9ee7e1e75bd352 100644
+--- a/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
++++ b/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
+@@ -190,7 +190,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'connectors.actions\', () => ctx.slots.register(\n      { name: \'connectors.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/experimental/client-ui-connectors/src/client/index.ts:28',
++    source: 'packages/experimental/client-ui-connectors/src/client/index.ts:34',
+   },
+   {
+     key: 'connectors.custom',
+@@ -231,7 +231,65 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'shadows-shipped-ui',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'connectors.custom\', () => ctx.slots.register(\n      { name: \'connectors.custom\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/experimental/client-ui-connectors/src/client/index.ts:35',
++    source: 'packages/experimental/client-ui-connectors/src/client/index.ts:41',
++  },
++  {
++    key: 'connectors.items',
++    kind: 'list',
++    scope: 'root',
++    summary: 'Connectors other plugins add to the Connectors tab, above the official ones.',
++    doc: 'Connectors other plugins add to the Connectors tab, above the official ones. The tab passes the entry\'s own page\nkey and the action that opens one; while a key is open, the tab shows only this slot, under the Plugins page\'s\ncrumb.',
++    registerOptions: [
++      {
++        name: 'id',
++        requirement: 'required',
++        type: 'string',
++        doc: 'Your cell key. Use an id of your own: a fresh id is added beside the shipped entries, while reusing a shipped id puts you in THAT cell and replaces it. Owners that filter by id address you by it.',
++      },
++      {
++        name: 'order',
++        requirement: 'optional',
++        type: 'number',
++        doc: 'Position among the entries, ascending (default 0).',
++      },
++      {
++        name: 'label',
++        requirement: 'optional',
++        type: 'string | (() => string)',
++        doc: 'Display text where the owner projects one (nav rows, tabs). A thunk is re-read on every projection, so localized text follows the active locale without re-registering.',
++      },
++    ],
++    ownerProps: [
++      '/** What the Connectors tab passes to the connectors other plugins add. */\nexport interface ConnectorsItemOwnerProps {\n  /** Key of the entry\'s own page while it is open; absent while the tab shows its lists. */\n  readonly page: string | undefined\n  /** Open the entry\'s own page by a key unique among the entries. */\n  readonly openPage: (page: string) => void\n}',
++    ],
++    ownerPropsReferences: [],
++    standardProps: [
++      'useRemoteAccess: (action: RemoteEndpoint) => boolean',
++      'useResource: UseResource',
++      'useContextMenu: UseContextMenu',
++      'useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>',
++      'usePanelInfo: UsePanelInfo',
++      'useDocumentPortal: () => FC<DocumentPortalProps>',
++      'useDocumentViewport: () => DocumentViewport',
++      'useMediaQuery: (query: string) => boolean',
++      'useMobile: () => boolean',
++      'useSessionStatus: UseSessionStatus',
++      'useSessions: UseSessions',
++      'useSessionRetainInfo: UseSessionRetainInfo',
++      'useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean',
++      'useTheme: SnapshotSelectorHook<ThemeSnapshot>',
++      'useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean',
++    ],
++    keyDomain: '',
++    hookContext: '',
++    slotInject: '',
++    declaredBy: 'an entry in \'plugins.tab\' (client-ui-connectors), so it exists while that entry is mounted',
++    occupants: [
++      '@deepseek-harness/product-ui CompanyConnectors id \'product-company-connectors\'',
++    ],
++    replaceRisk: 'none',
++    example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'connectors.items\', () => ctx.slots.register(\n      { name: \'connectors.items\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
++    source: 'packages/experimental/client-ui-connectors/src/client/index.ts:27',
+   },
+   {
+     key: 'contextMenu.content',
+@@ -2004,6 +2062,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     declaredBy: 'an entry in \'conversation.composer.bar\' (client-ui-conversation), so it exists while that entry is mounted',
+     occupants: [
+       'client-ui-agent-preset AgentPresetComposerSeat id \'agent-preset\'',
++      '@deepseek-harness/product-experts props => React.createElement(AgentsButton, { ...props, re… id \'agency-agents\'',
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.left\', () => ctx.slots.register(\n      { name: \'conversation.input.left\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+@@ -2296,6 +2355,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+       'client-ui-message-feedback FeedbackDialog id \'feedback-dialog\'',
+       'client-ui-reference ComposerDrop id \'reference.session-drop\'',
+       'client-ui-read-aloud ReadAloudNotice id \'read-aloud-notice\'',
++      '@deepseek-harness/product-ui TaskLibraryInput id \'product-library\'',
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.overlay\', () => ctx.slots.register(\n      { name: \'conversation.input.overlay\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+@@ -3696,6 +3756,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     declaredBy: 'an entry in \'conversation.chat.turnTail\' (client-ui-deliverables), so it exists while that entry is mounted',
+     occupants: [
+       'client-ui-open-in-app FileRouteAction id \'open-in-app\'',
++      '@deepseek-harness/product-ui LibraryArchive id \'product-library-archive\'',
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'deliverables.file.actions\', () => ctx.slots.register(\n      { name: \'deliverables.file.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+@@ -4233,7 +4294,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+       'useTheme: SnapshotSelectorHook<ThemeSnapshot>',
+       'useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean',
+     ],
+-    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: conversation',
++    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: conversation, deepseek-harness-experts',
+     hookContext: '',
+     slotInject: '',
+     declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
+@@ -4241,8 +4302,10 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+       'client-ui-conversation ConversationPanel key \'conversation\'',
+       'client-ui-plugin-manager PluginManagerPage',
+       'client-ui-schedule TaskManagerPage',
++      '@deepseek-harness/product-experts props => React.createElement(config.PageAccess ?? React.F… key \'deepseek-harness-experts\'',
+       'experimental-client-ui-forge ReviewPage',
+       'client-ui-im-connector BotsPage',
++      '@deepseek-harness/product-ui props => createElement(EmployeeAccess, null, createElemen…',
+     ],
+     replaceRisk: 'shadows-shipped-ui',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'main\', () => ctx.slots.register(\n      { name: \'main\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+@@ -5565,6 +5628,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     declaredBy: 'an entry in \'sidebar.settings\' (client-ui-settings-general), so it exists while that entry is mounted',
+     occupants: [
+       'client-ui-settings-account AccountMenu',
++      '@deepseek-harness/product-ui DeepSeekHarnessSettingsMenu',
+     ],
+     replaceRisk: 'shadows-shipped-ui',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'settings.launcher\', () => ctx.slots.register(\n      { name: \'settings.launcher\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+@@ -6249,12 +6313,15 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+       'client-ui-workspace RowActionToast id \'workspace.row-toast\'',
+       'app-cast FloatLayer id \'app-cast\'',
+       'cua PermissionToast id \'cua-permission-outcome\'',
++      '@deepseek-harness/product-experts TeamActionConfirmation id \'agency-agents-confirmation\'',
+       'experimental-client-ui-forge ActionToast id \'forge-panel.toast\'',
+       'client-ui-im-connector BotsToast id \'im-connector.toast\'',
+       'client-ui-office-frame-forwarding RetainedViews id \'office.retained-views\'',
+       'client-ui-sidechat SidechatToast id \'sidechat.notice\'',
+       'experimental-inspector InspectorLauncher',
+       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
++      '@deepseek-harness/product-ui CompanyContentSubmission id \'product-content-submission\'',
++      '@deepseek-harness/product-ui CompanySubmissions id \'product-content-submissions\'',
+       'session-log-export SessionMarkdownCopyToast id \'session-log-download.copy-toast\'',
+       'session-log-export SessionLogDownloadDialog id \'session-log-download\'',
+     ],
+@@ -6589,6 +6656,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+       'client-ui-schedule TaskManagerIcon',
+       'experimental-client-ui-forge ReviewNavIcon',
+       'client-ui-im-connector BotsIcon',
++      '@deepseek-harness/product-ui panelIcon(panel.icon)',
++      '@deepseek-harness/product-ui panelIcon(panel.icon)',
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.panellist\', () => ctx.slots.register(\n      { name: \'sidebar.panellist\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

@@ -18,6 +18,7 @@ import { DeepSeekHarnessSettingsMenu } from './DeepSeekHarnessSettingsMenu.tsx'
 import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
 import { LibraryArchive } from './LibraryArchive.tsx'
+import { CompanyConnectors } from './CompanyConnectors.tsx'
 import { CompanySubmissions } from './CompanySubmissions.tsx'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
@@ -56,6 +57,9 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.launcher', locale: NS,
     inject: () => employeeSignIn,
   }, DeepSeekHarnessSettingsMenu))
+  ctx.slots.inject('connectors.items', () => ctx.slots.register({
+    name: 'connectors.items', id: 'product-company-connectors', locale: NS,
+  }, CompanyConnectors))
   ctx.inject(['documentPreviews'], (scope) => {
     const documents = officialDocuments(scope)
     scope.effect(() => scope.slots.registerFactory({

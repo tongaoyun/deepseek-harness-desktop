@@ -1,14 +1,13 @@
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconSettingsOutlineMedium, IconQuestionOutlineRegular,
-  IconLinkOutlineMedium, IconUserOutlineMedium, Menu, Modal, focusWithoutRing,
+  IconUserOutlineMedium, Menu, Modal, focusWithoutRing,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
 import { DINGTALK_AUTHORIZATION_TIMEOUT_MS } from '@deepseek-harness/product/protocol'
 import { NS } from '../locales.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
-import { CompanyConnectors } from './CompanyConnectors.tsx'
 import { DesktopFeedback } from './DesktopFeedback.tsx'
 import { invokeProduct, observeEmployeeSession, productApi, type ProductApi } from './product-api.ts'
 import type { EmployeeSignInActions } from './employee-sign-in.ts'
@@ -61,7 +60,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     }
   }, [])
   const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const [connectorsOpen, setConnectorsOpen] = useState(false)
   const feedbackAfterSignIn = useRef(false)
   const [employee, setEmployee] = useState<EmployeeStatus>({ phase: 'checking' })
   const [loginVisible, setLoginVisible] = useState(false)
@@ -129,8 +127,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     void signIn()
   }), [subscribeEmployeeSignIn, signIn])
   useEffect(() => {
-    const unsubscribe = observeEmployeeSession(productApi(), (session, changed, initial) => {
-      if (changed) setConnectorsOpen(false)
+    const unsubscribe = observeEmployeeSession(productApi(), (session, _changed, initial) => {
       if (!initial) sessionRevision.current += 1
       setEmployee({ phase: 'ready', session })
       if (!session.authenticated) { setFeedbackOpen(false); requireSignIn() }
@@ -158,7 +155,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     if (id === 'signin') openEmployeeSignIn()
     if (id === 'signout') void signOut()
     if (id === 'settings') openSettings()
-    if (id === 'connectors') setConnectorsOpen(true)
     if (id === 'feedback') {
       if (signedIn) setFeedbackOpen(true)
       else { feedbackAfterSignIn.current = true; openEmployeeSignIn() }
@@ -166,7 +162,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   }, [openEmployeeSignIn, openSettings, signOut, signedIn])
   const closeLogin = useCallback(() => { cancelAuthorization(); setLoginVisible(false) }, [cancelAuthorization])
   const startSignIn = useCallback(() => { void signIn() }, [signIn])
-  const closeConnectors = useCallback(() => { setConnectorsOpen(false) }, [])
   const closeFeedback = useCallback(() => { setFeedbackOpen(false) }, [])
   return <div className={css.menuRoot}>
     {signOutError && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
@@ -181,7 +176,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         ...signedIn ? [] : [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineMedium size={16} /> }],
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineMedium size={16} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-        ...signedIn ? [{ id: 'connectors', label: t('connectorsTitle'), icon: <IconLinkOutlineMedium size={16} /> }] : [],
         { id: 'feedback', label: t('feedbackTitle'), icon: <IconQuestionOutlineRegular size={16} /> },
         ...signedIn ? [{ id: 'signout', label: t('signOut'), icon: <IconUserOutlineMedium size={16} />, disabled: signOutPending }] : [],
       ]}
@@ -206,7 +200,6 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         <p role={authError ? 'alert' : undefined} aria-hidden={!authError} data-product-auth-error>{t('signInFailed')}</p>
       </main>
     </Modal>
-    {connectorsOpen && <CompanyConnectors t={t} onClose={closeConnectors} />}
     <DesktopFeedback open={feedbackOpen} onClose={closeFeedback} t={t} />
   </div>
 }

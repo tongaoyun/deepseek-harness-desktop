@@ -72,7 +72,7 @@ MinIO 保存文件，PostgreSQL 保存资料库、目录、版本、权限和访
 
 ## 上游升级
 
-官方文件的改动登记在[补丁清单](../../../scripts/upstream-patches/manifest.json)，桌面只在 `apps/desktop/src/main.ts` 调用一次扩展入口。
+官方文件的改动登记在[补丁清单](../../../scripts/upstream-patches/manifest.json)，桌面只在 `apps/desktop/src/main.ts` 调用一次扩展入口，连接器标签只增加一个供其他插件加入连接器的插槽。
 
 1. 修改 `UPSTREAM_TAG` 和 `UPSTREAM_COMMIT`。
 2. 运行 `pnpm run sync:upstream`，获取并校验官方标签，再推送到本项目的 `origin`。

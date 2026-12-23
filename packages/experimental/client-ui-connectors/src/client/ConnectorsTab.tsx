@@ -35,11 +35,21 @@ const ICONS: Readonly<Record<ConnectorId, string>> = {
 const NEW_PAGE = 'new'
 const SERVER_PAGE = 'server:'
 const CONNECTOR_PAGE = 'connector:'
+/** Prefix of a page of a connector another plugin adds. */
+const ITEM_PAGE = 'item:'
 
 /** The custom servers view a page key of the Plugins page names; no key is the lists. */
 function viewOf(page: string | undefined): CustomServersView {
   if (page === undefined) return { kind: 'list' }
   return page.startsWith(SERVER_PAGE) ? { kind: 'server', id: page.slice(SERVER_PAGE.length) } : { kind: 'new' }
+}
+
+/** What the Connectors tab passes to the connectors other plugins add. */
+export interface ConnectorsItemOwnerProps {
+  /** Key of the entry's own page while it is open; absent while the tab shows its lists. */
+  readonly page: string | undefined
+  /** Open the entry's own page by a key unique among the entries. */
+  readonly openPage: (page: string) => void
 }
 
 /** What the Connectors tab passes to each of its actions: the change of the view it shows. */
@@ -51,7 +61,7 @@ export interface ConnectorsActionOwnerProps {
  * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
  * the dictionary, and the injected face.
  */
-export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
+export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.items' | 'connectors.actions' | 'connectors.custom'>
   & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
 
 /**
@@ -75,6 +85,14 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       <section className={css.section} data-connectors>
         <ConnectorPage connector={opened} icon={ICONS[opened.id]} status={state.connectors[opened.packageName]}
           version={version} language={language} t={t} install={install} openPackage={openPackage} />
+      </section>
+    )
+  }
+  const openItemPage = (key: string): void => { openPage(`${ITEM_PAGE}${key}`) }
+  if (page?.startsWith(ITEM_PAGE)) {
+    return (
+      <section className={css.section} data-connectors>
+        {props.renderSlot('connectors.items', { page: page.slice(ITEM_PAGE.length), openPage: openItemPage })}
       </section>
     )
   }
@@ -109,6 +127,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       {failed === undefined
         ? null
         : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
+      {props.renderSlot('connectors.items', { page: undefined, openPage: openItemPage })}
       <ul className={css.list} aria-busy={state.status === 'loading'}>
         {CONNECTORS.map(connector => (
           <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}

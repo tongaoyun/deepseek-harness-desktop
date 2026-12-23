@@ -6,7 +6,7 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import remote from '@deepseek-ai/dsh-client-ui-connectors/remote'
-import type { ConnectorsActionOwnerProps } from './ConnectorsTab.tsx'
+import type { ConnectorsActionOwnerProps, ConnectorsItemOwnerProps } from './ConnectorsTab.tsx'
 import type { CustomServersOwnerProps } from './CustomServersSection.tsx'
 import type { ConnectorsLocaleKey } from './locales.ts'
 import { mountConnectors } from './mount.ts'
@@ -19,6 +19,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     connectors: ConnectorsLocaleKey
   }
   interface SlotMap {
+    /**
+     * Connectors other plugins add to the Connectors tab, above the official ones. The tab passes the entry's own page
+     * key and the action that opens one; while a key is open, the tab shows only this slot, under the Plugins page's
+     * crumb.
+     */
+    'connectors.items': { kind: 'list'; scope: 'root'; owner: ConnectorsItemOwnerProps }
     /**
      * The Connectors tab's actions at the end of its first heading's row, shown while the tab shows its lists; once
      * the manager's Remote exists, this plugin registers there the button that opens the import of the MCP servers of

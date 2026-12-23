@@ -62,6 +62,42 @@
         }
       ],
       "diff": "workspace-registration.patch"
+    },
+    {
+      "id": "connector-items-slot",
+      "purpose": "官方连接器标签在官方连接器之前留出一个插槽，供其他插件加入连接器及其页面；没有插件加入时行为不变。",
+      "tests": [
+        "packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx",
+        "packages/extensions/ui-deepseek-harness-product/tests/company-connectors.client.spec.tsx"
+      ],
+      "files": [
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx",
+          "before": "4efb89c24cb59e88ade4784a978ab84bda1360ab709122a016ae334567231c01",
+          "after": "ea4164def89850d6422057309e77110eb940cec1b6f106a533be9daa15d60e84"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/index.ts",
+          "before": "84cd548343b689a185462444beff880f55b0e8772ef111b7150b61e09b54e176",
+          "after": "1ae27a918936fe24d18b9438963efcc0b46c059a541c29a64b61b2899c399e69"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/mount.ts",
+          "before": "eff931148f3076f5d0f83a4ac8e6ed65bac0ddb69f370fcdc06a460af2607859",
+          "after": "2550c47000176a1d5577511dd022ea9c598412023d3dedea748d014b267f6540"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx",
+          "before": "f8b87a4d3dda33995230f6ce96c391142c404e0e53026cb8b001799eab8ce850",
+          "after": "d048a0dbde59720ac6b41a09b15f1b851423901571bab4f1a85326deb1592581"
+        },
+        {
+          "path": "packages/extensions/cordis-client-runner/src/client/slot-catalog.ts",
+          "before": "38fbbe909f3793201b75234840ffc8a7c5161dadf57b0e041579c051d6e78413",
+          "after": "c806a9b33f8a96df23929c66283a1a74fbf395b7b12886f2b5bf095986f6c92e"
+        }
+      ],
+      "diff": "connector-items-slot.patch"
     }
   ]
 }
