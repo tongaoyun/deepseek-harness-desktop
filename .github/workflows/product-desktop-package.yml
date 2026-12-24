@@ -18,6 +18,10 @@ on:
         options: [unsigned, internal, signed]
         default: unsigned
 
+env:
+  # 与内网 CI 一致，共享 runner 较慢。
+  DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
+
 permissions:
   contents: read
   actions: read

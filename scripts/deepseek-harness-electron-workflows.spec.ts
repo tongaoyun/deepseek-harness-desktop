@@ -17,6 +17,7 @@ interface WorkflowJob {
 }
 
 interface Workflow {
+  readonly env?: Readonly<Record<string, string>>
   readonly jobs: Record<string, WorkflowJob>
 }
 
@@ -79,6 +80,8 @@ describe('DeepSeekHarness Electron workflows', () => {
       .find(value => value !== undefined)
     expect(budget).toBeDefined()
     expect(workflow('electron-ci.yml').jobs.desktop?.env?.DSH_COVERAGE_TEST_TIMEOUT_MS).toBe(budget)
+    const packaging = yaml.load(readFileSync(resolve(import.meta.dirname, '..', '.github/workflows/product-desktop-package.yml'), 'utf8')) as Workflow
+    expect(packaging.env?.DSH_COVERAGE_TEST_TIMEOUT_MS).toBe(budget)
   })
 
   it('confines the mock keychain to isolated macOS UI acceptance', () => {
