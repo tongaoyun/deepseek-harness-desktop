@@ -5,7 +5,7 @@ import type { PluginSectionEntry, PluginSectionSnapshot } from '@deepseek-ai/dsh
 import { CONNECTOR_ICONS } from './connector-icons.ts'
 import { CONNECTORS } from './connectors.ts'
 import type { ConnectorsController } from './connectors-store.ts'
-import { OFFICIAL_ENTRY_PREFIX, SERVER_ENTRY_PREFIX } from './ConnectorDetail.tsx'
+import { ADDED_ENTRY_PREFIX, OFFICIAL_ENTRY_PREFIX, SERVER_ENTRY_PREFIX } from './ConnectorDetail.tsx'
 import type { CustomServersController, CustomServersFace } from './custom-servers-store.ts'
 import type { ConnectorsLocaleKey } from './locales.ts'
 
@@ -22,6 +22,8 @@ export interface ConnectorsSectionSource {
   readonly observable: HostObservable<PluginSectionSnapshot>
   /** Attach or detach the custom MCP servers controller as `remote:connectors` and `remote:mcpManager` appear or leave. */
   setCustomServers(controller: CustomServersController | undefined, face?: CustomServersFace, actions?: CreationActions): void
+  /** List another plugin's entries first; `connectors.entry` renders their pages. Returns the disposer. */
+  addEntries(source: HostObservable<readonly PluginSectionEntry[]>): () => void
 }
 
 /**
@@ -43,6 +45,7 @@ export function createConnectorsSectionSource(
   let creation: CreationActions | undefined
   let offCustom: (() => void) | undefined
   let offBase: (() => void) | undefined
+  const added = new Map<HostObservable<readonly PluginSectionEntry[]>, (() => void) | undefined>()
   let dirty = true
   let cached: PluginSectionSnapshot = { label: '', entries: [], ownedPackages: OWNED_PACKAGES }
 
@@ -92,7 +95,10 @@ export function createConnectorsSectionSource(
       : []
     return {
       label: t('title'),
-      entries: [...customEntries, ...officialEntries],
+      entries: [
+        ...[...added.keys()].flatMap(source => source.getSnapshot().map(entry => ({ ...entry, id: `${ADDED_ENTRY_PREFIX}${entry.id}` }))),
+        ...customEntries, ...officialEntries,
+      ],
       ownedPackages: OWNED_PACKAGES,
       initiallyVisibleCount: INITIAL_VISIBLE_COUNT,
       ...(customAvailable
@@ -123,11 +129,16 @@ export function createConnectorsSectionSource(
         offBase = () => { for (const off of offs) off() }
         connectors.face(undefined).ensure()
         attachCustom()
+        for (const source of added.keys()) added.set(source, source.subscribe(notify))
       }
       return () => {
         listeners.delete(listener)
         if (listeners.size === 0) {
           detachCustom()
+          for (const [source, off] of added) {
+            off?.()
+            added.set(source, undefined)
+          }
           offBase?.()
           offBase = undefined
           dirty = true
@@ -145,6 +156,15 @@ export function createConnectorsSectionSource(
       creation = actions
       if (listeners.size > 0) attachCustom()
       notify()
+    },
+    addEntries: (source) => {
+      added.set(source, listeners.size > 0 ? source.subscribe(notify) : undefined)
+      notify()
+      return () => {
+        added.get(source)?.()
+        added.delete(source)
+        notify()
+      }
     },
   }
 }

@@ -23,6 +23,37 @@
       "diff": "desktop-extension-hook.patch"
     },
     {
+      "id": "connector-entries",
+      "purpose": "官方连接器分区可列出其他插件提供的条目并显示其详情；没有外部条目时行为不变。",
+      "tests": [
+        "packages/extensions/ui-deepseek-harness-product/tests/company-connectors.client.spec.tsx",
+        "packages/extensions/ui-deepseek-harness-product/tests/builtin-capabilities.client.spec.ts"
+      ],
+      "files": [
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/ConnectorDetail.tsx",
+          "before": "4eeaac8499b35db8feb1deb398247c3586f95d6df71eece9857804c3cedf2811",
+          "after": "681932157319e618eb3a0553d1dbb3d0028042f2e8294c5ea2debc91ad2f8502"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/connectors-section-source.ts",
+          "before": "7b1501fe33408f8629488b2fb607c4f9ccd7a09d13a7419178a86f9aa7bd9bcf",
+          "after": "d8b1716f317b2bacb9b036977343fbeedd0c57618160ddbec03c971d031a06ca"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/index.ts",
+          "before": "15224bb9cdcf962f3cb6577910a057f20e7d65e0ec3b5d925b445d2bf78c246b",
+          "after": "04a65d97704eaa2d734cfe0965183ea65799a8c656ccb1a88bb16f0ce049eaef"
+        },
+        {
+          "path": "packages/experimental/client-ui-connectors/src/client/mount.ts",
+          "before": "5840cc7b22a39831de37c9c9a0160fd295f6c15d0cfa80ac517b2309814c4402",
+          "after": "f2f37f4202116b2a59de8b65114c401a0688cb53114401b6029937a5f710f604"
+        }
+      ],
+      "diff": "connector-entries.patch"
+    },
+    {
       "id": "workspace-registration",
       "purpose": "把产品包加入工作区的源码路径、类型工程、命令、依赖锁和中文文档清单。",
       "tests": [

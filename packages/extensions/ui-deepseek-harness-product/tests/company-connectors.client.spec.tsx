@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { PluginDetailShellProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { createConnectorsSectionSource } from '@deepseek-ai/dsh-client-ui-connectors/src/client/connectors-section-source.ts'
 import { zh } from '../src/locales.ts'
 import { CompanyConnectors } from '../src/client/CompanyConnectors.tsx'
 import { createCompanyConnectors } from '../src/client/company-connectors.ts'
@@ -33,15 +34,15 @@ function fixture(entryId: string, invoke: (method: string, input: unknown) => Pr
   const useCompanyConnectors = bindSnapshotSelector(face.hooks.companyConnectors)
   const renderFactorySlot = ((_name: string, input: PluginDetailShellProps) => shell(input)) as Parameters<typeof CompanyConnectors>[0]['renderFactorySlot']
   function Page() {
-    const section = useSyncExternalStore(source.subscribe, source.getSnapshot)
+    const list = useSyncExternalStore(source.subscribe, source.getSnapshot)
     return <>
-      <nav aria-label={section.label}>{section.entries.map(entry => <a key={entry.id} data-on={entry.enabled}>{entry.label}</a>)}</nav>
+      <nav>{list.map(entry => <a key={entry.id} data-on={entry.enabled}>{entry.label}</a>)}</nav>
       <CompanyConnectors entryId={entryId} reload={face.reload} change={face.change} t={t}
         useCompanyConnectors={useCompanyConnectors} renderFactorySlot={renderFactorySlot} />
     </>
   }
   const view = render(<Page />)
-  const entries = () => [...screen.getByRole('navigation', { name: zh.connectorsTitle }).children].map(node => [node.textContent, node.getAttribute('data-on')])
+  const entries = () => [...screen.getByRole('navigation').children].map(node => [node.textContent, node.getAttribute('data-on')])
   const reads = () => calls.mock.calls.filter(([method]) => method === 'connectors.list').length
   return { calls, view, entries, reads, notify: (event: unknown) => { act(() => { notify(event) }) } }
 }
@@ -114,4 +115,28 @@ it('lists nothing without an employee, reads again for another one, and stops wi
   view.unmount()
   window.dispatchEvent(new Event('focus'))
   expect(reads()).toBe(2)
+})
+
+it('is listed first in the official section and is followed only while the page is open', () => {
+  const quiet = { subscribe: () => () => {} }
+  const official = createConnectorsSectionSource({ locale: quiet } as never, key => key,
+    { store: { ...quiet, getSnapshot: () => ({ connectors: {} }) }, face: () => ({ ensure: () => {} }) } as never)
+  let entries = [{ id: 'erp', label: 'ERP' }]
+  const listeners = new Set<() => void>()
+  const remove = official.addEntries({ getSnapshot: () => entries,
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
+  const ids = () => official.observable.getSnapshot().entries.map(entry => entry.id)
+  expect(listeners.size).toBe(0)
+  const changed = vi.fn()
+  const close = official.observable.subscribe(changed)
+  expect(ids().slice(0, 2)).toEqual(['added:erp', 'official:feishu'])
+  entries = []
+  for (const listener of listeners) listener()
+  expect(changed).toHaveBeenCalledOnce()
+  expect(ids()[0]).toBe('official:feishu')
+  close()
+  expect(listeners.size).toBe(0)
+  entries = [{ id: 'erp', label: 'ERP' }]
+  remove()
+  expect(ids()[0]).toBe('official:feishu')
 })

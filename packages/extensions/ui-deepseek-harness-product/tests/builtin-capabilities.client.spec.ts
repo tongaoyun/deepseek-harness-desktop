@@ -10,7 +10,6 @@ import * as Gateway from '@deepseek-ai/dsh-api-gateway/client'
 import { installConnection } from '@deepseek-ai/dsh-client-connection/client'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
-import { createSectionLedger } from '@deepseek-ai/dsh-client-ui-plugin-manager/src/client/section-ledger.ts'
 import * as Experts from '@deepseek-harness/product-experts/client'
 import * as ProductUi from '../src/client/index.ts'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -45,7 +44,7 @@ it('mounts the library while the expert module awaits its own native services', 
   expect(removeCommand).toHaveBeenCalledOnce()
 })
 
-it('follows the official connectors switch instead of turning the section on itself', async () => {
+it('follows the official connectors switch and lists company systems among its connectors', async () => {
   const patch = await readFile(join(import.meta.dirname, '../cordis.patch.yml'), 'utf8')
   expect(patch).not.toContain('client-ui-connectors')
   const ctx = new Context()
@@ -57,21 +56,22 @@ it('follows the official connectors switch instead of turning the section on its
   ctx.provide('conversation', {} as never)
   ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
   ctx.reflect.provide('commandUi', { register: vi.fn(() => vi.fn()) })
-  const ledger = createSectionLedger()
-  ctx.provide('pluginSections', ledger.registry)
-  const sections = () => ledger.source.getSnapshot().map(section => section.id)
+  const remove = vi.fn()
+  const add = vi.fn(() => remove)
   await ctx.plugin(ProductUi).await()
-  expect(sections()).toEqual([])
   for (let round = 0; round < 2; round++) {
-    const closeConnectors = slots.register({ name: 'root', children: {
-      'plugins.section.detail': { kind: 'keyed', scope: 'root' }, 'connectors.custom': { kind: 'single', scope: 'root' },
-    } }, (props: PropsRenderSlots<'plugins.section.detail' | 'connectors.custom'>) => { void props.renderSlot; return null })
+    const connectors = ctx.plugin({ name: 'official-connectors', apply: (scope: Context) => {
+      scope.provide('connectorEntries', { add })
+      scope.effect(() => slots.register({ name: 'root', children: {
+        'connectors.entry': { kind: 'single', scope: 'root' },
+      } }, (props: PropsRenderSlots<'connectors.entry'>) => { void props.renderSlot; return null }))
+    } })
     await vi.waitFor(() => {
-      expect(sections()).toEqual(['product-company-connectors'])
-      expect(slots.entries('plugins.section.detail').map(entry => entry.options.key)).toEqual(['product-company-connectors'])
+      expect(add).toHaveBeenCalledTimes(round + 1)
+      expect(slots.entries('connectors.entry')).toHaveLength(1)
     })
-    closeConnectors()
-    await vi.waitFor(() => { expect(sections()).toEqual([]) })
+    await connectors.dispose()
+    await vi.waitFor(() => { expect(remove).toHaveBeenCalledTimes(round + 1) })
   }
 })
 

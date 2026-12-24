@@ -1,0 +1,161 @@
+diff --git a/packages/experimental/client-ui-connectors/src/client/ConnectorDetail.tsx b/packages/experimental/client-ui-connectors/src/client/ConnectorDetail.tsx
+index d31d550129eebf57642a558fc7d3324e38e89d09..12495e2b3c945a1970a064ecb9534866caaed298 100644
+--- a/packages/experimental/client-ui-connectors/src/client/ConnectorDetail.tsx
++++ b/packages/experimental/client-ui-connectors/src/client/ConnectorDetail.tsx
+@@ -46,10 +46,12 @@ const PREVIEWS: Readonly<Record<ConnectorId, readonly [english: string, chinese:
+ export const OFFICIAL_ENTRY_PREFIX = 'official:'
+ /** Entry id prefix for an existing custom MCP server row. */
+ export const SERVER_ENTRY_PREFIX = 'server:'
++/** Entry id prefix for an entry another plugin adds. */
++export const ADDED_ENTRY_PREFIX = 'added:'
+ 
+ /** Detail props: the Plugins page's section detail owner props, the custom servers slot, factory renderer, dictionary, and face. */
+ export type ConnectorDetailProps = PropsRuntime<'plugins.section.detail'>
+-  & PropsRenderSlots<'connectors.custom'>
++  & PropsRenderSlots<'connectors.custom' | 'connectors.entry'>
+   & PropsRenderFactories
+   & PropsLocale<'connectors'>
+   & InjectFace<ConnectorsFace>
+@@ -80,6 +82,10 @@ export function ConnectorDetail(props: ConnectorDetailProps): ReactNode {
+     )
+   }
+ 
++  if (entryId.startsWith(ADDED_ENTRY_PREFIX)) {
++    return <section data-connectors>{renderSlot('connectors.entry', { entryId: entryId.slice(ADDED_ENTRY_PREFIX.length) })}</section>
++  }
++
+   const connectorId = entryId.startsWith(OFFICIAL_ENTRY_PREFIX) ? entryId.slice(OFFICIAL_ENTRY_PREFIX.length) : undefined
+   const connector = CONNECTORS.find(item => item.id === connectorId)
+   if (connector === undefined) return null
+diff --git a/packages/experimental/client-ui-connectors/src/client/connectors-section-source.ts b/packages/experimental/client-ui-connectors/src/client/connectors-section-source.ts
+index ab8610b53b233d2c237d61b7fb5dd2c168f71719..407b36fa511da9c6a659d8ee7c2f46ef77ea5723 100644
+--- a/packages/experimental/client-ui-connectors/src/client/connectors-section-source.ts
++++ b/packages/experimental/client-ui-connectors/src/client/connectors-section-source.ts
+@@ -5,7 +5,7 @@ import type { PluginSectionEntry, PluginSectionSnapshot } from '@deepseek-ai/dsh
+ import { CONNECTOR_ICONS } from './connector-icons.ts'
+ import { CONNECTORS } from './connectors.ts'
+ import type { ConnectorsController } from './connectors-store.ts'
+-import { OFFICIAL_ENTRY_PREFIX, SERVER_ENTRY_PREFIX } from './ConnectorDetail.tsx'
++import { ADDED_ENTRY_PREFIX, OFFICIAL_ENTRY_PREFIX, SERVER_ENTRY_PREFIX } from './ConnectorDetail.tsx'
+ import type { CustomServersController, CustomServersFace } from './custom-servers-store.ts'
+ import type { ConnectorsLocaleKey } from './locales.ts'
+ 
+@@ -22,6 +22,8 @@ export interface ConnectorsSectionSource {
+   readonly observable: HostObservable<PluginSectionSnapshot>
+   /** Attach or detach the custom MCP servers controller as `remote:connectors` and `remote:mcpManager` appear or leave. */
+   setCustomServers(controller: CustomServersController | undefined, face?: CustomServersFace, actions?: CreationActions): void
++  /** List another plugin's entries first; `connectors.entry` renders their pages. Returns the disposer. */
++  addEntries(source: HostObservable<readonly PluginSectionEntry[]>): () => void
+ }
+ 
+ /**
+@@ -43,6 +45,7 @@ export function createConnectorsSectionSource(
+   let creation: CreationActions | undefined
+   let offCustom: (() => void) | undefined
+   let offBase: (() => void) | undefined
++  const added = new Map<HostObservable<readonly PluginSectionEntry[]>, (() => void) | undefined>()
+   let dirty = true
+   let cached: PluginSectionSnapshot = { label: '', entries: [], ownedPackages: OWNED_PACKAGES }
+ 
+@@ -92,7 +95,10 @@ export function createConnectorsSectionSource(
+       : []
+     return {
+       label: t('title'),
+-      entries: [...customEntries, ...officialEntries],
++      entries: [
++        ...[...added.keys()].flatMap(source => source.getSnapshot().map(entry => ({ ...entry, id: `${ADDED_ENTRY_PREFIX}${entry.id}` }))),
++        ...customEntries, ...officialEntries,
++      ],
+       ownedPackages: OWNED_PACKAGES,
+       initiallyVisibleCount: INITIAL_VISIBLE_COUNT,
+       ...(customAvailable
+@@ -123,11 +129,16 @@ export function createConnectorsSectionSource(
+         offBase = () => { for (const off of offs) off() }
+         connectors.face(undefined).ensure()
+         attachCustom()
++        for (const source of added.keys()) added.set(source, source.subscribe(notify))
+       }
+       return () => {
+         listeners.delete(listener)
+         if (listeners.size === 0) {
+           detachCustom()
++          for (const [source, off] of added) {
++            off?.()
++            added.set(source, undefined)
++          }
+           offBase?.()
+           offBase = undefined
+           dirty = true
+@@ -146,5 +157,14 @@ export function createConnectorsSectionSource(
+       if (listeners.size > 0) attachCustom()
+       notify()
+     },
++    addEntries: (source) => {
++      added.set(source, listeners.size > 0 ? source.subscribe(notify) : undefined)
++      notify()
++      return () => {
++        added.get(source)?.()
++        added.delete(source)
++        notify()
++      }
++    },
+   }
+ }
+diff --git a/packages/experimental/client-ui-connectors/src/client/index.ts b/packages/experimental/client-ui-connectors/src/client/index.ts
+index d19c9f0c48a3403a46b865120954d53662d7ab0d..f5e632254c2fd8d79045a5d5f8fe4626597b4a68 100644
+--- a/packages/experimental/client-ui-connectors/src/client/index.ts
++++ b/packages/experimental/client-ui-connectors/src/client/index.ts
+@@ -4,6 +4,8 @@
+  * servers, and imports the MCP servers of other coding tools through the Host's `connectors` Remote.
+  */
+ import type { Context as ClientContext } from '@deepseek-ai/cordis'
++import type { PluginSectionEntry } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
++import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import remote from '@deepseek-ai/dsh-client-ui-connectors/remote'
+ import type { CustomServersOwnerProps } from './CustomServersSection.tsx'
+ import type { ConnectorsLocaleKey } from './locales.ts'
+@@ -11,6 +13,13 @@ import { mountConnectors } from './mount.ts'
+ 
+ export { inject } from './mount.ts'
+ 
++declare module '@deepseek-ai/cordis' {
++  interface Context {
++    /** Adds another plugin's entries to the top of the Connectors section. */
++    connectorEntries: { add(source: HostObservable<readonly PluginSectionEntry[]>): () => void }
++  }
++}
++
+ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+   interface LocaleNamespaceMap {
+     /** Connectors section copy. */
+@@ -22,6 +31,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+      * custom MCP server editor there once the manager's Remote exists.
+      */
+     'connectors.custom': { kind: 'single'; scope: 'root'; owner: CustomServersOwnerProps }
++    /** Page of an entry added through `ctx.connectorEntries`, by the entry's own id. */
++    'connectors.entry': { kind: 'single'; scope: 'root'; owner: { readonly entryId: string } }
+   }
+ }
+ 
+diff --git a/packages/experimental/client-ui-connectors/src/client/mount.ts b/packages/experimental/client-ui-connectors/src/client/mount.ts
+index 51e985797837cc2072b07f3a09d903768710d1aa..b4d7ccaf40ca42b6b4c542ff422aa55d5123d961 100644
+--- a/packages/experimental/client-ui-connectors/src/client/mount.ts
++++ b/packages/experimental/client-ui-connectors/src/client/mount.ts
+@@ -51,6 +51,8 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
+   const t = ctx.locale.bind(NS)
+   const sectionSource = createConnectorsSectionSource(ctx, t, controller)
+ 
++  ctx.provide('connectorEntries', { add: sectionSource.addEntries })
++
+   ctx.inject(['pluginSections'], (scope) => {
+     scope.effect(
+       () => scope.pluginSections.register({ id: SECTION_ID, order: 0, source: sectionSource.observable }),
+@@ -62,7 +64,7 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
+     key: SECTION_ID,
+     locale: NS,
+     inject: () => face,
+-    children: { 'connectors.custom': { kind: 'single', scope: 'root' } },
++    children: { 'connectors.custom': { kind: 'single', scope: 'root' }, 'connectors.entry': { kind: 'single', scope: 'root' } },
+   }, ConnectorDetail))
+ 
+   const unmountRemote = await ctx.remote.$mount(contribution)
