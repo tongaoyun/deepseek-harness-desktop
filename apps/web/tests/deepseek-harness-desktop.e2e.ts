@@ -76,7 +76,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         ownerId: 'fixture-company', companyId: 'company', role: 'OWNER', canManage: false, version: 1,
         createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
       const catalogRows: Record<string, object[]> = {
-        '/api/v1/libraries': [library], '/api/v1/library-files': [],
+        '/api/v1/connectors': [], '/api/v1/libraries': [library], '/api/v1/library-files': [],
         [`/api/v1/libraries/${libraryId}/entries`]: [],
       }
       let bootstrapLoads = 0
@@ -481,9 +481,8 @@ for (const { mode, installed, surface } of desktopCarriers) {
         const sessionId = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
         await composer.fill('Keep this task draft')
         await page.getByRole('button', { name: /^(Plugins|插件)$/, exact: true }).click()
-        const plugins = page.locator('[data-plugin-panel]')
-        await plugins.getByRole('tab', { name: /^(Connectors|连接器)$/, exact: true }).click()
-        await plugins.getByRole('button', { name: /^(Add MCP server|添加 MCP 服务器)$/, exact: true }).waitFor()
+        const connectors = page.locator('[data-plugin-panel] [data-mine-group="connectors"]')
+        await connectors.getByRole('button', { name: /^(Feishu|飞书)$/, exact: true }).waitFor()
         for (const name of [/^(Libraries|资料库)$/]) {
           await page.getByRole('button', { name, exact: true }).click()
           const directory = page.getByRole('region', { name, exact: true }).first()
