@@ -123,7 +123,8 @@ it('cancels an active stream, closes its handle and permits a complete retry', a
     expect(readBytes).toBeLessThan(content.length)
     expect(handles.map(handle => handle.fd)).toEqual([-1])
   } finally { probe.mockRestore() }
-  expect(await readContentFile(file, content.length)).toEqual(content)
+  // 大文件用原生比较，逐字节断言在 CI 上会超时。
+  expect(content.equals(await readContentFile(file, content.length))).toBe(true)
   expect(handles.every(handle => handle.fd === -1)).toBe(true)
 })
 
