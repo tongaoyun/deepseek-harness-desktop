@@ -1,13 +1,13 @@
-/** Native modal forms keep draft nodes mounted through discard confirmation. */
+/** Native modal forms keep the draft mounted under the discard confirmation. */
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibrarySchema, type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import { ProductInternalError, ProductError, productFailure } from '@deepseek-harness/product/errors'
+import { LibraryConfirm, useDraftGuard } from '@deepseek-harness/product-experts/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
 import { type LibraryLocation, type LibraryText } from './library-data.ts'
-import { useEditorCloseGuard } from './useEditorCloseGuard.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { readLibrary, readLibraryEntry, useLibraryRequests } from './library-data.ts'
 import { productErrorMessage } from './product-errors.ts'
@@ -89,11 +89,17 @@ export function LibraryMutation({
   const operationKey = useRef<{ fingerprint: string; key: string }>(undefined)
   const initialName = initialEntry?.name ?? (kind === 'editLibrary' ? initialLocation?.library.name : '') ?? ''
   const deleted = kind === 'delete' || kind === 'deleteLibrary'
-  const guard = useEditorCloseGuard(
+  const [closeBlocked, setCloseBlocked] = useState(false)
+  const { discarding, requestClose, keepEditing } = useDraftGuard(
     !deleted && kind !== 'move' && kind !== 'createLibrary' && name !== initialName,
+    pending,
     () => writing.current,
     onClose,
   )
+  const close = useCallback(() => {
+    if (writing.current) setCloseBlocked(true)
+    else requestClose()
+  }, [requestClose])
   const canSave = kind === 'move'
     ? entry !== undefined && destination !== undefined && destination.library.id === entry.libraryId
       && destination.library.canManage && destination.parentId !== entry.parentId && destination.parentId !== entry.id
@@ -101,9 +107,9 @@ export function LibraryMutation({
   const title = t(MUTATION_TITLES[kind])
   const save = useCallback(async () => {
     const signal = lifetime.current.signal
-    if (guard.confirming || writing.current || conflict || !canSave) return
+    if (discarding || writing.current || conflict || !canSave) return
     const invoke = (method: string, payload: unknown) => request(method, payload, signal)
-    guard.clearBlocked()
+    setCloseBlocked(false)
     writing.current = true
     setOperation('save')
     try {
@@ -164,12 +170,12 @@ export function LibraryMutation({
       writing.current = false
       if (!signal.aborted) setOperation(undefined)
     }
-  }, [canSave, conflict, destination, entry, guard, kind, location, name, onCommitted, request])
+  }, [canSave, conflict, destination, discarding, entry, kind, location, name, onCommitted, request])
   const reread = useCallback(async () => {
     const signal = lifetime.current.signal
     const libraryId = entry?.libraryId ?? location?.library.id
-    if (!libraryId || !conflict || writing.current || guard.confirming) return
-    writing.current = true; setOperation('reread'); guard.clearBlocked()
+    if (!libraryId || !conflict || writing.current || discarding) return
+    writing.current = true; setOperation('reread'); setCloseBlocked(false)
     try {
       const library = await readLibrary(request, libraryId, signal)
       signal.throwIfAborted()
@@ -184,7 +190,7 @@ export function LibraryMutation({
       writing.current = false
       if (!signal.aborted) setOperation(undefined)
     }
-  }, [captureRootResult, conflict, entry, guard, location, request])
+  }, [captureRootResult, conflict, discarding, entry, location, request])
   const changeLocation = useCallback((value: LibraryLocation | undefined) => {
     setDestination(value)
   }, [])
@@ -202,11 +208,11 @@ export function LibraryMutation({
       open
       title={title}
       closeLabel={t('close')}
-      onClose={guard.requestClose}
+      onClose={close}
       className={`${css.detailModal} ${css.libraryModal} ${kind === 'move' ? css.libraryPicker : css.libraryDialog}`}
       contentClassName={css.detailModalContent as string}
       footer={
-        <div className={css.libraryMutationFooter} hidden={guard.confirming}>
+        <div className={css.libraryMutationFooter}>
           <div ref={rootFeedback} className={css.libraryMutationFeedback}>
             <div className={css.feedbackResult}>
               <span aria-hidden="true">{t('saveFailed')}</span>
@@ -214,7 +220,7 @@ export function LibraryMutation({
                 {productErrorMessage(error ?? rootError, t, error !== undefined ? errorFallback : 'libraryLoadFailed')}
               </p>}
             </div>
-            {guard.blocked && pending && <div role="region" aria-label={t('libraryWait')} tabIndex={0} className={css.libraryWaitStatus}>
+            {closeBlocked && pending && <div role="region" aria-label={t('libraryWait')} tabIndex={0} className={css.libraryWaitStatus}>
               <p role="status">{t('libraryWait')}</p>
             </div>}
             {rootError !== undefined && <Button variant="outline" size="sm" aria-disabled={rootPending} aria-busy={rootPending} onClick={retryRoot}>{t('retry')}</Button>}
@@ -222,7 +228,7 @@ export function LibraryMutation({
               onClick={reloadEntry}>{t('libraryReread')}</Button>}
           </div>
           <div className={css.detailActions}>
-            <Button variant="outline" aria-disabled={pending} onClick={guard.requestClose}>
+            <Button variant="outline" aria-disabled={pending} onClick={close}>
               {t('cancel')}
             </Button>
             <Button
@@ -238,7 +244,7 @@ export function LibraryMutation({
         </div>
       }
     >
-      <div {...guard.editorProps} hidden={guard.confirming}>
+      <div>
         {deleted && (
           <p>
             {t(kind === 'deleteLibrary' ? 'libraryDeleteLibraryConfirm' : 'libraryDeleteConfirm').replace(
@@ -275,17 +281,8 @@ export function LibraryMutation({
           </>
         )}
       </div>
-      {guard.confirming && (
-        <div>
-          <p>{t('libraryDiscardConfirm')}</p>
-          <Button ref={guard.keepEditingRef} variant="outline" onClick={guard.keepEditing}>
-            {t('libraryKeepEditing')}
-          </Button>
-          <Button variant="primary" onClick={guard.discard}>
-            {t('libraryDiscard')}
-          </Button>
-        </div>
-      )}
+      {discarding && <LibraryConfirm danger closeLabel={t('close')} title={t('libraryDiscardConfirm')}
+        cancelLabel={t('libraryKeepEditing')} confirmLabel={t('libraryDiscard')} close={keepEditing} confirm={onClose} />}
     </Modal>
   )
 }

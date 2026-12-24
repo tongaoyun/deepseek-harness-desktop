@@ -33,6 +33,8 @@ export { keepComposerFocus, AgentsButton } from './expert-picker.tsx'
 export { AgencySettingsPanel } from './expert-settings.tsx'
 
 export { CategorySelect } from './category-select.tsx'
+export { useDraftGuard } from './editor-draft.tsx'
+export { LibraryConfirm } from './library-ui.tsx'
 export type { ContentSubmission, SubmitContent } from './content-submission.ts'
 export { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

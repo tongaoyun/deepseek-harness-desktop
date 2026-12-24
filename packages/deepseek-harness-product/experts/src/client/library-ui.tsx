@@ -150,7 +150,6 @@ export function LibraryEditorFooter(props: {
   close: () => void
   save: () => void
   primary: () => void
-  inert?: boolean
 }) {
   const close = useEventHandler(() => { if (!props.busy) props.close() })
   const save = useEventHandler(() => { if (!props.busy && !props.blocked) props.save() })
@@ -158,7 +157,6 @@ export function LibraryEditorFooter(props: {
   return (
     <footer
       className={css.footer}
-      inert={props.inert}
     >
       <div className={css.feedback}>
         <p className={css.note} aria-hidden={!!props.error}>{props.help}</p>

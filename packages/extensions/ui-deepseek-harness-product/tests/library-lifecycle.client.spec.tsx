@@ -11,6 +11,10 @@ import { useLibraryRequests } from '../src/client/library-data.ts'
 import { en, zh } from '../src/locales.ts'
 import { settleSearch } from './search.client.ts'
 
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'))
+
+
 const t = makeTranslate(zh, commonZh)
 const renderFactorySlot = () => null
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '目标资料库', scope: 'PERSONAL',

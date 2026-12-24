@@ -1,4 +1,4 @@
-/** Unsaved-draft protection and conflict review shared by the expert and team editors. */
+/** Unsaved-draft protection shared by every product editor, and conflict review for experts and teams. */
 import { useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryConfirm } from './library-ui.tsx'

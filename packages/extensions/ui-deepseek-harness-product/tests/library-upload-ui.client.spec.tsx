@@ -11,6 +11,10 @@ import { ProductError } from '@deepseek-harness/product/errors'
 import { LIBRARY_UPLOAD_LIMITS } from '@deepseek-harness/product/library'
 import { en } from '../src/locales.ts'
 
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'))
+
+
 const t = makeTranslate(zh, commonZh)
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '资料库', scope: 'PERSONAL' as const,
   ownerId: 'alice', companyId: 'company', role: 'OWNER' as const, canManage: true, version: 1, createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }

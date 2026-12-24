@@ -8,7 +8,7 @@ import { LibraryHome } from '../src/client/LibraryHome.tsx'
 import { zh } from '../src/locales.ts'
 // Load the shared select from source, as the product bundle does.
 vi.mock('@deepseek-harness/product-experts/client', () =>
-  vi.importActual('../../../deepseek-harness-product/experts/src/client/category-select.tsx'))
+  vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'))
 
 const t = makeTranslate(zh, commonZh)
 const timestamp = '2026-11-17T01:00:00Z'
