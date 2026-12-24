@@ -18,7 +18,8 @@ async function fixture() {
 }
 const draft = { slug: 'order-expert', name: '订单专家', description: '订单核对', division: 'orders',
   prompt: '\n  Keep {{literal}} unchanged. 中文 🧩\n', agents: 'Follow the employee’s task scope.\n',
-  manifest: JSON.stringify({ worker: { suggested_name: 'order-expert' }, description: '订单核对', tags: ['订单'], model: { provider: 'retained-content-only' } }, null, 2),
+  manifest: JSON.stringify({ worker: { suggested_name: 'order-expert' }, name: '订单专家', description: '订单核对', category: 'orders', avatar: 0,
+    connectors: { 'erp-mcp': ['order.get'] }, tags: ['订单'], model: { provider: 'retained-content-only' } }, null, 2),
   resources: { 'references/核对说明.md': Buffer.from('核对依据\n').toString('base64'), 'assets/订单模板.bin': Buffer.from([0, 1, 127, 128, 255]).toString('base64') } }
 
 it.each((['bytes', 'files'] as const).flatMap(limit => [false, true].map(overflow => ({ limit, overflow }))))(
@@ -117,11 +118,11 @@ it('preserves literal instructions, manifest fields, Unicode filenames and binar
   const ref = await packages.save('order-expert', imported)
   expect(ref.packageSha256).toBe(contentDigest(files))
   expect(await packages.readFiles('order-expert', ref.packageSha256)).toEqual(files)
-  const read = await packages.read({ ...draft, emoji: '🧩', avatar: 0, ...ref })
+  const read = await packages.read({ ...draft, avatar: 0, ...ref })
   expect(read.prompt).toBe(draft.prompt)
   expect(read.manifest).toBe(draft.manifest)
   expect(read.resources).toEqual(draft.resources)
-  expect(await packages.prompt({ ...draft, emoji: '🧩', avatar: 0, ...ref })).toContain(draft.prompt)
+  expect((await packages.persona({ ...draft, avatar: 0, ...ref })).prompt).toContain(draft.prompt)
   const source = join(root, 'order-expert', ref.packageSha256, 'config/SOUL.md')
   await writeFile(source, 'Changed outside the editor')
   await expect(packages.readFiles('order-expert', ref.packageSha256)).rejects.toThrow()
@@ -349,7 +350,7 @@ it.each([undefined, ''])('preserves absent and empty AGENTS.md separately across
   const imported = importExpertPackage(files)
   const ref = await packages.save('order-expert', imported)
   const read = await packages.read({ slug: draft.slug, name: draft.name, description: draft.description,
-    division: draft.division, emoji: '🧩', avatar: 0, ...ref })
+    division: draft.division, avatar: 0, ...ref })
   expect(read.agents).toBe(agents)
   expect(expertPackageFiles('order-expert', read)).toEqual(files)
   expect(draftPackageFiles(read)).toEqual(files)
@@ -375,7 +376,7 @@ it.each(['file', 'directory', 'link'] as const)(
     else if (change === 'directory') await mkdir(join(directory, 'references/unrecorded'))
     else await symlink(root, join(directory, 'references/unrecorded'), 'dir')
     await expect(packages.readFiles('order-expert', ref.packageSha256)).rejects.toThrow()
-    await expect(packages.prompt({ ...draft, ...ref, emoji: '🧩', avatar: 0 })).rejects.toThrow()
+    await expect(packages.persona({ ...draft, ...ref, avatar: 0 })).rejects.toThrow()
     expect(await readFile(join(directory, 'config/SOUL.md'), 'utf8')).toBe(draft.prompt)
   },
 )

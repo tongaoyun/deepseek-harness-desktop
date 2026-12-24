@@ -10,7 +10,7 @@ import { LibraryConfirm } from '../../src/client/library-ui.tsx'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 import { en, zh } from '../../src/client/locales.ts'
-import { ExpertDetails } from '../../src/client/expert-details.tsx'
+import { ExpertDetailsDialog } from '../../src/client/expert-details.tsx'
 import { TEST_TEAMS } from '../fixtures/teams.ts'
 import { TeamEditor } from '../../src/client/team-editor.tsx'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -161,21 +161,30 @@ it('closes a pending category menu and requires a new action after enabling', ()
   expect(onChange).toHaveBeenCalledExactlyOnceWith('engineering')
 })
 
-const reviewer = { slug: 'reviewer', name: '评审', nameEn: 'Review', description: '核对改动', descriptionEn: 'Checks changes', division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering', emoji: '🧩', custom: true }
+const reviewer = { slug: 'reviewer', name: '评审', description: '核对改动', division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering', custom: true }
 
 it('focuses the prompt action and restores native entry focus after closing', async () => {
   const opener = focusOpener()
   const use = vi.fn()
+  const details = { instructions: '# Role\n\nReview **changes**', examples: ['Review this pull request'], connectors: [
+    { id: 'erp-mcp', name: 'ERP', ready: true }, { id: 'crm', name: 'CRM', ready: false },
+  ] }
   function Preview() {
     const [open, setOpen] = React.useState(true)
-    return open ? <ExpertDetails expert={reviewer} prompt={'# Role\n\nReview **changes**'} locale="en" busy={false} error={null}
+    return open ? <ExpertDetailsDialog expert={reviewer} details={details} locale="en" busy={false} error={null}
       t={translate('en')} onUse={use} onClose={() => { setOpen(false) }} /> : null
   }
   render(<Preview />)
   expect(document.activeElement).toBe(screen.getByRole('button', { name: en['settings.promptClose'] }))
-  const dialog = within(screen.getByRole('dialog', { name: 'Review · Details' }))
-  expect(dialog.getByText('Checks changes')).toBeTruthy()
-  expect(dialog.getByText('changes').tagName).toBe('STRONG')
+  const dialog = within(screen.getByRole('dialog', { name: '评审 · Details' }))
+  expect(dialog.getByText('核对改动')).toBeTruthy()
+  expect(dialog.getByText('changes').closest('details')?.open).toBe(false)
+  expect(dialog.getByText('ERP: available')).toBeTruthy()
+  expect(dialog.getByText('CRM: unavailable')).toBeTruthy()
+  expect(dialog.getByText(en['expert.connectorsHint'])).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '“Review this pull request”' }))
+  expect(use).toHaveBeenLastCalledWith('Review this pull request')
+  use.mockClear()
   fireEvent.click(dialog.getByRole('button', { name: en['expert.use'] }))
   expect(use).toHaveBeenCalledOnce()
   fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })
@@ -279,7 +288,8 @@ it.each([
   { name: 'existing expert, absent instructions', agents: undefined, slug: 'order-expert' },
   { name: 'existing expert, empty instructions', agents: '', slug: 'order-expert' },
 ])('imports and saves an untouched AgentSpec ZIP without changing its manifest or optional file presence: $name', async ({ agents, slug }) => {
-  const manifest = JSON.stringify({ worker: { suggested_name: 'order-expert' }, description: 'Review orders' }, null, 2) + '\n'
+  const manifest = JSON.stringify({ worker: { suggested_name: 'order-expert' }, name: 'Order expert', description: 'Review orders',
+    category: 'specialized', avatar: 0 }, null, 2) + '\n'
   const files = expertPackageFiles('order-expert', { name: 'Order expert', description: 'Review orders', division: 'specialized',
     prompt: 'Review the supplied evidence.', manifest, agents: 'Working rules' })
   if (agents === undefined) delete files['experts/order-expert/config/AGENTS.md']

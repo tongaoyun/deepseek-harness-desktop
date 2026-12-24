@@ -28,17 +28,16 @@ async function fixture() {
   return { root, packages: new ExpertPackageStore(async () => root) }
 }
 
-it.each(['company-name', 'company-english-name', 'company-id', 'personal-name', 'personal-rename'] as const)(
+it.each(['company-name', 'company-id', 'personal-name', 'personal-rename'] as const)(
   'rejects a %s conflict before writing package files, even when storage is unavailable', async (conflict) => {
     const { root, packages } = await fixture()
     const settings = new MemorySettings()
     const store = settings.personalStore('personal')
-    const company: ExpertSummary = { slug: 'company-orders', name: '公司订单专家', nameEn: 'Order Expert',
-      description: '核对订单', descriptionEn: '', division: 'orders', divisionZh: '订单', emoji: '🧩', custom: false }
+    const company: ExpertSummary = { slug: 'company-orders', name: '公司订单专家',
+      description: '核对订单', division: 'orders', divisionZh: '订单', custom: false }
     const library = createExpertLibrary(async () => [company], store, ['orders'], () => 'zh', packages)
     const input: CustomExpertInput = { ...draft, prompt: '这份未保存内容不能写入版本目录。' }
     if (conflict === 'company-name') input.name = ' 公司订单专家 '
-    else if (conflict === 'company-english-name') input.name = ' order expert '
     else if (conflict === 'company-id') input.manifest = JSON.stringify({ worker: { suggested_name: company.slug }, description: draft.description })
     else {
       await library.saveCustom(draft, true, store.revision())

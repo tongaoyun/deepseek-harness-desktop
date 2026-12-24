@@ -4,8 +4,9 @@ import type {} from '@deepseek-ai/dsh-mcp-manager'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
-import { ConnectorServerSchema, type ConnectorServer } from '@deepseek-harness/product/connectors'
+import {
+  ConnectorCatalogueSchema, type CompanyConnectorSource, type ConnectorCatalogue, type ConnectorRequirement, type ConnectorServer,
+} from '@deepseek-harness/product/connectors'
 import { productFailure } from '@deepseek-harness/product/errors'
 import type { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
 
@@ -45,8 +46,9 @@ function isTool(registered: string, server: string, declared: string): boolean {
 }
 
 /** Keeps registered servers equal to the catalogue; a failed check leaves the current servers in place. */
-export class CompanyConnectors {
+export class CompanyConnectors implements CompanyConnectorSource {
   readonly #registered = new Map<string, Registered>()
+  #names: ConnectorCatalogue['names'] = {}
   #refreshing: Promise<void> | undefined
   #reported: string | undefined
 
@@ -77,10 +79,23 @@ export class CompanyConnectors {
     const timer = setInterval(() => { void this.refresh() }, config.refreshIntervalMs)
     timer.unref()
     ctx.effect(() => () => { clearInterval(timer); lifetime.abort() }, 'company connector checks')
+    ctx.reflect.provide('companyConnectors', this)
     void this.refresh()
   }
 
   readonly #signal: AbortSignal
+
+  /** Check declared connectors against the registered servers; one still making its first connection counts as ready. */
+  requirements(connectors: Readonly<Record<string, readonly string[]>>): readonly ConnectorRequirement[] {
+    const states = new Map(this.ctx.mcpManager.list().map(entry => [entry.name, entry.status.state]))
+    return Object.entries(connectors).map(([id, tools]) => {
+      const name = connectorServerName(id)
+      const server = this.#registered.get(name)?.server
+      const state = states.get(name)
+      return { id, name: this.#names[id] ?? id, ready: server !== undefined && (state === 'connected' || state === 'connecting')
+        && tools.every(tool => server.tools.some(declared => declared.name === tool)) }
+    })
+  }
 
   /** Check the catalogue once; concurrent callers share the check.
    * @returns After registrations match the catalogue, or after the failure is logged.
@@ -91,9 +106,9 @@ export class CompanyConnectors {
   }
 
   async #check(): Promise<void> {
-    let servers: readonly ConnectorServer[]
+    let catalogue: ConnectorCatalogue
     try {
-      servers = z.array(ConnectorServerSchema).parse(await this.product.invoke('runtime.connectors.list', undefined, this.#signal))
+      catalogue = ConnectorCatalogueSchema.parse(await this.product.invoke('runtime.connectors.list', undefined, this.#signal))
     } catch (error) {
       if (this.#signal.aborted) return
       const { code } = productFailure(error)
@@ -104,7 +119,8 @@ export class CompanyConnectors {
     }
     if (this.#signal.aborted) return
     this.#reported = undefined
-    const wanted = new Map(servers.map(server => [connectorServerName(server.id), server]))
+    this.#names = catalogue.names
+    const wanted = new Map(catalogue.servers.map(server => [connectorServerName(server.id), server]))
     for (const [name, current] of this.#registered) {
       const next = wanted.get(name)
       if (next !== undefined && JSON.stringify(next) === current.signature) continue

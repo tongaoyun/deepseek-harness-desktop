@@ -10,11 +10,12 @@ import {
 import { useTeamLocale } from './team-locale.ts'
 import { useTeamDirectoryView, useTeamOperation } from './team-directory.ts'
 import {
-  LibraryCard, LibraryEmpty, LibraryFilters, LibraryItemButton, LibraryReadFeedback, statusFilter, useLibraryRemovalFocus,
+  LibraryCard, LibraryEmpty, LibraryFilters, LibraryReadFeedback, statusFilter, useLibraryRemovalFocus,
   useLibraryActionFocus,
 } from './library-ui.tsx'
 import { isAborted } from './abort.ts'
 import { useEventHandler } from './use-event-handler.ts'
+import { ExampleButtons } from './example-fields.tsx'
 import { TextArea } from './text-area.tsx'
 import css from './Experts.module.css'
 import React from 'react'
@@ -68,11 +69,8 @@ export function TeamDetails(props: {
   }, [])
   const focusTitle = React.useCallback(() => title.current, [])
   const retry = useLibraryRemovalFocus(focusTitle)
-  const [focusedExample, setFocusedExample] = React.useState<string | null>(null)
-  const exampleFocus = useLibraryRemovalFocus(focusTitle)
   const pendingClass = props.busy ? 'product-control-pending' : undefined
   const use = useEventHandler(() => { if (!props.busy) props.onSelect?.() })
-  const tryExample = useEventHandler((example: string) => { if (!props.busy) props.onSelect?.(example) })
   const copy = useEventHandler(() => { if (!props.busy) props.onCopy?.() })
   const edit = useEventHandler(() => { if (!props.busy) props.onEdit?.() })
   const remove = useEventHandler(() => { if (!props.busy) props.onDelete?.() })
@@ -107,17 +105,8 @@ export function TeamDetails(props: {
       <section>
         <h3>
           <IconSparkleMedium />{t('team.examplesHeading')}</h3>
-        <div className={css.examples}>
-          {[...new Set(props.team.examples)].map(example => (<LibraryItemButton item={example} variant="outline" key={example}
-            ref={example === focusedExample ? exampleFocus : undefined}
-            disabled={!props.onSelect} aria-disabled={props.busy || !props.onSelect}
-            className={props.onSelect && pendingClass} aria-busy={props.selecting?.example === example}
-            onItemFocus={setFocusedExample} onActivate={tryExample}>
-            <span>“{example}”</span>
-            <IconSendOutlineMedium size={16}/>
-          </LibraryItemButton>))}
-        </div>
-        <p className={css.note}>{t('team.examplesHint')}</p>
+        <ExampleButtons examples={props.team.examples} busy={props.busy ?? false} selecting={props.selecting?.example} t={t}
+          focusTarget={focusTitle} onSelect={props.onSelect} />
       </section>
       <section>
         <h3>
@@ -129,7 +118,7 @@ export function TeamDetails(props: {
           <summary>{t('team.assignments')}</summary>
           {props.team.members.map(member => (<p key={member.expertSlug}>
             <strong>
-              {teamMemberName(props.experts, member.expertSlug, locale) ?? t('team.memberUnavailable')}
+              {teamMemberName(props.experts, member.expertSlug) ?? t('team.memberUnavailable')}
               ：
             </strong>
             {member.instructions}
@@ -319,7 +308,7 @@ export function TeamsPanel(props: {
   const confirmDescription = ({ action, team }: NonNullable<typeof confirm>) => {
     if (action === 'delete') return t('team.deleteHint', { name: team.name })
     const missing = team.members.filter(m => !snapshot?.enabledExperts.includes(m.expertSlug))
-      .map(m => teamMemberName(experts, m.expertSlug, locale) ?? t('team.memberMissing'))
+      .map(m => teamMemberName(experts, m.expertSlug) ?? t('team.memberMissing'))
     return t('team.enableMembersHint', { names: missing.join(locale === 'en' ? ', ' : '、') })
   }
   const resetFilters = useEventHandler(() => {

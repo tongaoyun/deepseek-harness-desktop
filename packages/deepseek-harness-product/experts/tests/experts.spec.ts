@@ -1,5 +1,4 @@
 /* oxlint-disable -- Imported community source keeps its upstream style. */
-import { localizedExpertDescription, localizedExpertName } from '../src/names.ts'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory } from '../src/client/catalog-search.ts'
 import { writeExpertCatalog, writeTestExpert } from './packages.ts'
@@ -13,20 +12,21 @@ import type { SettingsDescriptor } from '@deepseek-ai/dsh-settings'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import z from '@deepseek-ai/schemastery'
-import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadCatalog, resolveExpert, readExpertPrompt, truncate, validateSummonSpecs } from '../src/index.ts'
+import { Config, SUMMON_EXPERTS_MAX, SUMMON_TASK_MAX_CHARS, apply, inject, loadCatalog, resolveExpert, readExpertPersona, truncate, validateSummonSpecs } from '../src/index.ts'
 import AgencyAgentsRemote from '../src/remote.ts'
 import { AGENCY_AGENTS_DESCRIPTORS } from '../src/remote-contract.ts'
 import { expertConflict } from '../src/expert-contract.ts'
 import { buildExpertMentionLexicon, buildExpertReference, compareExpertName, expertDivisionFilterValues, expertMentionFromReference, formatExpertMention, formatExpertMentionInsertion, inject as clientInject, inputTriggerSourceId, inputTriggerSourceName, insertExpertReference, insertSelectedExpert, keepComposerFocus, resolveReferenceInsertionTarget, resolveTargetSessionId, sortExpertsByEnabled, sortExpertsByOrder, writeErrorKey, writeErrorMessage } from '../src/client/index.ts'
-import { EXPERT_AVATAR_POOL_INDEXES, expertAvatarIndex, expertAvatarIndexForDivision } from '../src/client/expert-avatar.ts'
+import { expertAvatarUrl } from '../src/client/expert-avatar.ts'
+import { EXPERT_AVATAR_URLS } from '../src/client/avatars.ts'
 import { en, zh, type AgencyKey } from '../src/client/locales.ts'
 import { enHost, formatHost, matchDivision, readHostLocale, renderExpertList, resolveHostLocale, zhHost } from '../src/i18n.ts'
 import { TYPERT_REMOTE } from '../src/client/remote.ts'
 import { readAgencySettings, expertSettingsNamespace } from '../src/settings.ts'
 
-const codeReviewer = { slug: 'engineering-code-reviewer', name: '代码审查工程师', nameEn: 'Code Reviewer',
-  emoji: '🔍', division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering',
-  description: '审查代码与测试。', descriptionEn: 'Review code and tests.', custom: false }
+const codeReviewer = { slug: 'engineering-code-reviewer', name: '代码审查工程师',
+  division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering',
+  description: '审查代码与测试。', custom: false }
 
 async function mkdtemp(prefix: string): Promise<string> {
   const parent = await rawMkdtemp(prefix), root = join(parent, 'experts')
@@ -178,9 +178,9 @@ describe('AgentSpec catalog', () => {
       await writeTestExpert(root, 'reviewer', 'Literal {{do not interpolate}} instructions')
       const catalog = await loadCatalog(root)
       expect(catalog.has('reviewer')).toBe(true)
-      expect((await readExpertPrompt(root, 'reviewer')).prompt).toContain('Literal {{do not interpolate}} instructions')
-      await expect(readExpertPrompt(root, 'missing')).rejects.toThrow()
-      await expect(readExpertPrompt(root, '../outside')).rejects.toThrow()
+      expect((await readExpertPersona(root, 'reviewer')).prompt).toContain('Literal {{do not interpolate}} instructions')
+      await expect(readExpertPersona(root, 'missing')).rejects.toThrow()
+      await expect(readExpertPersona(root, '../outside')).rejects.toThrow()
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 })
@@ -509,7 +509,7 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
       })
       const remote = new AgencyAgentsRemote(remoteCtx)
 
-      await expect(remote.getPrompt('reviewer', 'engineering', new AbortController().signal)).resolves.toMatchObject({ prompt: expect.stringContaining('Custom persona') })
+      await expect(remote.getDetails('reviewer', 'engineering', new AbortController().signal)).resolves.toMatchObject({ instructions: expect.stringContaining('Custom persona') })
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -526,7 +526,7 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
       })
       const remote = new AgencyAgentsRemote(ctx)
 
-      await expect(remote.getPrompt('chief-executive-officer', 'company', new AbortController().signal)).rejects.toThrow(
+      await expect(remote.getDetails('chief-executive-officer', 'company', new AbortController().signal)).rejects.toThrow(
         formatHost(locale, 'error.personaSourceUnavailable'),
       )
     }
@@ -536,16 +536,16 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
     const endpoints = TYPERT_REMOTE.descriptors.map((d) => `${d.namespace}/${d.method}`)
     expect(endpoints).toContain('agencyAgents/getCatalog')
     expect(endpoints).toContain('agencyAgents/setEnabled')
-    expect(endpoints).toContain('agencyAgents/getPrompt')
+    expect(endpoints).toContain('agencyAgents/getDetails')
     for (const d of TYPERT_REMOTE.descriptors) {
       expect(d.service).toBe('agencyAgents')
       expect(d.result.mode).toBe('strict')
     }
     const setEnabled = TYPERT_REMOTE.descriptors.find((d) => d.method === 'setEnabled')
-    const getPrompt = TYPERT_REMOTE.descriptors.find((d) => d.method === 'getPrompt')
+    const getDetails = TYPERT_REMOTE.descriptors.find((d) => d.method === 'getDetails')
     expect(TYPERT_REMOTE.descriptors).toBe(AGENCY_AGENTS_DESCRIPTORS)
     expect(setEnabled?.parameters.map((p) => p.wire)).toEqual(['enabled', 'expectedRevision'])
-    expect(getPrompt?.parameters.map((p) => p.wire)).toEqual(['slug', 'division'])
+    expect(getDetails?.parameters.map((p) => p.wire)).toEqual(['slug', 'division'])
   })
 
 })
@@ -594,7 +594,7 @@ describe('宿主 i18n', () => {
       divisions: [{
         division: 'engineering',
         count: 1,
-        experts: [{ name: '代码审查工程师', emoji: '🔍', description: '中文简介' }],
+        experts: [{ name: '代码审查工程师', description: '中文简介' }],
       }],
       total: 1,
     }
@@ -608,8 +608,8 @@ describe('宿主 i18n', () => {
 
   it('resolveExpert 缺省中文报错，显式 en 走英文', () => {
     const experts = [
-      { slug: 'a', name: '后端架构师', nameEn: 'Backend Architect' },
-      { slug: 'b', name: '后端架构师', nameEn: 'Backend Architect' },
+      { slug: 'a', name: '后端架构师' },
+      { slug: 'b', name: '后端架构师' },
     ]
     expect(() => resolveExpert(experts, '')).toThrow(formatHost('zh', 'error.expertRequired'))
     expect(() => resolveExpert(experts, '', 'en')).toThrow(formatHost('en', 'error.expertRequired'))
@@ -619,12 +619,9 @@ describe('宿主 i18n', () => {
 })
 
 describe('compareExpertName', () => {
-  const a = { name: '安全工程师', nameEn: 'ZZZ Security' }
-  const b = { name: '测试工程师', nameEn: 'AAA Test' }
-
-  it('中文界面按中文名排序，英文界面按英文名排序', () => {
-    expect(compareExpertName(a, b, 'zh')).toBeLessThan(0)
-    expect(compareExpertName(a, b, 'en')).toBeGreaterThan(0)
+  it('按界面语言的规则比较名称', () => {
+    expect(compareExpertName({ name: '安全工程师' }, { name: '测试工程师' }, 'zh')).toBeLessThan(0)
+    expect(compareExpertName({ name: 'Tester' }, { name: 'Auditor' }, 'en')).toBeGreaterThan(0)
   })
 })
 
@@ -633,22 +630,18 @@ describe('filterExperts', () => {
     {
       slug: 'engineering-code-reviewer',
       name: '代码审查工程师',
-      nameEn: 'Code Reviewer',
       division: 'engineering',
       divisionZh: '工程',
       divisionEn: 'Engineering',
       description: '审查代码并按严重程度列出问题',
-      descriptionEn: 'Review code and rank findings by severity',
     },
     {
       slug: 'academic-historian',
       name: '历史学家',
-      nameEn: 'Historian',
       division: 'academic',
       divisionZh: '学术',
       divisionEn: 'Academic',
       description: '梳理历史分期与史料',
-      descriptionEn: 'Trace historical periods and sources',
     },
   ]
 
@@ -658,15 +651,15 @@ describe('filterExperts', () => {
     expect(searchExpertDirectory(index, '   ')).toHaveLength(2)
   })
 
-  it('按 slug、中文名、英文名和简介匹配', () => {
+  it('按 slug、名称和简介匹配', () => {
     expect(index.search('审查')).toEqual([experts[0]])
     expect(searchExpertDirectory(index, 'Historian').map((item) => item.slug)).toEqual(['academic-historian'])
     expect(searchExpertDirectory(index, 'engineering-code').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
-    expect(searchExpertDirectory(index, 'severity').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, '严重程度').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
   })
 
   it('多个关键词可跨名称、分区与简介字段匹配', () => {
-    expect(searchExpertDirectory(index, '工程 severity').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
+    expect(searchExpertDirectory(index, '工程 严重').map((item) => item.slug)).toEqual(['engineering-code-reviewer'])
     expect(searchExpertDirectory(index, '代码 historian')).toEqual([])
   })
 
@@ -722,43 +715,11 @@ describe('filterExperts', () => {
   })
 })
 
-describe('expertAvatarIndex', () => {
-  it('同一 slug 始终映射到相同的复用头像，并限制在有效范围', () => {
-    const first = expertAvatarIndex('engineering-code-reviewer', 8)
-    expect(first).toBe(expertAvatarIndex('engineering-code-reviewer', 8))
-    expect(first).toBeGreaterThanOrEqual(0)
-    expect(first).toBeLessThan(8)
-    expect(expertAvatarIndex('engineering-code-reviewer', 0)).toBe(0)
-  })
-
-  it('36 张头像按五大分类完整且不重复分配', () => {
-    expect(EXPERT_AVATAR_POOL_INDEXES.development).toHaveLength(12)
-    expect(EXPERT_AVATAR_POOL_INDEXES.writing).toHaveLength(8)
-    expect(EXPERT_AVATAR_POOL_INDEXES.product).toHaveLength(6)
-    expect(EXPERT_AVATAR_POOL_INDEXES.research).toHaveLength(6)
-    expect(EXPERT_AVATAR_POOL_INDEXES.design).toHaveLength(4)
-
-    const indexes = Object.values(EXPERT_AVATAR_POOL_INDEXES).flat()
-    expect(indexes).toHaveLength(36)
-    expect(new Set(indexes).size).toBe(36)
-    expect(Math.min(...indexes)).toBe(0)
-    expect(Math.max(...indexes)).toBe(35)
-  })
-
-  it('专家只在所属分类头像池内稳定映射', () => {
-    const developmentIndex = expertAvatarIndexForDivision('engineering-code-reviewer', 'engineering')
-    const writingIndex = expertAvatarIndexForDivision('marketing-copywriter', 'marketing')
-    expect(EXPERT_AVATAR_POOL_INDEXES.development).toContain(developmentIndex)
-    expect(EXPERT_AVATAR_POOL_INDEXES.writing).toContain(writingIndex)
-    expect(developmentIndex).toBe(expertAvatarIndexForDivision('engineering-code-reviewer', 'engineering'))
-  })
-
-  it('外部专家的头像保持稳定且来自可用头像池', () => {
-    for (const division of ['engineering', 'orders', 'new-custom-division', '']) {
-      const index = expertAvatarIndexForDivision('custom-expert', division)
-      expect(index).toBe(expertAvatarIndexForDivision('custom-expert', division))
-      expect(Object.values(EXPERT_AVATAR_POOL_INDEXES).flat()).toContain(index)
-    }
+describe('expertAvatarUrl', () => {
+  it('使用专家包指定的头像，未指定时使用第一张', () => {
+    expect(expertAvatarUrl({ avatar: 35 })).toBe(EXPERT_AVATAR_URLS[35])
+    expect(expertAvatarUrl({})).toBe(EXPERT_AVATAR_URLS[0])
+    expect(expertAvatarUrl()).toBe(EXPERT_AVATAR_URLS[0])
   })
 })
 
@@ -780,48 +741,32 @@ describe('@ 菜单分组标题本地化', () => {
     expect(inputTriggerSourceName('custom', 'zh')).toBe('其他')
   })
 
-  it('候选名称只保留专家名，选中时也不带回 emoji', () => {
-    const expert = { name: '代码审查工程师', nameEn: 'Code Reviewer', emoji: '🔍' }
-    expect(localizedExpertName(expert, 'zh')).toBe('代码审查工程师')
-    expect(localizedExpertName(expert, 'en')).toBe('Code Reviewer')
-    expect(localizedExpertDescription({ description: '审查代码', descriptionEn: '' }, 'en')).toBe('审查代码')
-  })
-
   it('将专家名称格式化为 @ 提及，并只把已启用专家加入输入框词典', () => {
     const experts = [
-      { slug: 'engineering-code-reviewer', name: '代码审查工程师', nameEn: 'Code Reviewer' },
-      { slug: 'design-creative-designer', name: '创意设计师', nameEn: 'Creative Designer' },
+      { slug: 'engineering-code-reviewer', name: '代码审查工程师' },
+      { slug: 'design-creative-designer', name: '创意设计师' },
     ]
 
     expect(formatExpertMention('创意设计师')).toBe('@创意设计师')
     expect(formatExpertMention('@创意设计师')).toBe('@创意设计师')
     expect(formatExpertMentionInsertion('创意设计师')).toBe('@创意设计师\u00A0')
-    expect(buildExpertMentionLexicon(experts, new Set(['design-creative-designer']), 'zh')).toEqual(['创意设计师'])
-    expect(buildExpertMentionLexicon(experts, new Set(['design-creative-designer']), 'en')).toEqual(['Creative Designer'])
+    expect(buildExpertMentionLexicon(experts, new Set(['design-creative-designer']))).toEqual(['创意设计师'])
   })
 
   it('将专家插入投影为带图标的原生引用 chip，内部 ID 不泄露到文本', () => {
     const expert = {
       slug: 'engineering-code-reviewer',
       name: '代码审查工程师',
-      nameEn: 'Code Reviewer',
-      emoji: '🔍',
       division: 'engineering',
     }
 
     expect(inputTriggerSourceId('engineering')).toBe('@deepseek-harness/product-experts:engineering')
-    expect(buildExpertReference(expert, 'zh')).toEqual({
+    expect(buildExpertReference(expert)).toEqual({
       source: '@deepseek-harness/product-experts',
       ref: 'engineering-code-reviewer',
       label: '代码审查工程师',
       appearance: 'session',
       clipboardText: '@代码审查工程师\u00A0',
-    })
-    expect(buildExpertReference(expert, 'en')).toMatchObject({
-      source: '@deepseek-harness/product-experts',
-      label: 'Code Reviewer',
-      appearance: 'session',
-      clipboardText: '@Code Reviewer\u00A0',
     })
   })
 
@@ -911,16 +856,16 @@ describe('@ 菜单分组标题本地化', () => {
     }
 
     const experts = [codeReviewer]
-    expect(insertSelectedExpert('engineering-code-reviewer', 'zh', insertReference, experts)).toBe(true)
+    expect(insertSelectedExpert('engineering-code-reviewer', insertReference, experts)).toBe(true)
     expect(calls).toHaveLength(1)
-    expect(insertSelectedExpert('missing-expert', 'zh', insertReference, experts)).toBe(false)
-    expect(insertSelectedExpert('engineering-code-reviewer', 'zh', () => false, experts)).toBe(false)
-    expect(insertSelectedExpert('engineering-code-reviewer', 'zh', undefined, experts)).toBe(false)
+    expect(insertSelectedExpert('missing-expert', insertReference, experts)).toBe(false)
+    expect(insertSelectedExpert('engineering-code-reviewer', () => false, experts)).toBe(false)
+    expect(insertSelectedExpert('engineering-code-reviewer', undefined, experts)).toBe(false)
   })
 
   it('引用的专家已删除时显示重新选择提示并隐藏内部标识', () => {
     expect(expertMentionFromReference('engineering-code-reviewer', 'zh', [codeReviewer])).toBe('@代码审查工程师\u00A0')
-    expect(expertMentionFromReference('engineering-code-reviewer', 'en', [codeReviewer])).toBe('@Code Reviewer\u00A0')
+    expect(expertMentionFromReference('engineering-code-reviewer', 'en', [codeReviewer])).toBe('@代码审查工程师\u00A0')
     expect(expertMentionFromReference('missing-expert', 'zh')).toBe('@已移除专家（请重新选择）\u00A0')
     expect(expertMentionFromReference('missing-expert', 'en')).toBe('@Removed expert (please reselect)\u00A0')
   })
@@ -1074,12 +1019,12 @@ describe('list_experts 语言切换', () => {
     const { list } = await install()
     const result = await list.execute({ division: 'engineering' }, { agent: undefined })
     expect(result.divisions[0]?.experts).toEqual([
-      { name: 'Code Reviewer', emoji: '🧩', description: '中文简介' },
+      { name: 'Code Reviewer', description: '中文简介' },
     ])
     expect(list.output.render({ division: 'engineering' }, result)[0]?.text).toMatchInlineSnapshot(`
       "1 experts across 1 divisions:
       ## Engineering & Integration (1)
-      - 🧩 Code Reviewer — 中文简介"
+      - Code Reviewer — 中文简介"
     `)
   })
 
@@ -1100,7 +1045,7 @@ describe('list_experts 语言切换', () => {
     const { list } = await install('en')
     const result = await list.execute({ division: 'engineering' }, { agent: undefined })
     expect(result.divisions[0]?.experts).toEqual([
-      { name: 'Code Reviewer', emoji: '🧩', description: '中文简介' },
+      { name: 'Code Reviewer', description: '中文简介' },
     ])
     expect(list.output.render({ division: 'engineering' }, result)[0]?.text).toContain('## Engineering & Integration (1)')
   })

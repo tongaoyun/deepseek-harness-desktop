@@ -18,13 +18,3 @@ export const ZH_DIVISION = divisionLabels('zh')
 
 /** 分类目录名到英文显示名；自定义分类不匹配对象原型属性。 */
 export const EN_DIVISION = divisionLabels('en')
-
-/** 按当前语言取专家显示名。 */
-export function localizedExpertName(expert: { readonly name: string; readonly nameEn?: string }, locale: 'zh' | 'en'): string {
-  return locale === 'en' && expert.nameEn ? expert.nameEn : expert.name
-}
-
-/** 按当前语言取专家简介；英文缺失时回退中文。 */
-export function localizedExpertDescription(expert: { readonly description: string; readonly descriptionEn?: string }, locale: 'zh' | 'en'): string {
-  return locale === 'en' && expert.descriptionEn ? expert.descriptionEn : expert.description
-}

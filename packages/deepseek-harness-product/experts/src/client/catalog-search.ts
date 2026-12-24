@@ -44,16 +44,16 @@ export function createMentionDirectory() {
   return { division, teamIndex }
 }
 
-type SearchableExpert = Pick<ExpertSummary, 'slug' | 'name' | 'nameEn' | 'division' | 'description'>
-  & { divisionZh?: string; divisionEn?: string; descriptionEn?: string }
+type SearchableExpert = Pick<ExpertSummary, 'slug' | 'name' | 'division' | 'description'>
+  & { divisionZh?: string; divisionEn?: string }
 
 /** Localized catalog fields visible in expert lists. Personal storage slugs are hidden. */
 export function expertSearchKeys(expert: SearchableExpert): SearchKeys {
   const category = resolveContentCategory(expert.division)
   return {
-    fuzzy: [expert.name, expert.nameEn, expert.slug.startsWith('custom-') ? undefined : expert.slug,
+    fuzzy: [expert.name, expert.slug.startsWith('custom-') ? undefined : expert.slug,
       expert.division, expert.divisionZh, expert.divisionEn, category.zh, category.en],
-    substring: [expert.description, expert.descriptionEn],
+    substring: [expert.description],
   }
 }
 
@@ -66,12 +66,12 @@ export function searchExpertDirectory<T extends SearchableExpert>(index: TextSea
 }
 
 /** Include member names when the team directory displays its roster. */
-export function teamSearchIndex(teams: readonly ExpertTeam[], experts: readonly Pick<ExpertSummary, 'slug' | 'name' | 'nameEn'>[] = []) {
+export function teamSearchIndex(teams: readonly ExpertTeam[], experts: readonly Pick<ExpertSummary, 'slug' | 'name'>[] = []) {
   const members = new Map(experts.map(expert => [expert.slug, expert]))
   return new TextSearchIndex(teams, team => ({
     fuzzy: [team.name, ...team.members.flatMap((member) => {
       const expert = members.get(member.expertSlug)
-      return expert ? [expert.name, expert.nameEn] : []
+      return expert ? [expert.name] : []
     })],
     substring: [team.id, team.description],
   }))

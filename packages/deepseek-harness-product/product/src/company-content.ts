@@ -105,39 +105,19 @@ export function contentDigest(files: Readonly<Record<string, string>>): string {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-/** Identify the package and its product-owned display metadata for review.
- * @param sha256 - Validated immutable package digest.
- * @param catalog - Validated display metadata; undefined fields are omitted as in JSON, and an empty catalog retains the package digest.
- * @returns The publication revision shared with the company content service.
- */
-export function companyResourceRevision(sha256: string, catalog: Readonly<Record<string, string | undefined>>): string {
-  const entries = Object.entries(catalog).filter((entry): entry is [string, string] => entry[1] !== undefined)
-    .sort(([left], [right]) => {
-      if (left < right) return -1
-      if (left > right) return 1
-      return 0
-    })
-  if (entries.length === 0) return sha256
-  return createHash('sha256').update(sha256 + '\n' + entries.map(([key, value]) => `${key}\0${value}\n`).join('')).digest('hex')
-}
-
-/** Published resource coordinates and catalog presentation, with no storage address or credentials. */
+/** Published resource coordinates, with no storage address or credentials. */
 export const companyResourceVersionSchema = z.object({
   resourceKey: z.string().regex(/^(?:experts|teams)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   version: z.string().regex(/^0\.0\.0-[a-f0-9]{56}$/u), sha256: z.string().regex(/^[a-f0-9]{64}$/u),
   name: z.string().min(1).max(1000), description: z.string().min(1).max(2000),
   fileCount: z.number().int().min(1).max(COMPANY_CONTENT_MAX_FILES), publishedAt: z.string(),
-  catalog: z.object({ name: z.string().min(1).max(80).optional(), division: z.string().min(1).max(80).optional(),
-    avatar: z.string().regex(/^(?:[0-9]|[12][0-9]|3[0-5])$/u).optional() }).strict()
-    .refine(value => Object.values(value).every(text =>
-      text === undefined || text.trim().length > 0 && !/[\u0000-\u001f\u007f]/u.test(text))),
   dependencies: z.record(z.string().regex(/^experts\/[a-z0-9]+(?:-[a-z0-9]+)*$/u), z.string().regex(/^[a-f0-9]{64}$/u)),
 }).strict().refine(value => value.version === contentPackageVersion(value.sha256) && Object.keys(value.dependencies).length <= 8)
 /** Exact server-owned resource version. */
 export type CompanyResourceVersion = z.infer<typeof companyResourceVersionSchema>
 /** Version index returned by the company catalog endpoint. */
 export interface CompanyContentIndex {
-  readonly protocolVersion: 2
+  readonly protocolVersion: 3
   readonly version: string
   readonly sha256: string
   readonly resources: readonly CompanyResourceVersion[]
@@ -147,7 +127,7 @@ export interface CompanyContentIndex {
 const catalogResourceSchema = companyResourceVersionSchema.safeExtend({
   resourceKey: z.string().regex(/^[a-z][a-z0-9-]*\/[a-z0-9]+(?:-[a-z0-9]+)*$/u),
 })
-const indexSchema = z.object({ protocolVersion: z.literal(2), version: z.string().max(80).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u),
+const indexSchema = z.object({ protocolVersion: z.literal(3), version: z.string().max(80).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u),
   sha256: z.string().regex(/^[a-f0-9]{64}$/u), resources: z.array(catalogResourceSchema).max(COMPANY_CONTENT_MAX_FILES),
   dependencies: z.array(companyResourceVersionSchema).max(16384), publishedAt: z.string(),
 }).strict()
@@ -166,7 +146,6 @@ export function companyContentIndex(value: unknown): CompanyContentIndex | null 
   const records = [
     ...index.resources.map(item => `resource\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
     ...index.dependencies.map(item => `dependency\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
-    ...index.resources.flatMap(item => Object.entries(item.catalog).map(([key, value]) => `catalog\0${item.resourceKey}\0${key}\0${value}\n`)),
   ].sort().join('')
   if (createHash('sha256').update(records).digest('hex') !== index.sha256) throw new ProductInternalError('公司内容版本索引校验失败', 'PRODUCT_INVALID_CONTENT')
   const resources = index.resources.filter(item => item.resourceKey.startsWith('experts/') || item.resourceKey.startsWith('teams/'))

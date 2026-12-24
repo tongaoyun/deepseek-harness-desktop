@@ -163,7 +163,7 @@ export function TeamMenu(props: {
       close={closeDetails} onSelect={pickDetail}/>)}
     {confirm && (<TeamConfirm title={t('team.enable')} label={t('team.enableWithMembers')} busy={busy} error={error}
       description={t('team.enableDescription', { name: confirm.team.name, members: confirm.team.members
-        .map(m => teamMemberName(experts, m.expertSlug, locale) ?? t('team.memberMissing'))
+        .map(m => teamMemberName(experts, m.expertSlug) ?? t('team.memberMissing'))
         .join(locale === 'en' ? ', ' : '、') })}
       onCancel={cancelConfirm} onConfirm={acceptConfirm} />)}
   </>)

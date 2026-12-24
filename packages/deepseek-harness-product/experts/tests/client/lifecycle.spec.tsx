@@ -64,16 +64,16 @@ async function fixture(renderMain: boolean | 'picker' = false, personal = false)
   })
   const unmount = vi.fn(async () => {})
   ctx.provide('remote', { $mount: async () => unmount } as never)
-  const getCatalog = vi.fn<AgencyCatalogRemote['getCatalog']>().mockResolvedValue({ ok: true, value: { experts: personal ? [{ slug: 'custom-reviewer', name: 'Reviewer', nameEn: 'Reviewer', description: 'Review code', descriptionEn: '', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: true }] : [], enabled: ['old'], revision: 8 } })
+  const getCatalog = vi.fn<AgencyCatalogRemote['getCatalog']>().mockResolvedValue({ ok: true, value: { experts: personal ? [{ slug: 'custom-reviewer', name: 'Reviewer', description: 'Review code', division: 'engineering', divisionZh: '工程', custom: true }] : [], enabled: ['old'], revision: 8 } })
   const getTeams = vi.fn<AgencyTeamsRemote['getTeams']>().mockResolvedValue({ ok: true, value: { teams: [], enabledTeams: ['old'], enabledExperts: ['old'], revision: 8 } })
   const saveCustomExpert = vi.fn<AgencyCatalogRemote['saveCustomExpert']>()
   const deleteCustomExpert = vi.fn<AgencyCatalogRemote['deleteCustomExpert']>()
   const exportExpert = vi.fn<AgencyCatalogRemote['exportExpert']>()
   const importExpert = vi.fn<AgencyCatalogRemote['importExpert']>()
   const getCustomExpert = vi.fn<AgencyCatalogRemote['getCustomExpert']>().mockResolvedValue({ ok: true, value: { slug: 'custom-reviewer', name: 'Reviewer', description: 'Review code', division: 'engineering', prompt: 'Check changes' } })
-  const getPrompt = vi.fn<TypertRemoteNamespaceMap['agencyAgents']['getPrompt']>().mockResolvedValue({ ok: true, value: { prompt: 'Check changes' } })
+  const getDetails = vi.fn<TypertRemoteNamespaceMap['agencyAgents']['getDetails']>().mockResolvedValue({ ok: true, value: { instructions: 'Check changes', examples: [], connectors: [] } })
   const setEnabled = vi.fn<Parameters<typeof Experts.writeEnabled>[0]['setEnabled']>()
-  ctx.provide('remote.agencyAgents', { getCatalog, getTeams, saveCustomExpert, deleteCustomExpert, exportExpert, importExpert, setEnabled, getCustomExpert, getPrompt } as never)
+  ctx.provide('remote.agencyAgents', { getCatalog, getTeams, saveCustomExpert, deleteCustomExpert, exportExpert, importExpert, setEnabled, getCustomExpert, getDetails } as never)
   slots.register({ name: 'root', children: {
     main: { kind: 'keyed', scope: 'root' },
     'conversation.input.left': { kind: 'list', scope: 'session' },
@@ -111,7 +111,7 @@ async function fixture(renderMain: boolean | 'picker' = false, personal = false)
   if (!cache) throw new Error('Expert transcript contribution missing')
   await vi.waitFor(() => { expect(cache.catalog.getSnapshot().revision).toBe(8); expect(cache.teams.getSnapshot()?.revision).toBe(8) })
   return { ctx, owner, cache, getCatalog, getTeams, saveCustomExpert, deleteCustomExpert, exportExpert, importExpert,
-    getCustomExpert, getPrompt, setEnabled, unmount, slots, sources, startSession, scope, inputFor }
+    getCustomExpert, getDetails, setEnabled, unmount, slots, sources, startSession, scope, inputFor }
 }
 
 it.each([false, true])('preserves personal expert filters after saving (leaves results=%s)', async (leavesResults) => {
@@ -133,7 +133,7 @@ it.each([false, true])('preserves personal expert filters after saving (leaves r
   const nextName = leavesResults ? 'Updated expert' : 'Reviewer updated'
   fireEvent.change(editor.getByRole('textbox', { name: t('custom.name') }), { target: { value: nextName } })
   saveCustomExpert.mockResolvedValue({ ok: true, value: { experts: cache.catalog.getSnapshot().experts.map(expert => ({
-    ...expert, name: nextName, nameEn: nextName,
+    ...expert, name: nextName,
   })), enabled: [], revision: 9 } })
   await act(async () => { fireEvent.click(editor.getByRole('button', { name: t('custom.saveChanges') })) })
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -168,7 +168,7 @@ it.each([false, true])('recovers focus after a delayed saved expert leaves resul
     return accept(...args)
   })
   saveCustomExpert.mockResolvedValue({ ok: true, value: { experts: cache.catalog.getSnapshot().experts.map(expert => ({
-    ...expert, name: 'Updated', nameEn: 'Updated',
+    ...expert, name: 'Updated',
   })), enabled: [], revision: 9 } })
   await act(async () => { fireEvent.click(editor.getByRole('button', { name: t('custom.saveChanges') })) })
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -181,12 +181,17 @@ it.each([false, true])('recovers focus after a delayed saved expert leaves resul
 })
 
 it.each(['edit', 'prompt'] as const)('retains expert %s read feedback until the detail retry succeeds', async (action) => {
-  const { ctx, slots, getCustomExpert, getPrompt } = await fixture(true, true)
+  const { ctx, slots, getCustomExpert, getDetails } = await fixture(true, true)
   ctx.locale.setLocale('zh')
   const t = ctx.locale.bind('agency')
-  const pending = Promise.withResolvers<Awaited<ReturnType<AgencyCatalogRemote['getCustomExpert']>>>()
-  const result = { ok: true as const, value: { slug: 'custom-reviewer', name: 'Reviewer', description: 'Review code', division: 'engineering', prompt: 'Check changes' } }
-  const read = action === 'edit' ? getCustomExpert : getPrompt
+  const pending = Promise.withResolvers<{
+    ok: true
+    value: Extract<Awaited<ReturnType<AgencyCatalogRemote['getCustomExpert']>>, { ok: true }>['value']
+      & Extract<Awaited<ReturnType<TypertRemoteNamespaceMap['agencyAgents']['getDetails']>>, { ok: true }>['value']
+  }>()
+  const result = { ok: true as const, value: { slug: 'custom-reviewer', name: 'Reviewer', description: 'Review code', division: 'engineering',
+    prompt: 'Check changes', instructions: 'Check changes', examples: [], connectors: [] } }
+  const read = action === 'edit' ? getCustomExpert : getDetails
   read.mockRejectedValueOnce(new Error('Read unavailable')).mockReturnValueOnce(pending.promise)
   const view = render(slots.renderSlot('root', {}))
   onTestFinished(() => { view.unmount(); pending.resolve(result) })
@@ -258,8 +263,8 @@ it.each([
   const { ctx, slots, cache, getCatalog, exportExpert, importExpert, saveCustomExpert } = await fixture(true)
   ctx.locale.setLocale('zh')
   const t = ctx.locale.bind('agency')
-  const source = { slug: 'shared-reviewer', name, nameEn: name, description: 'Review code', descriptionEn: 'Review code', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: false, company: true }
-  const catalog = { experts: [source, ...existing.map((name, index) => ({ ...source, name, nameEn: name, slug: `custom-${index}`, custom: true, company: false }))], enabled: [], revision: 8 }
+  const source = { slug: 'shared-reviewer', name, description: 'Review code', division: 'engineering', divisionZh: '工程', custom: false, company: true }
+  const catalog = { experts: [source, ...existing.map((name, index) => ({ ...source, name, slug: `custom-${index}`, custom: true, company: false }))], enabled: [], revision: 8 }
   getCatalog.mockResolvedValue({ ok: true, value: catalog })
   cache.catalog.accept(catalog)
   importExpert.mockResolvedValue({ ok: true, value: { name, description: 'Review code', division: 'engineering', prompt: 'Read the reference',
@@ -819,8 +824,8 @@ it('clears disconnected Host data, accepts its new revision and disposes the pre
 
 const session = { sessionId: SessionId('expert-input') }
 const request = { query: '', position: 'inline', drilled: false, signal: new AbortController().signal } as const
-const compliance = { slug: 'compliance-review', name: '合规审查', nameEn: 'Compliance review', description: '合规检查',
-  descriptionEn: 'Review compliance', emoji: '🔎', division: 'company-compliance', divisionZh: '公司合规', custom: false, company: true }
+const compliance = { slug: 'compliance-review', name: '合规审查', description: '合规检查',
+  division: 'company-compliance', divisionZh: '公司合规', custom: false, company: true }
 
 it.each([false, true])('retains a focused expert card and its avatar when a preceding expert leaves the directory, scrolled: %s', async (scrolled) => {
   const { ctx, cache, getCatalog, slots } = await fixture(true)
@@ -913,10 +918,10 @@ it('registers newly loaded company categories and removes them when their catalo
   expect({ candidates: candidates.map(item => item.name), lexicon: source.lexicon?.(session) }).toMatchInlineSnapshot(`
     {
       "candidates": [
-        "Compliance review",
+        "合规审查",
       ],
       "lexicon": [
-        "Compliance review",
+        "合规审查",
       ],
     }
   `)
@@ -934,16 +939,16 @@ it.each(['moved', 'disabled', 'removed'] as const)('routes an existing expert ch
   getCatalog.mockResolvedValue({ ok: true, value: { experts: [compliance], enabled: [compliance.slug], revision: 9 } })
   await cache.catalog.refresh(true)
   const input = ctx.inputTriggers.sessionOf(ctx)
-  const reference = Experts.buildExpertReference(compliance, 'en')
+  const reference = Experts.buildExpertReference(compliance)
   const signal = new AbortController().signal
-  await expect(input.serializeReference(reference.source, reference.ref, signal)).resolves.toBe('@Compliance review\u00a0')
-  const updated = { ...compliance, division: 'engineering', name: '当前合规专家', nameEn: 'Current compliance expert' }
+  await expect(input.serializeReference(reference.source, reference.ref, signal)).resolves.toBe('@合规审查\u00a0')
+  const updated = { ...compliance, division: 'engineering', name: '当前合规专家' }
   getCatalog.mockResolvedValue({ ok: true, value: { experts: change === 'removed' ? [] : [updated],
     enabled: change === 'moved' ? [compliance.slug] : [], revision: 10 } })
   await cache.catalog.refresh(true)
   expect(sources.has(Experts.inputTriggerSourceId(compliance.division))).toBe(false)
   if (change === 'moved') {
-    await expect(input.serializeReference(reference.source, reference.ref, signal)).resolves.toBe('@Current compliance expert\u00a0')
+    await expect(input.serializeReference(reference.source, reference.ref, signal)).resolves.toBe('@当前合规专家\u00a0')
   } else {
     await expect(input.serializeReference(reference.source, reference.ref, signal)).rejects.toThrow(ctx.locale.bind('agency')('custom.unavailable'))
   }
@@ -959,7 +964,7 @@ it('keeps native reference ownership and session warmup independent of menu cate
   cache.catalog.accept({ experts: [compliance], enabled: [compliance.slug], revision: 9 })
   ctx.locale.setLocale('zh')
   expect(getCatalog).not.toHaveBeenCalled()
-  const reference = Experts.buildExpertReference(compliance, 'zh')
+  const reference = Experts.buildExpertReference(compliance)
   const owner = sources.get(reference.source)
   expect(owner?.codec).toBeDefined()
   expect(owner?.showGroupTitle).toBe(false)
@@ -995,7 +1000,7 @@ it('filters warm expert and team menus locally as the query grows', async () => 
   getCatalog.mockClear()
   getTeams.mockClear()
   for (const length of [1, 2, 3]) {
-    expect(await experts.candidates(session, { ...request, query: expert.nameEn.slice(0, length) })).toHaveLength(1)
+    expect(await experts.candidates(session, { ...request, query: expert.name.slice(0, length) })).toHaveLength(1)
     expect(await teams.candidates(session, { ...request, query: team.name.slice(0, length) })).toHaveLength(1)
   }
   expect(getCatalog).not.toHaveBeenCalled()
@@ -1039,7 +1044,7 @@ it.each(['teamMember', 'conflict'] as const)('invalidates standalone mentions wh
   expect(source.onPick({ candidate, session, position: 'inline', via: 'menu', action: 'pick',
     span: { start: 0, end: 1, draftRev: 0 } })).toBeUndefined()
   await expect(source.candidates(session, request)).resolves.toEqual([])
-  const ref = Experts.buildExpertReference(expert, 'en')
+  const ref = Experts.buildExpertReference(expert)
   await expect(input.serializeReference(ref.source, ref.ref, request.signal)).rejects.toThrow(ctx.locale.bind('agency')('custom.unavailable'))
 })
 
@@ -1051,7 +1056,7 @@ it('uses committed catalog notifications for the expert lexicon and releases its
   if (!source) throw new Error('Engineering source is missing')
   const changed = vi.fn()
   const stop = source.subscribeLexicon?.(session, changed)
-  expect(source.lexicon?.(session)).toContain('Compliance review')
+  expect(source.lexicon?.(session)).toContain('合规审查')
   cache.catalog.acceptEnabled({ enabled: [], revision: 10 })
   expect(changed).toHaveBeenCalledOnce()
   expect(source.lexicon?.(session)).toEqual([])
@@ -1174,8 +1179,8 @@ it('keeps market and personal categories fixed while imported category aliases r
   const { ctx, slots, cache, getCatalog } = await fixture(true, true)
   ctx.locale.setLocale('zh')
   getCatalog.mockResolvedValue({ ok: true, value: { experts: [
-    { slug: 'custom-imported', name: 'Imported expert', nameEn: 'Imported expert', description: 'Review code', descriptionEn: '', division: '研发与集成', divisionZh: '研发与集成', emoji: '🧩', custom: true },
-    { slug: 'custom-unknown', name: 'Unlisted expert', nameEn: 'Unlisted expert', description: 'Review documents', descriptionEn: '', division: 'shared', divisionZh: 'shared', emoji: '🧩', custom: true },
+    { slug: 'custom-imported', name: 'Imported expert', description: 'Review code', division: '研发与集成', divisionZh: '研发与集成', custom: true },
+    { slug: 'custom-unknown', name: 'Unlisted expert', description: 'Review documents', division: 'shared', divisionZh: 'shared', custom: true },
   ], enabled: [], revision: 9 } })
   await cache.catalog.refresh(true)
   render(slots.renderSlot('root', {}))

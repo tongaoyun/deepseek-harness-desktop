@@ -44,7 +44,7 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
       division: { type: 'string', required: true, enum: EXPERT_DIVISION_ORDER, description: 'Business category ID from list_creation_experts.' },
       prompt: { type: 'string', required: true, description: 'Complete literal SOUL.md instructions: expertise, responsibilities, workflow, constraints and deliverables.' },
       agents: { type: 'string', description: 'Optional literal AGENTS.md working instructions.' },
-      emoji: { type: 'string', description: 'One emoji.' },
+      examples: { type: 'array', description: 'Up to 3 ready-made tasks the user can click to start. Write them as the user would ask.', items: { type: 'string' } },
       files: { type: 'array', description: 'Optional UTF-8 references and templates. Binary attachments can be added later in the library.', items: {
         type: 'object', additionalProperties: false, properties: {
           path: { type: 'string', required: true, description: 'Relative package path under references/ or assets/.' },
@@ -71,18 +71,18 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
   })))
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'list_creation_experts', description: 'List available experts and category IDs for creating personal experts or teams. Includes disabled experts. Use full slugs to resolve ambiguous names; excludes conflicting and company-team-only entries.',
-    parameters: { query: { type: 'string', description: 'Optional Chinese/English name or slug filter.' } },
+    parameters: { query: { type: 'string', description: 'Optional name or slug filter.' } },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     async execute(args, exec) {
       main(exec)
       const catalog = await library.catalog(exec.signal)
       const available = catalog.experts.filter(expert => !expert.conflict && !expert.teamMember)
-      const matches = new TextSearchIndex(available, expert => ({ fuzzy: [expert.name, expert.nameEn, expert.slug] })).search(args.query ?? '')
+      const matches = new TextSearchIndex(available, expert => ({ fuzzy: [expert.name, expert.slug] })).search(args.query ?? '')
       return JSON.stringify({
         categories: EXPERT_DIVISION_ORDER,
         total: matches.length, truncated: matches.length > 80,
         experts: matches.slice(0, 80).map(expert => ({
-          slug: expert.slug, name: expert.name, nameEn: expert.nameEn, description: expert.description,
+          slug: expert.slug, name: expert.name, description: expert.description,
           division: resolveContentCategory(expert.division).id, enabled: catalog.enabled.includes(expert.slug),
         })),
       })
@@ -107,7 +107,7 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
       const catalog = await library.catalog(exec.signal)
       const members = args.members.map((member) => {
         const match = matchMember(catalog.experts, member.expertSlug)
-        if (match.kind !== 'match') throw new ExpertError(text('成员不明确或不可用，请指定完整标识：', 'Member is ambiguous or unavailable; use a full slug: ') + member.expertSlug + '\n' + JSON.stringify(match.candidates.map(expert => ({ slug: expert.slug, name: expert.name, nameEn: expert.nameEn }))), 'EXPERT_AMBIGUOUS')
+        if (match.kind !== 'match') throw new ExpertError(text('成员不明确或不可用，请指定完整标识：', 'Member is ambiguous or unavailable; use a full slug: ') + member.expertSlug + '\n' + JSON.stringify(match.candidates.map(expert => ({ slug: expert.slug, name: expert.name }))), 'EXPERT_AMBIGUOUS')
         return { ...member, expertSlug: match.slug }
       })
       const saved = await teams.save({ ...args, members, coordinatorMode: args.coordinatorPrompt?.trim() ? 'custom' : 'template', coordinatorTemplateVersion: 1, coordinatorPrompt: args.coordinatorPrompt ?? '' }, true, catalog.revision, exec.signal)

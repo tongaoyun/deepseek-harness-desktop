@@ -57,17 +57,17 @@ it('reads a personal team’s pinned company instructions and resources after th
   const personas = ctx.get(Experts.AGENCY_PERSONA_SERVICE) as AgencyPersonaSource | undefined
   if (!personas) throw new Error('Expert persona source did not load')
   const signal = new AbortController().signal
-  const pinned = await personas.getPrompt('orders', 'specialized', 'en', 'new-task', signal, oldRef.sha256)
+  const pinned = await personas.getPersona('orders', 'specialized', 'en', 'new-task', signal, oldRef.sha256)
   expect(pinned.prompt).toContain('Original {{literal}}')
   expect(pinned.prompt).not.toContain('Updated instructions')
   const resourceRoot = await sync.expertVersion('orders', oldRef.sha256, signal)
   expect(pinned.prompt).toContain(resourceRoot)
   expect(await readFile(join(resourceRoot, 'references/订单.md'), 'utf8')).toBe('Original reference')
   expect(await readFile(join(resourceRoot, 'assets/template.bin'))).toEqual(Buffer.from([0, 255]))
-  expect((await personas.getPrompt('orders', 'specialized', 'en', 'new-task', signal)).prompt).toContain('Updated instructions')
+  expect((await personas.getPersona('orders', 'specialized', 'en', 'new-task', signal)).prompt).toContain('Updated instructions')
   expect(sync.read().version).toBe('2.0.0')
   expect({ pinnedInstructions: pinned.prompt.includes('Original {{literal}}'),
-    latestInstructions: (await personas.getPrompt('orders', 'specialized', 'en', 'new-task', signal)).prompt.includes('Updated instructions'),
+    latestInstructions: (await personas.getPersona('orders', 'specialized', 'en', 'new-task', signal)).prompt.includes('Updated instructions'),
     reference: await readFile(join(resourceRoot, 'references/订单.md'), 'utf8'),
     templateBytes: [...await readFile(join(resourceRoot, 'assets/template.bin'))],
     catalogVersion: sync.read().version }).toMatchInlineSnapshot(`

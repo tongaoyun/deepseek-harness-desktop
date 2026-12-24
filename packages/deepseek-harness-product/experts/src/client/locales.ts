@@ -9,7 +9,9 @@ import { teamEn, teamZh } from './team-locales.ts'
 /** 简体中文词条（key 集真相源）。 */
 export const zh = {
   'expert.use': '使用',
-  'expert.abilities': '能力',
+  'expert.abilities': '能做什么', 'expert.instructions': '查看完整说明', 'expert.connectors': '需要的连接器',
+  'expert.connectorReady': '{name}：可用', 'expert.connectorMissing': '{name}：不可用',
+  'expert.connectorsHint': '可以先使用专家，但不可用的连接器查不到数据。请到“插件 → 连接器”中检查。',
   'code.copy': '复制',
   'code.copied': '已复制',
   'markdown.footnotes': '脚注',
@@ -74,7 +76,9 @@ export type AgencyKey = keyof typeof zh
 /** 英文词条，key 完整性由 satisfies 在编译期保证。 */
 export const en = {
   'expert.use': 'Use',
-  'expert.abilities': 'What it does',
+  'expert.abilities': 'What it does', 'expert.instructions': 'Show full instructions', 'expert.connectors': 'Connectors it needs',
+  'expert.connectorReady': '{name}: available', 'expert.connectorMissing': '{name}: unavailable',
+  'expert.connectorsHint': 'You can use the expert now, but unavailable connectors return no data. Check them under Plugins → Connectors.',
   'code.copy': 'Copy',
   'code.copied': 'Copied',
   'markdown.footnotes': 'Footnotes',

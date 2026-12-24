@@ -11,9 +11,9 @@ import { createExpertClientState } from '../../src/client/client-state.ts'
 import { en, zh } from '../../src/client/locales.ts'
 import type { CatalogSnapshot } from '../../src/expert-contract.ts'
 
-const expert = { slug: 'custom-00000000-0000-4000-8000-000000000001', name: 'Personal reviewer', nameEn: 'Personal reviewer',
-  description: 'Review code', descriptionEn: '', emoji: '🔎', avatar: 0, division: 'engineering', divisionZh: '研发', custom: true }
-const company = { ...expert, slug: 'company-reviewer', name: 'Company reviewer', nameEn: 'Company reviewer', custom: false, company: true }
+const expert = { slug: 'custom-00000000-0000-4000-8000-000000000001', name: 'Personal reviewer',
+  description: 'Review code', avatar: 0, division: 'engineering', divisionZh: '研发', custom: true }
+const company = { ...expert, slug: 'company-reviewer', name: 'Company reviewer', custom: false, company: true }
 const original: CatalogSnapshot = { experts: [expert, company], enabled: [], revision: 1 }
 
 afterEach(cleanup)
@@ -28,9 +28,9 @@ async function fixture() {
     .mockResolvedValue({ ok: true, value: { ...original, revision: 2 } })
   const remote: React.ComponentProps<typeof AgencySettingsPanel>['remote'] = { getCatalog, deleteCustomExpert: remove, saveCustomExpert: save,
     importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: async () => ({ ok: true, value: { slug: expert.slug, name: expert.name, description: expert.description,
-      emoji: expert.emoji, avatar: expert.avatar, division: expert.division, prompt: 'Review with evidence.' } }),
+      avatar: expert.avatar, division: expert.division, prompt: 'Review with evidence.' } }),
     getTeams: async () => ({ ok: true, value: { teams: [], enabledTeams: [], enabledExperts: [], revision: 1 } }),
-    setEnabled: unused, getPrompt: unused,
+    setEnabled: unused, getDetails: unused,
     exportTeam: unused, saveTeam: unused, deleteTeam: unused, setTeamEnabled: unused }
   const cache = createExpertClientState(remote)
   onTestFinished(() => { cache.catalog.dispose(); cache.teams.dispose() })
@@ -98,7 +98,7 @@ it.each(['renamed', 'description', 'prompt-revision'] as const)('requires a new 
   const value = await fixture()
   chooseMore('card', en['custom.delete'])
   const valueForChange = () => {
-    if (change === 'renamed') return { name: 'Updated reviewer', nameEn: 'Updated reviewer' }
+    if (change === 'renamed') return { name: 'Updated reviewer' }
     if (change === 'description') return { description: 'Updated responsibility' }
     return {}
   }
@@ -161,7 +161,7 @@ it.each((['save', 'delete'] as const).flatMap(operation => [1, 2, 3].map(revisio
       confirmDelete()
     }
     expect(value[operation === 'save' ? 'save' : 'remove']).toHaveBeenCalledOnce()
-    const updated = { ...company, name: 'Updated company reviewer', nameEn: 'Updated company reviewer' }
+    const updated = { ...company, name: 'Updated company reviewer' }
     const latest = { ...original, experts: [expert, updated], revision }
     value.getCatalog.mockResolvedValue({ ok: true, value: { ...latest, revision: Math.max(2, revision) } })
     act(() => { value.cache.catalog.accept(latest) })
@@ -221,7 +221,7 @@ it.each((['save', 'delete'] as const).flatMap(operation => [false, true].map(els
 
 it('keeps expert toggle progress local and retains controls through failure and retry', async () => {
   const value = await fixture()
-  const second = { ...expert, slug: 'second-reviewer', name: 'Second reviewer', nameEn: 'Second reviewer' }
+  const second = { ...expert, slug: 'second-reviewer', name: 'Second reviewer' }
   const catalog = { ...original, experts: [expert, second] }
   value.getCatalog.mockResolvedValue({ ok: true, value: catalog })
   act(() => { value.cache.catalog.accept(catalog) })

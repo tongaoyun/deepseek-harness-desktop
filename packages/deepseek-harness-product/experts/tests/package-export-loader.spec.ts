@@ -41,13 +41,13 @@ async function fixture(locale = 'en') {
   })
   const signal = new AbortController().signal
   const makeRelease = async (version: string, name: string) => {
-    const files = { ...expertFiles('company-expert', name + ' {{literal}}'),
+    const files = { ...expertFiles('company-expert', name + ' {{literal}}', 'Expert instructions', { name, category: 'engineering', avatar: 7 }),
       'experts/company-expert/assets/中文模板.bin': Buffer.from([0, 128, 255]).toString('base64') }
-    const ref = { ...versionRef('experts/company-expert', files), name, catalog: { division: 'engineering', avatar: '7' } }
+    const ref = { ...versionRef('experts/company-expert', files), name }
     const all = { ...files, 'catalog.json': encoded(JSON.stringify(contentIndex(version, [ref]))) }
     const installed = await installCompanyContent(join(root, 'cache'), 'employee',
       { version, sha256: contentDigest(all), files: all }, signal)
-    return { files, installed, catalog: { name, division: 'engineering', avatar: '7' } }
+    return { files, installed }
   }
   const first = await makeRelease('1.0.0', '公司专家旧版')
   const second = await makeRelease('2.0.0', '公司专家新版')
@@ -91,7 +91,7 @@ async function fixture(locale = 'en') {
   return { first, second, localFiles, personalFiles: expertPackageFiles(personal.slug, personal), cleanup,
     localRoot: join(root, 'local', 'experts'),
     personalRoot: join(first.installed.expertsRoot, '..', '..', 'personal-experts', personal.slug, personalRef.packageSha256),
-    prompt: () => ctx.typertGateway.invoke({ namespace: 'agencyAgents', method: 'getPrompt',
+    details: () => ctx.typertGateway.invoke({ namespace: 'agencyAgents', method: 'getDetails',
       args: { slug: personal.slug, division: personal.division }, peer, signal }),
     update: () => { current = second.installed },
     importDraft: (source: string | Record<string, string>) => ctx.typertGateway.invoke({
@@ -104,9 +104,9 @@ async function fixture(locale = 'en') {
 it.each(['local', 'company', 'personal'] as const)('exports complete files from the selected %s source while all catalogs are installed', async (source) => {
   const { invoke, importDraft, first, localFiles, personalFiles } = await fixture()
   const expected = {
-    local: { files: localFiles, catalog: { name: 'local-expert', division: 'specialized', avatar: '0' } },
-    company: { files: first.files, catalog: first.catalog },
-    personal: { files: personalFiles, catalog: { name: '个人专家', division: 'specialized', avatar: '5' } },
+    local: { files: localFiles },
+    company: { files: first.files },
+    personal: { files: personalFiles },
   }
   expect(await invoke(source + '-expert')).toEqual({ resourceKey: 'experts/' + source + '-expert', ...expected[source] })
   expect(await importDraft(source + '-expert')).toEqual(await importDraft(expected[source].files))
@@ -193,12 +193,12 @@ it.each(['company', 'personal'] as const)('cancels an in-progress %s package rea
 })
 
 it('blocks personal export and model instructions when the fixed package contains an unrecorded resource', async () => {
-  const { invoke, prompt, personalRoot } = await fixture()
-  await expect(prompt()).resolves.toHaveProperty('prompt', expect.stringContaining('Personal instructions {{literal}}'))
+  const { invoke, details, personalRoot } = await fixture()
+  await expect(details()).resolves.toEqual({ instructions: 'Personal instructions {{literal}}', examples: [], connectors: [] })
   const path = join(personalRoot, 'assets/unrecorded.md')
   await writeFile(path, 'Unrecorded content')
   await expect(invoke('personal-expert')).rejects.toThrow('公司内容校验失败')
-  await expect(prompt()).rejects.toThrow('公司内容校验失败')
+  await expect(details()).rejects.toThrow('公司内容校验失败')
   expect(await readFile(path, 'utf8')).toBe('Unrecorded content')
 })
 
@@ -225,6 +225,6 @@ it.each(['refresh', 'cancel'] as const)('retains one export version across a com
   release.resolve(undefined)
   const result = await outcome
   if (action === 'cancel') expect(result).toHaveProperty('error')
-  else expect(result).toEqual({ value: { resourceKey: 'experts/company-expert', files: first.files, catalog: first.catalog } })
-  expect(await invoke('company-expert')).toEqual({ resourceKey: 'experts/company-expert', files: second.files, catalog: second.catalog })
+  else expect(result).toEqual({ value: { resourceKey: 'experts/company-expert', files: first.files } })
+  expect(await invoke('company-expert')).toEqual({ resourceKey: 'experts/company-expert', files: second.files })
 })

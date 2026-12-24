@@ -4,18 +4,18 @@ import type {
   TypertRemoteInfo,
   TypertRemoteMethod,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { CatalogSnapshot, CustomExpertInput, TeamSnapshot } from '@deepseek-harness/product-experts/types'
+import type { CatalogSnapshot, CustomExpertInput, ExpertDetails, TeamSnapshot } from '@deepseek-harness/product-experts/types'
 import type { TeamInput } from '@deepseek-harness/product/company-team'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$6167656e63794167656e7473 {
     deleteCustomExpert: (slug: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     deleteTeam: (id: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
-    exportExpert: (slug: string, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; catalog: Record<string, string>; }>>
+    exportExpert: (slug: string, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; }>>
     exportTeam: (id: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; }>>
     getCatalog: (refreshCompany: boolean, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     getCustomExpert: (slug: string, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
-    getPrompt: (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<{ prompt: string; }>>
+    getDetails: (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<ExpertDetails>>
     getTeams: (signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
     importExpert: (source: string | Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     saveCustomExpert: (expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
@@ -26,11 +26,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteMap {
     'agencyAgents/deleteCustomExpert': (slug: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     'agencyAgents/deleteTeam': (id: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
-    'agencyAgents/exportExpert': (slug: string, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; catalog: Record<string, string>; }>>
+    'agencyAgents/exportExpert': (slug: string, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; }>>
     'agencyAgents/exportTeam': (id: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<{ resourceKey: string; files: Record<string, string>; }>>
     'agencyAgents/getCatalog': (refreshCompany: boolean, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
     'agencyAgents/getCustomExpert': (slug: string, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
-    'agencyAgents/getPrompt': (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<{ prompt: string; }>>
+    'agencyAgents/getDetails': (slug: string, division: string, signal?: AbortSignal) => Promise<RemoteResult<ExpertDetails>>
     'agencyAgents/getTeams': (signal?: AbortSignal) => Promise<RemoteResult<TeamSnapshot>>
     'agencyAgents/importExpert': (source: string | Record<string, string>, signal?: AbortSignal) => Promise<RemoteResult<CustomExpertInput>>
     'agencyAgents/saveCustomExpert': (expert: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<CatalogSnapshot>>
@@ -46,11 +46,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'agencyAgents/deleteCustomExpert': TypertRemoteMethod<{ readonly 'slug': string; readonly 'expectedRevision': number }, CatalogSnapshot>
   readonly 'agencyAgents/deleteTeam': TypertRemoteMethod<{ readonly 'id': string; readonly 'expectedRevision': number }, TeamSnapshot>
-  readonly 'agencyAgents/exportExpert': TypertRemoteMethod<{ readonly 'slug': string }, { resourceKey: string; files: Record<string, string>; catalog: Record<string, string>; }>
+  readonly 'agencyAgents/exportExpert': TypertRemoteMethod<{ readonly 'slug': string }, { resourceKey: string; files: Record<string, string>; }>
   readonly 'agencyAgents/exportTeam': TypertRemoteMethod<{ readonly 'id': string; readonly 'expectedRevision': number }, { resourceKey: string; files: Record<string, string>; }>
   readonly 'agencyAgents/getCatalog': TypertRemoteMethod<{ readonly 'refreshCompany': boolean }, CatalogSnapshot>
   readonly 'agencyAgents/getCustomExpert': TypertRemoteMethod<{ readonly 'slug': string }, CustomExpertInput>
-  readonly 'agencyAgents/getPrompt': TypertRemoteMethod<{ readonly 'slug': string; readonly 'division': string }, { prompt: string; }>
+  readonly 'agencyAgents/getDetails': TypertRemoteMethod<{ readonly 'slug': string; readonly 'division': string }, ExpertDetails>
   readonly 'agencyAgents/getTeams': TypertRemoteMethod<{  }, TeamSnapshot>
   readonly 'agencyAgents/importExpert': TypertRemoteMethod<{ readonly 'source': string | Record<string, string> }, CustomExpertInput>
   readonly 'agencyAgents/saveCustomExpert': TypertRemoteMethod<{ readonly 'expert': CustomExpertInput; readonly 'enabled': boolean; readonly 'expectedRevision': number }, CatalogSnapshot>

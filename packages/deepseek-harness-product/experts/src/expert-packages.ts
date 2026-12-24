@@ -1,4 +1,4 @@
-import { agentSpecPrompt, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
+import { agentSpecManifest, agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
 import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 /** Immutable personal AgentSpec files; Settings references are updated separately. */
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { contentDirectory, installContentTree } from '@deepseek-harness/product/
 import { customExpertInputSchema, type CustomExpert, type CustomExpertInput } from './expert-contract.ts'
 import { expertPackageFields, readExpertPackage } from './package-transfer.ts'
 import { assembleExpertPackage } from './package-manifest.ts'
+import { expertPersona, type ExpertPersona } from './package-catalog.ts'
 import { ExpertError } from './expert-error.ts'
 
 /** Encode an editable AgentSpec package without dropping resource files.
@@ -48,15 +49,17 @@ export class ExpertPackageStore {
   async read(expert: CustomExpert): Promise<CustomExpertInput & { slug: string }> {
     const files = await this.readFiles(expert.slug, expert.packageSha256)
     const { packageVersion: _version, packageSha256: _hash, ...metadata } = expert
-    return { ...metadata, ...expertPackageFields(files, `experts/${expert.slug}/`) }
+    const fields = expertPackageFields(files, `experts/${expert.slug}/`)
+    return { ...metadata, ...fields, examples: agentSpecManifest(fields.manifest).examples }
   }
   /** Compose literal instructions with the resource root.
    * @param expert - Exact expert reference.
-   * @returns Native subagent instructions.
+   * @returns Persona for display and for the native subagent.
    */
-  async prompt(expert: CustomExpert): Promise<string> {
-    const value = await this.read(expert)
-    return agentSpecPrompt(value.prompt, value.agents ?? '', join(await this.root(), expert.slug, expert.packageSha256))
+  async persona(expert: CustomExpert): Promise<ExpertPersona> {
+    const files = await this.readFiles(expert.slug, expert.packageSha256)
+    const { manifest, prompt, agents = '' } = expertPackageFields(files, `experts/${expert.slug}/`)
+    return expertPersona(agentSpecManifest(manifest), prompt, agents, join(await this.root(), expert.slug, expert.packageSha256))
   }
   /** Verify the complete saved directory and read its files without following symbolic links.
    * @param slug - Package identifier.

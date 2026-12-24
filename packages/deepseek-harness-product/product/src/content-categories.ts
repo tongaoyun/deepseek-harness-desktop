@@ -1,6 +1,6 @@
 const OTHER_CONTENT_CATEGORY = { id: 'specialized', zh: '其他', en: 'Other' } as const
 
-/** 技能、专家和专家团选人的固定业务分类。 */
+/** 专家和专家团选人的固定业务分类。 */
 export const CONTENT_CATEGORIES = [
   { id: 'orders', zh: '订单与售后', en: 'Orders & After-sales' },
   { id: 'catalog', zh: '商品与刊登', en: 'Products & Listings' },

@@ -27,11 +27,11 @@ it('installs, restores and executes published teams with pinned personas after a
   const old = await fixture(), latest = await fixture('新版成员说明'), signal = new AbortController().signal
   const first = await readCompanyTeams(old.expertsRoot), next = await readCompanyTeams(latest.expertsRoot)
   expect(first.teams[0].id).toBe(next.teams[0].id)
-  expect(first.experts.values().next().value?.prompt).toContain('固定成员说明')
-  expect(next.experts.values().next().value?.prompt).toContain('新版成员说明')
+  expect(first.personas.values().next().value?.prompt).toContain('固定成员说明')
+  expect(next.personas.values().next().value?.prompt).toContain('新版成员说明')
   const experts = [...first.experts.values()]
   const result = await dispatchTeamMembers({ team: first.teams[0], experts, enabled: experts.map(expert => expert.slug),
-    task: '分析订单', revision: 0, signal, readPersona: async expert => first.experts.get(expert.slug)!.prompt,
+    task: '分析订单', revision: 0, signal, readPersona: async expert => first.personas.get(expert.slug)!.prompt,
     dispatch: async (member) => { expect(member.persona).toContain('固定成员说明') } })
   expect(result.members.every(member => member.status === 'started')).toBe(true)
 })
@@ -69,9 +69,9 @@ it.each([
     const team = result.teams.find(value => value.id === `team-shared-${id}`)!
     const expert = result.experts.get(team.members[0]!.expertSlug)!
     expect(expert.packageSha256).toBe(experts[index]!.sha256)
-    expect(expert.prompt).toContain(`Instructions for ${member}`)
+    expect(result.personas.get(expert.slug)!.prompt).toContain(`Instructions for ${member}`)
     const execution = await dispatchTeamMembers({ team, experts: [...result.experts.values()], enabled: team.members.map(value => value.expertSlug),
-      task: 'Review orders', revision: 0, signal, readPersona: async expert => result.experts.get(expert.slug)!.prompt,
+      task: 'Review orders', revision: 0, signal, readPersona: async expert => result.personas.get(expert.slug)!.prompt,
       dispatch: async value => {
         expect(value.persona).toContain(value.slug === expert.slug ? `Instructions for ${member}` : 'Instructions for reviewer')
       } })

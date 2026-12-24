@@ -7,7 +7,6 @@ export type TeamMemberPickerStatus = '' | 'enabled' | 'disabled'
 export function filterTeamMemberCandidates<T extends {
   slug: string
   name: string
-  nameEn: string
   description: string
   custom: boolean
   division: string

@@ -31,8 +31,8 @@ function fixture() {
   const getTeams = vi.fn<TeamRemote['getTeams']>().mockResolvedValue({ ok: true, value: original })
   const setTeamEnabled = vi.fn<TeamRemote['setTeamEnabled']>().mockResolvedValue({ ok: true, value: original })
   const catalog = { experts: team.members.map(member => ({ slug: member.expertSlug, name: member.expertSlug,
-    nameEn: member.expertSlug, description: 'Review', descriptionEn: 'Review', division: 'engineering',
-    divisionZh: '研发', emoji: '🔎', custom: false })), enabled: original.enabledExperts, revision: 1 }
+    description: 'Review', division: 'engineering',
+    divisionZh: '研发', custom: false })), enabled: original.enabledExperts, revision: 1 }
   const getCatalog = vi.fn<TeamRemote['getCatalog']>().mockResolvedValue({ ok: true, value: catalog })
   const remote: TeamRemote = { getTeams, setTeamEnabled, getCatalog, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused,
     saveCustomExpert: unused, deleteCustomExpert: unused, exportTeam: unused, saveTeam: unused, deleteTeam: unused }
@@ -645,7 +645,7 @@ it.each(['initial', 'retry'] as const)('refreshes initialized member data during
   onTestFinished(() => { value.cache.catalog.dispose(); value.cache.teams.dispose() })
   const originalMember = value.cache.catalog.getSnapshot().experts[0]
   if (!originalMember) throw new Error('Team member fixture missing')
-  const member = { ...originalMember, slug: 'company-current-member', name: 'Current member', nameEn: 'Current member' }
+  const member = { ...originalMember, slug: 'company-current-member', name: 'Current member' }
   const updated = { ...team, members: team.members.map((entry, index) => index === 0 ? { ...entry, expertSlug: member.slug } : entry) }
   const next = { ...original, teams: [updated], enabledExperts: updated.members.map(entry => entry.expertSlug) }
   value.getTeams.mockResolvedValue({ ok: true, value: next })

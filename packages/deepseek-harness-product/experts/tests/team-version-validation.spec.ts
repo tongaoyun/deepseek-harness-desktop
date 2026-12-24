@@ -8,8 +8,8 @@ import type { ExpertTeam } from '../src/team-contract.ts'
 import type { ExpertSummary } from '../src/expert-contract.ts'
 
 const experts: ExpertSummary[] = TEST_TEAMS[0].members.map(member => ({
-  slug: member.expertSlug, name: member.expertSlug, nameEn: member.expertSlug,
-  description: '评审', descriptionEn: '', division: 'engineering', divisionZh: '研发', emoji: '🧩',
+  slug: member.expertSlug, name: member.expertSlug,
+  description: '评审', division: 'engineering', divisionZh: '研发',
   custom: false, packageVersion: member.expertVersion, packageSha256: member.expertSha256,
 }))
 

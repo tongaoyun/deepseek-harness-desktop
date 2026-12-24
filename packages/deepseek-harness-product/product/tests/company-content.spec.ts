@@ -7,12 +7,6 @@ const files = expertFiles('orders')
 const release = (data: Record<string, string> = files) => ({ version: '1.0.0', sha256: contentDigest(data), files: data })
 
 describe('company native content', () => {
-  it('verifies catalog metadata without rewriting the published digest inputs', () => {
-    const resource = { ...versionRef('experts/orders', expertFiles('orders')), catalog: { name: ' 订单顾问 ', division: '\u00a0operations\u00a0' } }
-    const index = contentIndex('1.0.0', [resource])
-    expect(companyContentIndex(index)).toEqual(index)
-    expect(() => companyContentIndex({ ...index, resources: [{ ...resource, catalog: { name: resource.catalog.name.trim(), division: resource.catalog.division } }] })).toThrow('索引校验失败')
-  })
   it('filters unconsumed namespaces after verifying the full server digest', () => {
     const expert = versionRef('experts/orders', files)
     const ignored = { ...expert, resourceKey: 'skills/old-orders' }

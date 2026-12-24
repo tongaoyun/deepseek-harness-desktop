@@ -56,6 +56,9 @@ function connector(url: string, changes: Partial<ConnectorServer> = {}): Connect
   ], ...changes }
 }
 
+const catalogue = (servers: ConnectorServer[], names: Record<string, string> = {}) => ({ servers,
+  names: { ...Object.fromEntries(servers.map(server => [server.id, server.name])), ...names } })
+
 async function fixture(invoke: () => Promise<unknown>) {
   const ctx = await toolHost()
   await managerProfile(ctx)
@@ -77,7 +80,7 @@ async function fixture(invoke: () => Promise<unknown>) {
 
 it('runs declared read tools, asks before changes and refuses undeclared tools', async () => {
   const server = await erp()
-  const b = await fixture(async () => [connector(server.url)])
+  const b = await fixture(async () => catalogue([connector(server.url)]))
   await b.connected()
   expect(await b.call('mcp__company-erp__load_tools', { tools: TOOLS })).toMatchObject({ isError: false })
   const order = b.ctx.tools.getAll().map(tool => tool.name)
@@ -96,7 +99,7 @@ it('runs declared read tools, asks before changes and refuses undeclared tools',
 
 it('follows catalogue changes, keeps servers through an outage and removes them with the plugin', async () => {
   const server = await erp()
-  const invoke = vi.fn(async (): Promise<unknown> => [connector(server.url)])
+  const invoke = vi.fn(async (): Promise<unknown> => catalogue([connector(server.url)]))
   const b = await fixture(invoke)
   await b.connected()
   expect(renderPrompt(await b.ctx.systemPrompt.assemble())).toContain('- company-erp: 公司 ERP — 查询店铺和刊登')
@@ -105,17 +108,27 @@ it('follows catalogue changes, keeps servers through an outage and removes them 
   await b.connectors.refresh()
   expect(b.list().map(entry => entry.name)).toEqual(['company-erp'])
 
-  invoke.mockResolvedValue([connector(server.url, { headers: { authorization: 'Bearer next-key' } })])
+  invoke.mockResolvedValue(catalogue([connector(server.url, { headers: { authorization: 'Bearer next-key' } })]))
   await b.connectors.refresh()
   await vi.waitFor(() => { expect(server.keys).toContain('Bearer next-key') }, { timeout: 5000 })
 
-  invoke.mockResolvedValue([connector(server.url, { id: 'crm', name: 'CRM' })])
+  invoke.mockResolvedValue(catalogue([connector(server.url, { id: 'crm', name: 'CRM' })]))
   await b.connectors.refresh()
   await vi.waitFor(() => { expect(b.list().map(entry => entry.name)).toEqual(['company-crm']) })
 
   await b.plugin.dispose()
   await vi.waitFor(() => { expect(b.list()).toEqual([]) })
   expect(renderPrompt(await b.ctx.systemPrompt.assemble())).not.toContain('Company connectors')
+})
+
+it('reports which connectors declared by an expert can be used', async () => {
+  const server = await erp()
+  const b = await fixture(async () => catalogue([connector(server.url)], { crm: '客户系统' }))
+  await b.connected()
+  expect(b.connectors.requirements({ erp: ['order.get'], crm: ['find'], missing: ['find'] })).toEqual([
+    { id: 'erp', name: '公司 ERP', ready: true }, { id: 'crm', name: '客户系统', ready: false }, { id: 'missing', name: 'missing', ready: false },
+  ])
+  expect(b.connectors.requirements({ erp: ['order.get', 'removed_tool'] })[0]?.ready).toBe(false)
 })
 
 it('derives distinct server names within the official limits', () => {

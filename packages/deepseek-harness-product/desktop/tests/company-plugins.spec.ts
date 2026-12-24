@@ -37,7 +37,7 @@ import Access from '@deepseek-ai/dsh-api-remote-access'
 import { expertFiles, versionRef, contentIndex } from '../../product/tests/content-fixtures.ts'
 const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
 interface AgencyPersonaSource {
-  getPrompt(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
+  getPersona(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
     sha256?: string): Promise<{ prompt: string }>
 }
 interface AgencyExpertLibrary {
@@ -58,20 +58,21 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   onTestFinished(() =>{  rmSync(home, { recursive: true, force: true }) })
   vi.stubEnv('DSH_HOME', home)
   onTestFinished(() => { vi.unstubAllEnvs() })
-  const files: Record<string, string> = published ? {
-    ...expertFiles('orders', 'Company order expert persona.'),
-  } : {}
   const presentation: Record<string, string> = { orders: '公司订单专家', 'long-header': 'Long published expert',
     'chief-executive-officer': '冲突公司专家', 'duplicate-one': '同名专家', 'duplicate-two': '同名专家' }
-  if (published) Object.assign(files, expertFiles('long-header', 'Published instructions. ' + 'a'.repeat(70 * 1024)))
-  if (collision) for (const slug of ['chief-executive-officer', 'duplicate-one', 'duplicate-two']) Object.assign(files, expertFiles(slug, 'Must not execute.'))
+  const companyExpert = (slug: string, soul: string) => expertFiles(slug, soul, undefined, { name: presentation[slug], category: 'operations' })
+  const files: Record<string, string> = published ? {
+    ...companyExpert('orders', 'Company order expert persona.'),
+  } : {}
+  if (published) Object.assign(files, companyExpert('long-header', 'Published instructions. ' + 'a'.repeat(70 * 1024)))
+  if (collision) for (const slug of ['chief-executive-officer', 'duplicate-one', 'duplicate-two']) Object.assign(files, companyExpert(slug, 'Must not execute.'))
   const payloads = new Map<string, Record<string, string>>()
   const publish = (version: string, files: Record<string, string>) => {
     const keys = [...new Set(Object.keys(files).map(path => path.split('/').slice(0, 2).join('/')))]
     const refs = keys.map((key) => {
       const selected = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(key + '/')))
       const ref = versionRef(key, selected)
-      if (key.startsWith('experts/')) { ref.name = presentation[key.slice(8)]!; ref.catalog = { name: ref.name, division: 'operations', avatar: '0' } }
+      if (key.startsWith('experts/')) ref.name = presentation[key.slice(8)]!
       payloads.set(ref.sha256, selected); return ref
     })
     return contentIndex(version, refs)
@@ -172,7 +173,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect(catalog.experts.find(expert => expert.slug === 'long-header')?.company).toBe(true)
     expect(expert?.division).toBe('operations')
     const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource | undefined
-    expect((await persona!.getPrompt('orders', 'operations', 'zh')).prompt).toContain('Company order expert persona.')
+    expect((await persona!.getPersona('orders', 'operations', 'zh')).prompt).toContain('Company order expert persona.')
   }
   if (collision) {
     const conflicts = catalog.experts.filter(expert => expert.conflict)
@@ -180,19 +181,19 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect(catalog.experts.find(expert => expert.slug === 'chief-executive-officer')).toMatchObject({ name: '冲突公司专家', conflict: false })
     expect(conflicts.map(expert => expert.slug)).toEqual(expect.arrayContaining(['duplicate-one', 'duplicate-two']))
     const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
-    for (const expert of conflicts) await expect(persona.getPrompt(expert.slug, expert.division, 'zh')).rejects.toThrow()
+    for (const expert of conflicts) await expect(persona.getPersona(expert.slug, expert.division, 'zh')).rejects.toThrow()
     const healthy = catalog.experts.find(expert => expert.slug === 'orders')!
-    expect((await persona.getPrompt(healthy.slug, healthy.division, 'zh')).prompt.length).toBeGreaterThan(0)
+    expect((await persona.getPersona(healthy.slug, healthy.division, 'zh')).prompt.length).toBeGreaterThan(0)
   }
   if (published && !refresh) {
     const task = await ctx.agents.create({ sessionId: SessionId('cancel-company-plugin'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => task.dispose())
     const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
     const beforeRead = pinCount
-    expect((await persona.getPrompt('orders', 'operations', 'zh', task.agent.id)).prompt).toContain('Company order expert persona.')
+    expect((await persona.getPersona('orders', 'operations', 'zh', task.agent.id)).prompt).toContain('Company order expert persona.')
     expect(pinCount - beforeRead).toBe(1)
     const actions: Record<string, (signal: AbortSignal) => Promise<unknown>> = {
-      'expert-persona': signal => persona.getPrompt('orders', 'operations', 'zh', task.agent.id, signal),
+      'expert-persona': signal => persona.getPersona('orders', 'operations', 'zh', task.agent.id, signal),
       ...Object.fromEntries(['list_experts', 'summon_expert', 'summon_expert_team'].map(name => [name,
         (signal: AbortSignal) => {
           const valueForName = () => {
@@ -231,15 +232,15 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     const source = ctx.get('companyContent')!
     const before = await source.forSession(old.agent.session.id)
     const next = { ...files,
-      ...expertFiles('orders', 'Second company expert.'),
+      ...companyExpert('orders', 'Second company expert.'),
     }
     const nextIndex = publish('2.0.0', next); remote = nextIndex
     now += 2000
     await source.refresh()
     expect((await library!.catalog()).experts.find(expert => expert.slug === 'orders')?.company).toBe(true)
     const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
-    expect((await persona.getPrompt('orders', 'operations', 'zh')).prompt).toContain('Second company expert.')
-    expect((await persona.getPrompt('orders', 'operations', 'zh', old.agent.session.id)).prompt).toContain('Company order expert persona.')
+    expect((await persona.getPersona('orders', 'operations', 'zh')).prompt).toContain('Second company expert.')
+    expect((await persona.getPersona('orders', 'operations', 'zh', old.agent.session.id)).prompt).toContain('Company order expert persona.')
     const fresh = await ctx.agents.create({ sessionId: SessionId('fresh-company-task'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => fresh.dispose())
     const oldPrompt = await ctx.systemPrompt.assemble({ scope: old.agent })
@@ -302,5 +303,5 @@ it('restores personal experts through the builtin profile and official Settings 
   expect(restored).toMatchObject({ experts: saved.experts, enabled: saved.enabled })
   const expert = saved.experts.find((item: { custom?: boolean }) => item.custom)
   if (!expert) throw new Error('Saved personal expert missing')
-  expect((await (second.get('agencyAgentsPersona') as AgencyPersonaSource).getPrompt(expert.slug, 'engineering', 'zh')).prompt).toContain('Personal review instructions.')
+  expect((await (second.get('agencyAgentsPersona') as AgencyPersonaSource).getPersona(expert.slug, 'engineering', 'zh')).prompt).toContain('Personal review instructions.')
 })
