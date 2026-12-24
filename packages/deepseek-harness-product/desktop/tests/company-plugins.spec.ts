@@ -116,6 +116,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
   const profile: ProfileContext = { name: 'test', startedBundles: [], dir: directory,
     patchPath: join(directory, 'cordis.patch.yml'), installAnchor: fileURLToPath(new URL('../package.json', import.meta.url)),
     cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
+  const startedTasks = new Set<string>()
   let pinCount = 0
   let holdPins = false
   const pendingPins: AbortSignal[] = []
@@ -146,7 +147,7 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
                 signal.throwIfAborted()
               })
             }
-            return sync.pin({ sessionId: payload.sessionId, started: payload.started,
+            return sync.pin({ sessionId: payload.sessionId, started: payload.started || startedTasks.has(payload.sessionId),
               ...'parentSessionId' in payload && typeof payload.parentSessionId === 'string' ? { parentSessionId: payload.parentSessionId } : {} }, signal)
           }
           throw new Error(`Unexpected company operation: ${method}`)
@@ -231,6 +232,9 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     onTestFinished(() => old.dispose())
     const source = ctx.get('companyContent')!
     const before = await source.forSession(old.agent.session.id)
+    startedTasks.add(old.agent.session.id)
+    const blank = await ctx.agents.create({ sessionId: SessionId('blank-company-task'), agentOptions: { provider: 'fixture', model: 'fixture' } })
+    onTestFinished(() => blank.dispose())
     const next = { ...files,
       ...companyExpert('orders', 'Second company expert.'),
     }
@@ -241,13 +245,14 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     const persona = ctx.get('agencyAgentsPersona') as AgencyPersonaSource
     expect((await persona.getPersona('orders', 'operations', 'zh')).prompt).toContain('Second company expert.')
     expect((await persona.getPersona('orders', 'operations', 'zh', old.agent.session.id)).prompt).toContain('Company order expert persona.')
+    expect((await persona.getPersona('orders', 'operations', 'zh', blank.agent.session.id)).prompt).toContain('Second company expert.')
     const fresh = await ctx.agents.create({ sessionId: SessionId('fresh-company-task'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     onTestFinished(() => fresh.dispose())
     const oldPrompt = await ctx.systemPrompt.assemble({ scope: old.agent })
     const freshPrompt = await ctx.systemPrompt.assemble({ scope: fresh.agent })
     expect(JSON.stringify(oldPrompt)).toContain(before.sha256)
     expect(JSON.stringify(freshPrompt)).toContain(sync.read().sha256)
-    await fresh.dispose(); await old.dispose()
+    await fresh.dispose(); await blank.dispose(); await old.dispose()
   }
   await ctx.loader.root.update([])
   await ctx.loader.await()

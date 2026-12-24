@@ -138,14 +138,14 @@ index d19c9f0c48a3403a46b865120954d53662d7ab0d..f5e632254c2fd8d79045a5d5f8fe4626
  }
  
 diff --git a/packages/experimental/client-ui-connectors/src/client/mount.ts b/packages/experimental/client-ui-connectors/src/client/mount.ts
-index 51e985797837cc2072b07f3a09d903768710d1aa..b4d7ccaf40ca42b6b4c542ff422aa55d5123d961 100644
+index 51e985797837cc2072b07f3a09d903768710d1aa..0dbb5ad47683be08775820ca72563ce709fd357d 100644
 --- a/packages/experimental/client-ui-connectors/src/client/mount.ts
 +++ b/packages/experimental/client-ui-connectors/src/client/mount.ts
 @@ -51,6 +51,8 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
    const t = ctx.locale.bind(NS)
    const sectionSource = createConnectorsSectionSource(ctx, t, controller)
  
-+  ctx.provide('connectorEntries', { add: sectionSource.addEntries })
++  ctx.provide('connectorEntries', { add: source => sectionSource.addEntries(source) })
 +
    ctx.inject(['pluginSections'], (scope) => {
      scope.effect(

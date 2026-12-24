@@ -2,6 +2,8 @@
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys, searchExpertDirectory } from '../src/client/catalog-search.ts'
 import { writeExpertCatalog, writeTestExpert } from './packages.ts'
+import { contentIndex, expertFiles, versionRef } from '../../product/tests/content-fixtures.ts'
+import { installCompanyContent, installCompanyIndex } from '../../desktop/src/company-content.ts'
 import { createTestContext, partial } from './context.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp as rawMkdtemp, rm } from 'node:fs/promises'
@@ -418,6 +420,31 @@ describe('summon_expert', () => {
     const longTask = '汉'.repeat(SUMMON_TASK_MAX_CHARS + 1)
     await expect(summon.execute({ expert: 'reviewer', task: longTask }, { agent: {} })).rejects.toThrow(formatHost('zh', 'error.taskLimit', { length: SUMMON_TASK_MAX_CHARS + 1, max: SUMMON_TASK_MAX_CHARS }))
     await expect(summon.execute({ expert: 'reviewer', task: '汉'.repeat(SUMMON_TASK_MAX_CHARS) }, { agent: {}, signal: new AbortController().signal })).rejects.toThrow('provider start reached')
+  })
+
+  it('旧对话召唤之后发布的专家时提示新建对话', async () => {
+    const cache = await mkdtemp(join(tmpdir(), 'newer-expert-'))
+    const files = expertFiles('shipping', 'Shipping instructions'), index = contentIndex('2.0.0', [versionRef('experts/shipping', files)])
+    const signal = new AbortController().signal
+    const started = await installCompanyContent(cache, 'employee', null, signal)
+    const latest = await installCompanyIndex(cache, 'employee', index, async ref => ({ ...ref, files }), signal)
+    const tools: Array<{ name?: string; execute: (args: unknown, exec: unknown) => Promise<unknown> }> = []
+    const ctx = createTestContext({
+      tools: { register: (tool: typeof tools[number]) => tools.push(tool) },
+      subagents: { getProvider: () => ({ continuable: true, capabilities: { depthLimit: true } }) },
+      systemPrompt: { section: () => undefined },
+      on: () => () => undefined,
+      settings: alphaSettings(['shipping'], 'zh'),
+      get: (name: string) => name === 'companyContent' ? { read: async () => latest, forSession: async () => started } : undefined,
+      reflect: { provide: () => undefined },
+    })
+    const scope = latest.expertsRoot.split(/[\\/]/u).at(-3)!
+    await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: [],
+      personalLibraries: { get: () => ({ [scope]: { enabled: ['shipping'] } }) } })
+    const summon = tools.find(tool => tool.name === 'summon_expert')!
+    const name = 'shipping'
+    await expect(summon.execute({ expert: name, task: 'ship' }, { agent: { id: 'old' }, signal })).rejects.toThrow(formatHost('zh', 'error.expertNewerThanTask', { name }))
+    await expect(summon.execute({ expert: 'absent', task: 'ship' }, { agent: { id: 'old' }, signal })).rejects.toThrow(formatHost('zh', 'error.expertMissing', { query: 'absent' }))
   })
 
 })
