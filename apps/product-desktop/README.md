@@ -37,7 +37,7 @@ pnpm run start:product-desktop
 pnpm run verify:product
 ```
 
-依次检查上游补丁、类型和产品测试，再执行构建。只跑测试用 `pnpm run test:product`。
+依次检查上游补丁、构建、类型和产品测试。只跑测试用 `pnpm run test:product`。
 
 ## 文档
 

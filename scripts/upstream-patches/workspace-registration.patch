@@ -1,8 +1,8 @@
 diff --git a/package.json b/package.json
-index 440d5d1ce3483776e30cd473659b22e6b46b70e8..17c92e4d87e9e73ca1200f22ad0ffe421b5fe2b7 100644
+index 440d5d1ce3483776e30cd473659b22e6b46b70e8..d7d1178e6fd5b1b153ae10542fbc78a4ba0167e0 100644
 --- a/package.json
 +++ b/package.json
-@@ -33,6 +33,14 @@
+@@ -33,6 +33,13 @@
      "build:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run build",
      "dev:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run dev",
      "start:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run start",
@@ -10,8 +10,7 @@ index 440d5d1ce3483776e30cd473659b22e6b46b70e8..17c92e4d87e9e73ca1200f22ad0ffe42
 +    "build:product": "pnpm --dir packages/deepseek-harness-product/product build && pnpm exec tsdown --config-loader native --config packages/deepseek-harness-product/product/tsdown.config.ts",
 +    "verify:upstream": "node scripts/verify-upstream.mjs",
 +    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts",
-+    "verify:product:source": "pnpm run verify:upstream && pnpm run typecheck && pnpm --filter @deepseek-harness/product-experts run typecheck && pnpm run test:product",
-+    "verify:product": "pnpm run verify:product:source && pnpm run build:lib",
++    "verify:product": "pnpm run verify:upstream && pnpm run build:artifacts && pnpm --filter @deepseek-harness/product-experts run typecheck && pnpm run test:product",
 +    "sync:upstream": "node scripts/sync-upstream.mjs",
 +    "start:product-desktop": "pnpm --dir apps/product-desktop run start",
      "prepare:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run prepare:package",

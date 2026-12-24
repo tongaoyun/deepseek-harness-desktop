@@ -67,7 +67,7 @@ jobs:
         run: test "$DOWNLOAD_STAGING_CONFIGURED" = true
       # Source-wide checks run once before the platform matrix.
       - name: Verify upstream and product delivery contracts
-        run: pnpm run verify:product:source
+        run: pnpm run verify:product
       - name: Test product source synchronization
         run: node --test apps/product-desktop/tests/github-delivery.test.mjs apps/product-desktop/tests/desktop-release.test.mjs
       - name: Test native product update publication
