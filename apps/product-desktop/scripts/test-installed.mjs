@@ -1,6 +1,6 @@
 /** Exercise a private installation of the release artifact, then uninstall it. */
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, access } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, realpath, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -71,7 +71,8 @@ async function main() {
     ? await selectInstaller(productArtifactDirectory(target, productSigningMode(process.env.PACKAGE_SIGNING)), process.platform)
     : resolve(values.installer)
   if (!installer.endsWith(process.platform === 'darwin' ? '.dmg' : '.exe')) throw new Error('Use a native installer')
-  const stage = await mkdtemp(join(tmpdir(), 'harness-installed-ui-'))
+  // Windows 临时目录可能是 8.3 缩写路径，会让同一模块按两个路径各加载一次。
+  const stage = await mkdtemp(join(await realpath(tmpdir()), 'harness-installed-ui-'))
   const destination = join(stage, 'Installed App')
   let mounted = false
   let installed = false
