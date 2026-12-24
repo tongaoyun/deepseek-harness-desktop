@@ -107,11 +107,12 @@ it.each(['bundle', 'home'] as const)('reuses a browser provider from the native 
     .toEqual(['existing-browser'])
 })
 
-it.each(['darwin', 'win32'] as const)('composes native browser, voice and connector capabilities for %s', async (platform) => {
+it.each(['darwin', 'win32'] as const)('composes native browser and connector capabilities and leaves voice input off for %s', async (platform) => {
   const root = directory()
   await prepareNativeCapabilities({ directory: root, installAnchor }, { platform })
   const manifest = readProfileManifest('test', root)
-  expect(manifest.dsh?.profile?.bundles).toEqual(expect.arrayContaining(['@deepseek-ai/dsh-experimental-voice-input-bundle', '@deepseek-ai/dsh-client-ui-connectors']))
+  expect(manifest.dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-client-ui-connectors')
+  expect(manifest.dsh?.profile?.bundles).not.toContain('@deepseek-ai/dsh-experimental-voice-input-bundle')
   expect(manifest.dsh?.profile?.bundles).not.toContain('@deepseek-ai/dsh-cua-bundle')
   const profile = loadProfileDirectory('test', root, installAnchor)
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
@@ -119,7 +120,7 @@ it.each(['darwin', 'win32'] as const)('composes native browser, voice and connec
   expect(entries.find(entry => entry.id === 'browser-use-playwright')).toMatchObject({
     name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp', config: { mode: 'launch', headless: false },
   })
-  expect(entries.find(entry => entry.id === 'ui-voice-input')?.disabled).toBeUndefined()
+  expect(entries.find(entry => entry.id === 'ui-voice-input')).toBeUndefined()
   expect(entries.filter(entry => entry.name === '@deepseek-ai/dsh-client-ui-connectors')).toHaveLength(1)
   expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'standard' })
   expect(entries.filter(entry => entry.id === 'ui-cua')).toHaveLength(1)
@@ -159,5 +160,5 @@ it('rejects invalid profile configuration without selecting bundles or marking p
   expect(readFileSync(join(root, 'package.json'), 'utf8')).toBe(manifest)
   writeFileSync(join(root, 'cordis.patch.yml'), '[]\n')
   await prepareNativeCapabilities({ directory: root, installAnchor })
-  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-experimental-voice-input-bundle')
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-client-ui-connectors')
 })

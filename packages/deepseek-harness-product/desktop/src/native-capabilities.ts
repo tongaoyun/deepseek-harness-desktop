@@ -12,15 +12,15 @@ import { ProductInternalError } from '@deepseek-harness/product/errors'
 /** Product layers, applied by the official bundle order below the employee's own settings. */
 export const PRODUCT_BUNDLES = ['@deepseek-harness/product-runtime', '@deepseek-harness/product-ui', '@deepseek-harness/product-experts'] as const
 
-/** Official optional bundles a new profile starts with; the employee can switch each one off in the plugin manager. */
-const DEFAULT_ON_BUNDLES = ['@deepseek-ai/dsh-experimental-voice-input-bundle', '@deepseek-ai/dsh-client-ui-connectors'] as const
+/** Official optional bundle a new profile starts with, because it lists the company systems; the employee can switch it off. */
+const CONNECTORS_BUNDLE = '@deepseek-ai/dsh-client-ui-connectors'
 
 function flattenEntries(rows: readonly EntryOptions[]): EntryOptions[] {
   return rows.flatMap(row => [row, ...(row.group && Array.isArray(row.config) ? flattenEntries(row.config as EntryOptions[]) : [])])
 }
 
 /**
- * Select the optional bundles a new profile starts with and configure native Playwright browser tools.
+ * Select the connectors a new profile starts with and configure native Playwright browser tools.
  * Product bundles stay selected on every start.
  * The completion marker preserves later user opt-outs across desktop restarts and upgrades.
  * @param profile - Native Desktop profile directory and owning application manifest.
@@ -71,7 +71,7 @@ export async function prepareNativeCapabilities(
     if (insert.length > 0) sequence.items.unshift(document.createNode({ insert }))
     options.signal?.throwIfAborted()
     if (sequence.items.length !== initialCount) await writeFileAtomic(path, String(document), { mode: 0o600 })
-    writeProfileBundles(directory, selected, [...bundles, ...DEFAULT_ON_BUNDLES.filter(name => !bundles.includes(name))])
+    writeProfileBundles(directory, selected, bundles.includes(CONNECTORS_BUNDLE) ? bundles : [...bundles, CONNECTORS_BUNDLE])
     await writeFileAtomic(marker, '1\n', { mode: 0o600 })
   }, options.signal === undefined ? undefined : { signal: options.signal })
 }
