@@ -18,6 +18,10 @@ import { LibraryMutation } from '../src/client/LibraryMutation.tsx'
 import { TaskLibraryInput } from '../src/client/TaskLibraryInput.tsx'
 import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
+
+vi.mock('@deepseek-harness/product-experts/client', () =>
+  vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'))
+
 const library = { id: '11111111-1111-4111-8111-111111111111', name: '项目资料', scope: 'TEAM' as const,
   ownerId: 'employee', companyId: 'company', role: 'OWNER' as const, canManage: true, version: 1, createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
 const file = { id: '22222222-2222-4222-8222-222222222222', libraryId: library.id, parentId: null, name: '中文资料.md', kind: 'FILE' as const,
@@ -511,19 +515,19 @@ it('ignores a late folder ancestry retry after the search changes', async () => 
   expect(read.mock.calls.filter(([method]) => method === 'library.entries.list').every(([, payload]) =>
     (payload as { parentId: string | null }).parentId === null)).toBe(true)
 })
-it('hides write actions during discard confirmation and restores their original nodes on return', () => {
+it('blocks write actions during discard confirmation and restores the form on return', () => {
   const read = fixture(), committed = vi.fn()
   render(<LibraryMutation renderFactorySlot={renderFactorySlot} kind="editLibrary" location={{ library, parentId: null }} t={t} onClose={vi.fn()} onCommitted={committed} />)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh.libraryName })
   const save = screen.getByRole('button', { name: zh.saveResource })
   fireEvent.change(input, { target: { value: '待确认的名称' } }); input.focus(); input.setSelectionRange(1, 4)
   fireEvent.keyDown(input, { key: 'Escape' })
-  expect(screen.queryByRole('button', { name: zh.saveResource })).toBeNull()
+  // An inert form cannot take focus back when the confirmation closes; jsdom does not enforce this.
+  expect(input.closest('[inert]')).toBeNull()
   fireEvent.click(save)
   expect(read).not.toHaveBeenCalled()
   expect(committed).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: zh.libraryKeepEditing }))
-  expect(screen.getByRole('button', { name: zh.saveResource })).toBe(save)
   expect(document.activeElement).toBe(input)
   expect([input.selectionStart, input.selectionEnd]).toEqual([1, 4])
 })

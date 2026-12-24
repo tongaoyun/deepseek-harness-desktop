@@ -302,10 +302,10 @@ export function CustomExpertEditor(props: CustomEditorProps) {
     footer={waitingForImport
       ? <Button variant="outline" onClick={close} aria-disabled={busy} className={pendingClass}>{t('custom.cancel')}</Button>
       : <LibraryEditorFooter editing={!!draft.slug} busy={busy} saving={writing}
-        blocked={needsReview} inert={discarding} error={errorText} help={t('custom.enableHint')} cancelLabel={t('custom.cancel')} saveLabel={t('custom.save')}
+        blocked={needsReview} error={errorText} help={t('custom.enableHint')} cancelLabel={t('custom.cancel')} saveLabel={t('custom.save')}
         primaryLabel={primaryLabel} pendingLabel={t('custom.saving')}
         close={close} save={saveDraft} primary={savePrimary} />}>
-    <form ref={form} className={css.form} data-testid="expert-form" onSubmit={(event) => { event.preventDefault() }} inert={discarding}>
+    <form ref={form} className={css.form} data-testid="expert-form" onSubmit={(event) => { event.preventDefault() }}>
       <p className={css.formIntro}>{t(waitingForImport ? 'custom.importHint' : 'custom.intro')}</p>
       <div className={css.packageToolbar} role="group" aria-label={t('custom.packageActions')}>
         <FilePicker label={t('custom.importZip')} accept=".zip" active={activity === 'zip'} busy={busy} locked={saving} onFiles={importFiles} />

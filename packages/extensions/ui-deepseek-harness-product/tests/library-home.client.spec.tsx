@@ -8,7 +8,7 @@ import { settleSearch } from './search.client.ts'
 import { zh } from '../src/locales.ts'
 // Load the shared select from source, as the product bundle does.
 vi.mock('@deepseek-harness/product-experts/client', () =>
-  vi.importActual('../../../deepseek-harness-product/experts/src/client/category-select.tsx'))
+  vi.importActual('../../../deepseek-harness-product/experts/src/client.ts'))
 vi.mock('../src/client/LibrarySidebar.tsx', () => ({
   LibrarySidebar: (props: Parameters<typeof import('../src/client/LibrarySidebar.tsx').LibrarySidebar>[0]) => <nav aria-label={props.t('libraryNavigation')}>
     <h1>{props.t('library')}</h1>
