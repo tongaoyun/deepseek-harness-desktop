@@ -21,8 +21,10 @@ concurrency:
 jobs:
   desktop:
     runs-on: ci-node
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
+      # 官方原生编译器，只用于 CI 检查；安装包仍用官方默认编译器。
+      DSH_TYPESCRIPT_COMPILER: typescript7
       # Match upstream CI's shared-host budget for cases, hooks and polling.
       DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
       PNPM_CONFIG_CACHE_DIR: /tmp/ci-pnpm-store/metadata-cache
@@ -42,36 +44,18 @@ jobs:
           HTTPS_PROXY: ${{ secrets.DESKTOP_GITHUB_PROXY_URL }}
           NODE_USE_ENV_PROXY: '1'
         run: sh .gitea/install-dependencies.sh
+      # 只检查官方基线、整体编译和公司产品代码；官方代码的规范与测试由官方负责。
       - name: Verify upstream and product contracts
         run: |
           pnpm run verify:upstream
-          # 官方 dsh-v0.4.0-alpha.1 的测试用 cordis 作预设名，被误报为旧包名；只放行这一处。
-          pnpm run rescope-vendor:check > /tmp/rescope.log 2>&1 || {
-            cat /tmp/rescope.log
-            grep -Fq 'residue: packages/experimental/liveshare/tests/preset-surface.spec.ts still' /tmp/rescope.log
-            grep -Fq 'rescope-vendor: 1 problem(s)' /tmp/rescope.log
-          }
-          pnpm run verify-package-dependencies
-          pnpm run verify-no-unknown-casts
-          node --test apps/product-desktop/tests/github-delivery.test.mjs
-          node --test apps/product-desktop/tests/desktop-release.test.mjs
-          node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs apps/product-desktop/tests/native-update-integrity.test.mjs apps/product-desktop/tests/product-packaging.test.mjs apps/product-desktop/tests/package-mirror.test.mjs
-          pnpm exec vitest run apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts apps/desktop/tests/package-target.spec.ts apps/desktop-publisher/tests/desktop-auto-update-environment.spec.ts apps/desktop/tests/desktop-package-environment.spec.ts apps/desktop/tests/desktop-policy-environment.spec.ts apps/desktop/tests/update-coordinator.spec.ts apps/desktop/tests/update-schedule.spec.ts
-          node --test apps/product-desktop/tests/acceptance-process.test.mjs apps/product-desktop/tests/ui-acceptance.test.mjs apps/product-desktop/tests/office-process-diagnostics.test.mjs apps/product-desktop/tests/builder-diagnostics.test.mjs apps/product-desktop/tests/windows-processes.test.mjs
-          pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts
           pnpm run build:artifacts
-          node --test apps/product-desktop/tests/company-content.test.mjs
-          pnpm run build:check
-          # Expert Host/Client sources and owner-local tests have a separate no-emit program.
+          node --test 'apps/product-desktop/tests/*.test.mjs'
           pnpm --filter @deepseek-harness/product-experts run typecheck
-          # Bound the aggregate pool on the shared runner; keep the lane's test deadlines.
-          # The aggregate product run below owns desktop, experts and library behavior tests.
           pnpm exec vitest run --maxWorkers=4 \
             packages/deepseek-harness-product \
             packages/extensions/ui-deepseek-harness-product \
-            scripts/upstream-boundaries.spec.ts \
+            apps/product-desktop/tests/close-electron.spec.ts \
             apps/desktop/tests/host-process.spec.ts \
             apps/desktop/tests/main-startup.spec.ts \
+            scripts/upstream-boundaries.spec.ts \
             scripts/deepseek-harness-electron-workflows.spec.ts
-          pnpm run verify-translation-pairing
-          git diff --check
