@@ -28,7 +28,7 @@ import { LibraryPanel } from './LibraryPanel.tsx'
 import { createLibraryMemory } from './library-memory.ts'
 import { LibraryDocument } from './LibraryDocument.tsx'
 import { officialDocuments } from './official-documents.ts'
-import { productApi } from './product-api.ts'
+import { observeEmployeeSession, productApi } from './product-api.ts'
 import { createEmployeeSignInActions } from './employee-sign-in.ts'
 import { EmployeeContent } from './EmployeeContent.tsx'
 import { createElement, type PropsWithChildren } from 'react'
@@ -45,7 +45,12 @@ const PANEL_COMPONENTS = {
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'deepseek-harness-product: dictionaries')
   const t = ctx.locale.bind(NS)
-  const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t }, children)
+  let employeeId: string | undefined
+  ctx.effect(() => observeEmployeeSession(productApi(), (session) => {
+    employeeId = session.authenticated ? session.employeeId : undefined
+  }), 'deepseek-harness-product: current employee')
+  const currentEmployee = () => employeeId
+  const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t, currentEmployee }, children)
   let openSubmission: Experts.SubmitContent | undefined
   let openSubmissions: (() => void) | undefined
   ctx.plugin(Experts, {

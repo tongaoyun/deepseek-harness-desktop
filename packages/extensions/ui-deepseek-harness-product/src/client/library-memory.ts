@@ -1,6 +1,7 @@
 /** In-memory library navigation shown while a reopened page refreshes. */
 import { createContext } from 'react'
 import type { Library, LibraryEntry } from '@deepseek-harness/product/library'
+import type { LibraryItem } from './LibraryFileList.tsx'
 
 /** Libraries confirmed by the last completed catalog read. */
 export interface RememberedCatalog {
@@ -14,9 +15,15 @@ export interface RememberedFolders {
   readonly page: number
   readonly pages: number
 }
-/** Navigation confirmed for one employee. */
+/** First unfiltered page of recent files. */
+export interface RememberedFiles {
+  readonly data: readonly LibraryItem[]
+  readonly totalPages: number
+}
+/** Navigation and recent files confirmed for one employee. */
 export interface LibraryMemory {
   catalog?: RememberedCatalog
+  recent?: RememberedFiles
   readonly folders: Map<string, RememberedFolders>
 }
 
