@@ -85,8 +85,11 @@ export async function loadCatalog(root: string, locale: LocaleId = 'zh'): Promis
   return experts
 }
 
-/** 统一专家名称的比较规则，避免名册校验和运行时查询出现不一致。 */
-function normalizeExpertName(value: unknown): string {
+/** 统一专家名称的比较规则，避免名册校验和运行时查询出现不一致。
+ * @param value - 用户或模型提供的名称。
+ * @returns 去除首尾空格并转为小写的名称；非文本返回空字符串。
+ */
+export function normalizeExpertName(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 

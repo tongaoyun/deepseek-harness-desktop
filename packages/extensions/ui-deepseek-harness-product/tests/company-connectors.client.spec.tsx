@@ -33,8 +33,10 @@ function fixture(entryId: string, invoke: (method: string, input: unknown) => Pr
   const { source, face } = createCompanyConnectors(t, { subscribe: () => () => {} })
   const useCompanyConnectors = bindSnapshotSelector(face.hooks.companyConnectors)
   const renderFactorySlot = ((_name: string, input: PluginDetailShellProps) => shell(input)) as Parameters<typeof CompanyConnectors>[0]['renderFactorySlot']
+  const subscribe = (listener: () => void) => source.subscribe(listener)
+  const getSnapshot = () => source.getSnapshot()
   function Page() {
-    const list = useSyncExternalStore(source.subscribe, source.getSnapshot)
+    const list = useSyncExternalStore(subscribe, getSnapshot)
     return <>
       <nav>{list.map(entry => <a key={entry.id} data-on={entry.enabled}>{entry.label}</a>)}</nav>
       <CompanyConnectors entryId={entryId} reload={face.reload} change={face.change} t={t}

@@ -25,7 +25,7 @@ import { createHostLocaleReader, formatHost, matchDivision, renderExpertList, ty
 import { readAgencySettings, personalLibrariesSchema, personalTeamDocuments, expertSettingsNamespace } from './settings.ts'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.ts'
 import { summonTaskDescription, normalizeTask, validateSummonSpecs } from './summon-specs.ts'
-import { type Expert, isSystemError, truncate, readExpertPersona, loadCatalog, resolveExpert, resolveCatalogRoot } from './expert-catalog.ts'
+import { type Expert, isSystemError, truncate, readExpertPersona, loadCatalog, resolveExpert, normalizeExpertName, resolveCatalogRoot } from './expert-catalog.ts'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { ExpertError } from './expert-error.ts'
 import { CREATION_PROMPT, EXPERT_PROMPT } from './session-prompts.ts'
@@ -344,7 +344,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (parent === undefined) throw new ExpertError(formatHost(locale, 'error.summonRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
     const readPersona = expertPersonaFor(parent, locale, exec.signal)
     const catalog = await catalogForSession(parent.id, exec.signal)
-    const expert = resolveExpert(catalog.experts.filter(expert => !expert.conflict && !expert.teamMember), query, locale)
+    type Candidate = (typeof catalog.experts)[number]
+    const callable = (experts: readonly Candidate[]) => experts.filter(expert => !expert.conflict && !expert.teamMember)
+    let expert: Candidate
+    try { expert = resolveExpert(callable(catalog.experts), query, locale) }
+    catch (error) {
+      if (!(error instanceof ExpertError) || error.code !== 'EXPERT_NOT_FOUND') throw error
+      const name = normalizeExpertName(query)
+      const newer = callable((await library.catalog(exec.signal)).experts).find(item => normalizeExpertName(item.name) === name)
+      if (newer === undefined) throw error
+      throw new ExpertError(formatHost(locale, 'error.expertNewerThanTask', { name: newer.name }), 'EXPERT_NOT_FOUND', { cause: error })
+    }
     if (!enabledSet().has(expert.slug)) throw new ExpertError(formatHost(locale, 'error.expertDisabled', { name: expert.name }), 'EXPERT_DISABLED')
     const { prompt, connectors } = await readPersona(expert)
     const missing = connectorRequirements(ctx, connectors).filter(connector => !connector.ready).map(connector => connector.name)

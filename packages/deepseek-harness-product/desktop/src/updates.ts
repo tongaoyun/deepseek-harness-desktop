@@ -1,6 +1,6 @@
 import { app, dialog, shell } from 'electron'
 
-export const currentBuild = 2026122301
+export const currentBuild = 2026122401
 
 export function supportsEnterpriseUpdates() {
   return process.platform === 'darwin' && process.arch === 'arm64' && app.isPackaged

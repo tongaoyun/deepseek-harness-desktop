@@ -48,7 +48,7 @@
         {
           "path": "packages/experimental/client-ui-connectors/src/client/mount.ts",
           "before": "5840cc7b22a39831de37c9c9a0160fd295f6c15d0cfa80ac517b2309814c4402",
-          "after": "f2f37f4202116b2a59de8b65114c401a0688cb53114401b6029937a5f710f604"
+          "after": "75febed269c591df39975ff0f4cb76362486ec4fb36e510e0ebc1b777eadd0dc"
         }
       ],
       "diff": "connector-entries.patch"

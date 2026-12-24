@@ -121,7 +121,7 @@ export class CompanyContentSync {
     return waitForCompanyContent(operation, signal)
   }
 
-  /** Persist or restore a Session's content without replacing an existing binding.
+  /** Follow the latest content until a Session starts, then keep that binding.
    * @param signal - Cancel waiting without replacing an already committed binding.
    * @param request - Trusted Host Session facts, never supplied by Renderer.
    * @returns Immutable directories; children use their parent's exact content.
@@ -140,7 +140,8 @@ export class CompanyContentSync {
       catch (error) { if (!hasFileCode(error, 'ENOENT')) throw error }
       if (saved) {
         if (saved.sessionId !== request.sessionId) throw new ProductInternalError('公司内容任务版本不匹配', 'PRODUCT_INVALID_CONTENT')
-        return await this.restore(saved, operationSignal)
+        // An unstarted conversation follows the latest catalog; children keep their parent's content.
+        if (request.started || request.parentSessionId) return await this.restore(saved, operationSignal)
       }
       let roots: CompanyContentRoots
       if (request.parentSessionId) {
@@ -151,9 +152,10 @@ export class CompanyContentSync {
         if (request.started) throw new ProductError('COMPANY_CONTENT_BINDING_MISSING',
           '此任务缺少公司内容版本记录，请新建对话；原任务历史已保留。', false,
           [{ kind: 'session', id: request.sessionId }])
-        if (!this.confirmed) await this.refresh(operationSignal)
+        if (!saved && !this.confirmed) await this.refresh(operationSignal)
         roots = await this.restore(this.read(), operationSignal)
       }
+      if (saved?.version === roots.version && saved.sha256 === roots.sha256) return roots
       await this.writeJson(path, { sessionId: request.sessionId, version: roots.version, sha256: roots.sha256 }, operationSignal)
       return roots
     }))

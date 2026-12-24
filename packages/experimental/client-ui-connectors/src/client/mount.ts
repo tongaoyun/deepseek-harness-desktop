@@ -51,7 +51,7 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
   const t = ctx.locale.bind(NS)
   const sectionSource = createConnectorsSectionSource(ctx, t, controller)
 
-  ctx.provide('connectorEntries', { add: sectionSource.addEntries })
+  ctx.provide('connectorEntries', { add: source => sectionSource.addEntries(source) })
 
   ctx.inject(['pluginSections'], (scope) => {
     scope.effect(

@@ -29,7 +29,7 @@ export class CompanyContent extends Service implements CompanyContentSource {
   private readonly lifecycle = new AbortController()
   private readonly pendingBindings = new Map<string, BindingRequest>()
   private readonly operations = new Set<Promise<unknown>>()
-  private readonly prompted = new WeakSet<Agent>()
+  private readonly versions = new WeakMap<Agent, CompanyContentRoots>()
 
   constructor(ctx: Context, private readonly product: Pick<DeepSeekHarnessProductIpc, 'invoke'>) {
     super(ctx, 'companyContent')
@@ -53,13 +53,17 @@ export class CompanyContent extends Service implements CompanyContentSource {
 
   private async installVersion(agent: Agent, signal?: AbortSignal): Promise<void> {
     const version = await this.forSession(agent.id, signal)
-    if (this.prompted.has(agent)) return
+    const prompted = this.versions.has(agent)
+    this.versions.set(agent, version)
+    if (prompted) return
     const prompt = agent.ctx.get('systemPrompt')
     if (!prompt) throw new ProductInternalError('Company content requires the native system prompt service', 'PRODUCT_UNAVAILABLE')
     agent.ctx.effect(() => prompt.context({ name: 'company-content-version', order: 120, required: true,
-      text: `Company content version: ${version.version}; SHA-256: ${version.sha256}.`,
+      text: () => {
+        const current = this.versions.get(agent) ?? version
+        return `Company content version: ${current.version}; SHA-256: ${current.sha256}.`
+      },
     }), 'company-content.session-version')
-    this.prompted.add(agent)
   }
 
   /** Read installed content without a network check.

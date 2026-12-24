@@ -34,7 +34,6 @@ export async function prepareNativeCapabilities(
   options.signal?.throwIfAborted()
   const marker = join(directory, '.product-native-capabilities-v1')
   const template = PROFILE_TEMPLATES.web
-  if (template === undefined) throw new ProductInternalError('Native Web profile template is unavailable', 'PRODUCT_UNAVAILABLE')
   mkdirSync(directory, { recursive: true })
   await withFileLock(marker, async () => {
     initProfile(directory, template.bundles)
