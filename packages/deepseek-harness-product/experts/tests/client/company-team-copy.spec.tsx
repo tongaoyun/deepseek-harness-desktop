@@ -61,7 +61,7 @@ it.each(['unchanged', 'updated', 'conflicted'] as const)('handles a company-team
   const before = structuredClone(source)
   const settings = new MemorySettings()
   const store = settings.personalStore('agency-agents')
-  const available = catalogState === 'conflicted' ? standalone.map(expert => ({ ...expert, name: standalone[0].name, nameEn: standalone[0].nameEn })) : standalone
+  const available = catalogState === 'conflicted' ? standalone.map(expert => ({ ...expert, name: standalone[0].name })) : standalone
   const library = createExpertLibrary(async () => [...available, ...shared.experts.values()], store, ['specialized'], () => 'zh', testPackageStore())
   const teams = createTeamLibrary(async (_session, active) => ({ all: await library.catalog(active), shared: shared.teams }), store)
   await ctx.plugin(Loader)

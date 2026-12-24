@@ -10,8 +10,8 @@ import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 
 it.each(['catalog', 'expert', 'verification'] as const)('preserves the %s read failure and stops preparing an editor review', async (stage) => {
   const error = new RemoteError('gateway/cancelled', 'Reader stopped', {})
-  const snapshot = { experts: [{ slug: 'custom-reviewer', name: 'Reviewer', nameEn: '', description: '', descriptionEn: '',
-    emoji: '🧩', division: 'engineering', divisionZh: '', custom: true }], enabled: [], revision: 1 }
+  const snapshot = { experts: [{ slug: 'custom-reviewer', name: 'Reviewer', description: '',
+    division: 'engineering', divisionZh: '', custom: true }], enabled: [], revision: 1 }
   const getCatalog = vi.fn<AgencyCatalogRemote['getCatalog']>().mockResolvedValue({ ok: true, value: snapshot })
   const getCustomExpert = vi.fn<AgencyCatalogRemote['getCustomExpert']>().mockResolvedValue({ ok: true,
     value: { slug: 'custom-reviewer', name: 'Reviewer', description: 'Review code', division: 'engineering', prompt: 'Check changes' } })

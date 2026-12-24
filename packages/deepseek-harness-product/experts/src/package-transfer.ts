@@ -11,9 +11,9 @@ export interface ExpertPackageSource {
   /** Read the selected source without mixing published versions or personal package digests.
    * @param slug - Selected expert identifier.
    * @param signal - Native request cancellation.
-   * @returns Complete package files and catalog display metadata.
+   * @returns Complete package files.
    */
-  read(slug: string, signal: AbortSignal): Promise<{ resourceKey: string; files: Record<string, string>; catalog: Record<string, string> }>
+  read(slug: string, signal: AbortSignal): Promise<{ resourceKey: string; files: Record<string, string> }>
 }
 /** Host-owned package source service. */
 export const EXPERT_PACKAGE_SOURCE = 'agencyExpertPackages'
@@ -39,8 +39,8 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
   const fields = expertPackageFields(validated, prefix)
   const manifest = agentSpecManifest(fields.manifest)
   return customExpertInputSchema.parse({
-    name: manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
-    division: 'specialized', ...fields,
+    name: manifest.name ?? manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
+    division: manifest.category ?? 'specialized', avatar: manifest.avatar, examples: manifest.examples, ...fields,
   })
 }
 

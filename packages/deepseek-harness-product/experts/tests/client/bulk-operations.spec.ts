@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { commitBulk } from '../../src/client/bulk-operations.ts'
 import type { ExpertSummary } from '../../src/expert-contract.ts'
-const expert = (slug: string, conflict = false): ExpertSummary => ({ slug, name: slug, nameEn: slug, description: '', descriptionEn: '', emoji: '🧩', division: 'engineering', divisionZh: '', custom: true, conflict })
+const expert = (slug: string, conflict = false): ExpertSummary => ({ slug, name: slug, description: '', division: 'engineering', divisionZh: '', custom: true, conflict })
 it('merges confirmed targets into current state and skips removed or conflicted experts', async () => {
   const setEnabled = vi.fn((enabled: string[], revision: number, _signal?: AbortSignal) => Promise.resolve({
     ok: true as const, value: { enabled, revision: revision + 1 },

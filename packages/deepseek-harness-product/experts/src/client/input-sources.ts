@@ -6,7 +6,7 @@ import { agencyText } from './locales.ts'
 import { teamIssue } from './team-shared.tsx'
 import { type Context as CordisClientContext } from '@deepseek-ai/cordis'
 import { type InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import { EXPERT_DIVISION_ORDER, localizedExpertName } from '../names.ts'
+import { EXPERT_DIVISION_ORDER } from '../names.ts'
 import { PLUGIN_ID, buildExpertMentionLexicon, inputTriggerSourceName, inputTriggerSourceId, buildExpertReference, expertMentionFromReference } from './expert-mentions.ts'
 import { ExpertError } from '../expert-error.ts'
 
@@ -87,7 +87,7 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
             if (!current || req.signal.aborted) return []
             return mentions.division(current, div).search(query)
               .map(e => ({
-                name: localizedExpertName(e, getActive()),
+                name: e.name,
                 hint: e.slug,
                 section: inputTriggerSourceName(div, getActive()),
               }))
@@ -95,12 +95,12 @@ export function registerInputSources(ctx: CordisClientContext, cache: ExpertClie
           onPick: (pick) => {
             const slug = pick.candidate.hint ?? ''
             const expert = mentions.division(cache.catalog.getSnapshot(), div).experts.find(item => item.slug === slug)
-            return expert === undefined ? undefined : { insert: buildExpertReference(expert, getActive()) }
+            return expert === undefined ? undefined : { insert: buildExpertReference(expert) }
           },
           lexicon: () => {
             const current = cache.catalog.getSnapshot()
             return current.revision < 0 ? undefined
-              : buildExpertMentionLexicon(mentions.division(current, div).experts, current.enabled, getActive())
+              : buildExpertMentionLexicon(mentions.division(current, div).experts, current.enabled)
           },
           subscribeLexicon: (_session, listener) => cache.catalog.subscribe(listener),
         } satisfies InputTriggerSource

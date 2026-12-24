@@ -6,7 +6,6 @@ import { filterTeamMemberCandidates } from '../../src/client/team-member-picker.
 const expert = (slug: string, custom = false, division = 'engineering') => ({
   slug,
   name: slug,
-  nameEn: slug,
   description: `${slug} 职责`,
   custom,
   division,
@@ -62,7 +61,7 @@ describe('专家团成员选择', () => {
     const experts = [
       expert('enabled-base'),
       expert('disabled-base'),
-      { ...expert('enabled-custom', true, 'marketing'), name: '增长顾问', nameEn: 'growth', description: '投放' },
+      { ...expert('enabled-custom', true, 'marketing'), name: '增长顾问', description: '投放' },
     ]
     expect(filterTeamMemberCandidates(new TextSearchIndex(experts, expertSearchKeys), {
       source: 'custom', division: 'marketing', status: 'enabled', enabled: ['enabled-base', 'enabled-custom'],

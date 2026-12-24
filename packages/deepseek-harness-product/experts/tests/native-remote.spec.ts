@@ -81,8 +81,8 @@ it('refuses to publish a team before its personal member experts are published',
 
 it('rejects company-team internals through native save, enable and export calls without changing Settings', async () => {
   const standalone: ExpertSummary = {
-    slug: 'reviewer', name: 'Reviewer', nameEn: 'Reviewer', description: 'Review', descriptionEn: 'Review',
-    emoji: '🧩', division: 'engineering', divisionZh: '工程', custom: false, company: true,
+    slug: 'reviewer', name: 'Reviewer', description: 'Review',
+    division: 'engineering', divisionZh: '工程', custom: false, company: true,
     packageVersion: `0.0.0-${'a'.repeat(56)}`, packageSha256: 'a'.repeat(64),
   }
   const bundled: ExpertSummary = { ...standalone, slug: `team-member-${'b'.repeat(64)}`, teamMember: true }
@@ -115,7 +115,7 @@ it('preserves strict parsing, defaults, saved revisions and authorization throug
   const { ctx, settings, ns, invoke } = await boot()
   const saved = catalogSnapshotSchema.parse(await invoke('saveCustomExpert', { expert: draft, enabled: true, expectedRevision: 0 }))
   expect(saved.revision).toBe(1)
-  expect(saved.experts[0]).toMatchObject({ name: 'Reviewer', description: 'Review code', emoji: '🧩', avatar: 0 })
+  expect(saved.experts[0]).toMatchObject({ name: 'Reviewer', description: 'Review code', avatar: 0 })
   const slug = saved.experts[0].slug
   expect(await invoke('getCustomExpert', { slug })).toMatchObject({ prompt: ' Check changes. ' })
   await expect(invoke('deleteCustomExpert', { slug, expectedRevision: 0 })).rejects.toMatchObject({ code: 'experts/conflict' })
@@ -150,14 +150,14 @@ it('shares native method descriptors and keeps semantic codecs in ordinary and s
   const save = TYPERT_REMOTE.methods['agencyAgents/saveCustomExpert']
   for (const input of [save.input(), save.input({ strict: true })]) {
     const parsed = input.create().parse({ expert: draft, enabled: false, expectedRevision: 0 })
-    const value = z.object({ expert: z.object({ name: z.string(), emoji: z.string(), avatar: z.number() }) }).parse(parsed)
-    expect(value.expert).toEqual({ name: 'Reviewer', emoji: '🧩', avatar: 0 })
+    const value = z.object({ expert: z.object({ name: z.string(), avatar: z.number() }) }).parse(parsed)
+    expect(value.expert).toEqual({ name: 'Reviewer', avatar: 0 })
     expect(() => input.create().parse({ expert: { ...draft, extra: true }, enabled: false, expectedRevision: 0 })).toThrow()
     expect(() => input.create().parse({ expert: draft, enabled: false, expectedRevision: 0, extra: true })).toThrow()
     expect(input.jsonSchema).toBeUndefined()
     expect(input.jsonSchemaError).toContain('semantic')
   }
-  expect(() => TYPERT_REMOTE.methods['agencyAgents/getPrompt'].input().create().parse({ slug: 's', division: 'x'.repeat(65) })).toThrow()
+  expect(() => TYPERT_REMOTE.methods['agencyAgents/getDetails'].input().create().parse({ slug: 's', division: 'x'.repeat(65) })).toThrow()
   expect(() => TYPERT_REMOTE.methods['agencyAgents/getCustomExpert'].input().create().parse({ slug: '../outside' })).toThrow()
   expect(() => TYPERT_REMOTE.methods['agencyAgents/getCatalog'].result.create().parse({ experts: [], enabled: [], revision: -1 })).toThrow()
 })
@@ -194,18 +194,18 @@ it('passes native catalog cancellation to its source and rejects a late catalog'
   await rejected
 })
 
-it('passes native prompt cancellation to its source and rejects a late prompt', async () => {
+it('passes details cancellation to its source and rejects late details', async () => {
   const { ctx, invoke } = await boot()
-  const reading = Promise.withResolvers<{ prompt: string }>()
-  const getPrompt = vi.fn<AgencyPersonaSource['getPrompt']>(() => reading.promise)
-  ctx.provide(AGENCY_PERSONA_SERVICE, { getPrompt } satisfies AgencyPersonaSource)
+  const reading = Promise.withResolvers<Awaited<ReturnType<AgencyPersonaSource['getPersona']>>>()
+  const getPersona = vi.fn<AgencyPersonaSource['getPersona']>(() => reading.promise)
+  ctx.provide(AGENCY_PERSONA_SERVICE, { getPersona } satisfies AgencyPersonaSource)
   const controller = new AbortController()
-  const pending = invoke('getPrompt', { slug: 'reviewer', division: 'engineering' }, controller.signal)
+  const pending = invoke('getDetails', { slug: 'reviewer', division: 'engineering' }, controller.signal)
   const rejected = expect(pending).rejects.toThrow()
-  await vi.waitFor(() => { expect(getPrompt).toHaveBeenCalledOnce() })
+  await vi.waitFor(() => { expect(getPersona).toHaveBeenCalledOnce() })
   controller.abort()
-  expect(getPrompt.mock.calls[0][4]?.aborted).toBe(true)
-  reading.resolve({ prompt: 'Late prompt' })
+  expect(getPersona.mock.calls[0][4]?.aborted).toBe(true)
+  reading.resolve({ prompt: 'Late prompt', instructions: 'Late', examples: [], connectors: {} })
   await rejected
 })
 

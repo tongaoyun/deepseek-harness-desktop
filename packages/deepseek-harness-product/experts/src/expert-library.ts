@@ -3,6 +3,7 @@ import { contentPackageVersion } from '@deepseek-harness/product/content-paths'
 import { TEAM_CUSTOM_ID, teamSchema, type ExpertTeam } from './team-contract.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { ExpertPackageStore } from './expert-packages.ts'
+import type { ExpertPersona } from './package-catalog.ts'
 import { newExpertSlug } from './package-manifest.ts'
 import { teamText } from './team-i18n.ts'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
@@ -62,7 +63,7 @@ export interface AgencyExpertLibrary {
   /** Read the current catalog; an optional signal cancels source preparation and discards late results. */
   catalog(signal?: AbortSignal): Promise<CatalogSnapshot>
   getCustom(slug: string): Promise<CustomExpertInput & { slug: string }>
-  getPrompt(slug: string, hash?: string): Promise<string>
+  getPersona(slug: string, hash?: string): Promise<ExpertPersona>
   /** Cancellation stops catalog preparation before the atomic Settings transaction starts. */
   saveCustom(input: CustomExpertInput, enabled: boolean, expectedRevision: number, signal?: AbortSignal): Promise<CatalogSnapshot>
   /** Cancellation cannot roll back a dispatched Settings transaction. */
@@ -73,14 +74,13 @@ export interface AgencyExpertLibrary {
 const normalizeName = (value: string): string => value.trim().toLowerCase()
 
 const summary = (expert: CustomExpert): ExpertSummary => ({
-  slug: expert.slug, name: expert.name, nameEn: expert.name,
-  description: expert.description, descriptionEn: '', emoji: expert.emoji,
+  slug: expert.slug, name: expert.name, description: expert.description,
   division: expert.division, divisionZh: ZH_DIVISION[expert.division] ?? expert.division,
   avatar: expert.avatar, custom: true, packageVersion: expert.packageVersion, packageSha256: expert.packageSha256,
 })
-type ExpertIdentity = Pick<ExpertSummary, 'slug' | 'name' | 'nameEn' | 'teamMember'>
+type ExpertIdentity = Pick<ExpertSummary, 'slug' | 'name' | 'teamMember'>
 const overlaps = (a: ExpertIdentity, b: ExpertIdentity): boolean => a.slug === b.slug || !a.teamMember && !b.teamMember
-  && [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
+  && normalizeName(a.name) === normalizeName(b.name)
 
 /** Project committed personal settings against an already prepared read-only catalog.
  * @param catalogExperts Read-only experts with their source-conflict flags.
@@ -169,11 +169,11 @@ export function createExpertLibrary(
       if (expert === undefined) throw customError('missing', locale())
       return packages.read(expert)
     },
-    async getPrompt(slug, hash) {
+    async getPersona(slug, hash) {
       await prepare()
       const expert = read().customExperts.find(item => item.slug === slug)
       if (!expert) throw customError('missing', locale())
-      return packages.prompt(hash ? { ...expert, packageSha256: hash, packageVersion: contentPackageVersion(hash) } : expert)
+      return packages.persona(hash ? { ...expert, packageSha256: hash, packageVersion: contentPackageVersion(hash) } : expert)
     },
     async saveCustom(input, enabled, expectedRevision, signal) {
       await prepare()
@@ -190,9 +190,9 @@ export function createExpertLibrary(
       if (value.slug === undefined && state.customExperts.length >= CUSTOM_EXPERT_LIMIT) throw customError('limit', locale())
       const slug = value.slug ?? (value.manifest ? agentSpecManifest(value.manifest).worker.suggested_name : newExpertSlug())
       if (value.slug === undefined && state.customExperts.some(item => item.slug === slug)) throw customError('duplicate', locale())
-      assertUnique({ slug, name: value.name, nameEn: value.name },
+      assertUnique({ slug, name: value.name },
         [...catalogExperts, ...state.customExperts.filter(item => item.slug !== slug).map(summary)])
-      const { prompt: _prompt, agents: _agents, manifest: _manifest, resources: _resources, ...metadata } = value
+      const { prompt: _prompt, agents: _agents, manifest: _manifest, resources: _resources, examples: _examples, ...metadata } = value
       const packageRef = await packages.save(slug, value)
       signal?.throwIfAborted()
       checkRevision(expectedRevision)

@@ -25,8 +25,8 @@ it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction =>
   ({ language, direction, elsewhere }) => {
     const text = (key: AgencyKey, params?: Record<string, string>) => agencyText(language, key, params)
     const experts: ExpertSummary[] = Array.from({ length: 4 }, (_, index) => ({
-      slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
-      description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
+      slug: `candidate-${index}`, name: `候选专家 ${index}`,
+      description: '分析资料', division: 'research', divisionZh: '研究', custom: true,
     }))
     const props = { initial: { ...TEST_TEAMS[0], members: experts.map(expert => ({
       expertSlug: expert.slug, duty: expert.slug, instructions: `分工 ${expert.slug}`,
@@ -65,8 +65,8 @@ it.each((['zh', 'en'] as const).flatMap(language => [-1, 1].flatMap(direction =>
 
 it.each(['add', 'eighth', 'replace'] as const)('continues editing the selected member after %s without saving', (action) => {
   const experts: ExpertSummary[] = Array.from({ length: 9 }, (_, index) => ({
-    slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
-    description: `分析资料 ${index}`, descriptionEn: `Analyze sources ${index}`, emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
+    slug: `candidate-${index}`, name: `候选专家 ${index}`,
+    description: `分析资料 ${index}`, division: 'research', divisionZh: '研究', custom: true,
   }))
   const count = action === 'eighth' ? 7 : 2
   const props = { initial: { ...TEST_TEAMS[0], members: experts.slice(0, count).map(expert => ({
@@ -97,22 +97,22 @@ it.each(['add', 'eighth', 'replace'] as const)('continues editing the selected m
   expect({ focused: document.activeElement?.getAttribute('aria-label'), duty: field.value, members: fields.length }).toMatchSnapshot()
 })
 
-it('finds a bilingual member by Chinese name in English and uses the available description for the new duty', () => {
-  const expert: ExpertSummary = { slug: 'reviewer', name: '资料审查员', nameEn: 'Reviewer', description: '核对资料',
-    descriptionEn: '', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true }
+it('finds a member by name in English and uses its description for the new duty', () => {
+  const expert: ExpertSummary = { slug: 'reviewer', name: '资料审查员', description: '核对资料',
+    division: 'research', divisionZh: '研究', custom: true }
   render(<TeamLocaleContext.Provider value="en"><TeamEditor experts={[expert]} enabled={false}
     enabledExperts={[expert.slug]} save={vi.fn()} refresh={vi.fn()} close={vi.fn()} /></TeamLocaleContext.Provider>)
   fireEvent.click(screen.getByRole('button', { name: 'Add member' }))
   const picker = within(screen.getByRole('dialog', { name: 'Choose team members' }))
   fireEvent.change(picker.getByRole('textbox', { name: 'Search team members' }), { target: { value: '审查员' } })
-  fireEvent.click(picker.getByRole('button', { name: /Reviewer.*核对资料/ }))
+  fireEvent.click(picker.getByRole('button', { name: /资料审查员.*核对资料/ }))
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Responsibility' }).value).toBe('核对资料')
 })
 
 it('keeps remaining members visible when an open scrolled directory shrinks', () => {
   const experts: ExpertSummary[] = Array.from({ length: 40 }, (_, index) => ({
-    slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
-    description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
+    slug: `candidate-${index}`, name: `候选专家 ${index}`,
+    description: '分析资料', division: 'research', divisionZh: '研究', custom: true,
   }))
   const props = { initial: TEST_TEAMS[0], enabled: false, enabledExperts: experts.map(expert => expert.slug),
     save: vi.fn(), refresh: vi.fn(), close: vi.fn() }
@@ -132,8 +132,8 @@ it('keeps remaining members visible when an open scrolled directory shrinks', ()
 
 it('retains the focused member candidate while scrolling and removing a preceding candidate', () => {
   const experts: ExpertSummary[] = Array.from({ length: 40 }, (_, index) => ({
-    slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
-    description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
+    slug: `candidate-${index}`, name: `候选专家 ${index}`,
+    description: '分析资料', division: 'research', divisionZh: '研究', custom: true,
   }))
   const props = { initial: TEST_TEAMS[0], enabled: false, enabledExperts: experts.map(expert => expert.slug),
     save: vi.fn(), refresh: vi.fn(), close: vi.fn() }
@@ -162,8 +162,8 @@ it.each((['zh', 'en'] as const).flatMap(language => (['removed', 'disabled'] as 
   'recovers removed candidate focus in $language without resetting the team draft ($change, elsewhere=$elsewhere)', ({ language, change, elsewhere }) => {
     const text = (key: AgencyKey, params?: Record<string, string>) => agencyText(language, key, params)
     const experts: ExpertSummary[] = Array.from({ length: 4 }, (_, index) => ({
-      slug: `candidate-${index}`, name: `候选专家 ${index}`, nameEn: `Candidate ${index}`,
-      description: '分析资料', descriptionEn: 'Analyze sources', emoji: '🔎', division: 'research', divisionZh: '研究', custom: true,
+      slug: `candidate-${index}`, name: `候选专家 ${index}`,
+      description: '分析资料', division: 'research', divisionZh: '研究', custom: true,
     }))
     const props = { initial: TEST_TEAMS[0], enabled: false, enabledExperts: experts.map(expert => expert.slug),
       save: vi.fn(), refresh: vi.fn(), close: vi.fn() }
@@ -175,10 +175,10 @@ it.each((['zh', 'en'] as const).flatMap(language => (['removed', 'disabled'] as 
     fireEvent.click(screen.getByRole('button', { name: text('team.addMember') }))
     const picker = screen.getByRole('dialog', { name: text('team.chooseMembers') })
     const search = within(picker).getByRole<HTMLInputElement>('textbox', { name: text('team.searchMembers') })
-    const query = language === 'zh' ? '候选专家' : 'Candidate'
+    const query = '候选专家'
     fireEvent.change(search, { target: { value: query } })
     search.setSelectionRange(1, 3)
-    const choiceName = language === 'zh' ? /^候选专家 1\D/u : /^Candidate 1\D/u
+    const choiceName = /^候选专家 1\D/u
     const choice = within(picker).getByRole('button', { name: choiceName })
     const other = within(picker).getByRole('button', { name: text('filter.source') })
     act(() => { choice.focus() })

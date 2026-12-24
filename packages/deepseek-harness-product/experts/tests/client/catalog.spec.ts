@@ -12,8 +12,8 @@ function fixture() {
 
 it.each(['constructor', '__proto__', 'toString'])('displays the company category %s as text in English', (division) => {
   const { catalog } = fixture()
-  const state = catalog.accept({ experts: [{ slug: 'company-reviewer', name: '审查员', nameEn: 'Reviewer',
-    description: '代码审查', descriptionEn: 'Code review', emoji: '🔎', division, divisionZh: division, custom: false }],
+  const state = catalog.accept({ experts: [{ slug: 'company-reviewer', name: '审查员',
+    description: '代码审查', division, divisionZh: division, custom: false }],
   enabled: [], revision: 1 })
   expect(state.experts[0]?.divisionEn).toBe(division)
   expect(state.experts.map(expert => ({ division: expert.division, divisionEn: expert.divisionEn }))).toMatchSnapshot()
@@ -36,10 +36,10 @@ it('displays the local catalog first and requests company refresh explicitly', a
 
 it('retains the published catalog when receipt fields reorder and notifies when content changes', () => {
   const { catalog } = fixture()
-  const expert: CatalogSnapshot['experts'][number] = { slug: 'reviewer', name: '审查员', nameEn: 'Reviewer',
-    description: '代码审查', descriptionEn: 'Code review', emoji: '🔎', division: 'engineering',
+  const expert: CatalogSnapshot['experts'][number] = { slug: 'reviewer', name: '审查员',
+    description: '代码审查', division: 'engineering',
     divisionZh: '研发', custom: false }
-  const planner = { ...expert, slug: 'planner', name: '规划师', nameEn: 'Planner' }
+  const planner = { ...expert, slug: 'planner', name: '规划师' }
   const snapshot = { experts: [expert, planner], enabled: ['reviewer'], revision: 1 }
   const published = catalog.accept(snapshot)
   const observe = vi.fn()

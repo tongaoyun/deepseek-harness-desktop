@@ -10,8 +10,8 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { type PropsLocale, type SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import { DEFAULT_EXPERT_EMOJI, type CatalogSnapshot, type CustomExpertInput } from '../expert-contract.ts'
-import { EXPERT_DIVISION_ORDER, localizedExpertDescription, localizedExpertName } from '../names.ts'
+import { type CatalogSnapshot, type CustomExpertInput, type ExpertDetails } from '../expert-contract.ts'
+import { EXPERT_DIVISION_ORDER } from '../names.ts'
 import { newExpertSlug } from '../package-manifest.ts'
 import { type TeamSnapshot } from '../team-contract.ts'
 import { commitBulk } from './bulk-operations.ts'
@@ -22,8 +22,8 @@ import { type SubmitContent } from './content-submission.ts'
 import { customCopyName } from './copy-name.ts'
 import { CustomDeleteDialog, CustomExpertEditor, type CustomEditorProps } from './custom-editor.tsx'
 import { renamedManifest } from './package-files.ts'
-import { expertAvatarIndexForDivision, expertAvatarUrl } from './expert-avatar.ts'
-import { ExpertDetails } from './expert-details.tsx'
+import { expertAvatarUrl } from './expert-avatar.ts'
+import { ExpertDetailsDialog } from './expert-details.tsx'
 import { inputTriggerSourceName } from './expert-mentions.ts'
 import { type AgencyAgentsRemoteApi, type ExpertMessage, expertMessage, writeEnabled } from './expert-mutations.ts'
 import { expertDivisionFilterValues, sortExpertsByEnabled, sortExpertsByOrder } from './expert-order.ts'
@@ -56,7 +56,7 @@ function ExpertCard({ expert, enabled, saving, reading, locale, t, moreItems, on
   readonly onUse: (expert: ExpertView) => void
   readonly onView: (expert: ExpertView) => void
 }) {
-  const name = localizedExpertName(expert, locale)
+  const { name } = expert
   const isSaving = (kind: 'toggle' | 'use') => saving?.kind === kind && saving.slug === expert.slug
   return <LibraryCard item={expert} testId="expert-card" name={name}
     avatar={<img className={css.expertAvatar} src={expertAvatarUrl(expert)} width={44} height={44} loading="lazy" decoding="async" alt="" />}
@@ -64,7 +64,7 @@ function ExpertCard({ expert, enabled, saving, reading, locale, t, moreItems, on
       <Tag tone="neutral">{inputTriggerSourceName(expert.division, locale)}</Tag>
       {expert.conflict && <Tag tone="warning">{t('custom.nameConflict')}</Tag>}
     </>}
-    description={localizedExpertDescription(expert, locale)}
+    description={expert.description}
     enabled={enabled.has(expert.slug)} disabled={expert.conflict === true} locked={saving !== null} pending={isSaving('toggle')}
     enabledLabel={t('settings.enabled')} disabledLabel={t('settings.disabled')} toggle={onToggle}
     useLabel={t('expert.use')} using={isSaving('use')} onUse={onUse} viewLabel={t('settings.viewPrompt')} onView={onView}
@@ -125,7 +125,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   onSourceChange: (source: 'custom' | 'company') => void
   remote: AgencyAgentsRemoteApi
   submitContent?: SubmitContent | undefined
-  prepareExpertUse: () => (expert: ExpertView) => void
+  prepareExpertUse: () => (expert: ExpertView, example?: string) => void
   cache: ExpertClientState
   getActive: () => 'zh' | 'en'
 }) {
@@ -147,7 +147,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   const [query, setQuery] = React.useState('')
   const [division, setDivision] = React.useState('')
   const [status, setStatus] = React.useState('')
-  const [details, setDetails] = React.useState<{ readonly expert: ExpertView; readonly prompt: string } | null>(null)
+  const [details, setDetails] = React.useState<{ readonly expert: ExpertView; readonly details: ExpertDetails } | null>(null)
   const detailRequest = React.useRef<AbortController | null>(null)
   const [reading, setReading] = React.useState<DetailRead | null>(null)
   const cancelDetail = React.useCallback(() => { detailRequest.current?.abort(); detailRequest.current = null; setReading(null) }, [])
@@ -211,13 +211,10 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         (expert) => { setEditor({ expert, enabled, revision }) })
     } else {
       readDetail(target, signal => props.remote.importExpert(expert.slug, signal), (value) => {
-        const original = localizedExpertName(expert, props.getActive())
         const suffix = ` ${props.getActive() === 'zh' ? '副本' : 'copy'}`
-        const name = customCopyName(original, suffix, current.experts.flatMap(item => [item.name, item.nameEn]))
+        const name = customCopyName(expert.name, suffix, current.experts.map(item => item.name))
         const draft: CustomExpertInput = {
           ...value, slug: undefined, manifest: renamedManifest(value.manifest ?? '{}', newExpertSlug()), name,
-          description: localizedExpertDescription(expert, props.getActive()).slice(0, 160), division: expert.division,
-          emoji: expert.emoji || DEFAULT_EXPERT_EMOJI, avatar: expertAvatarIndexForDivision(expert.slug, expert.division),
         }
         setEditor({ expert: draft, enabled: false, revision })
       })
@@ -289,7 +286,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     setInitialOrder(order => order ?? sortExpertsByEnabled(current.experts, current.enabled).map(expert => expert.slug))
   }), [props.remote, props.cache, cancelDetail, preserveActionFocus])
 
-  const change = (expert: ExpertView, action: 'toggle' | 'use'): void => {
+  const change = (expert: ExpertView, action: 'toggle' | 'use', example?: string): void => {
     const current = fresh()
     if (current === null || saving.current) return
     const next = new Set(current.enabled)
@@ -307,7 +304,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
         signal.throwIfAborted()
         setState(saved)
       }
-      use?.(expert)
+      use?.(expert, example)
       setError(null)
       setDetails(null)
     })().catch(async (cause: unknown) => {
@@ -389,7 +386,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
   const selectExpert = useEventHandler((expert: ExpertView) => { change(expert, 'use') })
   const viewExpert = useEventHandler((expert: ExpertView) => {
     readDetail({ kind: 'view', slug: expert.slug },
-      signal => props.remote.getPrompt(expert.slug, expert.division, signal), ({ prompt }) => { setDetails({ expert, prompt }) })
+      signal => props.remote.getDetails(expert.slug, expert.division, signal), (value) => { setDetails({ expert, details: value }) })
   })
   const createExpert = useEventHandler(() => { props.startCreation?.('expert') })
   const clearNotice = useEventHandler(() => { setNotice(null) })
@@ -428,7 +425,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     return [
       { id: 'edit', label: t('custom.edit'), icon: <IconEditOutlineMedium size={16} />, pending, onSelect: () => { openEditor(expert) } },
       ...(submitContent ? [{ id: 'submit-company', label: t('custom.submitCompany'), icon: <IconSendOutlineMedium size={16} />, onSelect: () => {
-        submitContent({ name: localizedExpertName(expert, locale), prepare: async (signal) => {
+        submitContent({ name: expert.name, prepare: async (signal) => {
           signal.throwIfAborted()
           const result = await props.remote.exportExpert(expert.slug, signal)
           signal.throwIfAborted()
@@ -457,7 +454,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       : <LibraryEmpty title={t('settings.market.empty')} resetLabel={t('settings.empty.reset')} />
   }
   const current = details === null ? undefined : state?.experts.find(expert => expert.slug === details.expert.slug)
-  const selectDetails = useEventHandler(() => { if (current) change(current, 'use') })
+  const selectDetails = useEventHandler((example?: string) => { if (current) change(current, 'use', example) })
   return <section ref={directoryArea} className={css.section} id="aag-expert-source-panel">
     {state?.experts.some(expert => expert.conflict) && <div className={css.error} role="alert">{t('custom.nameConflictHint')}</div>}
     <LibraryFilters searchRef={searchField}
@@ -488,9 +485,9 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
     {editor && <CustomExpertEditor {...editor} fileActions={props.fileActions} remote={props.remote} t={t} locale={locale}
       signal={props.cache.catalog.signal} divisions={EXPERT_DIVISION_ORDER}
       onClose={closeEditor} prepareSave={prepareSave} />}
-    {deleting && <CustomDeleteDialog name={localizedExpertName(deleting.expert, locale)} busy={isSaving}
+    {deleting && <CustomDeleteDialog name={deleting.expert.name} busy={isSaving}
       error={deleteError && expertMessage(deleteError, t)} t={t} close={closeDelete} confirm={confirmDelete} />}
-    {details && <ExpertDetails expert={current ?? details.expert} prompt={details.prompt} locale={locale} t={t} busy={isSaving}
+    {details && <ExpertDetailsDialog expert={current ?? details.expert} details={details.details} locale={locale} t={t} busy={isSaving}
       error={error && expertMessage(error, t)} onUse={current === undefined || current.conflict ? undefined : selectDetails}
       onClose={closeDetails} />}
   </section>

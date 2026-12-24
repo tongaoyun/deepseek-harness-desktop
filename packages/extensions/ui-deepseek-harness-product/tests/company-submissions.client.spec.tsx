@@ -8,7 +8,7 @@ import { CompanySubmissions } from '../src/client/CompanySubmissions.tsx'
 
 const t = makeTranslate(zh, commonZh)
 const item = (id: string, status: string, reviewNote = '') => ({ id, name: `内容 ${id}`, resourceKey: `experts/${id}`, status, reviewNote,
-  submittedAt: '2026-12-20T01:00:00Z', reviewedAt: null, files: null, catalog: {} })
+  submittedAt: '2026-12-20T01:00:00Z', reviewedAt: null, files: null })
 const page = (data: readonly unknown[], pageIndex = 1, totalCount = data.length) =>
   ({ data, pageIndex, pageSize: 20, totalCount, totalPages: Math.ceil(totalCount / 20) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })

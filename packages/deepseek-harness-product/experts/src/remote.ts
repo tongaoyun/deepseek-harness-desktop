@@ -15,7 +15,8 @@ import { TYPERT as generatedHost } from './generated/typert.host.js'
 import { AGENCY_PERSONA_SERVICE, type AgencyPersonaSource } from './index.ts'
 import { formatHost, readHostLocale } from './i18n.ts'
 import { AGENCY_LIBRARY_SERVICE, type AgencyExpertLibrary } from './expert-library.ts'
-import type { CatalogSnapshot, CustomExpertInput } from './expert-contract.ts'
+import type { CatalogSnapshot, CustomExpertInput, ExpertDetails } from './expert-contract.ts'
+import { connectorRequirements } from './expert-connectors.ts'
 import { ExpertError } from './expert-error.ts'
 
 function personaSource(ctx: Context): AgencyPersonaSource {
@@ -59,13 +60,12 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   /** Export the complete selected package, including binary resources.
    * @param slug - Selected expert identifier.
    * @param signal - Native request cancellation.
-   * @returns Complete package and catalog metadata.
+   * @returns Complete package.
    */
   @Remote('exportExpert')
   async exportExpert(slug: string, signal: AbortSignal): Promise<{
     resourceKey: string
     files: Record<string, string>
-    catalog: Record<string, string>
   }> {
     signal.throwIfAborted()
     const source = this.ctx.get(EXPERT_PACKAGE_SOURCE) as ExpertPackageSource | undefined
@@ -269,17 +269,18 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   }
 
   /**
-   * 按需读取一位专家的 persona 正文，避免将完整提示词随客户端名册预加载。
+   * 按需读取一位专家的说明、示例问题和所需连接器，不随名册预加载。
    * @param slug - 稳定专家标识。
    * @param division - 专家所属分类。
    * @param signal - 当前读取的原生 Remote 取消信号。
-   * @returns 经当前访问检查读取的专家正文。
+   * @returns 展示给员工的专家说明；不含只给模型的资源目录。
    */
-  @Remote('getPrompt')
-  async getPrompt(slug: string, division: string, signal: AbortSignal): Promise<{ prompt: string }> {
+  @Remote('getDetails')
+  async getDetails(slug: string, division: string, signal: AbortSignal): Promise<ExpertDetails> {
     signal.throwIfAborted()
-    const result = await personaSource(this.ctx).getPrompt(slug, division, readHostLocale(this.ctx), undefined, signal)
+    const persona = await personaSource(this.ctx).getPersona(slug, division, readHostLocale(this.ctx), undefined, signal)
     signal.throwIfAborted()
-    return result
+    return { instructions: persona.instructions, examples: [...persona.examples],
+      connectors: connectorRequirements(this.ctx, persona.connectors).map(connector => ({ ...connector })) }
   }
 }

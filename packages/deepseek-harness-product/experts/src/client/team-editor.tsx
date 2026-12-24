@@ -1,10 +1,8 @@
-import { localizedExpertName, localizedExpertDescription } from '../names.ts'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { expertSearchKeys } from './catalog-search.ts'
 import { useTeamLocale } from './team-locale.ts'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import {
   adjacentItem, LibraryEditorFooter, LibraryFilters, LibraryItemButton, rangeWithFocusedItem, statusFilter, useLibraryRemovalFocus,
 } from './library-ui.tsx'
@@ -16,6 +14,7 @@ import type { AgencyKey } from './locales.ts'
 import { expertMessage, type ExpertMessage } from './expert-mutations.ts'
 import { effectiveCoordinator, teamInputSchema, type TeamInput, type TeamSnapshot } from '../team-contract.ts'
 import { isExpertConflict, type ExpertSummary } from '../expert-contract.ts'
+import { ExampleFields } from './example-fields.tsx'
 import { TextArea } from './text-area.tsx'
 import css from './Experts.module.css'
 import {
@@ -117,26 +116,6 @@ function TeamMemberFields(props: {
   </div>
 }
 
-/** One task example; the key follows the example when others are removed. */
-function TeamExampleField(props: {
-  readonly id: string
-  readonly label: string
-  readonly value: string
-  readonly removeLabel: string
-  readonly removable: boolean
-  readonly fields: React.RefObject<Map<string, HTMLTextAreaElement>>
-  readonly onChange: (id: string, value: string) => void
-  readonly onRemove: (id: string) => void
-}) {
-  const field = useKeyedRef(props.fields, props.id)
-  const change = useEventHandler((event: FieldEvent) => { props.onChange(props.id, event.target.value) })
-  return <label className={css.field}>
-    <span>{props.label}</span>
-    <TextArea ref={field} aria-label={props.label} value={props.value} maxLength={1000} rows={2} onChange={change}/>
-    <LibraryItemButton item={props.id} variant="outline" disabled={!props.removable} onActivate={props.onRemove}>{props.removeLabel}</LibraryItemButton>
-  </label>
-}
-
 /** 只挂载可见行与当前焦点项，按专家标识保留候选按钮；当前候选移除时将焦点交还搜索。 */
 function MemberPicker(props: {
   experts: readonly ExpertSummary[]
@@ -218,8 +197,8 @@ function MemberPicker(props: {
               data-expert-slug={expert.slug} style={{ top: row.start, height: row.size }} onClick={() => { props.onPick(expert) }}>
               <Avatar expert={expert} size={40}/>
               <span>
-                <strong>{localizedExpertName(expert, props.locale)}</strong>
-                <small>{resolveContentCategory(expert.division)[props.locale]} · {localizedExpertDescription(expert, props.locale)}</small>
+                <strong>{expert.name}</strong>
+                <small>{resolveContentCategory(expert.division)[props.locale]} · {expert.description}</small>
               </span>
             </button>
           })}</div>}
@@ -256,7 +235,6 @@ export function TeamEditor(props: {
   const { locale, t } = useTeamLocale()
 
   const [draft, setDraft] = React.useState<TeamInput>(() => structuredClone(props.initial ?? fresh(t)))
-  const [exampleKeys, setExampleKeys] = React.useState<readonly string[]>(() => draft.examples.map(() => randomUUID()))
   const memberButtons = React.useRef(new Map<string, HTMLButtonElement>())
   const memberFields = React.useRef(new Map<string, HTMLInputElement>())
   const selectedMember = React.useRef<string | null>(null)
@@ -271,14 +249,6 @@ export function TeamEditor(props: {
     if (moved && moved.ownerDocument.activeElement === moved.ownerDocument.body) focusWithoutRing(moved)
   }, [draft.members])
   const addMember = React.useRef<HTMLButtonElement>(null)
-  const exampleFields = React.useRef(new Map<string, HTMLTextAreaElement>())
-  const addedExample = React.useRef<string | null>(null)
-  React.useLayoutEffect(() => {
-    const key = addedExample.current
-    addedExample.current = null
-    const field = key === null ? undefined : exampleFields.current.get(key)
-    if (field) focusWithoutRing(field)
-  }, [exampleKeys])
   const [tagsInput, setTagsInput] = React.useState(() => draft.tags.join('，'))
   const tags = tagsInput.split(/[,，]/u).map(value => value.trim()).filter(Boolean)
   const original = React.useRef(draft)
@@ -336,7 +306,7 @@ export function TeamEditor(props: {
   const closePicker = useEventHandler(() => { setPicker(null) })
   const pickExpert = useEventHandler((expert: ExpertSummary) => {
     selectedMember.current = expert.slug
-    const description = localizedExpertDescription(expert, locale)
+    const description = expert.description
     const member = {
       expertSlug: expert.slug,
       duty: description.slice(0, 100) || t('team.defaultDuty'),
@@ -349,23 +319,7 @@ export function TeamEditor(props: {
     })
     setPicker(null)
   })
-  const changeExample = useEventHandler((id: string, value: string) => {
-    patch({ examples: draft.examples.map((example, index) => exampleKeys[index] === id ? value : example) })
-  })
-  const removeExample = useEventHandler((id: string) => {
-    const index = exampleKeys.indexOf(id)
-    const adjacent = adjacentItem(exampleKeys, index)
-    const field = adjacent === undefined ? undefined : exampleFields.current.get(adjacent)
-    if (field) focusWithoutRing(field, { preventScroll: true })
-    setExampleKeys(keys => keys.filter(key => key !== id))
-    patch({ examples: draft.examples.filter((_, position) => position !== index) })
-  })
-  const addExample = useEventHandler(() => {
-    const key: string = randomUUID()
-    addedExample.current = key
-    setExampleKeys(keys => [...keys, key])
-    patch({ examples: [...draft.examples, ''] })
-  })
+  const changeExamples = useEventHandler((examples: string[]) => { patch({ examples }) })
   const changeTags = useEventHandler((event: FieldEvent) => { setTagsInput(event.target.value) })
   const openPreview = useEventHandler(() => { setPreview(true) })
   const closePreview = useEventHandler(() => { setPreview(false) })
@@ -461,7 +415,6 @@ export function TeamEditor(props: {
     if (latest) original.current = latest
     if (useLatest && latest) {
       setDraft(structuredClone(latest))
-      setExampleKeys(latest.examples.map(() => randomUUID()))
       setTagsInput(latest.tags.join('，'))
     }
     else if (draft.id && !latest) {
@@ -489,7 +442,7 @@ export function TeamEditor(props: {
     <p>{t('team.latestConstraints')}{team.constraints || t('team.notSet')}</p>
     <p>{t('team.latestDeliverables')}{team.deliveryRequirements}</p>
     {team.members.map(member => (<p key={member.expertSlug}>
-      {teamMemberName(props.experts, member.expertSlug, locale) ?? t('team.memberUnavailable')}
+      {teamMemberName(props.experts, member.expertSlug) ?? t('team.memberUnavailable')}
       ：{member.duty}。{member.instructions}
     </p>))}
     <TextArea aria-label={t('team.latestCoordinator')} readOnly value={effectiveCoordinator(team, locale)} rows={8}/>
@@ -502,7 +455,7 @@ export function TeamEditor(props: {
     restore: { title: t('team.restoreTitle'), description: t('team.restoreHint'), label: t('team.confirmRestore') },
     enable: {
       title: t('team.enableMembers'),
-      description: t('team.enableMembersHint', { names: missing.map(e => localizedExpertName(e, locale)).join(locale === 'en' ? ', ' : '、') }),
+      description: t('team.enableMembersHint', { names: missing.map(e => e.name).join(locale === 'en' ? ', ' : '、') }),
       label: t('team.enableWithMembers'),
     },
   }
@@ -541,7 +494,7 @@ export function TeamEditor(props: {
             {draft.members.map((member, index) => {
               const expert = props.experts.find(candidate => candidate.slug === member.expertSlug)
               return <TeamMemberFields key={member.expertSlug} member={member} expert={expert} t={t}
-                name={expert ? localizedExpertName(expert, locale) : t('team.memberUnavailable')}
+                name={expert ? expert.name : t('team.memberUnavailable')}
                 first={index === 0} last={index === draft.members.length - 1} removeButtons={memberButtons} dutyFields={memberFields}
                 onChange={changeMember} onReplace={replaceMember} onRemove={removeMember} onMove={moveMember}/>
             })}
@@ -574,11 +527,7 @@ export function TeamEditor(props: {
             </p>
           </>)}
           {section(t('team.examples'), <>
-            {draft.examples.map((example, index) => <TeamExampleField key={exampleKeys[index]} id={exampleKeys[index]} value={example}
-              label={`${t('team.examples')}${index + 1}`} removeLabel={t('team.removeExample')} removable={draft.examples.length > 1}
-              fields={exampleFields} onChange={changeExample} onRemove={removeExample}/>)}
-            <Button variant="outline" disabled={draft.examples.length >= 3} onClick={addExample}>
-              <IconPlusOutlineMedium />{t('team.addExample')}</Button>
+            <ExampleFields examples={draft.examples} minimum={1} t={t} onChange={changeExamples} />
           </>)}
         </fieldset>
         {needsReview && <ConflictReview t={t} areaRef={reviewArea} triggerRef={reviewTrigger} busy={busy} reading={activity === 'review'}

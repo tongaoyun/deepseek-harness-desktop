@@ -56,7 +56,7 @@ interface TeamLibrary {
   setEnabled(id: string, enabled: boolean, revision: number, signal?: AbortSignal): Promise<TeamSnapshot>
 }
 interface AgencyPersonaSource {
-  getPrompt(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
+  getPersona(slug: string, division: string, locale: string, sessionId?: string, signal?: AbortSignal,
     sha256?: string): Promise<{ prompt: string }>
 }
 
@@ -489,7 +489,7 @@ it('keeps long expert prompt previews inside the viewport without rebuilding the
   const dialog = page.getByRole('dialog', { name: `${name} · Details`, exact: true })
   const text = dialog.locator('[class*="_modalContent"]')
   const close = dialog.getByRole('button', { name: 'Close', exact: true })
-  await dialog.getByRole('region', { name: 'Expert instructions', exact: true }).waitFor()
+  await dialog.getByText('Show full instructions', { exact: true }).click()
   const originalText = await text.elementHandle(), originalClose = await close.elementHandle()
   await text.evaluate((node) => { node.scrollTop = 80 })
   const screenshots = join(REPO_ROOT, '.artifacts/deepseek-harness-expert-retry')
@@ -537,10 +537,10 @@ it.each((['prompt', 'editor'] as const).flatMap(surface => (['removed', 'moved',
   const persona = scaffold.ctx.get('agencyAgentsPersona') as AgencyPersonaSource
   const response = Promise.withResolvers<undefined>()
   let reads = 0
-  const promptRead = persona.getPrompt.bind(persona), customRead = library.getCustom.bind(library)
+  const promptRead = persona.getPersona.bind(persona), customRead = library.getCustom.bind(library)
   const waitForRead = async () => { reads++; await response.promise }
   const read = surface === 'prompt'
-    ? vi.spyOn(persona, 'getPrompt').mockImplementation(async (...args) => { await waitForRead(); return promptRead(...args) })
+    ? vi.spyOn(persona, 'getPersona').mockImplementation(async (...args) => { await waitForRead(); return promptRead(...args) })
     : vi.spyOn(library, 'getCustom').mockImplementation(async (...args) => { await waitForRead(); return customRead(...args) })
   onTestFinished(() => { response.resolve(undefined); read.mockRestore() })
   const browser = await chromium.launch()
@@ -574,7 +574,10 @@ it.each((['prompt', 'editor'] as const).flatMap(surface => (['removed', 'moved',
   if (change === 'moved') await search.focus()
   response.resolve(undefined)
   const dialog = page.getByRole('dialog', { name: surface === 'prompt' ? 'Return reviewer · Details' : 'Edit expert', exact: true })
-  if (surface === 'prompt') await dialog.getByRole('region', { name: 'Expert instructions', exact: true }).getByText('Keep {{literal}}.').waitFor()
+  if (surface === 'prompt') {
+    await dialog.getByText('Show full instructions', { exact: true }).click()
+    await dialog.getByText('Keep {{literal}}.').waitFor()
+  }
   else await expect.poll(() => dialog.getByRole('textbox', { name: 'Expert instructions', exact: true }).inputValue()).toContain('Keep {{literal}}.')
   if (change === 'removed') {
     const current = await originalCatalog()

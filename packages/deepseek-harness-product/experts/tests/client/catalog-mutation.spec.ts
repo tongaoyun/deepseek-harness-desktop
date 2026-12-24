@@ -4,8 +4,8 @@ import { ExpertCatalog } from '../../src/client/catalog.ts'
 import type { AgencyCatalogRemote } from '../../src/client/remote.ts'
 import type { CatalogSnapshot } from '../../src/expert-contract.ts'
 
-const company = { slug: 'reviewer', name: 'Reviewer', nameEn: 'Reviewer', description: 'Review', descriptionEn: '',
-  emoji: '🔎', division: 'engineering', divisionZh: '研发', custom: false, company: true }
+const company = { slug: 'reviewer', name: 'Reviewer', description: 'Review',
+  division: 'engineering', divisionZh: '研发', custom: false, company: true }
 const original: CatalogSnapshot = { experts: [company], enabled: [], revision: 1 }
 const receipt: CatalogSnapshot = { ...original, revision: 2 }
 const updated: CatalogSnapshot = { ...receipt, experts: [{ ...company, name: 'Updated reviewer' }] }

@@ -1,6 +1,6 @@
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
-import { EXPERT_DIVISION_ORDER, localizedExpertName } from '../names.ts'
+import { EXPERT_DIVISION_ORDER } from '../names.ts'
 
 interface ExpertGroup<T extends ExpertView> {
   readonly division: string
@@ -11,11 +11,11 @@ interface ExpertGroup<T extends ExpertView> {
 
 /** 按当前语言比较专家显示名，供设置页和菜单分组排序。 */
 export function compareExpertName(
-  a: { readonly name: string; readonly nameEn: string },
-  b: { readonly name: string; readonly nameEn: string },
+  a: { readonly name: string },
+  b: { readonly name: string },
   active: 'zh' | 'en',
 ): number {
-  return localizedExpertName(a, active).localeCompare(localizedExpertName(b, active), active)
+  return a.name.localeCompare(b.name, active)
 }
 
 export function groupByDivision<T extends ExpertView>(list: ReadonlyArray<T>, active: 'zh' | 'en'): ExpertGroup<T>[] {

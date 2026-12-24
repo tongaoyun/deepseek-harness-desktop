@@ -13,11 +13,18 @@ export const agentSpecSoulSchema = agentSpecTextSchema.refine(value => value.tri
 /** Portable package identifier used in manifests, directories and expert settings. */
 export const agentSpecSlugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(80)
 
-/** AgentSpec metadata; additional upstream fields remain intact during round trips. */
+const connectorNameSchema = z.string().regex(/^[A-Za-z0-9._-]{1,128}$/u)
+
+/** AgentSpec metadata and the product's expert fields; additional upstream fields remain intact during round trips. */
 const agentSpecManifestSchema = z.looseObject({
   worker: z.looseObject({ suggested_name: agentSpecSlugSchema }),
+  name: z.string().trim().min(1).max(40).refine(value => !/[\u0000-\u001f\u007f]/u.test(value)).optional(),
   description: z.string().trim().min(1).max(2000),
-  tags: z.array(z.string().trim().min(1).max(128)).max(64).optional(),
+  category: z.string().regex(/^[a-z][a-z-]{0,39}$/u).optional(),
+  avatar: z.number().int().min(0).max(35).optional(),
+  examples: z.array(z.string().trim().min(1).max(1000)).max(3).optional(),
+  /** Tools the expert needs, by company connector identifier. */
+  connectors: z.record(connectorNameSchema, z.array(connectorNameSchema).min(1).max(128)).optional(),
 })
 
 /** Parsed upstream manifest. */
@@ -32,15 +39,23 @@ export function agentSpecManifest(text: string): AgentSpecManifest {
   return agentSpecManifestSchema.parse(JSON.parse(text))
 }
 
-/** Compose literal expert instructions and the immutable resource location.
+/** Join the package's literal instruction files.
  * @param soul - Expert identity and responsibilities.
  * @param agents - Optional working rules.
- * @param resourceRoot - Host-local package directory used by native file tools.
- * @returns Instructions for the native subagent or teammate.
+ * @returns Instructions as the author wrote them.
  */
-export function agentSpecPrompt(soul: string, agents: string, resourceRoot: string): string {
+export function agentSpecInstructions(soul: string, agents: string): string {
   if (!agentSpecSoulSchema.safeParse(soul).success || !agentSpecTextSchema.safeParse(agents).success) {
     throw new ProductInternalError('专家说明无效，config/SOUL.md 不能为空', 'PRODUCT_INVALID_CONTENT')
   }
-  return [soul, agents, `Expert package resource directory: ${resourceRoot}\nResolve package-relative references against this directory. Read resources with the native file tools when needed. Package metadata does not grant permissions or alter employee access to files.`].filter(Boolean).join('\n\n')
+  return [soul, agents].filter(Boolean).join('\n\n')
+}
+
+/** Add the immutable resource location that only the model needs.
+ * @param instructions - Literal expert instructions.
+ * @param resourceRoot - Host-local package directory used by native file tools.
+ * @returns Prompt for the native subagent or teammate.
+ */
+export function agentSpecPrompt(instructions: string, resourceRoot: string): string {
+  return `${instructions}\n\nExpert package resource directory: ${resourceRoot}\nResolve package-relative references against this directory. Read resources with the native file tools when needed. Package metadata does not grant permissions or alter employee access to files.`
 }

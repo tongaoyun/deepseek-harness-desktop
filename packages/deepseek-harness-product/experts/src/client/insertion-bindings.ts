@@ -52,7 +52,8 @@ export function createInsertionBindings(
       },
       prepareInsertion() {
         const binding = capture(sessionId, cache.catalog.signal)
-        return (reference: ReferenceInsert) => !!binding && binding.isCurrent() && insertExpertReference(binding.target, reference)
+        return (reference: ReferenceInsert, example?: string) => !!binding
+          && binding.isCurrent() && insertExpertReference(binding.target, reference, example)
       },
     }
   }

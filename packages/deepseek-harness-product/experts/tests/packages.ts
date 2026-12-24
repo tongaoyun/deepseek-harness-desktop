@@ -16,8 +16,9 @@ export function testPackageStore(): ExpertPackageStore {
   }
   return store
 }
-export async function writeTestExpert(root: string, id: string, soul: string, description?: string) {
-  const files = expertFiles(id, soul, description)
+export async function writeTestExpert(root: string, id: string, soul: string, description?: string,
+  manifest?: Record<string, unknown>) {
+  const files = expertFiles(id, soul, description, manifest)
   await mkdir(join(root, id, 'config'), { recursive: true })
   for (const [path, encoded] of Object.entries(files)) {
     await writeFile(join(root, path.slice('experts/'.length)), Buffer.from(encoded, 'base64'))
@@ -33,9 +34,9 @@ export async function writeExpertCatalog(root: string, entries: readonly {
 }[]) {
   const resources = []
   for (const { id, name, description, soul } of entries) {
-    const files = await writeTestExpert(root, id, soul, description)
+    const files = await writeTestExpert(root, id, soul, description, { name, category: 'engineering' })
     const ref = versionRef('experts/' + id, files)
-    resources.push({ ...ref, name, description, catalog: { name, division: 'engineering', avatar: '0' } })
+    resources.push({ ...ref, name, description })
   }
   await writeFile(join(root, '..', 'catalog.json'), JSON.stringify(contentIndex('1.0.0', resources)))
 }

@@ -27,6 +27,7 @@ export const zhHost = {
   'error.summonRequiresAgent': 'summon_expert 需要由智能体调用',
   'error.expertProviderUnsupported': '专家委派需要本机子代理服务',
   'expert.dispatched': '已启动专家 {expert}（{agent}），请等待成员消息。',
+  'expert.connectorsMissing': '此专家需要的连接器现在不可用：{names}。请告诉员工到“插件 → 连接器”中检查，缺少的数据不要猜测。',
   'error.summonManyRequiresAgent': 'summon_experts 需要由智能体调用',
   'error.expertsEmpty': 'experts 必须是非空数组',
   'error.expertsTooMany': '一次最多召唤 {max} 名专家，当前为 {count}',
@@ -64,6 +65,7 @@ export const enHost = {
   'error.summonRequiresAgent': 'summon_expert requires a calling agent',
   'error.expertProviderUnsupported': 'Expert delegation requires the local subagent provider',
   'expert.dispatched': 'Started expert {expert} ({agent}). Wait for the member result.',
+  'expert.connectorsMissing': 'Connectors this expert needs are unavailable now: {names}. Tell the employee to check them under Plugins → Connectors, and do not guess the missing data.',
   'error.summonManyRequiresAgent': 'summon_experts requires a calling agent',
   'error.expertsEmpty': 'experts must be a non-empty array',
   'error.expertsTooMany': 'summon at most {max} experts at once, got {count}',
@@ -166,7 +168,7 @@ function localizedDivision(division: string, locale: LocaleId): string {
 interface ExpertListGroup {
   readonly division: string
   readonly count: number
-  readonly experts?: ReadonlyArray<{ readonly name: string; readonly emoji: string; readonly description: string }>
+  readonly experts?: ReadonlyArray<{ readonly name: string; readonly description: string }>
 }
 
 /** 渲染 list_experts 的用户可见文本。 */
@@ -188,8 +190,7 @@ export function renderExpertList(
       count: group.count,
     }))
     for (const expert of group.experts ?? []) {
-      const mark = expert.emoji !== '' ? expert.emoji + ' ' : ''
-      lines.push('- ' + mark + expert.name + ' — ' + expert.description)
+      lines.push('- ' + expert.name + ' — ' + expert.description)
     }
   }
   lines.unshift(formatHost(locale, 'list.heading', { total: value.total, count: value.divisions.length }))

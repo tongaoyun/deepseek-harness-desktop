@@ -1,24 +1,29 @@
 /** Manifest encoding shared by the expert editor and immutable package storage. */
 import { bytesToBase64, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
-import type { CustomExpertInput } from './expert-contract.ts'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { expertExamplesSchema, type CustomExpertInput } from './expert-contract.ts'
 import { z } from 'zod'
 import { ExpertError } from './expert-error.ts'
 
 /** Generate an identifier for a new personal expert. */
 export function newExpertSlug(): string { return `custom-${randomUUID()}` }
 
-/** Retain imported metadata verbatim until its display summary changes.
+/** Write the edited fields into the package manifest, keeping its connectors and any other upstream fields.
  * @param slug - Package identifier used when creating a manifest.
- * @param description - Editable display summary, limited to 160 characters.
- * @param source - Original manifest; omitted for a newly created package.
- * @returns Original JSON when the summary is unchanged, otherwise JSON with the edited description.
+ * @param input - Edited fields and the original manifest, when there is one.
+ * @returns Original JSON when nothing changed, otherwise JSON with the edited fields.
  */
-function expertPackageManifest(slug: string, description: string, source?: string): string {
-  if (source === undefined) return JSON.stringify({ worker: { suggested_name: slug }, description }, null, 2)
-  const document = z.record(z.string(), z.unknown()).parse(JSON.parse(source))
-  if (typeof document.description === 'string' && expertDescriptionSummary(document.description) === description.trim()) return source
-  return JSON.stringify({ ...document, description }, null, 2)
+function expertPackageManifest(slug: string, input: CustomExpertInput): string {
+  const source = input.manifest === undefined ? undefined : z.record(z.string(), z.unknown()).parse(JSON.parse(input.manifest))
+  const { examples: _examples, ...kept } = source ?? { worker: { suggested_name: slug } }
+  const name = input.name.trim(), examples = expertExamplesSchema.parse(input.examples)
+  // The editor shows a shortened description; an untouched one keeps its full text.
+  const description = typeof source?.description === 'string' && expertDescriptionSummary(source.description) === input.description.trim()
+    ? source.description : input.description
+  const document = { ...kept, ...(name === '' ? {} : { name }), description, category: input.division, avatar: input.avatar ?? 0,
+    ...(examples.length === 0 ? {} : { examples }) }
+  return input.manifest !== undefined && deepEqualJson(document, source) ? input.manifest : JSON.stringify(document, null, 2)
 }
 
 /** Project an AgentSpec description into the editable display summary.
@@ -31,7 +36,7 @@ export function expertDescriptionSummary(description: string): string {
 
 /** Assemble the same portable AgentSpec files for editor export and immutable storage. */
 export function assembleExpertPackage(input: CustomExpertInput, expectedSlug?: string): Record<string, string> {
-  const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? newExpertSlug(), input.description, input.manifest)
+  const manifest = expertPackageManifest(expectedSlug ?? input.slug ?? newExpertSlug(), input)
   const slug = agentSpecManifest(manifest).worker.suggested_name
   if (expectedSlug !== undefined && slug !== expectedSlug) throw new ExpertError('AgentSpec 标识与专家不一致', 'EXPERT_INVALID_CONTENT')
   const root = `experts/${slug}/`

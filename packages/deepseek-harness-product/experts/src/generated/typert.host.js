@@ -12,10 +12,7 @@ const _deepseek_harness_product_experts_agencyAgents_deleteCustomExpert_result$s
   'experts': z.array(z.object({
   'slug': z.string(),
   'name': z.string(),
-  'nameEn': z.string(),
   'description': z.string(),
-  'descriptionEn': z.string(),
-  'emoji': z.string(),
   'division': z.string(),
   'divisionZh': z.string(),
   'custom': z.boolean(),
@@ -68,7 +65,6 @@ let _deepseek_harness_product_experts_agencyAgents_exportExpert_result$schema$va
 const _deepseek_harness_product_experts_agencyAgents_exportExpert_result$schema = () => (_deepseek_harness_product_experts_agencyAgents_exportExpert_result$schema$value ??= z.object({
   'resourceKey': z.string(),
   'files': z.record(z.string(), z.string()),
-  'catalog': z.record(z.string(), z.string()),
 }))
 let _deepseek_harness_product_experts_agencyAgents_exportTeam_parameter_0$schema$value
 const _deepseek_harness_product_experts_agencyAgents_exportTeam_parameter_0$schema = () => (_deepseek_harness_product_experts_agencyAgents_exportTeam_parameter_0$schema$value ??= z.string())
@@ -86,10 +82,7 @@ const _deepseek_harness_product_experts_agencyAgents_getCatalog_result$schema = 
   'experts': z.array(z.object({
   'slug': z.string(),
   'name': z.string(),
-  'nameEn': z.string(),
   'description': z.string(),
-  'descriptionEn': z.string(),
-  'emoji': z.string(),
   'division': z.string(),
   'divisionZh': z.string(),
   'custom': z.boolean(),
@@ -113,19 +106,25 @@ const _deepseek_harness_product_experts_agencyAgents_getCustomExpert_result$sche
   'division': z.string(),
   'prompt': z.string(),
   'slug': z.union([z.undefined(), z.string()]).optional(),
-  'emoji': z.union([z.undefined(), z.string()]).optional(),
   'avatar': z.union([z.undefined(), z.number()]).optional(),
+  'examples': z.union([z.undefined(), z.array(z.string())]).optional(),
   'agents': z.union([z.undefined(), z.string()]).optional(),
   'manifest': z.union([z.undefined(), z.string()]).optional(),
   'resources': z.union([z.undefined(), z.record(z.string(), z.string())]).optional(),
 }))
-let _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0$schema$value
-const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0$schema$value ??= z.string())
-let _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1$schema$value
-const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1$schema$value ??= z.string())
-let _deepseek_harness_product_experts_agencyAgents_getPrompt_result$schema$value
-const _deepseek_harness_product_experts_agencyAgents_getPrompt_result$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_result$schema$value ??= z.object({
-  'prompt': z.string(),
+let _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0$schema$value
+const _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0$schema = () => (_deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0$schema$value ??= z.string())
+let _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1$schema$value
+const _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1$schema = () => (_deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1$schema$value ??= z.string())
+let _deepseek_harness_product_experts_agencyAgents_getDetails_result$schema$value
+const _deepseek_harness_product_experts_agencyAgents_getDetails_result$schema = () => (_deepseek_harness_product_experts_agencyAgents_getDetails_result$schema$value ??= z.object({
+  'instructions': z.string(),
+  'examples': z.array(z.string()),
+  'connectors': z.array(z.object({
+  'id': z.string(),
+  'name': z.string(),
+  'ready': z.boolean(),
+})).describe('Company connectors the expert declares, and whether each can be used now.'),
 }))
 let _deepseek_harness_product_experts_agencyAgents_getTeams_result$schema$value
 const _deepseek_harness_product_experts_agencyAgents_getTeams_result$schema = () => (_deepseek_harness_product_experts_agencyAgents_getTeams_result$schema$value ??= z.object({
@@ -164,8 +163,8 @@ const _deepseek_harness_product_experts_agencyAgents_importExpert_result$schema 
   'division': z.string(),
   'prompt': z.string(),
   'slug': z.union([z.undefined(), z.string()]).optional(),
-  'emoji': z.union([z.undefined(), z.string()]).optional(),
   'avatar': z.union([z.undefined(), z.number()]).optional(),
+  'examples': z.union([z.undefined(), z.array(z.string())]).optional(),
   'agents': z.union([z.undefined(), z.string()]).optional(),
   'manifest': z.union([z.undefined(), z.string()]).optional(),
   'resources': z.union([z.undefined(), z.record(z.string(), z.string())]).optional(),
@@ -177,8 +176,8 @@ const _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_
   'division': z.string(),
   'prompt': z.string(),
   'slug': z.union([z.undefined(), z.string()]).optional(),
-  'emoji': z.union([z.undefined(), z.string()]).optional(),
   'avatar': z.union([z.undefined(), z.number()]).optional(),
+  'examples': z.union([z.undefined(), z.array(z.string())]).optional(),
   'agents': z.union([z.undefined(), z.string()]).optional(),
   'manifest': z.union([z.undefined(), z.string()]).optional(),
   'resources': z.union([z.undefined(), z.record(z.string(), z.string())]).optional(),
@@ -192,10 +191,7 @@ const _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_result$sch
   'experts': z.array(z.object({
   'slug': z.string(),
   'name': z.string(),
-  'nameEn': z.string(),
   'description': z.string(),
-  'descriptionEn': z.string(),
-  'emoji': z.string(),
   'division': z.string(),
   'divisionZh': z.string(),
   'custom': z.boolean(),
@@ -325,10 +321,10 @@ let _deepseek_harness_product_experts_agencyAgents_getCatalog_parameter_0_strict
 const _deepseek_harness_product_experts_agencyAgents_getCatalog_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getCatalog_parameter_0_strict$schema$value ??= z.boolean())
 let _deepseek_harness_product_experts_agencyAgents_getCustomExpert_parameter_0_strict$schema$value
 const _deepseek_harness_product_experts_agencyAgents_getCustomExpert_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getCustomExpert_parameter_0_strict$schema$value ??= z.string())
-let _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0_strict$schema$value
-const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0_strict$schema$value ??= z.string())
-let _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema$value
-const _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema$value ??= z.string())
+let _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0_strict$schema$value
+const _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0_strict$schema$value ??= z.string())
+let _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1_strict$schema$value
+const _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1_strict$schema$value ??= z.string())
 let _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema$value
 const _deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema = () => (_deepseek_harness_product_experts_agencyAgents_importExpert_parameter_0_strict$schema$value ??= z.union([z.string(), z.record(z.string(), z.string())]))
 let _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_0_strict$schema$value
@@ -338,8 +334,8 @@ const _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_parameter_
   'division': z.string(),
   'prompt': z.string(),
   'slug': z.union([z.undefined(), z.string()]).optional(),
-  'emoji': z.union([z.undefined(), z.string()]).optional(),
   'avatar': z.union([z.undefined(), z.number()]).optional(),
+  'examples': z.union([z.undefined(), z.array(z.string())]).optional(),
   'agents': z.union([z.undefined(), z.string()]).optional(),
   'manifest': z.union([z.undefined(), z.string()]).optional(),
   'resources': z.union([z.undefined(), z.record(z.string(), z.string())]).optional(),
@@ -434,7 +430,7 @@ const $remote = createTypertRemoteInfo({
         typeSymbol: '@deepseek-harness/product-experts/types#CatalogSnapshot',
         create: _deepseek_harness_product_experts_agencyAgents_deleteCustomExpert_result$schema,
         description: '删除完成后的最新目录。',
-        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","description","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
       sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":249,"column":9},
     },
@@ -516,10 +512,10 @@ const $remote = createTypertRemoteInfo({
         mode: 'strict',
         typeSymbol: '@deepseek-harness/product-experts#agencyAgents/exportExpert:result',
         create: _deepseek_harness_product_experts_agencyAgents_exportExpert_result$schema,
-        description: 'Complete package and catalog metadata.',
+        description: 'Complete package.',
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":65,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":66,"column":9},
     },
     'agencyAgents/exportTeam': {
       service: 'agencyAgents',
@@ -600,7 +596,7 @@ const $remote = createTypertRemoteInfo({
         typeSymbol: '@deepseek-harness/product-experts/types#CatalogSnapshot',
         create: _deepseek_harness_product_experts_agencyAgents_getCatalog_result$schema,
         description: '当前个人和团队专家目录。',
-        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","description","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
       sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":200,"column":9},
     },
@@ -637,9 +633,9 @@ const $remote = createTypertRemoteInfo({
       },
       sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":216,"column":9},
     },
-    'agencyAgents/getPrompt': {
+    'agencyAgents/getDetails': {
       service: 'agencyAgents',
-      description: '按需读取一位专家的 persona 正文，避免将完整提示词随客户端名册预加载。',
+      description: '按需读取一位专家的说明、示例问题和所需连接器，不随名册预加载。',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -648,14 +644,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getPrompt:slug',
-            create: _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0$schema,
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getDetails:slug',
+            create: _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getPrompt:slug',
-            create: _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_0_strict$schema,
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getDetails:slug',
+            create: _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -665,14 +661,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getPrompt:division',
-            create: _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1$schema,
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getDetails:division',
+            create: _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getPrompt:division',
-            create: _deepseek_harness_product_experts_agencyAgents_getPrompt_parameter_1_strict$schema,
+            typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getDetails:division',
+            create: _deepseek_harness_product_experts_agencyAgents_getDetails_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -680,10 +676,10 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@deepseek-harness/product-experts#agencyAgents/getPrompt:result',
-        create: _deepseek_harness_product_experts_agencyAgents_getPrompt_result$schema,
-        description: '经当前访问检查读取的专家正文。',
-        jsonSchema: {"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"],"additionalProperties":true},
+        typeSymbol: '@deepseek-harness/product-experts/types#ExpertDetails',
+        create: _deepseek_harness_product_experts_agencyAgents_getDetails_result$schema,
+        description: '展示给员工的专家说明；不含只给模型的资源目录。',
+        jsonSchema: {"type":"object","properties":{"instructions":{"type":"string"},"examples":{"type":"array","items":{"type":"string"}},"connectors":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"ready":{"type":"boolean"}},"required":["id","name","ready"],"additionalProperties":true},"description":"Company connectors the expert declares, and whether each can be used now."}},"required":["instructions","examples","connectors"],"additionalProperties":true},
       },
       sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":279,"column":9},
     },
@@ -734,7 +730,7 @@ const $remote = createTypertRemoteInfo({
         description: 'Editable package draft.',
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":52,"column":9},
+      sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":53,"column":9},
     },
     'agencyAgents/saveCustomExpert': {
       service: 'agencyAgents',
@@ -799,7 +795,7 @@ const $remote = createTypertRemoteInfo({
         typeSymbol: '@deepseek-harness/product-experts/types#CatalogSnapshot',
         create: _deepseek_harness_product_experts_agencyAgents_saveCustomExpert_result$schema,
         description: '成功提交后的最新目录。',
-        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"nameEn":{"type":"string"},"description":{"type":"string"},"descriptionEn":{"type":"string"},"emoji":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","nameEn","description","descriptionEn","emoji","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"experts":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"division":{"type":"string"},"divisionZh":{"type":"string"},"custom":{"type":"boolean"},"packageVersion":{"type":"string"},"packageSha256":{"type":"string"},"packageSlug":{"type":"string","description":"Stable package identifier for a team member whose runtime slug is team-scoped."},"company":{"type":"boolean","enum":[false,true]},"teamMember":{"type":"boolean","enum":[false,true]},"conflict":{"type":"boolean","enum":[false,true]},"avatar":{"type":"number"}},"required":["slug","name","description","division","divisionZh","custom"],"additionalProperties":true}},"enabled":{"type":"array","items":{"type":"string"}},"revision":{"type":"number"}},"required":["experts","enabled","revision"],"additionalProperties":true},
       },
       sourceLocation: {"file":"packages/deepseek-harness-product/experts/src/remote.ts","line":232,"column":9},
     },

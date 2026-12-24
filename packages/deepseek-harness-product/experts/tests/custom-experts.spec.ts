@@ -6,7 +6,7 @@ import { createTestContext, partial } from './context.ts'
 import { expertPackageFiles } from '../src/expert-packages.ts'
 import { importExpertPackage } from '../src/package-transfer.ts'
 import { loadEditorReview, continueEditorReview } from "../src/client/editor-review.ts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildExpertReference, writeEnabled } from "../src/client/index.ts";
 import {
   createExpertLibrary,
@@ -15,7 +15,6 @@ import {
 } from "../src/expert-library.ts";
 import {
   customExpertInputSchema,
-  isExpertEmoji,
   type ExpertSummary,
 } from "../src/expert-contract.ts";
 import { MemorySettings } from "./settings.ts";
@@ -33,19 +32,15 @@ import { type RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 const builtin: ExpertSummary = {
   slug: "builtin-reviewer",
   name: "审查员",
-  nameEn: "Reviewer",
   description: "代码审查",
-  descriptionEn: "",
   division: "engineering",
   divisionZh: "工程",
-  emoji: "🔎",
   custom: false,
 };
 const input = {
   name: "租赁业务顾问",
   description: "订单与运营建议",
   division: "specialized",
-  emoji: "📦",
   avatar: 0,
   prompt: "请按租赁业务规则分析，不编造事实。",
 };
@@ -111,7 +106,6 @@ describe("自定义专家 Host 存储", () => {
     expect(before.enabled).toEqual(["builtin-reviewer"]);
     const created = await library.saveCustom(input, true, before.revision);
     const expert = created.experts.find((item) => item.custom)!;
-    expect(expert.emoji).toBe("📦");
     expect(created.enabled).toEqual(["builtin-reviewer", expert.slug]);
     expect(expert).not.toHaveProperty("prompt");
     expect(await library.getCustom(expert.slug)).toMatchObject({
@@ -155,7 +149,7 @@ describe("自定义专家 Host 存储", () => {
     const { library } = setup();
     const { revision } = await library.catalog();
     await expect(
-      library.saveCustom({ ...input, name: " reviewer " }, true, revision),
+      library.saveCustom({ ...input, name: " 审查员 " }, true, revision),
     ).rejects.toThrow("名称");
     await expect(
       library.saveCustom({ ...input, division: "unknown" }, true, revision),
@@ -181,7 +175,7 @@ describe("自定义专家 Host 存储", () => {
     );
     const slug = created.experts.find((item) => item.custom)!.slug;
     const renamed = await library.saveCustom(
-      { ...input, slug, name: "租后服务顾问", emoji: "👩🏽‍💻" },
+      { ...input, slug, name: "租后服务顾问" },
       true,
       created.revision,
     );
@@ -195,28 +189,9 @@ describe("自定义专家 Host 存储", () => {
   });
 });
 
-describe("召唤 Emoji 校验", () => {
-  it.each(["📦", "👩🏽‍💻", "🇨🇳", "1️⃣", "❤️"])(
-    "接受完整单个 Emoji %s",
-    (value) => {
-      expect(isExpertEmoji(value)).toBe(true);
-    },
-  );
-  it.each(["hello", "📦📦", "<script>", "a📦", "\n📦"])(
-    "拒绝多字符或非 Emoji %s",
-    (value) => {
-      expect(isExpertEmoji(value)).toBe(false);
-    },
-  );
-  it("空 Emoji 回退；名字不允许注入新的 @ 引用或换行", () => {
-    expect(customExpertInputSchema.parse({ ...input, emoji: "" }).emoji).toBe(
-      "🧩",
-    );
-    expect(customExpertInputSchema.parse({ ...input, emoji: "hello" }).emoji).toBe("🧩");
-    expect(
-      customExpertInputSchema.safeParse({ ...input, name: "顾问\n@工程师" })
-        .success,
-    ).toBe(false);
+describe("自定义专家字段", () => {
+  it("名字不允许注入新的 @ 引用或换行", () => {
+    expect(customExpertInputSchema.safeParse({ ...input, name: "顾问\n@工程师" }).success).toBe(false);
   });
 });
 
@@ -225,28 +200,15 @@ describe("自定义专家召唤标签", () => {
     const expert = {
       slug: "custom-example",
       name: "租赁业务顾问",
-      nameEn: "租赁业务顾问",
       division: "specialized",
-      emoji: "📦",
       custom: true,
     };
-    const reference = buildExpertReference(expert, "zh");
+    const reference = buildExpertReference(expert);
     expect(reference.label).toBe("租赁业务顾问");
     expect(reference.appearance).toBe("session");
     expect(reference.clipboardText).toBe("@租赁业务顾问\u00a0");
   });
 
-  it("空 Emoji 也不在召唤标签中添加默认图标", () => {
-    const expert = {
-      slug: "custom-example",
-      name: "顾问",
-      nameEn: "顾问",
-      division: "specialized",
-      emoji: "",
-      custom: true,
-    };
-    expect(buildExpertReference(expert, "en").label).toBe("顾问");
-  });
 });
 
 describe("真实 Host 与 Remote 集成", () => {
@@ -302,8 +264,8 @@ describe("真实 Host 与 Remote 集成", () => {
     expect(await remote.getCatalog(false, new AbortController().signal)).toEqual(initial);
     const saved = await remote.saveCustomExpert(input, true, initial.revision);
     const slug = saved.experts.find((expert) => expert.custom)!.slug;
-    expect(await remote.getPrompt(slug, input.division, new AbortController().signal)).toEqual({
-      prompt: expect.stringContaining(input.prompt),
+    expect(await remote.getDetails(slug, input.division, new AbortController().signal)).toEqual({
+      instructions: input.prompt, examples: [], connectors: [],
     });
     expect(
       await tools.get("list_experts")!.execute({ division: input.division }, { agent: undefined }),
@@ -317,7 +279,24 @@ describe("真实 Host 与 Remote 集成", () => {
     expect(starts[0]).toMatchObject({
       label: input.name, delivery: 'parent', childId: expect.any(String),
     });
-    const disabled = await remote.setEnabled([], saved.revision);
+    const requirements = vi.fn((connectors: Record<string, string[]>) => Object.keys(connectors)
+      .map(id => ({ id, name: `${id} 系统`, ready: id === "crm" })));
+    services.set("companyConnectors", { requirements });
+    const connected = await remote.saveCustomExpert({ ...input, name: "库存专家", examples: ["查缺货商品"], manifest: JSON.stringify({
+      worker: { suggested_name: "stock-expert" }, description: input.description, connectors: { erp: ["stock.get"], crm: ["find"] },
+    }) }, true, saved.revision);
+    expect(await remote.getDetails("stock-expert", input.division, new AbortController().signal)).toEqual({
+      instructions: input.prompt, examples: ["查缺货商品"],
+      connectors: [{ id: "erp", name: "erp 系统", ready: false }, { id: "crm", name: "crm 系统", ready: true }],
+    });
+    expect(
+      await tools
+        .get("summon_expert")!
+        .execute({ expert: "库存专家", task: "查缺货" }, { agent: {}, signal: new AbortController().signal }),
+    ).toEqual({ expert: "库存专家", agent: "agent-1", notice: expect.stringContaining("erp 系统") });
+    expect(requirements).toHaveBeenLastCalledWith({ erp: ["stock.get"], crm: ["find"] });
+    starts.pop();
+    const disabled = await remote.setEnabled([], connected.revision);
     await expect(
       tools
         .get("summon_expert")!
@@ -389,7 +368,7 @@ describe("审查回归", () => {
     let snapshot = await library.saveCustom(input, true, 0);
     const slug = snapshot.experts.find(e => e.custom)!.slug;
     snapshot = await library.saveCustom({ ...input, name: "第二专家" }, true, snapshot.revision);
-    base = [...base, { ...builtin, slug: "new-a", name: input.name, nameEn: "NEW A" }, { ...builtin, slug: "new-b", name: "第二专家", nameEn: "NEW B" }];
+    base = [...base, { ...builtin, slug: "new-a", name: input.name }, { ...builtin, slug: "new-b", name: "第二专家" }];
     snapshot = await library.catalog();
     expect(snapshot.experts.find(e => e.slug === slug)?.conflict).toBe(true);
     expect(snapshot.enabled).not.toContain(slug);
@@ -436,7 +415,7 @@ describe("审查回归", () => {
 
 
 describe("设置校验与目录读取", () => {
-  it("报告英文名称冲突并限制专家标识的路径与长度", () => {
+  it("报告名称冲突并限制专家标识的路径与长度", () => {
     const { prompt: _prompt, ...metadata } = input;
     const record = { ...metadata, packageVersion: '0.0.0-' + 'a'.repeat(56), packageSha256: 'a'.repeat(64), slug: 'custom-00000000-0000-4000-8000-000000000001' };
     expect(() => validateAgencySettings({ enabled: [], customExperts: [record, { ...record, slug: 'custom-00000000-0000-4000-8000-000000000002' }] }, 'en')).toThrow('already in use');
@@ -448,7 +427,7 @@ describe("设置校验与目录读取", () => {
     const expert = { ...builtin, slug: 'custom-00000000-0000-4000-8000-000000000001', divisionEn: 'Engineering' };
     const index = new TextSearchIndex([expert], expertSearchKeys);
     expect(index.search('custom')).toEqual([]);
-    expect(index.search('Reviewer')).toEqual([expert]);
+    expect(index.search('审查')).toEqual([expert]);
   });
   it("旧查询完成不会清掉写入后新查询的 pending", async () => {
     const resolvers: Array<(value: RemoteResult<CatalogSnapshot>) => void> = [];

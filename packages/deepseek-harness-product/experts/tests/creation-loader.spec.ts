@@ -40,7 +40,7 @@ const resultSchema = z.object({ id: z.string(), name: z.string(), markdown: z.st
 const expert = { name: 'Reviewer', description: 'Review changes', division: 'engineering', prompt: 'Review the task and report findings with evidence.' }
 const team = { name: 'Review team', description: 'Review code and tests', goal: 'Find actionable defects', constraints: 'Preserve existing work', deliveryRequirements: 'Findings with evidence', tags: ['review'], examples: ['Review this change'], coordinatorTemplateId: 'technical' as const, members: [
   { expertSlug: '代码审查员', duty: 'Code', instructions: 'Check production code' },
-  { expertSlug: 'Test Reviewer', duty: 'Tests', instructions: 'Check test coverage' },
+  { expertSlug: '测试审查员', duty: 'Tests', instructions: 'Check test coverage' },
 ] }
 async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly ExpertSummary[]>) {
   const root = await mkdtemp(join(tmpdir(), 'harness-creation-'))
@@ -57,7 +57,7 @@ async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly Exp
   })
   const settings = new MemorySettings()
   const store = settings.personalStore('personal')
-  const members: ExpertSummary[] = [{ slug: 'engineering-reviewer', name: '代码审查员', nameEn: 'Code Reviewer', description: 'Review code', descriptionEn: '', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: false, packageVersion: '1.0.0', packageSha256: 'a'.repeat(64) }, { slug: 'testing-reviewer', name: '测试审查员', nameEn: 'Test Reviewer', description: 'Review tests', descriptionEn: '', division: 'engineering', divisionZh: '工程', emoji: '🧩', custom: false, packageVersion: '1.0.0', packageSha256: 'b'.repeat(64) }]
+  const members: ExpertSummary[] = [{ slug: 'engineering-reviewer', name: '代码审查员', description: 'Review code', division: 'engineering', divisionZh: '工程', custom: false, packageVersion: '1.0.0', packageSha256: 'a'.repeat(64) }, { slug: 'testing-reviewer', name: '测试审查员', description: 'Review tests', division: 'engineering', divisionZh: '工程', custom: false, packageVersion: '1.0.0', packageSha256: 'b'.repeat(64) }]
   const library = createExpertLibrary(loadCatalog ?? (() => Promise.resolve(members)), store, ['engineering'], () => 'en', new ExpertPackageStore(async () => join(root, 'packages')))
   const teams = createTeamLibrary(async (_sessionId, signal) => ({ all: await library.catalog(signal), shared: [] }), store, () => 'en')
   context.loader.builtins.executor = NativeExecutor
@@ -128,8 +128,8 @@ it('creates a team without an editor, freezes disabled member versions and rejec
 
 it('lists predefined creation categories and normalizes imported expert categories', async () => {
   const { run } = await boot(async () => [
-    { slug: 'imported', name: 'Imported expert', nameEn: 'Imported expert', description: 'Review code', descriptionEn: '', division: '研发与集成', divisionZh: '研发与集成', emoji: '🧩', custom: false },
-    { slug: 'unlisted', name: 'Unlisted expert', nameEn: 'Unlisted expert', description: 'Review documents', descriptionEn: '', division: 'shared', divisionZh: 'shared', emoji: '🧩', custom: false },
+    { slug: 'imported', name: 'Imported expert', description: 'Review code', division: '研发与集成', divisionZh: '研发与集成', custom: false },
+    { slug: 'unlisted', name: 'Unlisted expert', description: 'Review documents', division: 'shared', divisionZh: 'shared', custom: false },
   ])
   const result = await run('list_creation_experts', {})
   expect(result.isError).toBe(false)

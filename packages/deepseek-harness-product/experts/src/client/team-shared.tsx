@@ -1,4 +1,3 @@
-import { localizedExpertName } from '../names.ts'
 import { useTeamLocale } from './team-locale.ts'
 import { agencyText, type AgencyKey } from './locales.ts'
 import type { TeamLocale } from './team-locale.ts'
@@ -12,9 +11,8 @@ import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { expertAvatarUrl } from './expert-avatar.ts'
 import { ExpertError } from '../expert-error.ts'
 import css from './Experts.module.css'
-export function teamMemberName(experts: readonly ExpertSummary[], slug: string, locale: TeamLocale): string | undefined {
-  const expert = experts.find(member => member.slug === slug)
-  return expert && localizedExpertName(expert, locale)
+export function teamMemberName(experts: readonly ExpertSummary[], slug: string): string | undefined {
+  return experts.find(member => member.slug === slug)?.name
 }
 export function Avatar({ expert, size = 40 }: {
   expert?: ExpertSummary
@@ -57,7 +55,7 @@ export function MemberList({ team, experts }: {
   team: TeamInput
   experts: readonly ExpertSummary[]
 }) {
-  const { locale, t } = useTeamLocale()
+  const { t } = useTeamLocale()
 
   return (<ul className={css.memberList}>
     {team.members.map((member) => {
@@ -65,7 +63,7 @@ export function MemberList({ team, experts }: {
       return (<li key={member.expertSlug}>
         <Avatar expert={expert} size={40}/>
         <span>
-          <strong>{expert ? localizedExpertName(expert, locale) : t('team.memberUnavailable')}</strong>
+          <strong>{expert ? expert.name : t('team.memberUnavailable')}</strong>
           {memberIsOutdated(team, experts, member) && <Tag>{t('team.memberNewer')}</Tag>}
           <small>{member.duty}</small>
         </span>

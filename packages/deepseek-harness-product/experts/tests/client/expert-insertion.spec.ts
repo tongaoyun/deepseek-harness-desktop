@@ -33,7 +33,7 @@ function input(initial: string) {
 it('keeps interleaved searches in the same division bound to their own snapshot', () => {
   const directory = createMentionDirectory()
   const snapshot = (name: string) => ({ revision: 1, enabled: new Set(['review']), experts: [{
-    slug: 'review', name, nameEn: name, description: '', descriptionEn: '', emoji: '',
+    slug: 'review', name, description: '',
     division: 'engineering', divisionZh: '工程', divisionEn: 'Engineering', custom: true,
   }] })
   const old = directory.division(snapshot('Earlier'), 'engineering')
@@ -108,11 +108,11 @@ describe('选择专家时自动填入任务示例', () => {
     expect(value.snapshot().draft).toContain(TEST_TEAMS[0].examples[0])
   })
   it('名称前缀排在简介子串之前，支持全角与多关键词', () => {
-    const builder = { slug: 'builder', name: '开发专家', nameEn: 'Builder', division: '', description: 'Build a guide' }
-    const designer = { ...builder, slug: 'designer', nameEn: 'UI designer' }
+    const builder = { slug: 'builder', name: '开发专家', division: '', description: 'Build a guide' }
+    const designer = { ...builder, slug: 'designer', name: 'UI 设计开发专家' }
     const index = new TextSearchIndex([builder, designer], expertSearchKeys)
     expect(index.search('ＵＩ')).toEqual([designer, builder])
-    expect(index.search('dsg 开发')).toEqual([designer])
+    expect(index.search('设计 开发')).toEqual([designer])
   })
   it('已有多枚剪贴板引用时按 detect 坐标追加专家和示例', () => {
     const value = input('\uFFFC \uFFFC ')
@@ -129,14 +129,14 @@ describe('选择专家时自动填入任务示例', () => {
     expect(insertExpertReference(value.target, reference, '示例任务')).toBe(true)
     expect(value.snapshot().draft).toBe('@专家 \n\n示例任务')
     insertExpertReference(value.target, reference, '其他示例')
-    expect(value.snapshot().draft).toBe('@专家 @专家 \n\n示例任务')
+    expect(value.snapshot().draft).toBe('@专家 @专家 \n\n示例任务\n\n其他示例')
   })
-  it('有正文时仅插入引用，不追加或覆盖用户需求', () => {
+  it('有正文时保留用户需求，把选中的示例追加到末尾', () => {
     const value = input('我的需求\n保持内容')
     insertExpertReference(value.target, reference, '示例任务')
-    expect(value.snapshot().draft).toBe('@专家 我的需求\n保持内容')
+    expect(value.snapshot().draft).toBe('@专家 我的需求\n保持内容\n\n示例任务')
   })
-  it('@ 候选用原触发区间替换，排除触发词后判断空白正文', () => {
+  it('@ 候选用原触发区间替换，并填入示例', () => {
     const value = input('@UX')
     expect(insertExpertReference(value.target, reference, '示例任务', { start: 0, end: 3, draftRev: 4 })).toBe(true)
     expect(value.snapshot().draft).toBe('@专家 \n\n示例任务')

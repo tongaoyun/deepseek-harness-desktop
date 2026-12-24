@@ -53,7 +53,7 @@ describe('原生专家团启动语义', () => {
   const team = TEST_TEAMS[0]
   const input = async () => ({
     team, revision: 1, task: '评审现有方案', enabled: team.members.map(m => m.expertSlug),
-    experts: team.members.map(m => ({ slug: m.expertSlug, name: m.expertSlug, nameEn: m.expertSlug, division: 'engineering', divisionZh: '工程', description: '', descriptionEn: '', emoji: '', custom: false })),
+    experts: team.members.map(m => ({ slug: m.expertSlug, name: m.expertSlug, division: 'engineering', divisionZh: '工程', description: '', custom: false })),
     startExpert, readPersona: async () => 'fixed expert instructions', agent: await createTeamAgent(), provider: 'spawn', signal: new AbortController().signal,
   })
   it('limits overlapping dispatch to its owning plugin and releases admission after settlement', async () => {
@@ -75,10 +75,10 @@ describe('原生专家团启动语义', () => {
     await expect(pending).resolves.toMatchObject({ dispatch: { started: 3 } })
     await expect(dispatchNativeTeam({ ...args, ...first })).resolves.toMatchObject({ dispatch: { started: 0 } })
   })
-  it('英文环境使用英文显示名，同时保留稳定队友标识', async () => {
+  it('使用专家名称作为显示名，同时保留稳定队友标识', async () => {
     const { service, subagents } = native()
     const args = await input()
-    args.experts = args.experts.map(expert => ({ ...expert, name: '中文专家', nameEn: 'Expert' }))
+    args.experts = args.experts.map(expert => ({ ...expert, name: 'Expert' }))
     const report = await dispatchNativeTeam({ ...args, service, subagents, locale: 'en' })
     expect(subagents.startActivation.mock.calls[0][0].label).toBe('Expert')
     expect(subagents.startActivation.mock.calls[0][0].name).toMatch(/^agency-[0-9a-f]{20}$/u)

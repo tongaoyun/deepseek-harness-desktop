@@ -16,6 +16,7 @@ import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-
 import { DesktopSupport } from './desktop-support.ts'
 import { CompanyContentSync, waitForCompanyContent } from './company-content-sync.ts'
 import { z } from 'zod'
+import type { ConnectorCatalogue } from '@deepseek-harness/product/connectors'
 import { prepareNativeCapabilities } from './native-capabilities.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
@@ -429,9 +430,10 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           throw new ProductError('PRODUCT_HOST_IDENTITY_CHANGED', '员工身份已变化，请重启桌面端后继续。', false)
         }
         if (method === 'runtime.connectors.list') {
-          const servers = await connectorProxy.publish(await productBridge.loadConnectors(signal))
+          const connectors = await productBridge.loadConnectors(signal)
+          const servers = await connectorProxy.publish(connectors)
           signal.throwIfAborted()
-          return servers
+          return { servers, names: Object.fromEntries(connectors.map(({ id, name }) => [id, name])) } satisfies ConnectorCatalogue
         }
         if (method.startsWith('runtime.companyContent.')) {
           const sync = await ensureCompanyContent(hostEmployeeId, signal)

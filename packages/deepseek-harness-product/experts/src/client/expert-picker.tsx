@@ -140,7 +140,7 @@ export function AgentsButton(props: ButtonProps) {
       if (request !== epoch.current || isAborted(signal)) return
       const selected = current.experts.find(item => item.slug === slug)
       if (!selected || !canMention(selected)) throw new ExpertUnavailableError()
-      if (!current.enabled.has(slug) || !insertSelectedExpert(slug, props.getActive(), insert, current.experts)) {
+      if (!current.enabled.has(slug) || !insertSelectedExpert(slug, insert, current.experts)) {
         setInsertError({ key: newlyEnabled ? 'discovery.enabledInsertFailed' : 'error.insertFailed' })
         return
       }

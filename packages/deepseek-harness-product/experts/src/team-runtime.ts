@@ -1,7 +1,6 @@
 import { teamText } from './team-i18n.ts'
 import type { ExpertSummary } from './expert-contract.ts'
 import type { LocaleId } from './i18n.ts'
-import { localizedExpertName } from './names.ts'
 import { teamCollaboration } from './team-collaboration.ts'
 import { effectiveCoordinator, executableTeamSchema, findTeamMember, teamHasPinnedMembers, type ExpertTeam } from './team-contract.ts'
 import { ExpertError } from './expert-error.ts'
@@ -33,7 +32,7 @@ export async function dispatchTeamMembers(args: {
   const tx = (key: string, values?: readonly unknown[]) => teamText(args.locale ?? 'zh', key, values)
 
   const team = structuredClone(executableTeamSchema.parse(args.team))
-  const experts = structuredClone(args.experts).map(expert => ({ ...expert, name: localizedExpertName(expert, args.locale ?? 'zh') }))
+  const experts = structuredClone(args.experts)
   const task = args.task.trim()
   if (!task || Array.from(task).length > TEAM_TASK_MAX_CHARS)
     throw new ExpertError(tx('团队任务必须为 1～{0} 字。请压缩为摘要（目标、约束和文件路径）后重试，不要粘贴源码。', [TEAM_TASK_MAX_CHARS]), 'EXPERT_LIMIT_REACHED')

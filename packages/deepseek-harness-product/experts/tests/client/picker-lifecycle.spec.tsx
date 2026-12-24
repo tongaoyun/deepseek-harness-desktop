@@ -58,7 +58,7 @@ async function fixture(open = true) {
   const remote: React.ComponentProps<typeof AgentsButton>['remote'] = {
     getCatalog: async () => ({ ok: true, value: catalog }),
     getTeams: async () => ({ ok: true, value: teams }),
-    setEnabled: unused, getPrompt: unused, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused,
+    setEnabled: unused, getDetails: unused, importExpert: async () => { throw new Error('Unexpected package import') }, exportExpert: async () => { throw new Error('Unexpected package export') }, getCustomExpert: unused,
     saveCustomExpert: unused, deleteCustomExpert: unused,
     exportTeam: unused, saveTeam: unused, deleteTeam: unused, setTeamEnabled: unused,
   }
@@ -175,14 +175,14 @@ it.each([false, true])('distinguishes an unread directory from a confirmed empty
   expect(document.activeElement).toBe(screen.getByRole('searchbox'))
 })
 
-const reviewer = { slug: 'reviewer', name: '评审专家', nameEn: 'Reviewer', description: '检查代码',
-  descriptionEn: 'Review code', emoji: '🔎', division: 'engineering', divisionZh: '研发', custom: false }
+const reviewer = { slug: 'reviewer', name: '评审专家', description: '检查代码',
+  division: 'engineering', divisionZh: '研发', custom: false }
 
 it.each((['removed', 'disabled'] as const).flatMap(change => [false, true].map(elsewhere => ({ change, elsewhere }))))(
   'returns a vanished expert choice to search without taking another control (change=$change, elsewhere=$elsewhere)', async ({ change, elsewhere }) => {
     const { trigger, cache, remote } = await fixture(false)
     const write = vi.spyOn(remote, 'setEnabled')
-    const remaining = { ...reviewer, slug: 'remaining', name: '其他专家', nameEn: 'Remaining' }
+    const remaining = { ...reviewer, slug: 'remaining', name: '其他专家' }
     const catalog = { experts: [reviewer, remaining], enabled: [reviewer.slug, remaining.slug], revision: 1 }
     cache.catalog.accept(catalog)
     vi.spyOn(remote, 'getCatalog').mockResolvedValue({ ok: true, value: catalog })
@@ -246,7 +246,7 @@ it.each(['available', 'failed'] as const)('does not revive an expert that become
   await act(async () => { pending.resolve({ ok: true, value: { enabled: [reviewer.slug], revision: 2 } }); await pending.promise })
   expect(insert).not.toHaveBeenCalled()
   expect(cache.catalog.getSnapshot().enabled.has(reviewer.slug)).toBe(false)
-  expect(buildExpertMentionLexicon(cache.catalog.getSnapshot().experts, cache.catalog.getSnapshot().enabled, 'zh')).toEqual([])
+  expect(buildExpertMentionLexicon(cache.catalog.getSnapshot().experts, cache.catalog.getSnapshot().enabled)).toEqual([])
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain(zh['custom.unavailable'])
 })

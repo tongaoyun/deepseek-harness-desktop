@@ -15,8 +15,8 @@ it('retains immutable AgentSpec references and binary files for native persona r
   const catalog = await readCompanyTeams(installed.expertsRoot)
   expect(catalog.experts.size).toBe(2)
   for (const expert of catalog.experts.values()) {
-    expect(expert.prompt).toContain('固定成员说明')
-    expect(expert.prompt).toContain('expert-versions')
+    expect(catalog.personas.get(expert.slug)!.prompt).toContain('固定成员说明')
+    expect(catalog.personas.get(expert.slug)!.prompt).toContain('expert-versions')
     expect(expert.packageSha256).toHaveLength(64)
   }
   const path = join(installed.expertsRoot, 'member-1/config/SOUL.md')

@@ -13,7 +13,6 @@ import { buildExpertReference, formatExpertMentionInsertion } from './expert-men
 import { type SubmitContent } from './content-submission.ts'
 import { type ExpertView } from './catalog.ts'
 import { type ExpertTeam } from '../team-contract.ts'
-import { localizedExpertName } from '../names.ts'
 import { createTeamActionConfirmations, TeamActionConfirmation } from './team-confirmation.tsx'
 import { AgentsButton } from './expert-picker.tsx'
 import { AgencySettingsPage } from './expert-settings.tsx'
@@ -143,9 +142,13 @@ export async function apply(ctx: ClientContext, config: ExpertClientConfig = {})
   const prepareExpertUse = () => {
     const sessionId = resolveTargetSessionId(sessions)
     const insert = bindExpertInsertion(sessionId).prepareInsertion()
-    return (expert: ExpertView): void => {
-      if (sessionId === undefined) { startWithPrompt(formatExpertMentionInsertion(localizedExpertName(expert, getActive()))); return }
-      if (!insert(buildExpertReference(expert, getActive()))) throw new ExpertError(t('error.insertFailed'), 'EXPERT_UNAVAILABLE')
+    return (expert: ExpertView, example?: string): void => {
+      if (sessionId === undefined) {
+        const mention = formatExpertMentionInsertion(expert.name)
+        startWithPrompt(example === undefined ? mention : `${mention}\n\n${example}`)
+        return
+      }
+      if (!insert(buildExpertReference(expert), example)) throw new ExpertError(t('error.insertFailed'), 'EXPERT_UNAVAILABLE')
       ctx.uiWorkspace.openSession(sessionId)
     }
   }

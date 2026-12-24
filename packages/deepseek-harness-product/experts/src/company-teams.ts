@@ -5,19 +5,21 @@ import { COMPANY_TEAM_MAX_BYTES, publishedTeamDocument } from '@deepseek-harness
 import { hasFileCode, readContentFile } from '@deepseek-harness/product/content-files'
 import type { ExpertTeam } from './team-contract.ts'
 import type { ExpertSummary } from './expert-contract.ts'
-import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
+import { readPackageCatalog, readPackagePersona, type ExpertPersona } from './package-catalog.ts'
 import { ExpertError } from './expert-error.ts'
 
 /** Team documents and members are read from the same immutable, main-verified release. */
 export async function readCompanyTeams(expertsRoot: string, directory?: ReadonlyMap<string, ExpertSummary>): Promise<{
   teams: ExpertTeam[]
-  experts: Map<string, ExpertSummary & { prompt: string }>
+  experts: Map<string, ExpertSummary>
+  /** Fixed member versions, by the same team-scoped identifier. */
+  personas: Map<string, ExpertPersona>
 }> {
   const root = join(expertsRoot, '..', 'teams')
   let names: string[]
   try { names = await readdir(root) }
-  catch (error) { if (hasFileCode(error, 'ENOENT')) return { teams: [], experts: new Map() }; throw error }
-  const teams: ExpertTeam[] = [], experts = new Map<string, ExpertSummary & { prompt: string }>()
+  catch (error) { if (hasFileCode(error, 'ENOENT')) return { teams: [], experts: new Map(), personas: new Map() }; throw error }
+  const teams: ExpertTeam[] = [], experts = new Map<string, ExpertSummary>(), personas = new Map<string, ExpertPersona>()
   const catalog = directory ?? await readPackageCatalog(expertsRoot)
   for (const name of names.sort()) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u.test(name)) throw new ExpertError('专家团文件名无效', 'EXPERT_INVALID_CONTENT')
@@ -33,8 +35,9 @@ export async function readCompanyTeams(expertsRoot: string, directory?: Readonly
       if (!expert) throw new ExpertError('专家团成员需要重新选择', 'EXPERT_INVALID_INPUT')
       experts.set(slug(member.expertSlug), {
         ...expert, slug: slug(member.expertSlug), packageSlug: member.expertSlug, company: true, teamMember: true,
-        packageVersion: member.expertVersion, packageSha256: member.expertSha256, ...(await readPackagePrompt(packageRoot)) })
+        packageVersion: member.expertVersion, packageSha256: member.expertSha256 })
+      personas.set(slug(member.expertSlug), await readPackagePersona(packageRoot))
     }
   }
-  return { teams, experts }
+  return { teams, experts, personas }
 }

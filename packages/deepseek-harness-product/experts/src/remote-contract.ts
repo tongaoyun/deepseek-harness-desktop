@@ -5,7 +5,7 @@ import { fitsEncodedContentLimits } from '@deepseek-harness/product/content-path
 import { z } from 'zod'
 import { TYPERT_REMOTE as generated } from './generated/typert.remote-client.js'
 import { teamInputSchema, teamSnapshotSchema } from './team-contract.ts'
-import { catalogSnapshotSchema, customExpertInputSchema, expertEditSchema } from './expert-contract.ts'
+import { catalogSnapshotSchema, customExpertInputSchema, expertDetailsSchema, expertEditSchema } from './expert-contract.ts'
 import { ExpertError } from './expert-error.ts'
 
 const enabledArraySchema = z.array(z.string())
@@ -26,7 +26,7 @@ type ValidationRules = {
 // UUIDs, defaults, transformations or exact-object checks. Missing/new parameters fail closed.
 const validationRules = {
   'agencyAgents/importExpert': { parameters: { source: z.union([agentSpecSlugSchema, z.record(z.string(), z.string()).refine(fitsEncodedContentLimits)]) }, result: customExpertInputSchema },
-  'agencyAgents/exportExpert': { parameters: { slug: agentSpecSlugSchema }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()), catalog: z.record(z.string(), z.string()) }).strict() },
+  'agencyAgents/exportExpert': { parameters: { slug: agentSpecSlugSchema }, result: z.object({ resourceKey: z.string(), files: z.record(z.string(), z.string()) }).strict() },
   'agencyAgents/getTeams': { parameters: {}, result: teamSnapshotSchema },
   'agencyAgents/saveTeam': { parameters: { team: teamInputSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: teamSnapshotSchema },
   'agencyAgents/setTeamEnabled': { parameters: { id: teamIdSchema, enabled: z.boolean(), expectedRevision: revisionSchema }, result: teamSnapshotSchema },
@@ -37,7 +37,7 @@ const validationRules = {
   'agencyAgents/deleteCustomExpert': { parameters: { slug: agentSpecSlugSchema, expectedRevision: revisionSchema }, result: catalogSnapshotSchema },
   'agencyAgents/getCustomExpert': { parameters: { slug: agentSpecSlugSchema }, result: expertEditSchema },
   'agencyAgents/setEnabled': { parameters: { enabled: enabledArraySchema, expectedRevision: revisionSchema }, result: enabledStateSchema },
-  'agencyAgents/getPrompt': { parameters: { slug: z.string().min(1).max(128), division: z.string().min(1).max(64) }, result: z.object({ prompt: z.string() }) },
+  'agencyAgents/getDetails': { parameters: { slug: z.string().min(1).max(128), division: z.string().min(1).max(64) }, result: expertDetailsSchema },
 } satisfies ValidationRules
 
 function semanticCodec(original: Pick<TypertRemoteCodecSpec, 'typeSymbol' | 'description'>, schema: z.ZodType): TypertRemoteCodecSpec {

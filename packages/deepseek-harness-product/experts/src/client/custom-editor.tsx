@@ -10,6 +10,7 @@ import { adjacentItem, LibraryConfirm, LibraryEditorFooter, LibraryItemButton, u
 import { isAborted } from './abort.ts'
 import { useEventHandler } from './use-event-handler.ts'
 import { useKeyedRef } from './use-keyed-ref.ts'
+import { ExampleFields } from './example-fields.tsx'
 import { TextArea } from './text-area.tsx'
 import css from './Experts.module.css'
 import React from 'react'
@@ -17,7 +18,7 @@ import clsx from 'clsx'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { CategorySelect } from './category-select.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { customExpertInputSchema, isExpertConflict, DEFAULT_EXPERT_EMOJI, type CatalogSnapshot, type CustomExpertInput } from '../expert-contract.ts'
+import { customExpertInputSchema, isExpertConflict, type CatalogSnapshot, type CustomExpertInput } from '../expert-contract.ts'
 import type { AgencyCatalogRemote } from './remote.ts'
 import { EXPERT_AVATAR_URLS } from './avatars.ts'
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
@@ -27,7 +28,7 @@ import { loadEditorReview, continueEditorReview, type EditorReview } from './edi
 /** Fill the optional package fields that the form always edits. */
 function editableDraft(expert: CustomExpertInput) {
   return {
-    ...expert, resources: expert.resources ?? {}, emoji: expert.emoji ?? DEFAULT_EXPERT_EMOJI, avatar: expert.avatar ?? 0,
+    ...expert, resources: expert.resources ?? {}, avatar: expert.avatar ?? 0, examples: expert.examples ?? [],
   }
 }
 
@@ -115,7 +116,7 @@ export function CustomExpertEditor(props: CustomEditorProps) {
     ...props.expert,
     name: props.expert?.name ?? '', description: props.expert?.description ?? '',
     division: props.expert?.division ?? 'specialized', prompt: props.expert?.prompt ?? '', resources: props.expert?.resources ?? {},
-    emoji: props.expert?.emoji || DEFAULT_EXPERT_EMOJI, avatar: props.expert?.avatar ?? 0,
+    avatar: props.expert?.avatar ?? 0, examples: props.expert?.examples ?? [],
   }))
   const [draft, setDraft] = React.useState(initial)
   const [revision, setRevision] = React.useState(props.revision)
@@ -170,7 +171,7 @@ export function CustomExpertEditor(props: CustomEditorProps) {
     if (name && reviewArea.current?.contains(name.ownerDocument.activeElement)) focusWithoutRing(name)
     const next = continueEditorReview(review, draft, useLatest)
     setDraft(editableDraft(next.expert))
-    if (review.expert !== undefined) setInitial(customExpertInputSchema.parse(review.expert))
+    if (review.expert !== undefined) setInitial(editableDraft(customExpertInputSchema.parse(review.expert)))
     setRevision(next.revision)
     setEnabled(next.enabled)
     setReview(null)
@@ -257,6 +258,7 @@ export function CustomExpertEditor(props: CustomEditorProps) {
   const changeDivision = useEventHandler((value: string) => { set('division', value) })
   const changePrompt = useEventHandler((event: FieldEvent) => { set('prompt', event.currentTarget.value) })
   const changeAgents = useEventHandler((event: FieldEvent) => { set('agents', event.currentTarget.value) })
+  const changeExamples = useEventHandler((examples: string[]) => { setDraft(current => ({ ...current, examples })); setError(null) })
   const fillTemplate = useEventHandler((event: React.MouseEvent<HTMLButtonElement>) => {
     if (promptInput.current && event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
       focusWithoutRing(promptInput.current, { preventScroll: true })
@@ -339,6 +341,11 @@ export function CustomExpertEditor(props: CustomEditorProps) {
             onChange={changeDivision}
             options={props.divisions.map(division => ({ value: division, label: resolveContentCategory(division)[props.locale] }))} />
         </div>
+        <fieldset className={css.resources}>
+          <legend>{t('custom.examples')}</legend>
+          <p className={css.note}>{t('custom.examplesHint')}</p>
+          <ExampleFields examples={draft.examples} disabled={busy} t={t} onChange={changeExamples} />
+        </fieldset>
         <div className={css.fieldHead}>
           <label htmlFor="aag-custom-prompt">{t('custom.prompt')}</label>
           {draft.prompt === '' && <Button variant="outline" disabled={busy} className={pendingClass}

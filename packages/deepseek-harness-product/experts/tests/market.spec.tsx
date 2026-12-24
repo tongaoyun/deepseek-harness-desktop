@@ -13,11 +13,11 @@ import { en, zh } from '../src/client/locales.ts'
 afterEach(cleanup)
 
 function setup(shared: boolean, gate?: Promise<void>, options: { preload?: boolean; onCommit?(counts: string[]): void } = {}) {
-  const experts = [{ slug: 'personal', name: '个人专家', nameEn: 'Personal', description: '我的说明', descriptionEn: '', emoji: '🧩', division: 'orders', divisionZh: '订单', custom: true },
-    ...(shared ? [{ slug: 'shared', name: '共享专家', nameEn: 'Shared', description: '市场说明', descriptionEn: '', emoji: '🧩', division: 'orders', divisionZh: '订单', custom: false, company: true }] : [])]
+  const experts = [{ slug: 'personal', name: '个人专家', description: '我的说明', division: 'orders', divisionZh: '订单', custom: true },
+    ...(shared ? [{ slug: 'shared', name: '共享专家', description: '市场说明', division: 'orders', divisionZh: '订单', custom: false, company: true }] : [])]
   const remote: ComponentProps<typeof AgencySettingsPanel>['remote'] = {
     getCatalog: vi.fn(async () => { await gate; return { ok: true as const, value: { experts, enabled: [], revision: 0 } } }),
-    getPrompt: async () => ({ ok: true, value: { prompt: '说明' } }),
+    getDetails: async () => ({ ok: true, value: { instructions: '说明', examples: [], connectors: [] } }),
     importExpert: vi.fn(), exportExpert: vi.fn(), setEnabled: vi.fn(),
     getCustomExpert: vi.fn(), saveCustomExpert: vi.fn(), deleteCustomExpert: vi.fn(),
     exportTeam: vi.fn(), saveTeam: vi.fn(), deleteTeam: vi.fn(), setTeamEnabled: vi.fn(),
@@ -55,9 +55,9 @@ for (const action of ['edit', 'prompt'] as const) {
   it.each(['source', 'view', 'reset', 'unmount'] as const)(`${action} cancels its native read on %s and ignores late success`, async (change) => {
     const { remote, cache, unmount } = setup(true)
     const custom = Promise.withResolvers<Awaited<ReturnType<typeof remote.getCustomExpert>>>()
-    const prompt = Promise.withResolvers<Awaited<ReturnType<typeof remote.getPrompt>>>()
+    const prompt = Promise.withResolvers<Awaited<ReturnType<typeof remote.getDetails>>>()
     const readCustom = vi.spyOn(remote, 'getCustomExpert').mockReturnValue(custom.promise)
-    const readPrompt = vi.spyOn(remote, 'getPrompt').mockReturnValue(prompt.promise)
+    const readPrompt = vi.spyOn(remote, 'getDetails').mockReturnValue(prompt.promise)
     await screen.findByText('共享专家')
     fireEvent.click(screen.getByRole('tab', { name: '我的' }))
     if (action === 'edit') chooseMore('card', zh['custom.edit'])
@@ -69,7 +69,7 @@ for (const action of ['edit', 'prompt'] as const) {
     else unmount()
     await act(async () => {
       custom.resolve({ ok: true, value: { slug: 'personal', name: '个人专家', description: '我的说明', division: 'orders', prompt: '迟到的正文' } })
-      prompt.resolve({ ok: true, value: { prompt: '迟到的正文' } })
+      prompt.resolve({ ok: true, value: { instructions: '迟到的正文', examples: [], connectors: [] } })
     })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(signal?.aborted).toBe(true)

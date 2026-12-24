@@ -2,7 +2,6 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import clsx from 'clsx'
 import { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { localizedExpertDescription, localizedExpertName } from '../names.ts'
 import type { ExpertView } from './catalog.ts'
 import { expertAvatarUrl } from './expert-avatar.ts'
 import { inputTriggerSourceName } from './expert-mentions.ts'
@@ -45,12 +44,12 @@ export function ExpertDiscovery(props: DiscoveryProps) {
   const message = props.experts.length === 0 ? emptyMessage(props) : ''
   const groups = Map.groupBy(props.experts, expert => inputTriggerSourceName(expert.division, locale))
   const choice = (expert: ExpertView) => {
-    const name = localizedExpertName(expert, locale)
+    const name = expert.name
     const enableAction = props.enabled.has(expert.slug) ? '' : t('discovery.enableSelect')
     const action = expert.conflict ? t('discovery.conflict') : enableAction
     return <button key={expert.slug} ref={expert.slug === focused ? choiceFocus : undefined} type="button"
       className={clsx(css.pickerChoice, props.busy && 'product-control-pending')}
-      aria-label={action === '' ? name : `${name} · ${action}`} title={localizedExpertDescription(expert, locale)}
+      aria-label={action === '' ? name : `${name} · ${action}`} title={expert.description}
       disabled={expert.conflict === true} aria-disabled={props.busy || expert.conflict === true} onFocus={() => { setFocused(expert.slug) }}
       onClick={() => { if (!props.busy && !expert.conflict) props.onPick(expert.slug) }}>
       <img className={css.pickerAvatar} src={expertAvatarUrl(expert)} alt="" width={24} height={24} loading="lazy" decoding="async" />

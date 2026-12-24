@@ -76,10 +76,10 @@ export function referenceEdit(snapshot: Snapshot, trigger?: TokenSpan, replaceSo
   return { span, hasBody: /[^\s\uFFFC]/u.test(remaining) }
 }
 
-/** 在当前草稿中插入专家，已有正文时不自动追加示例。
+/** 在当前草稿中插入专家，并把员工选中的示例追加到末尾。
  * @param target 当前会话输入框。
  * @param reference 原生引用。
- * @param example 空白任务的示例。
+ * @param example 员工选中的示例。
  * @param triggerSpan 可选的触发区间。
  * @returns 编辑器是否接受此次修改。
  */
@@ -87,6 +87,6 @@ export function insertExpertReference(
   target: ReferenceInsertionTarget | undefined, reference: ReferenceInsert, example?: string, triggerSpan?: TokenSpan,
 ): boolean {
   if (!target) return false
-  const { span, hasBody } = referenceEdit(target.state.getSnapshot(), triggerSpan)
-  return insertReferenceWithExample(target, reference, span, hasBody ? undefined : example)
+  const { span } = referenceEdit(target.state.getSnapshot(), triggerSpan)
+  return insertReferenceWithExample(target, reference, span, example)
 }

@@ -3,8 +3,9 @@ import { contentDigest, type CompanyResourceVersion } from '../src/company-conte
 import { publishedTeamDocument } from '../src/company-team.ts'
 
 export const encoded = (text: string) => Buffer.from(text).toString('base64')
-export function expertFiles(id: string, soul = 'Follow the supplied instructions.', description = 'Expert instructions') {
-  return { [`experts/${id}/manifest.json`]: encoded(JSON.stringify({ worker: { suggested_name: id }, description })),
+export function expertFiles(id: string, soul = 'Follow the supplied instructions.', description = 'Expert instructions',
+  manifest: Record<string, unknown> = {}) {
+  return { [`experts/${id}/manifest.json`]: encoded(JSON.stringify({ worker: { suggested_name: id }, description, ...manifest })),
     [`experts/${id}/config/SOUL.md`]: encoded(soul) }
 }
 export function versionRef(
@@ -12,13 +13,12 @@ export function versionRef(
 ): CompanyResourceVersion {
   const sha256 = contentDigest(files)
   return { resourceKey, sha256, version: `0.0.0-${sha256.slice(0, 56)}`, name: resourceKey.split('/')[1]!, description: 'Instructions',
-    fileCount: Object.keys(files).length, publishedAt: '2026-11-04T00:00:00Z', catalog: {}, dependencies }
+    fileCount: Object.keys(files).length, publishedAt: '2026-11-04T00:00:00Z', dependencies }
 }
 export function contentIndex(version: string, resources: CompanyResourceVersion[], dependencies: CompanyResourceVersion[] = []) {
   const records = [...resources.map(item => `resource\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
-    ...dependencies.map(item => `dependency\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`),
-    ...resources.flatMap(item => Object.entries(item.catalog).map(([key, value]) => `catalog\0${item.resourceKey}\0${key}\0${value}\n`))].sort().join('')
-  return { protocolVersion: 2 as const, version, sha256: createHash('sha256').update(records).digest('hex'), resources, dependencies,
+    ...dependencies.map(item => `dependency\0${item.resourceKey}\0${item.version}\0${item.sha256}\n`)].sort().join('')
+  return { protocolVersion: 3 as const, version, sha256: createHash('sha256').update(records).digest('hex'), resources, dependencies,
     publishedAt: '2026-11-04T00:00:00Z' }
 }
 

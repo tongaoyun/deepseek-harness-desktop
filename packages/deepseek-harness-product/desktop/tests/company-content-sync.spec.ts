@@ -58,11 +58,9 @@ it('shows local content before the first request settles and coalesces page chec
   expect(load).toHaveBeenCalledOnce()
 })
 
-it('installs and restores catalog metadata without changing the published index', async () => {
+it('installs and restores the catalog without changing the published index', async () => {
   const { load, create } = await fixture()
-  const source = release('1.0.0')
-  const index = contentIndex(source.version, source.resources.map(resource => ({ ...resource,
-    catalog: { name: ' 订单顾问 ', division: '\u00a0operations\u00a0' } })))
+  const index = release('1.0.0')
   load.mockResolvedValue(index)
   const first = create()
   await first.prepare()

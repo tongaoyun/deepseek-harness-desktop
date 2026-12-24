@@ -1,8 +1,7 @@
 import { agentSpecSlugSchema } from '@deepseek-harness/product/agent-spec'
-import { readPackageCatalog, readPackagePrompt } from './package-catalog.ts'
+import { readPackageCatalog, readPackagePersona, type ExpertPersona } from './package-catalog.ts'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { localizedExpertName } from './names.ts'
 import { formatHost, type LocaleId } from './i18n.ts'
 import { ExpertError } from './expert-error.ts'
 
@@ -21,14 +20,10 @@ export interface Expert {
   readonly company?: boolean
   readonly teamMember?: boolean
   readonly name: string
-  readonly nameEn: string
   readonly description: string
-  readonly descriptionEn: string
-  readonly emoji: string
   readonly division: string
   readonly divisionZh: string
 }
-
 
 /** Truncate a description by Unicode code points.
  * @param text - Display description.
@@ -43,11 +38,11 @@ export function truncate(text: string, limit: number): string {
  * @param root - Installed expert catalog directory.
  * @param slug - Package identifier.
  * @param signal - Persona request lifetime.
- * @returns Literal instructions and the resource directory.
+ * @returns Persona of the installed version.
  */
-export async function readExpertPrompt(root: string, slug: string, signal?: AbortSignal): Promise<{ prompt: string }> {
+export async function readExpertPersona(root: string, slug: string, signal?: AbortSignal): Promise<ExpertPersona> {
   if (!agentSpecSlugSchema.safeParse(slug).success) throw new ExpertError('Invalid expert identifier', 'EXPERT_INVALID_INPUT')
-  return readPackagePrompt(join(root, slug), signal)
+  return readPackagePersona(join(root, slug), signal)
 }
 
 /** 校验 root 目录存在且为目录，否则抛出明确错误（避免静默得到空列表）。 */
@@ -95,24 +90,23 @@ function normalizeExpertName(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
-/** 仅按本地化名称解析智能体；名称重名时拒绝调用，防止召唤到错误角色。
+/** 仅按名称解析智能体；名称重名时拒绝调用，防止召唤到错误角色。
  * @param experts - 已加载的候选专家。
  * @param query - 用户或模型提供的专家查询。
  * @param locale - 当前界面语言。
  * @returns 唯一匹配的专家；缺失或歧义时抛错。
  */
-export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
+export function resolveExpert<T extends { readonly slug: string; readonly name: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
   const q = normalizeExpertName(query)
   if (q.length === 0) throw new ExpertError(formatHost(locale, 'error.expertRequired'), 'EXPERT_INVALID_INPUT')
-  const exactNames = experts.filter(expert => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
+  const exactNames = experts.filter(expert => normalizeExpertName(expert.name) === q)
   if (exactNames.length === 1) return exactNames[0]
   const matches = exactNames.length > 1
     ? exactNames
-    : experts.filter(expert => normalizeExpertName(expert.name).includes(q) || normalizeExpertName(expert.nameEn).includes(q))
+    : experts.filter(expert => normalizeExpertName(expert.name).includes(q))
   if (matches.length === 1) return matches[0]
   if (matches.length > 1) {
-    const preview = [...new Set(matches
-      .map(expert => localizedExpertName(expert, locale)))]
+    const preview = [...new Set(matches.map(expert => expert.name))]
       .slice(0, 12)
       .join(', ')
     throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: String(query), candidates: preview }), 'EXPERT_AMBIGUOUS')

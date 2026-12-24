@@ -337,8 +337,8 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains expert compari
   const slug = 'custom-00000000-0000-4000-8000-000000000001'
   const previous = { ...expert, slug, prompt: 'Previous server instructions.' }
   const latest = { ...previous, prompt: 'Latest server instructions.' }
-  const summary = { slug, name: expert.name, nameEn: expert.name, description: expert.description, descriptionEn: '',
-    division: expert.division, divisionZh: '其他', custom: true, emoji: '🔎', avatar: 0 }
+  const summary = { slug, name: expert.name, description: expert.description,
+    division: expert.division, divisionZh: '其他', custom: true, avatar: 0 }
   const catalog = { experts: [summary], enabled: [], revision: 2 }
   const current = { ...catalog, revision: 3 }
   const pending = Promise.withResolvers<Awaited<ReturnType<AgencyCatalogRemote['getCatalog']>>>()
@@ -837,8 +837,8 @@ it.each(['success', 'failure', 'cancellation'] as const)('retains team compariso
 })
 
 it.each(['deleted', 'renamed'] as const)('preserves a new expert draft after another window %s the conflicting name', async (change) => {
-  const catalog = { experts: change === 'deleted' ? [] : [{ slug: 'renamed-expert', name: 'Renamed expert', nameEn: '',
-    description: '', descriptionEn: '', division: 'specialized', divisionZh: '其他', custom: true, emoji: '🔎', avatar: 0 }],
+  const catalog = { experts: change === 'deleted' ? [] : [{ slug: 'renamed-expert', name: 'Renamed expert',
+    description: '', division: 'specialized', divisionZh: '其他', custom: true, avatar: 0 }],
   enabled: [], revision: 3 }
   const save = vi.fn<AgencyCatalogRemote['saveCustomExpert']>()
     .mockResolvedValueOnce({ ok: false, error: new RemoteError('experts/conflict', 'Stale revision', {}) })

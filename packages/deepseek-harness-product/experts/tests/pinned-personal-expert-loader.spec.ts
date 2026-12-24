@@ -60,7 +60,7 @@ it.each(['instructions', 'unrecorded resource'] as const)('loads the fixed perso
   const personas = ctx.get(Experts.AGENCY_PERSONA_SERVICE) as AgencyPersonaSource | undefined
   if (!personas) throw new Error('Expert persona source did not load')
   const prompt = (hash?: string, division = metadata.division) =>
-    personas.getPrompt(metadata.slug, division, 'zh', 'task', signal, hash)
+    personas.getPersona(metadata.slug, division, 'zh', 'task', signal, hash)
   expect((await prompt()).prompt).toContain('Latest instructions')
   const damagedPath = join(latestRoot, corruption === 'instructions' ? 'config/SOUL.md' : 'unrecorded.md')
   await writeFile(damagedPath, 'Damaged latest package')

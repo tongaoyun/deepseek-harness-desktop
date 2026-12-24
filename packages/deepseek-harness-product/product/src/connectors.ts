@@ -38,6 +38,29 @@ export const ConnectorServerSchema = z.object({
 /** Endpoint and declared tools of one usable connector. */
 export type ConnectorServer = z.infer<typeof ConnectorServerSchema>
 
+/** Usable connectors, and the names of every connector the employee can see. */
+export const ConnectorCatalogueSchema = z.object({
+  servers: z.array(ConnectorServerSchema).readonly(), names: z.record(z.string(), z.string()),
+}).readonly()
+/** Connector catalogue as the Host receives it. */
+export type ConnectorCatalogue = z.infer<typeof ConnectorCatalogueSchema>
+
+/** One connector an expert declares, and whether its tools can be called now. */
+export interface ConnectorRequirement {
+  readonly id: string
+  readonly name: string
+  readonly ready: boolean
+}
+
+/** Connector state supplied by the product Host to preinstalled plugins. */
+export interface CompanyConnectorSource {
+  /** Check declared connectors against the registered ones.
+   * @param connectors - Tool names by connector identifier.
+   * @returns One entry per declared connector.
+   */
+  requirements(connectors: Readonly<Record<string, readonly string[]>>): readonly ConnectorRequirement[]
+}
+
 /** Read the complete catalogue visible to the employee.
  * @param api - Employee-authenticated client.
  * @param signal - Request lifetime.
