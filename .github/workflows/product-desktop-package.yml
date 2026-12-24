@@ -175,6 +175,9 @@ jobs:
       - name: Package Windows
         if: matrix.target == 'win-x64'
         shell: pwsh
+        env:
+          # 新版 Visual Studio 把官方窗口采集组件使用的旧协程头文件视为错误，官方更新写法后移除。
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
           [string[]]$ModeArgs = if ($env:PACKAGE_SIGNING -eq 'signed') { @() } else { @('--unsigned') }
           pnpm --dir apps/product-desktop run package win-x64 @ModeArgs --build-version $env:PACKAGE_VERSION
