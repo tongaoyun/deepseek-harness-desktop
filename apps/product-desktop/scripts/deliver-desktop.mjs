@@ -15,7 +15,7 @@ import { productSigningMode } from './update-release.mjs'
 import { apiClient, giteaReleaseConnection, releaseRepository, requiredReleaseSetting as required, retryReleaseRead } from './release-api.mjs'
 
 const root = resolve(import.meta.dirname, '../../..')
-export const SOURCE_CI_TIMEOUT_MINUTES = 45
+export const SOURCE_CI_TIMEOUT_MINUTES = 20
 
 export async function findSourceCI(client, repository, source, deadline) {
   let scanned = 0

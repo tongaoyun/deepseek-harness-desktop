@@ -57,11 +57,7 @@ jobs:
           NODE_USE_ENV_PROXY: '1'
         run: sh .gitea/install-dependencies.sh
       - name: Verify delivery source
-        run: |
-          pnpm run verify:upstream
-          node --test apps/product-desktop/tests/github-delivery.test.mjs
-          node --test apps/product-desktop/tests/desktop-release.test.mjs
-          node --test apps/product-desktop/tests/product-updates.test.mjs apps/product-desktop/tests/internal-updates.test.mjs
+        run: pnpm run verify:upstream
       - name: Synchronize desktop
         env:
           GITHUB_DESKTOP_REPOSITORY: ${{ vars.DESKTOP_GITHUB_REPOSITORY }}

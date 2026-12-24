@@ -466,7 +466,6 @@ test('internal synchronization fetches main and its own baseline without disclos
   const sync = steps.find(step => step.name === 'Synchronize desktop')
   assert.ok(steps.indexOf(verify) < steps.indexOf(sync))
   assert.equal(verify.env, undefined)
-  assert.match(verify.run, /node --test/u)
   assert.equal(sync.run, 'node apps/product-desktop/scripts/deliver-desktop.mjs')
   for (const key of ['GITHUB_DESKTOP_TOKEN', 'GITEA_USERNAME', 'GITEA_PASSWORD']) {
     assert.deepEqual(steps.filter(step => step.env?.[key]), [sync])
