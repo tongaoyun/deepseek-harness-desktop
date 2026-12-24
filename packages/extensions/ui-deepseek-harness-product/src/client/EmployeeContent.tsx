@@ -1,9 +1,10 @@
 /** Keep employee-only pages behind the shared authorization screen. */
-import { Fragment, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Button, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekHarnessProductKey } from '../locales.ts'
 import { observeEmployeeSession, productApi } from './product-api.ts'
 import { ProductLoading } from './ProductLoading.tsx'
+import { EmployeeIdentity } from './library-memory.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import css from '../DeepSeekHarnessProduct.module.css'
 
@@ -39,7 +40,7 @@ export function EmployeeContent({ children, t }: PropsWithChildren<{
     setChecking(true); setRetry(value => value + 1)
   }, [])
   return <section ref={root} tabIndex={-1} className={css.catalogPage}>
-    {identity && <Fragment key={identity}>{children}</Fragment>}
+    {identity && <EmployeeIdentity key={identity} value={identity}>{children}</EmployeeIdentity>}
     {identity === undefined && !error && <ProductLoading label={t('loading')} />}
     {error && <div role="alert" className={css.catalogStatus}>
       <p>{t('loadFailed')}</p>

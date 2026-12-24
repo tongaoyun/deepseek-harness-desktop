@@ -775,6 +775,7 @@ it.each([1, 2])('applies revoked move-preflight permissions at version %i across
     return original(method, payload)
   })
   fireEvent.change(search, { target: { value: '产品' } }); search.setSelectionRange(0, 1)
+  await waitFor(() => { expect(f.read).toHaveBeenCalledWith('library.files.list', expect.objectContaining({ query: '产品' })) })
   const actions = screen.getByRole('button', { name: /更多操作.*产品方案/ })
   actions.focus(); fireEvent.click(actions)
   fireEvent.click(await screen.findByRole('menuitem', { name: zh.libraryMove }))

@@ -9,6 +9,7 @@ import { FileTree } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/Fi
 import { zh as treeZh } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/locales.ts'
 import { LibrarySidebar } from '../src/client/LibrarySidebar.tsx'
 import type { LibraryDragProps } from '../src/client/useLibraryDrag.ts'
+import { createLibraryMemory, type LibraryMemory } from '../src/client/library-memory.ts'
 import type { LibraryLocation } from '../src/client/library-data.ts'
 import type { Library, LibraryEntry } from '@deepseek-harness/product/library'
 import { zh } from '../src/locales.ts'
@@ -23,9 +24,11 @@ const reference = { ...folder, id: '44444444-4444-4444-8444-444444444444', name:
 function page(data: readonly unknown[], pageIndex = 1, totalPages = 1) {
   return { data, pageIndex, pageSize: 50, totalCount: totalPages * 50, totalPages }
 }
-async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<unknown>) {
+async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<unknown>, memory?: LibraryMemory,
+  personalFolders?: Promise<unknown>) {
   const read = vi.fn(async (method: string, input: { libraryId?: string; parentId?: string | null; page?: number }): Promise<unknown> => {
     if (method === 'library.list') return initialCatalog ?? page([personal, shared])
+    if (personalFolders && input.libraryId === personal.id) return personalFolders
     return page(input.libraryId === personal.id && input.parentId === null ? [folder, reference] : [])
   })
   vi.stubGlobal('deepseekHarnessProduct', {
@@ -55,7 +58,7 @@ async function fixture(dragProps?: LibraryDragProps, initialCatalog?: Promise<un
     confirmLocation = (next) => { setView(next ? 'mine' : 'recent'); setLocation(next) }
     confirmMetadata = setConfirmedLibrary
     return <><input aria-label="outside" /><LibrarySidebar t={t} view={currentView} revision={revision} renderFactorySlot={renderFactorySlot}
-      {...(location ? { location } : {})} {...(dragProps ? { dragProps } : {})} trail={trail}
+      {...(location ? { location } : {})} {...(dragProps ? { dragProps } : {})} {...(memory ? { memory } : {})} trail={trail}
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
       onView={(value) => { setView(value); if (value === 'mine') { setLocation(undefined); setTrail([]) } }}
       onNavigate={(next, ancestors) => {
@@ -500,4 +503,42 @@ it('shows shared directories and root creation actions just like personal files'
   expect(f.navigate).toHaveBeenLastCalledWith({ library: shared, parentId: null }, [])
   fireEvent.click(space)
   expect(f.view.getByRole('button', { name: shared.name })).toBe(space)
+})
+
+it.each(['success', 'failure'] as const)('shows shared spaces together with the first personal folders (%s)', async (outcome) => {
+  const folders = Promise.withResolvers<unknown>()
+  const f = await fixture(undefined, undefined, undefined, folders.promise)
+  await waitFor(() => { expect(f.read.mock.calls.some(([method]) => method === 'library.entries.list')).toBe(true) })
+  expect(f.view.getByRole('status', { name: zh.loading })).toBeDefined()
+  expect(f.view.queryByRole('button', { name: shared.name })).toBeNull()
+  await act(async () => {
+    if (outcome === 'success') folders.resolve(page([folder]))
+    else folders.reject(new Error('folders offline'))
+  })
+  expect(f.view.getByRole('button', { name: shared.name })).toBeDefined()
+  expect(f.view.queryByRole('status', { name: zh.loading })).toBeNull()
+  if (outcome === 'success') expect(f.view.getByText(folder.name)).toBeDefined()
+  else expect(f.view.getByRole('button', { name: zh.retry })).toBeDefined()
+})
+
+it('reopens with remembered folders, applies the refresh and forgets them for another employee', async () => {
+  const lookup = createLibraryMemory()
+  const first = await fixture(undefined, undefined, lookup('alice'))
+  await first.view.findByText(folder.name)
+  first.view.unmount()
+
+  const catalog = Promise.withResolvers<unknown>(), folders = Promise.withResolvers<unknown>()
+  const reopened = await fixture(undefined, catalog.promise, lookup('alice'), folders.promise)
+  expect(reopened.view.getByText(folder.name)).toBeDefined()
+  expect(reopened.view.getByRole('button', { name: shared.name })).toBeDefined()
+  expect(reopened.view.queryByRole('status', { name: zh.loading })).toBeNull()
+  await act(async () => { catalog.resolve(page([personal])); folders.resolve(page([reference])) })
+  await waitFor(() => { expect(reopened.view.queryByText(folder.name)).toBeNull() })
+  expect(reopened.view.getByText(reference.name)).toBeDefined()
+  expect(reopened.view.queryByRole('button', { name: shared.name })).toBeNull()
+  reopened.view.unmount()
+
+  const other = await fixture(undefined, new Promise(() => {}), lookup('bob'))
+  expect(other.view.queryByText(reference.name)).toBeNull()
+  expect(lookup('alice').catalog).toBeUndefined()
 })
