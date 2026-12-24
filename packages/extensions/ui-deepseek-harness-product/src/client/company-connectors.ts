@@ -1,7 +1,7 @@
-/** Company connectors as a section of the official Installed plugins sidebar. */
+/** Company connectors as entries of the official Connectors section. */
 import { z } from 'zod'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { PluginSectionEntry, PluginSectionSnapshot } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type { PluginSectionEntry } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ConnectorViewSchema, type ConnectorView } from '@deepseek-harness/product/connectors'
 import { invokeLibraryRequest, type LibraryText } from './library-data.ts'
@@ -33,14 +33,14 @@ export interface CompanyConnectorsFace {
 
 const EMPTY: CompanyConnectorsState = { connectors: undefined, pending: false, failure: undefined, authorizing: false }
 
-/** Create the section source and the face of its pages. Reads run only while the Plugins page subscribes, and start over
+/** Create the entries' source and the face of its pages. Reads run only while the Plugins page subscribes, and start over
  * for another employee and when the employee returns from a provider's page.
  * @param t Product text in the active language.
  * @param locale Announces language changes.
- * @returns The section source and the pages' face.
+ * @returns The entries' source and the pages' face.
  */
 export function createCompanyConnectors(t: LibraryText, locale: Pick<HostObservable<unknown>, 'subscribe'>): {
-  readonly source: HostObservable<PluginSectionSnapshot>
+  readonly source: HostObservable<readonly PluginSectionEntry[]>
   readonly face: CompanyConnectorsFace
 } {
   const store = createSnapshotStore<CompanyConnectorsState>(EMPTY)
@@ -49,7 +49,7 @@ export function createCompanyConnectors(t: LibraryText, locale: Pick<HostObserva
   let reading: AbortController | undefined
   let changing: AbortController | undefined
   let stop: (() => void) | undefined
-  let cached: PluginSectionSnapshot | undefined
+  let cached: readonly PluginSectionEntry[] | undefined
 
   const patch = (next: Partial<CompanyConnectorsState>): void => { store.set({ ...store.getSnapshot(), ...next }) }
   const cancel = (): void => {
@@ -109,11 +109,10 @@ export function createCompanyConnectors(t: LibraryText, locale: Pick<HostObserva
       cancel()
     }
   }
-  const build = (): PluginSectionSnapshot => {
+  const build = (): readonly PluginSectionEntry[] => {
     const { connectors, failure } = store.getSnapshot()
-    const entries: readonly PluginSectionEntry[] = connectors?.map(({ id, name, state }) => ({ id, label: name, enabled: state === 'ready' }))
+    return connectors?.map(({ id, name, state }) => ({ id, label: name, enabled: state === 'ready' }))
       ?? (failure ? [{ id: FAILED_ENTRY, label: t('connectorsUnread'), enabled: false }] : [])
-    return { label: t('connectorsTitle'), entries }
   }
   return {
     source: {

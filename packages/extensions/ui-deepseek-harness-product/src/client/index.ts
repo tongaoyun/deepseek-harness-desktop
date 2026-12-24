@@ -36,9 +36,6 @@ export const inject = [
   'slots', 'locale', 'sessions', 'uiWorkspace', 'conversation', 'commandUi',
 ]
 
-/** Section id of the company connectors on the Plugins page. */
-const CONNECTORS_SECTION = 'product-company-connectors'
-
 const PANEL_COMPONENTS = {
   library: LibraryPanel,
 } as const
@@ -64,13 +61,10 @@ export function apply(ctx: ClientContext): void {
     inject: () => employeeSignIn,
   }, DeepSeekHarnessSettingsMenu))
   const companyConnectors = createCompanyConnectors(t, ctx.locale)
-  ctx.inject(['pluginSections'], (scope) => {
-    // The official connectors declare this slot, so the section follows their switch on the Plugins page.
-    scope.slots.inject('connectors.custom', () => scope.pluginSections.register({
-      id: CONNECTORS_SECTION, order: -1, source: companyConnectors.source,
-    }))
-    scope.slots.inject('plugins.section.detail', () => scope.slots.register({
-      name: 'plugins.section.detail', key: CONNECTORS_SECTION, locale: NS, inject: () => companyConnectors.face,
+  ctx.inject(['connectorEntries'], (scope) => {
+    scope.effect(() => scope.connectorEntries.add(companyConnectors.source), 'deepseek-harness-product: company connectors')
+    scope.slots.inject('connectors.entry', () => scope.slots.register({
+      name: 'connectors.entry', locale: NS, inject: () => companyConnectors.face,
     }, CompanyConnectors))
   })
   ctx.inject(['documentPreviews'], (scope) => {

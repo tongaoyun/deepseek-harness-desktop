@@ -1,5 +1,6 @@
-/** Page of one company connector in the official Installed plugins workspace. */
+/** Page of one company connector in the official Connectors section. */
 import type { ReactNode } from 'react'
+import type {} from '@deepseek-ai/dsh-client-ui-connectors/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from '../locales.ts'
@@ -13,14 +14,14 @@ const STATE_LABELS = { ready: 'connectorReady', authorize: 'connectorAuthorizati
  * @param props Selected entry, connector state and commands, the official detail Factory, and localized text.
  * @returns The connector's page, or null while the list is being read for the first time.
  */
-export function CompanyConnectors({ entryId, useCompanyConnectors, reload, change, renderFactorySlot, t }: Pick<PropsRuntime<'plugins.section.detail'>, 'entryId'>
+export function CompanyConnectors({ entryId, useCompanyConnectors, reload, change, renderFactorySlot, t }: Pick<PropsRuntime<'connectors.entry'>, 'entryId'>
   & PropsRenderFactories & PropsLocale<typeof NS> & InjectFace<CompanyConnectorsFace>): ReactNode {
   const { connectors, pending, failure, authorizing } = useCompanyConnectors(state => state)
   const connector = connectors?.find(item => item.id === entryId)
   const failed = failure && { message: productErrorMessage(failure.error, t, 'connectorsFailed'),
     actionLabel: t('retry'), retryBusy: pending, onAction: reload }
   if (connector === undefined) {
-    if (failed) return renderFactorySlot('plugins.detail.shell', { title: t('connectorsTitle'), notice: failed })
+    if (failed) return renderFactorySlot('plugins.detail.shell', { title: t('connectorsUnread'), notice: failed })
     if (connectors === undefined || entryId === FAILED_ENTRY) return null
     return <p role="alert" className={css.connectorNotice}>{t('connectorGone')}</p>
   }

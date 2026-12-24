@@ -4,12 +4,21 @@
  * servers, and imports the MCP servers of other coding tools through the Host's `connectors` Remote.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { PluginSectionEntry } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import remote from '@deepseek-ai/dsh-client-ui-connectors/remote'
 import type { CustomServersOwnerProps } from './CustomServersSection.tsx'
 import type { ConnectorsLocaleKey } from './locales.ts'
 import { mountConnectors } from './mount.ts'
 
 export { inject } from './mount.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Adds another plugin's entries to the top of the Connectors section. */
+    connectorEntries: { add(source: HostObservable<readonly PluginSectionEntry[]>): () => void }
+  }
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -22,6 +31,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * custom MCP server editor there once the manager's Remote exists.
      */
     'connectors.custom': { kind: 'single'; scope: 'root'; owner: CustomServersOwnerProps }
+    /** Page of an entry added through `ctx.connectorEntries`, by the entry's own id. */
+    'connectors.entry': { kind: 'single'; scope: 'root'; owner: { readonly entryId: string } }
   }
 }
 

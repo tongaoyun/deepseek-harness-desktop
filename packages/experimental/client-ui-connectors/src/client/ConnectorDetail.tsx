@@ -46,10 +46,12 @@ const PREVIEWS: Readonly<Record<ConnectorId, readonly [english: string, chinese:
 export const OFFICIAL_ENTRY_PREFIX = 'official:'
 /** Entry id prefix for an existing custom MCP server row. */
 export const SERVER_ENTRY_PREFIX = 'server:'
+/** Entry id prefix for an entry another plugin adds. */
+export const ADDED_ENTRY_PREFIX = 'added:'
 
 /** Detail props: the Plugins page's section detail owner props, the custom servers slot, factory renderer, dictionary, and face. */
 export type ConnectorDetailProps = PropsRuntime<'plugins.section.detail'>
-  & PropsRenderSlots<'connectors.custom'>
+  & PropsRenderSlots<'connectors.custom' | 'connectors.entry'>
   & PropsRenderFactories
   & PropsLocale<'connectors'>
   & InjectFace<ConnectorsFace>
@@ -78,6 +80,10 @@ export function ConnectorDetail(props: ConnectorDetailProps): ReactNode {
         {renderSlot('connectors.custom', { view: customView, clearSelection })}
       </section>
     )
+  }
+
+  if (entryId.startsWith(ADDED_ENTRY_PREFIX)) {
+    return <section data-connectors>{renderSlot('connectors.entry', { entryId: entryId.slice(ADDED_ENTRY_PREFIX.length) })}</section>
   }
 
   const connectorId = entryId.startsWith(OFFICIAL_ENTRY_PREFIX) ? entryId.slice(OFFICIAL_ENTRY_PREFIX.length) : undefined
