@@ -344,8 +344,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (parent === undefined) throw new ExpertError(formatHost(locale, 'error.summonRequiresAgent'), 'EXPERT_CONTEXT_UNAVAILABLE')
     const readPersona = expertPersonaFor(parent, locale, exec.signal)
     const catalog = await catalogForSession(parent.id, exec.signal)
-    const callable = (experts: readonly Expert[]) => experts.filter(expert => !expert.conflict && !expert.teamMember)
-    let expert: Expert
+    type Candidate = (typeof catalog.experts)[number]
+    const callable = (experts: readonly Candidate[]) => experts.filter(expert => !expert.conflict && !expert.teamMember)
+    let expert: Candidate
     try { expert = resolveExpert(callable(catalog.experts), query, locale) }
     catch (error) {
       if (!(error instanceof ExpertError) || error.code !== 'EXPERT_NOT_FOUND') throw error
