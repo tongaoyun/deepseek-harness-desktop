@@ -37,6 +37,9 @@ type View = 'recent' | 'mine'
 type Edit = { readonly kind: 'rename' | 'move' | 'delete'; readonly file: LibraryItem; readonly location?: LibraryLocation }
 type Directory = { readonly location: LibraryLocation; readonly trail?: readonly LibraryEntry[] }
 type Result = { readonly data: readonly LibraryItem[]; readonly totalPages: number; readonly directory?: Directory }
+const isDefaultFilter = (filter: LibraryListFilter) =>
+  filter.category === DEFAULT_LIBRARY_FILTER.category && filter.sort === DEFAULT_LIBRARY_FILTER.sort
+
 /** Keep rows, search and dialogs mounted while refreshing confirmed data.
  * @param props Native previews and conversation navigation.
  * @returns File navigation, authorized directories and native file actions.
@@ -52,7 +55,7 @@ export function LibraryHome({
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState(DEFAULT_LIBRARY_FILTER)
-  const [result, setResult] = useState<Result>()
+  const [result, setResult] = useState<Result | undefined>(memory?.recent)
   const directoryPages = useRef(new Map<string, { readonly revision: number; readonly result: Result }>())
   const confirmedLibraries = useRef(new Map<string, Library>())
   const [confirmedLibrary, setConfirmedLibrary] = useState<Library>()
@@ -153,10 +156,13 @@ export function LibraryHome({
         const { library, parentId } = next.directory.location
         directoryPages.current.set(`${library.id}/${parentId ?? ''}`, { revision, result: next })
       }
+      if (memory && !next.directory && appliedQuery === '' && page === 1 && isDefaultFilter(filter)) memory.recent = next
       setResult(next)
     },
   })
   useEffect(() => () => { activeOpen.current?.abort() }, [])
+  // A change may have removed remembered files; the next completed read replaces them.
+  useEffect(() => { if (memory && revision > 0) delete memory.recent }, [memory, revision])
   const dragProps = useLibraryDrag({
     isBusy: () => writing.current || creating !== undefined || editor !== undefined,
     onStart: (file) => { writing.current = true; setBusyId(file.entry.id) },
@@ -363,10 +369,10 @@ export function LibraryHome({
       }
     } else {
       capture(); leave()
-      setResult(undefined)
+      setResult(query === '' && isDefaultFilter(filter) ? memory?.recent : undefined)
     }
     setView(value); setPage(1)
-  }, [allowNavigation, capture, directory, leave, query, result, revision, view])
+  }, [allowNavigation, capture, directory, filter, leave, memory, query, result, revision, view])
   const openAncestor = useCallback((index: number) => {
     const trail = visibleDirectory?.trail
     const folder = trail?.[index]

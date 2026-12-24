@@ -279,6 +279,8 @@ h2.libraryNavGroup { padding: 0 10px; }
 }
 .libraryPending { display: grid; gap: 0; min-height: 240px; align-content: start; padding: 0 12px; }
 .libraryPending > span { height: 12px; width: 40%; max-width: 240px; margin-block: 26px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-skeleton); }
+/* Short reads finish before placeholders appear. */
+.libraryPending > span, .libraryMemberSkeleton > span { visibility: hidden; animation: product-read-reveal 0s linear 250ms forwards; }
 .libraryRows > .libraryPending { min-height: 144px; }
 .libraryRows > .libraryPending > span { margin-block: 18px; }
 @container catalog (max-width: 760px) {

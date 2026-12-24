@@ -19,7 +19,8 @@ const library = { id: '11111111-1111-4111-8111-111111111111', name: 'alice 资�
   createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function fixture(initial: Promise<unknown> = Promise.resolve(alice), libraryMemory = vi.fn(createLibraryMemory())) {
+function fixture(initial: Promise<unknown> = Promise.resolve(alice), libraryMemory = vi.fn(createLibraryMemory()),
+  currentEmployee?: () => string | undefined) {
   let identity = alice
   const session = vi.fn(() => initial)
   const listeners = new Set<(event: unknown) => void>()
@@ -40,8 +41,8 @@ function fixture(initial: Promise<unknown> = Promise.resolve(alice), libraryMemo
       listeners.add(listener); return () => { listeners.delete(listener) }
     },
   })
-  render(<><button type="button">Outside</button><EmployeeContent t={t}><LibraryPanel t={t} libraryMemory={libraryMemory} renderFactorySlot={() => null} /></EmployeeContent></>)
-  return { read, session, cancel, libraryMemory, change(next: typeof alice) {
+  const view = render(<><button type="button">Outside</button><EmployeeContent t={t} {...(currentEmployee ? { currentEmployee } : {})}><LibraryPanel t={t} libraryMemory={libraryMemory} renderFactorySlot={() => null} /></EmployeeContent></>)
+  return { view, read, session, cancel, libraryMemory, change(next: typeof alice) {
     identity = next
     for (const listener of listeners) listener({ type: 'session.changed', payload: next })
   } }
@@ -142,4 +143,33 @@ it('requests remembered navigation only for the verified employee', async () => 
   await act(async () => { f.change(bob) })
   await screen.findByRole('searchbox')
   expect(f.libraryMemory).toHaveBeenLastCalledWith('bob')
+})
+
+const recentFile = { entry: { id: '55555555-5555-4555-8555-555555555555', libraryId: library.id, parentId: null, name: '方案.docx',
+  kind: 'FILE', sha256: 'a'.repeat(64), mediaType: 'application/pdf', sizeBytes: 8, version: 1,
+  createdAt: library.createdAt, updatedAt: library.updatedAt },
+libraryName: library.name, canManage: true, lastAccessedAt: library.updatedAt }
+const recentPage = (data: readonly unknown[]) => ({ data, pageIndex: 1, pageSize: 20, totalCount: data.length, totalPages: 1 })
+
+it('reopens on the known employee and recent files at once, then applies the refreshed list', async () => {
+  const memory = vi.fn(createLibraryMemory()), known = () => 'alice'
+  memory('alice').recent = { data: [recentFile] as never, totalPages: 1 }
+  const files = Promise.withResolvers<unknown>()
+  const f = fixture(new Promise(() => {}), memory, known)
+  expect(screen.getByRole('button', { name: /^方案/ })).toBeDefined()
+  const original = f.read.getMockImplementation()!
+  f.read.mockImplementation(async (method, payload) => method === 'library.files.list' ? files.promise : original(method, payload))
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryPersonal }))
+  fireEvent.click(await screen.findByRole('button', { name: zh.libraryRecent }))
+  await act(async () => { files.resolve(recentPage([])) })
+  await waitFor(() => { expect(screen.queryByRole('button', { name: /^方案/ })).toBeNull() })
+  expect(memory('alice').recent?.data).toEqual([])
+})
+
+it('replaces the known employee when the session reports another one', async () => {
+  const memory = vi.fn(createLibraryMemory())
+  memory('alice').recent = { data: [recentFile] as never, totalPages: 1 }
+  fixture(Promise.resolve(bob), memory, () => 'alice')
+  await waitFor(() => { expect(screen.queryByRole('button', { name: /^方案/ })).toBeNull() })
+  expect(memory).toHaveBeenLastCalledWith('bob')
 })
