@@ -7,6 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
+import type {} from '@deepseek-ai/dsh-client-ui-connectors/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { en, NS, zh } from '../locales.ts'
@@ -19,6 +21,7 @@ import { createHarnessActions } from './harness-actions.ts'
 import { TaskLibraryInput } from './TaskLibraryInput.tsx'
 import { LibraryArchive } from './LibraryArchive.tsx'
 import { CompanyConnectors } from './CompanyConnectors.tsx'
+import { createCompanyConnectors } from './company-connectors.ts'
 import { CompanySubmissions } from './CompanySubmissions.tsx'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
@@ -32,6 +35,9 @@ import { createElement, type PropsWithChildren } from 'react'
 export const inject = [
   'slots', 'locale', 'sessions', 'uiWorkspace', 'conversation', 'commandUi',
 ]
+
+/** Section id of the company connectors on the Plugins page. */
+const CONNECTORS_SECTION = 'product-company-connectors'
 
 const PANEL_COMPONENTS = {
   library: LibraryPanel,
@@ -57,9 +63,16 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.launcher', locale: NS,
     inject: () => employeeSignIn,
   }, DeepSeekHarnessSettingsMenu))
-  ctx.slots.inject('connectors.items', () => ctx.slots.register({
-    name: 'connectors.items', id: 'product-company-connectors', locale: NS,
-  }, CompanyConnectors))
+  const companyConnectors = createCompanyConnectors(t, ctx.locale)
+  ctx.inject(['pluginSections'], (scope) => {
+    // The official connectors declare this slot, so the section follows their switch on the Plugins page.
+    scope.slots.inject('connectors.custom', () => scope.pluginSections.register({
+      id: CONNECTORS_SECTION, order: -1, source: companyConnectors.source,
+    }))
+    scope.slots.inject('plugins.section.detail', () => scope.slots.register({
+      name: 'plugins.section.detail', key: CONNECTORS_SECTION, locale: NS, inject: () => companyConnectors.face,
+    }, CompanyConnectors))
+  })
   ctx.inject(['documentPreviews'], (scope) => {
     const documents = officialDocuments(scope)
     scope.effect(() => scope.slots.registerFactory({

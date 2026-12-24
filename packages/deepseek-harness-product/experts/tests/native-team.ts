@@ -19,7 +19,7 @@ export async function createTeamAgent(ctx?: Context, id = SessionId(randomUUID()
   return { id, ctx: ctx ?? owner, options: {}, model: { current: () => undefined, select() {} }, session: await createUnpublishedSession(owner, { id }), status: 'idle',
     inbox: { nextTurn: [], nextStep: [], clear() {}, append() {}, prepend() {},
       replace: () => false, remove: () => false, splice: () => [] },
-    send() {}, followup() {}, steer() {}, inject() {}, cancel() {},
+    send() {}, followup() {}, steer() {}, inject() {}, wake() {}, cancel() {},
     runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve() }
 }
 

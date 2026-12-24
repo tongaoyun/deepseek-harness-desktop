@@ -49,6 +49,12 @@
       "path": "../../../packages/client/ui-primitives/tsconfig.json"
     },
     {
+      "path": "../../../packages/client/ui-plugin-manager/tsconfig.client.json"
+    },
+    {
+      "path": "../../../packages/client/store/tsconfig.json"
+    },
+    {
       "path": "../../../packages/client/ui-renderer/tsconfig.json"
     },
     {

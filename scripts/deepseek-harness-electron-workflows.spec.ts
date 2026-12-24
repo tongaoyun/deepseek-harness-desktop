@@ -41,7 +41,7 @@ describe('DeepSeekHarness Electron workflows', () => {
       .find(step => step.name === 'Verify upstream and product contracts')?.run ?? ''
     expect(command).toContain('pnpm run build:artifacts\n')
     for (const check of ['rescope-vendor:check', 'verify-package-dependencies', 'verify-no-unknown-casts']) {
-      const position = command.indexOf(`pnpm run ${check}\n`)
+      const position = command.search(new RegExp(`pnpm run ${check}\\s`, 'u'))
       expect(position).toBeGreaterThanOrEqual(0)
       expect(position).toBeLessThan(command.indexOf('pnpm run build:artifacts\n'))
     }

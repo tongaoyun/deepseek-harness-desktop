@@ -25,10 +25,6 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
-import { PtcRuntime, type PtcRunRequest, type PtcRunSpec, type PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
-import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
-import WorkflowEngine from '@deepseek-ai/dsh-workflow-ptc'
-import * as WorkflowTool from '@deepseek-ai/dsh-tool-workflow'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -52,9 +48,7 @@ class DelegatingAdapter extends LlmAdapter {
       this.attempted.set(session.id, attempted + 1)
       this.advertised.push(options.tools?.some(tool => tool.name === this.tool) ?? false)
       const id = ToolCallId('nested-review')
-      const args = JSON.stringify(this.tool === 'workflow'
-        ? { script: 'return await agent("Review independently")', meta: { name: 'nested-review', description: 'Nested review' } }
-        : { prompt: 'Review independently', description: 'Nested review' })
+      const args = JSON.stringify({ prompt: 'Review independently', description: 'Nested review' })
       yield { type: 'block-start', index: 0, blockType: 'tool-call' }
       yield { type: 'tool-call-delta', index: 0, id, name: this.tool, argumentsDelta: args }
       yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name: this.tool, arguments: args } }
@@ -68,34 +62,11 @@ class DelegatingAdapter extends LlmAdapter {
   }
 }
 
-/** Deterministic external program provider; native workflow child dispatch remains real. */
-class WorkflowProgram extends PtcRuntime {
-  readonly language = 'typescript'
-  readonly isolation = 'fixture'
-  runs = 0
-
-  resolve(request: PtcRunRequest): PtcRunSpec {
-    return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 30000 }
-  }
-
-  async run(request: PtcRunSpec): Promise<PtcRunResult> {
-    this.runs += 1
-    const host = request.bindings[0].functions
-    const init = await host.begin({})
-    expect(init).toMatchObject({ body: 'return await agent("Review independently")' })
-    const child = await host.startChild({ prompt: 'Review independently' })
-    await host.childResult(child)
-    await host.disposeChild(child)
-    return { output: [], value: { value: 'Reviewed', stopReason: 'completed', agentsStarted: 1 } }
-  }
-}
-
 describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registration', (registration) => {
-  const cases: [mode: 'team' | 'expert', tool: 'subagent' | 'subagent_fork' | 'workflow'][] = [
+  const cases: [mode: 'team' | 'expert', tool: 'subagent' | 'subagent_fork'][] = [
     ['team', 'subagent'], ['team', 'subagent_fork'],
     ['expert', 'subagent'], ['expert', 'subagent_fork'],
   ]
-  if (registration === 'preset') cases.push(['team', 'workflow'], ['expert', 'workflow'])
   it.each(cases)('%s enforces its delegation policy for native %s at depth 2', async (mode, tool) => {
     const isTeam = mode !== 'expert'
     const root = await mkdtemp(join(tmpdir(), 'expert-delegation-loader-'))
@@ -119,12 +90,10 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
       agents: AgentRegistry, loop: AgentLoop, subagents: Subagents,
       spawn: Spawn, fork: Fork, subagentTool: SubagentTool, experts: Experts,
       agentTeams: AgentTeams, teamTools: TeamTools, subagentControl: SubagentControl, query: SessionQuery,
-      sandboxPolicy: SandboxPolicy, workflowRuntime: WorkflowProgram, workflowEngine: WorkflowEngine, workflowTool: WorkflowTool,
     })
     const delegationPlugins = [
       { name: 'cordis:subagentTool', config: { provider: 'spawn', toolName: 'subagent' } },
       { name: 'cordis:subagentTool', config: { provider: 'fork', toolName: 'subagent_fork' } },
-      ...(tool === 'workflow' ? [{ name: 'cordis:workflowTool' }] : []),
     ]
     const config = join(root, 'cordis.yml')
     await writeFile(config, JSON.stringify([
@@ -143,10 +112,6 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
         { name: 'cordis:teamTools' }, { name: 'cordis:subagentControl' },
       ] : [],
       { name: 'cordis:spawn' }, { name: 'cordis:fork' },
-      ...(tool === 'workflow' ? [
-        { name: 'cordis:sandboxPolicy', config: { mode: 'danger-full-access', workspaceRoot: root } },
-        { name: 'cordis:workflowRuntime' }, { name: 'cordis:workflowEngine' },
-      ] : []),
       { name: 'cordis:presets', config: { default: 'standard' } },
       ...(registration === 'global' ? delegationPlugins : [
         { name: 'cordis:preset', config: { id: 'standard', plugins: delegationPlugins } },
@@ -200,6 +165,5 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     expect.soft(grandchildren).toHaveLength(isTeam ? 0 : attempts)
     expect.soft(adapter.advertised).toEqual(Array.from({ length: count * attempts }, () => true))
     expect.soft(shadowed.size).toBe(registration === 'shadow' ? count : 0)
-    if (tool === 'workflow') expect.soft(ctx.ptcRuntime).toMatchObject({ runs: isTeam ? 0 : 1 })
   }, 30000)
 })

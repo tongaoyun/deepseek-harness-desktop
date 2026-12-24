@@ -1,5 +1,5 @@
 {
-  "baseline": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+  "baseline": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
   "patches": [
     {
       "id": "desktop-extension-hook",
@@ -11,8 +11,8 @@
       "files": [
         {
           "path": "apps/desktop/src/main.ts",
-          "before": "48161b42c0f01bbea4d3b523b77e20e45c7335a2818efd9b54da717842f30068",
-          "after": "628dad14f92943d9e1aae16e1becc614ba8bff8f59f7d38300e1648039df64db"
+          "before": "6bed94ce154d782df0f4a53b324b466a41f1b6776a079f14af85e57a0375024a",
+          "after": "ea27f8cdc0c1c0ca11116b0ce9e77b6cbd7bed2f30322e9de4bb4fe3cc307081"
         },
         {
           "path": "apps/desktop/src/extension.ts",
@@ -32,13 +32,13 @@
       "files": [
         {
           "path": "package.json",
-          "before": "6867a341ebbbe917d4a538eecaa4c42ff9ae48aab1ee8590c99798906919ad68",
-          "after": "b92c5fda3790808770adb39b5db4782348b34831cfd8e6d14ecda22a19cd9f12"
+          "before": "b1806fffbad21c8eadb6a156b957d922054aa79e8b271f65269b1cacff7ab31c",
+          "after": "7277ceecffcff42089ae256ecce7673d6806af270026180abc26a9bfb0c96f13"
         },
         {
           "path": "pnpm-lock.yaml",
-          "before": "e2566702685d96e83685703a4f8e2fc0c28c812199432428169f238a97335f62",
-          "after": "bc30e0234825a6d4eee62b88dae123b13bf15b357ae59f3b1ae5cd7438410f7d"
+          "before": "202ec7f4364693ea0ca072a6cef8b6a9183c3573094a6724ddd4e5d45212afaf",
+          "after": "7384335398ecafe14b63ee07e6315a718c7c24c472905620a4ad8d53429aeaf8"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",
@@ -47,57 +47,21 @@
         },
         {
           "path": "tsconfig.base.json",
-          "before": "95a0d64bf22dacca9fa251098d35ae4c4b57fd03892bb83137b33e3e9bb69b6c",
-          "after": "0fd0955214d394f7d237c5c3cd468413648cc2b6a10712da3e22b023fc2d0f19"
+          "before": "e64427e798d52f64c2a1392176389bd8afc7b3016f0d643fe97312ec1fa39b9f",
+          "after": "0f6529166a4b8a3d5251bb681e382e15852cf9d9b2bf4f1fb8da8690dda29f7f"
         },
         {
           "path": "tsconfig.client.json",
-          "before": "8d53f30f7989c1876d42305eed69d8e246e2afaa879473a50bbe219ee3460e4c",
-          "after": "2d9bc1b4b633cf8bc7eb10ef64c39fc3567568f6d9745e703574e49fcd753aa1"
+          "before": "32e22acfc52b39d17d21f7f9dd70ee936711ca07d989b615c813dd387cf87b2b",
+          "after": "0e497a3e5032af259ee6133bc2ee25ee21e1849ea8b9e24154f0bd13423d0ddb"
         },
         {
           "path": "tsconfig.host.json",
-          "before": "74b05a242577a845e79f9665270dd0f1f537923c83fa242ece22e8b0d68367b4",
-          "after": "7f1f3301eea898de17c0fe133c833deb60d0a6da1508eee8da71a105edea83df"
+          "before": "41a1dae9047e42acf7b92f65bc5c432471e638ca288536daa3db7089ad7bcf75",
+          "after": "059ea97310f201f722b85236c0bfc12e09bffc5231410198b79b2a5e9dbf4d0b"
         }
       ],
       "diff": "workspace-registration.patch"
-    },
-    {
-      "id": "connector-items-slot",
-      "purpose": "官方连接器标签在官方连接器之前留出一个插槽，供其他插件加入连接器及其页面；没有插件加入时行为不变。",
-      "tests": [
-        "packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx",
-        "packages/extensions/ui-deepseek-harness-product/tests/company-connectors.client.spec.tsx"
-      ],
-      "files": [
-        {
-          "path": "packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx",
-          "before": "4efb89c24cb59e88ade4784a978ab84bda1360ab709122a016ae334567231c01",
-          "after": "ea4164def89850d6422057309e77110eb940cec1b6f106a533be9daa15d60e84"
-        },
-        {
-          "path": "packages/experimental/client-ui-connectors/src/client/index.ts",
-          "before": "84cd548343b689a185462444beff880f55b0e8772ef111b7150b61e09b54e176",
-          "after": "1ae27a918936fe24d18b9438963efcc0b46c059a541c29a64b61b2899c399e69"
-        },
-        {
-          "path": "packages/experimental/client-ui-connectors/src/client/mount.ts",
-          "before": "eff931148f3076f5d0f83a4ac8e6ed65bac0ddb69f370fcdc06a460af2607859",
-          "after": "2550c47000176a1d5577511dd022ea9c598412023d3dedea748d014b267f6540"
-        },
-        {
-          "path": "packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx",
-          "before": "f8b87a4d3dda33995230f6ce96c391142c404e0e53026cb8b001799eab8ce850",
-          "after": "d048a0dbde59720ac6b41a09b15f1b851423901571bab4f1a85326deb1592581"
-        },
-        {
-          "path": "packages/extensions/cordis-client-runner/src/client/slot-catalog.ts",
-          "before": "38fbbe909f3793201b75234840ffc8a7c5161dadf57b0e041579c051d6e78413",
-          "after": "c806a9b33f8a96df23929c66283a1a74fbf395b7b12886f2b5bf095986f6c92e"
-        }
-      ],
-      "diff": "connector-items-slot.patch"
     }
   ]
 }

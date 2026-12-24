@@ -36,7 +36,7 @@ description: "企业桌面主进程：登录、凭据、本地文件和 Host 启
 | --- | --- |
 | Agent Team | 全部 |
 | 语音输入 | 全部 |
-| 连接器标签 | 全部 |
+| 连接器 | 全部 |
 | Playwright 浏览器操作 | 全部 |
 | Computer Use，新会话默认 PTC 模式 | macOS |
 
