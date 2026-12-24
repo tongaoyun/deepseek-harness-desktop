@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -69,7 +69,7 @@ async function boot(loadCatalog?: (signal?: AbortSignal) => Promise<readonly Exp
   const id = SessionId('creation-session')
   const owner = await createTeamAgent(scope.ctx, id)
   owner.session.append('turn/start', { turn: 1 })
-  await context.agents.register(owner)
+  await registerTestAgent(context, owner)
   let call = 0
   const run = async (name: string, args: object, signal = new AbortController().signal) => {
     const batch = await context.tools.execute({ calls: [{ type: 'tool-call', name, arguments: JSON.stringify(args), id: ToolCallId(`creation-${++call}`) }], agent: owner, signal })

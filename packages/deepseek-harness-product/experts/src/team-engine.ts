@@ -13,7 +13,7 @@ import { ExpertError } from './expert-error.ts'
 export type NativeTeamService = Pick<TeamService,
     'isEnabled' | 'createTask' | 'updateTask'>
 /** Delegation and roster tools denied to expert-team members. */
-const delegationTools: ReadonlySet<string> = new Set(['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'subagent', 'subagent_fork', 'workflow'])
+const delegationTools: ReadonlySet<string> = new Set(['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'subagent', 'subagent_fork'])
 /** 原生队友仍遵守本插件不递归扩团的边界，由宿主工具门禁强制执行。 */
 export function blocksNativeDelegation(service: Pick<SubagentService, 'namesOf'> | undefined, agent: Agent | undefined, tool: string): boolean {
   if (!agent || !delegationTools.has(tool) || service === undefined)

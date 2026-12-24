@@ -198,7 +198,7 @@ it('keeps global files, filters, dialogs and refresh stable in light, dark and n
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await expect.poll(async () => {
     const id = await page.locator('[data-conversation-session]').first().getAttribute('data-conversation-session')
-    return scaffold.ctx.workspaceRegistry.list().some(workspace => workspace.path === join(scaffold.workspaceCwd, 'workspace')
+    return scaffold.ctx.workspaceRegistry.list().some(workspace => scaffold.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId) === join(scaffold.workspaceCwd, 'workspace')
       && workspace.sessionIds.some(sessionId => sessionId === id))
   }).toBe(true)
   const composer = page.locator('[data-composer-input]').first()

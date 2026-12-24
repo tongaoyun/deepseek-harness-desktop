@@ -24,7 +24,7 @@ describe('专家团运行引擎能力分流', () => {
     const agent = await createTeamAgent()
     expect(blocksNativeDelegation(subagents, agent, 'subagent')).toBe(false)
     subagents.namesOf.mockReturnValue({ self: `agency-${'a'.repeat(20)}`, parent: 'lead' })
-    for (const tool of ['summon_expert', 'subagent', 'subagent_fork', 'workflow']) {
+    for (const tool of ['summon_expert', 'subagent', 'subagent_fork']) {
       expect(blocksNativeDelegation(subagents, agent, tool)).toBe(true)
     }
     expect(blocksNativeDelegation(subagents, agent, 'send_message')).toBe(false)

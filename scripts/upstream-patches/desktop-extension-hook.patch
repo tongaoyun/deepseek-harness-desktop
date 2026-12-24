@@ -35,20 +35,20 @@ index 0000000000000000000000000000000000000000..55932f74a37ac5889c99e2c60efeec8b
 +  await extension.start({ directory: profile, installAnchor: join(runtime, 'node_modules', '@deepseek-ai', 'dsh', 'package.json') })
 +}
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index ede9ee2cb1cda235cd9e0a8894ff04cd44bb5c68..9bf92d22ba36241d96c5efa56a089a3e79167cf7 100644
+index 5d5d267fdd8912ca3c462c32945da082ba741050..1a3fe7a5a2652c810d91437382477ab0ef773337 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -72,6 +72,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
- import { DesktopQuitConfirmation } from './quit-confirmation.ts'
+@@ -75,6 +75,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
+ import { hasLinuxTrayHost, hasLinuxTrayItem } from './linux-tray.ts'
  import { DesktopTray } from './tray.ts'
  import { DesktopBackgroundNotice } from './background-notice.ts'
 +import { startDesktopExtension } from './extension.ts'
  
- let focusPrimaryWindow = (): void => {}
- let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
-@@ -1707,7 +1708,8 @@ async function main(): Promise<void> {
- 
- const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+ let appImageWork = Promise.resolve()
+ let canMoveImage = (): boolean => true
+@@ -1862,7 +1863,8 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
+   void appImageWork.then(() => { focusPrimaryWindow(true) })
+ }, launchIdentity)
  
 -if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
 +const startExtension = () => startDesktopExtension(runtimeResources().dsh, resolveDesktopPaths().profile)

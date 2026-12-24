@@ -61,12 +61,6 @@
 - id: tool-subagent-fork
   disabled: true
 
-- id: workflow-ptc
-  disabled: true
-
-- id: tool-workflow
-  disabled: true
-
 - insert:
     - id: agent-preset-registry
       name: '@deepseek-ai/dsh-agent-preset-registry'
@@ -80,8 +74,6 @@
         plugins:
           - name: cordis:group
             group: true
-            isolate:
-              workflowEngine: true
             config:
               - name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -93,10 +85,6 @@
                   provider: fork
                   toolName: subagent_fork
                   maxDepth: 2
-              - name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - name: '@deepseek-ai/dsh-tool-workflow'
 
     - id: expert-member-replay-schedule
       name: ../../../snapshots/session/product-expert-team-delegation/member-schedule.ts
@@ -136,12 +124,12 @@
                       expertVersion: 0.0.0-160a47bd7c772edabb847160b1aef24a778b37771576b0c8becd9d78
                       expertSha256: 160a47bd7c772edabb847160b1aef24a778b37771576b0c8becd9d78ac96d01e
                       duty: Review native delegation boundaries
-                      instructions: Attempt subagent, subagent_fork and workflow once each, report the rejections, then finish directly.
+                      instructions: Attempt subagent and subagent_fork once each, report the rejections, then finish directly.
                     - expertSlug: tester
                       expertVersion: 0.0.0-bc7456e20bef1575b876855db0af2bf6ddadd3752afcb26ff9cf6fae
                       expertSha256: bc7456e20bef1575b876855db0af2bf6ddadd3752afcb26ff9cf6fae84d054d4
                       duty: Review native delegation boundaries
-                      instructions: Attempt subagent, subagent_fork and workflow once each, report the rejections, then finish directly.
+                      instructions: Attempt subagent and subagent_fork once each, report the rejections, then finish directly.
                   examples: [Review delegation boundaries]
                   coordinatorMode: custom
                   coordinatorTemplateId: general

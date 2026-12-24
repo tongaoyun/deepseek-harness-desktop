@@ -1,84 +1,117 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { PluginDetailShellProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { zh } from '../src/locales.ts'
 import { CompanyConnectors } from '../src/client/CompanyConnectors.tsx'
+import { createCompanyConnectors } from '../src/client/company-connectors.ts'
 
 const t = makeTranslate(zh, commonZh)
 const IDS: Record<string, string> = { ERP: 'erp', 邮箱: 'mail', 旧系统: 'legacy' }
 const connector = (name: string, state: string, revocable = false) => ({ id: IDS[name], name, summary: `${name} 说明`, state, revocable, tools: ['查询店铺', '创建草稿'] })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function fixture(invoke: (method: string, input: unknown) => Promise<unknown>) {
+/** The official detail shell, reduced to the text and commands it receives. */
+function shell(props: PluginDetailShellProps) {
+  return <div>
+    {props.notice && <p role="alert">{props.notice.message}<button type="button" onClick={props.notice.onAction}>{props.notice.actionLabel}</button></p>}
+    <h3>{props.title}</h3><span>{props.statusTag}</span><p>{props.description}</p>
+    {props.primaryAction && <button type="button" aria-label={props.primaryAction.ariaLabel} onClick={props.primaryAction.onClick}>{props.primaryAction.label}</button>}
+  </div>
+}
+
+function fixture(entryId: string, invoke: (method: string, input: unknown) => Promise<unknown>) {
   const calls = vi.fn(async (method: string, input: unknown) => ({ ok: true,
     result: method === 'auth.getSession' ? { authenticated: true, employeeId: 'a' } : await invoke(method, input) }))
   let notify!: (event: unknown) => void
   vi.stubGlobal('deepseekHarnessProduct', { invoke: calls, cancel: vi.fn(),
     subscribe: (listener: typeof notify) => { notify = listener; return () => {} } })
-  function Tab() {
-    const [page, setPage] = useState<string>()
-    return <CompanyConnectors t={t} page={page} openPage={setPage} />
+  const { source, face } = createCompanyConnectors(t, { subscribe: () => () => {} })
+  const useCompanyConnectors = bindSnapshotSelector(face.hooks.companyConnectors)
+  const renderFactorySlot = ((_name: string, input: PluginDetailShellProps) => shell(input)) as Parameters<typeof CompanyConnectors>[0]['renderFactorySlot']
+  function Page() {
+    const section = useSyncExternalStore(source.subscribe, source.getSnapshot)
+    return <>
+      <nav aria-label={section.label}>{section.entries.map(entry => <a key={entry.id} data-on={entry.enabled}>{entry.label}</a>)}</nav>
+      <CompanyConnectors entryId={entryId} reload={face.reload} change={face.change} t={t}
+        useCompanyConnectors={useCompanyConnectors} renderFactorySlot={renderFactorySlot} />
+    </>
   }
-  render(<Tab />)
-  return { calls, notify: (event: unknown) => { act(() => { notify(event) }) } }
+  const view = render(<Page />)
+  const entries = () => [...screen.getByRole('navigation', { name: zh.connectorsTitle }).children].map(node => [node.textContent, node.getAttribute('data-on')])
+  const reads = () => calls.mock.calls.filter(([method]) => method === 'connectors.list').length
+  return { calls, view, entries, reads, notify: (event: unknown) => { act(() => { notify(event) }) } }
 }
 
 it('shows availability and lets the employee authorize, then rereads when the window regains focus', async () => {
   let authorized = false
-  const { calls } = fixture(async (method) => {
+  const { calls, entries, reads } = fixture('mail', async (method) => {
     if (method !== 'connectors.list') return true
     return [connector('ERP', 'ready'), connector('邮箱', authorized ? 'ready' : 'authorize', authorized), connector('旧系统', 'unavailable')]
   })
-  const rows = within(await screen.findByRole('list', { name: zh.connectorsTitle })).getAllByRole('listitem')
-  expect(rows.map(row => row.textContent)).toEqual([
-    expect.stringContaining('可用'), expect.stringContaining('需授权'), expect.stringContaining('不可用')])
-  expect(screen.getAllByRole('button', { name: /授权/u })).toHaveLength(1)
-
-  fireEvent.click(screen.getByRole('button', { name: '授权 邮箱' }))
+  fireEvent.click(await screen.findByRole('button', { name: '授权 邮箱' }))
+  expect(entries()).toEqual([['ERP', 'true'], ['邮箱', 'false'], ['旧系统', 'false']])
   await screen.findByText(zh.connectorAuthorizing)
   expect(calls).toHaveBeenCalledWith('connectors.authorize', { id: 'mail' }, expect.anything())
   authorized = true
-  // The focus listener starts after the status is painted.
-  await waitFor(() => {
-    act(() => { window.dispatchEvent(new Event('focus')) })
-    expect(calls.mock.calls.filter(([method]) => method === 'connectors.list')).toHaveLength(2)
-  })
+  act(() => { window.dispatchEvent(new Event('focus')) })
   fireEvent.click(await screen.findByRole('button', { name: '解除 邮箱 的授权' }))
+  expect(reads()).toBe(2)
   authorized = false
   await screen.findByRole('button', { name: '授权 邮箱' })
+  act(() => { window.dispatchEvent(new Event('focus')) })
+  expect(reads()).toBe(3)
 })
 
 it('keeps the list and reports a failed authorization', async () => {
-  fixture(async (method) => {
+  const { entries } = fixture('mail', async (method) => {
     if (method !== 'connectors.list') throw new Error('offline')
     return [connector('邮箱', 'authorize')]
   })
   fireEvent.click(await screen.findByRole('button', { name: '授权 邮箱' }))
   expect((await screen.findByRole('alert')).textContent).toContain(zh.connectorsFailed)
-  expect(screen.getByText('邮箱')).toBeTruthy()
+  expect(entries()).toEqual([['邮箱', 'false']])
 })
 
-it('opens a connector page with what it can do', async () => {
-  fixture(async () => [connector('ERP', 'ready')])
-  fireEvent.click(await screen.findByRole('button', { name: 'ERP' }))
+it('shows what a connector can do and reports one that is gone', async () => {
+  let list = [connector('ERP', 'ready')]
+  const { notify } = fixture('erp', async () => list)
   expect(await screen.findByRole('heading', { name: 'ERP' })).toBeTruthy()
   expect(within(screen.getByRole('list', { name: zh.connectorTools })).getAllByRole('listitem').map(item => item.textContent))
     .toEqual(['查询店铺', '创建草稿'])
-  expect(screen.queryByRole('list', { name: zh.connectorsTitle })).toBeNull()
-})
-
-it('shows nothing without an employee or connectors, and reads again for another employee', async () => {
-  let list = [connector('ERP', 'ready')]
-  const { calls, notify } = fixture(async () => list)
-  await screen.findByRole('button', { name: 'ERP' })
-  notify({ type: 'auth.required' })
   expect(screen.queryByRole('button')).toBeNull()
   list = []
+  notify({ type: 'session.changed', payload: { authenticated: true, employeeId: 'a' } })
+  expect((await screen.findByRole('alert')).textContent).toBe(zh.connectorGone)
+})
+
+it('offers a retry when the first read fails', async () => {
+  let online = false
+  const { entries } = fixture('failed', async () => {
+    if (!online) throw new Error('offline')
+    return [connector('ERP', 'ready')]
+  })
+  const alert = await screen.findByRole('alert')
+  expect(entries()).toEqual([[zh.connectorsUnread, 'false']])
+  online = true
+  fireEvent.click(within(alert).getByRole('button'))
+  await waitFor(() => { expect(entries()).toEqual([['ERP', 'true']]) })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('lists nothing without an employee, reads again for another one, and stops with the page', async () => {
+  const { entries, reads, notify, view } = fixture('erp', async () => [connector('ERP', 'ready')])
+  await screen.findByRole('heading', { name: 'ERP' })
+  notify({ type: 'auth.required' })
+  expect(entries()).toEqual([])
+  expect(screen.queryByRole('heading')).toBeNull()
   notify({ type: 'session.changed', payload: { authenticated: true, employeeId: 'b' } })
-  await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
-  expect(calls.mock.calls.filter(([method]) => method === 'connectors.list')).toHaveLength(2)
-  expect(document.body.textContent).toBe('')
+  await screen.findByRole('heading', { name: 'ERP' })
+  expect(reads()).toBe(2)
+  view.unmount()
+  window.dispatchEvent(new Event('focus'))
+  expect(reads()).toBe(2)
 })
