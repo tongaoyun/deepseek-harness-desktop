@@ -64,7 +64,7 @@
         {
           "path": "package.json",
           "before": "b1806fffbad21c8eadb6a156b957d922054aa79e8b271f65269b1cacff7ab31c",
-          "after": "7277ceecffcff42089ae256ecce7673d6806af270026180abc26a9bfb0c96f13"
+          "after": "479ed77cc70fef07bd3a8ca36c2061afba191ebfd1ea0ae7b5a5a3cd5caabd7d"
         },
         {
           "path": "pnpm-lock.yaml",

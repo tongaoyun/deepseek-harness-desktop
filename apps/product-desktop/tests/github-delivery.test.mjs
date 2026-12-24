@@ -349,9 +349,9 @@ test('isolates signing and download credentials from native hosted builds', () =
     assert.equal(steps.find(step => step.name === name).shell, 'pwsh')
   }
   const baseline = preflightSteps.findIndex(step => step.name === 'Fetch stored Harness baseline')
-  assert.ok(baseline >= 0 && baseline < preflightSteps.findIndex(step => step.run === 'pnpm run verify:product:source'))
+  assert.ok(baseline >= 0 && baseline < preflightSteps.findIndex(step => step.run === 'pnpm run verify:product'))
   const { scripts } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
-  assert.match(scripts['verify:product:source'], /^pnpm run verify:upstream && /)
+  assert.match(scripts['verify:product'], /^pnpm run verify:upstream && pnpm run build:artifacts && /)
   assert.ok(steps.findIndex(step => step.name === 'Install locked dependencies') < steps.findIndex(step => step.name === 'Verify source and native architecture'))
   assert.match(steps.find(step => step.name === 'Package Windows').run, /apps\/product-desktop run package win-x64 @ModeArgs/u)
   assert.match(steps.find(step => step.name === 'Package Windows').run, /PACKAGE_SIGNING -eq 'signed'/u)
