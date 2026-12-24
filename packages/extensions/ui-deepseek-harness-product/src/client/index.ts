@@ -25,6 +25,7 @@ import { createCompanyConnectors } from './company-connectors.ts'
 import { CompanySubmissions } from './CompanySubmissions.tsx'
 import { CompanyContentSubmission } from './CompanyContentSubmission.tsx'
 import { LibraryPanel } from './LibraryPanel.tsx'
+import { createLibraryMemory } from './library-memory.ts'
 import { LibraryDocument } from './LibraryDocument.tsx'
 import { officialDocuments } from './official-documents.ts'
 import { productApi } from './product-api.ts'
@@ -121,10 +122,12 @@ export function apply(ctx: ClientContext): void {
     }, panelIcon(panel.icon)))
   }
 
+  const libraryMemory = createLibraryMemory()
   for (const [index, panel] of CAPABILITY_PANELS.entries()) {
     const Component = PANEL_COMPONENTS[panel.labelKey]
     ctx.slots.inject('main', () => ctx.slots.register({
       name: 'main', key: panel.id, locale: NS, inject: () => ({
+        libraryMemory,
         startLibraryCreation: () => { ctx.uiWorkspace.startSession(undefined, { prompt: t('libraryPrompt'), whenDraftExists: 'append' }) },
         openLibrarySource: (sessionId: string) => { ctx.uiWorkspace.openSession(sessionId as SessionId) },
       }),

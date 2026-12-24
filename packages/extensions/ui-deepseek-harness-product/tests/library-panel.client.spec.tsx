@@ -5,6 +5,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { EmployeeContent } from '../src/client/EmployeeContent.tsx'
 import { LibraryPanel } from '../src/client/LibraryPanel.tsx'
+import { createLibraryMemory } from '../src/client/library-memory.ts'
 import { zh } from '../src/locales.ts'
 // Load the shared select from source, as the product bundle does.
 vi.mock('@deepseek-harness/product-experts/client', () =>
@@ -18,7 +19,7 @@ const library = { id: '11111111-1111-4111-8111-111111111111', name: 'alice èµ„æ–
   createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z' }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function fixture(initial: Promise<unknown> = Promise.resolve(alice)) {
+function fixture(initial: Promise<unknown> = Promise.resolve(alice), libraryMemory = vi.fn(createLibraryMemory())) {
   let identity = alice
   const session = vi.fn(() => initial)
   const listeners = new Set<(event: unknown) => void>()
@@ -39,8 +40,8 @@ function fixture(initial: Promise<unknown> = Promise.resolve(alice)) {
       listeners.add(listener); return () => { listeners.delete(listener) }
     },
   })
-  render(<><button type="button">Outside</button><EmployeeContent t={t}><LibraryPanel t={t} renderFactorySlot={() => null} /></EmployeeContent></>)
-  return { read, session, cancel, change(next: typeof alice) {
+  render(<><button type="button">Outside</button><EmployeeContent t={t}><LibraryPanel t={t} libraryMemory={libraryMemory} renderFactorySlot={() => null} /></EmployeeContent></>)
+  return { read, session, cancel, libraryMemory, change(next: typeof alice) {
     identity = next
     for (const listener of listeners) listener({ type: 'session.changed', payload: next })
   } }
@@ -132,4 +133,13 @@ it.each([false, true])('retains identity errors and retry focus without duplicat
   await screen.findByRole('searchbox')
   await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   expect(document.activeElement).toBe(elsewhere ? outside : screen.getByRole('searchbox'))
+})
+
+it('requests remembered navigation only for the verified employee', async () => {
+  const f = fixture()
+  await screen.findByRole('searchbox')
+  expect(new Set(f.libraryMemory.mock.calls.flat())).toEqual(new Set(['alice']))
+  await act(async () => { f.change(bob) })
+  await screen.findByRole('searchbox')
+  expect(f.libraryMemory).toHaveBeenLastCalledWith('bob')
 })

@@ -14,6 +14,7 @@ import { LibraryFileList, type LibraryItem } from './LibraryFileList.tsx'
 import { LibraryMembers } from './LibraryMembers.tsx'
 import { LibraryTrash } from './LibraryTrash.tsx'
 import { LibrarySidebar } from './LibrarySidebar.tsx'
+import type { LibraryMemory } from './library-memory.ts'
 import { LibraryPageHeader } from './LibraryPageHeader.tsx'
 import { LibraryBatch, type LibraryBatchKind } from './LibraryBatch.tsx'
 import { DEFAULT_LIBRARY_FILTER, LibraryListToolbar, type LibraryListFilter } from './LibraryListToolbar.tsx'
@@ -40,8 +41,11 @@ type Result = { readonly data: readonly LibraryItem[]; readonly totalPages: numb
  * @param props Native previews and conversation navigation.
  * @returns File navigation, authorized directories and native file actions.
  */
-export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLibrarySource }: PropsRenderFactories & LibraryNavigation & {
+export function LibraryHome({
+  t, renderFactorySlot, startLibraryCreation, openLibrarySource, memory,
+}: PropsRenderFactories & LibraryNavigation & {
   readonly t: LibraryText
+  readonly memory?: LibraryMemory
 }): ReactNode {
   const request = useLibraryRequests()
   const [view, setView] = useState<View>('recent')
@@ -449,6 +453,7 @@ export function LibraryHome({ t, renderFactorySlot, startLibraryCreation, openLi
   </>
   return <section ref={root} className={css.libraryHome} aria-label={t('libraryFiles')}>
     <LibrarySidebar t={t} view={view} revision={revision - listOnlyReloads} renderFactorySlot={renderFactorySlot}
+      {...(memory ? { memory } : {})}
       {...(confirmedLibrary ? { confirmedLibrary } : {})}
       {...(view === 'mine' && visibleDirectory ? { location: visibleDirectory.location, trail: visibleDirectory.trail } : {})}
       onCreateTeam={createTeam}

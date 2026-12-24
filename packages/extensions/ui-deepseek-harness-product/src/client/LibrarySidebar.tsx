@@ -1,5 +1,5 @@
 /** Authorized personal and shared folders rendered with the native file tree. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconClockOutlineRegular, IconFolderCloseRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderFactories, FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TreeEntry, TreeDirectoryState } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
@@ -12,6 +12,8 @@ import { useResultFocus } from './useResultFocus.ts'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
 import { LibraryCreateMenu } from './LibraryCreateMenu.tsx'
 import type { LibraryDragProps } from './useLibraryDrag.ts'
+import type { LibraryMemory } from './library-memory.ts'
+import { ProductLoading } from './ProductLoading.tsx'
 import css from '../DeepSeekHarnessProduct.module.css'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
 
@@ -45,7 +47,7 @@ function TreeAccessory({ entry }: FactoryLocalComponentPropsOf<'sidebar.files.tr
 const TREE_OPTIONS = { slots: { accessory: TreeAccessory }, fallback: null }
 
 function LibraryTree({
-  library, selected, trail, revision, t, renderFactorySlot, onNavigate, onCreate, onEdit, dragProps,
+  library, selected, trail, revision, t, renderFactorySlot, onNavigate, onCreate, onEdit, dragProps, memory, onSettled,
 }: PropsRenderFactories & {
   readonly library: Library
   readonly selected?: LibraryLocation
@@ -56,10 +58,13 @@ function LibraryTree({
   readonly onEdit?: (file: LibraryItem, kind: 'rename' | 'move' | 'delete') => void
   readonly onCreate: (kind: 'upload' | 'folder', location: LibraryLocation) => void
   readonly dragProps?: LibraryDragProps
+  readonly memory?: LibraryMemory
+  /** Report that the first-level folders were read or failed to load. */
+  readonly onSettled?: () => void
 }): ReactNode {
   const request = useLibraryRequests()
   const [levels, setLevels] = useState<Readonly<Record<string, Level>>>(() => ({
-    [library.id]: { page: 0, pages: 0, attempt: 1, through: 1, pending: true },
+    [library.id]: { page: 0, pages: 0, ...memory?.folders.get(library.id), attempt: 1, through: 1, pending: true },
   }))
   const cache = useRef(levels)
   const currentRevision = useRef(revision)
@@ -137,6 +142,13 @@ function LibraryTree({
     }
     // Expansion reads independently; a mutation refreshes the directories already open.
   }, [load, library.id, revision])
+  const rootLevel = levels[library.id]
+  useEffect(() => {
+    if (!rootLevel || rootLevel.pending || rootLevel.error !== undefined || !rootLevel.data) return
+    memory?.folders.set(library.id, { data: rootLevel.data, page: rootLevel.page, pages: rootLevel.pages })
+  }, [memory, library.id, rootLevel])
+  const settled = rootLevel !== undefined && (rootLevel.data !== undefined || rootLevel.error !== undefined)
+  useLayoutEffect(() => { if (settled) onSettled?.() }, [settled, onSettled])
   const trailKey = trail.map(folder => folder.id).join('/')
   useEffect(() => {
     let path = library.id
@@ -245,7 +257,7 @@ const NO_TRAIL: readonly LibraryEntry[] = []
 export function LibrarySidebar({
   t, view, location, confirmedLibrary, trail = NO_TRAIL, revision, renderFactorySlot, onView, onNavigate,
   onCreateFolder, onUpload, onGenerate, onCreateTeam, onMembers, onEditTeam, onEdit,
-  dragProps,
+  dragProps, memory,
 }: PropsRenderFactories & {
   readonly t: LibraryText
   readonly view: View
@@ -265,18 +277,20 @@ export function LibrarySidebar({
   readonly onMembers?: (library: Library) => void
   readonly onEditTeam?: (library: Library, kind: 'editLibrary' | 'deleteLibrary') => void
   readonly onGenerate?: () => void
+  /** Navigation shown immediately when the page reopens. */
+  readonly memory?: LibraryMemory
 }): ReactNode {
   const request = useLibraryRequests()
   const navigation = useRef<HTMLElement>(null)
-  const [libraries, setLibraries] = useState<readonly Library[]>()
+  const [libraries, setLibraries] = useState(memory?.catalog?.libraries)
   const librarySnapshot = useRef(libraries)
   librarySnapshot.current = libraries
   const projectedLibrary = useRef<Library>(undefined)
   const projectedConfirmation = useRef<Library>(undefined)
   const confirmedMetadata = useRef(new Map<string, Library>())
   const confirmed = location?.library
-  const [page, setPage] = useState(1)
-  const [pages, setPages] = useState(0)
+  const [page, setPage] = useState(memory?.catalog?.page ?? 1)
+  const [pages, setPages] = useState(memory?.catalog?.pages ?? 0)
   const [pending, setPending] = useState(true)
   const [error, setError] = useState<unknown>()
   const [retry, setRetry] = useState(0)
@@ -345,6 +359,9 @@ export function LibrarySidebar({
       return next?.some((library, index) => library !== current?.[index]) ? next : current
     })
   }, [confirmed, confirmedLibrary, capture])
+  useEffect(() => {
+    if (memory && libraries && !pending && error === undefined) memory.catalog = { libraries, page, pages }
+  }, [memory, libraries, page, pages, pending, error])
   // A shared space reads its folders once it is opened; collapsed spaces send no requests.
   const [opened, setOpened] = useState<readonly string[]>([])
   const selectedId = view === 'mine' ? location?.library.id : undefined
@@ -369,7 +386,8 @@ export function LibrarySidebar({
           target={{ library, parentId: null }} onCreate={createAt} />}
         <TeamActions library={library} t={t} {...(onMembers ? { onMembers } : {})} {...(onEditTeam ? { onEdit: onEditTeam } : {})} /></div>
       {opened.includes(library.id) && <LibraryTree library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
-        {...(selected ? { selected: location } : {})} trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate}
+        {...(memory ? { memory } : {})} {...(selected ? { selected: location } : {})}
+        trail={selected ? trail : NO_TRAIL} onNavigate={onNavigate}
         onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />}
     </div>
   }
@@ -380,6 +398,10 @@ export function LibrarySidebar({
   if (confirmed?.scope === 'PERSONAL' && available && !available.some(library => library.id === confirmed.id)) available.push(confirmed)
   const personal = available?.filter(library => library.scope === 'PERSONAL') ?? []
   const shared = available?.filter(library => library.scope !== 'PERSONAL') ?? []
+  // Personal folders sit above shared spaces, so both appear together on the first read.
+  const [personalSettled, setPersonalSettled] = useState(false)
+  const settlePersonal = useCallback(() => { setPersonalSettled(true) }, [])
+  const ready = libraries !== undefined && (personalSettled || !personal.length)
   const closeNewMenu = useCallback(() => { setNewOpen(false) }, [])
   const selectNewAction = useCallback((id: string) => {
     if (newTrigger.current) focusWithoutRing(newTrigger.current)
@@ -411,15 +433,16 @@ export function LibrarySidebar({
         target={personal[0] ? { library: personal[0], parentId: null } : 'personal'} onCreate={createAt} />
     </div>
     {personal.map(library => <LibraryTree key={library.id} library={library} revision={revision} t={t} renderFactorySlot={renderFactorySlot}
+      onSettled={settlePersonal} {...(memory ? { memory } : {})}
       {...(view === 'mine' && location?.library.id === library.id ? { selected: location } : {})}
       trail={view === 'mine' && location?.library.id === library.id ? trail : NO_TRAIL} onNavigate={onNavigate}
       onCreate={createAt} {...(onEdit ? { onEdit } : {})} {...(dragProps ? { dragProps } : {})} />)}
     <div className={css.libraryNavGroup}><h2>{t('libraryShared')}</h2>
       {onCreateTeam && <Tooltip portal label={t('libraryNewTeam')}><Button variant="ghost" size="sm" aria-label={t('libraryNewTeam')} className={css.libraryAddAction} onClick={onCreateTeam}><IconPlusOutlineRegular size={16} /></Button></Tooltip>}
     </div>
-    {shared.map(draw)}
-    {libraries !== undefined && !shared.length && <p className={css.libraryNavNote}>{t('librarySharedEmpty')}</p>}
-    {libraries === undefined && pending && <p className={css.libraryNavNote}>{t('loading')}</p>}
+    {ready && shared.map(draw)}
+    {ready && !shared.length && <p className={css.libraryNavNote}>{t('librarySharedEmpty')}</p>}
+    {!ready && error === undefined && <ProductLoading label={t('loading')} />}
     {error !== undefined && <div className={css.libraryNavFailure}><p role="alert">{productErrorMessage(error, t, 'libraryLoadFailed')}</p>
       <Button variant="ghost" size="sm" aria-disabled={pending} aria-busy={pending} onClick={retryRead}>{t('retry')}</Button></div>}
     {error === undefined && page < pages && <Button variant="ghost" size="sm" aria-disabled={pending} onClick={loadMore}>{t('libraryMore')}</Button>}
