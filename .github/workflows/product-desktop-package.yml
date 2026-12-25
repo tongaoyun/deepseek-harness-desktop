@@ -103,7 +103,7 @@ jobs:
             runner: windows-2025
             arch: x64
           - target: mac-arm64
-            runner: macos-15
+            runner: macos-26
             arch: arm64
     defaults:
       run:

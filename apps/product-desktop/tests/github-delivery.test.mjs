@@ -337,7 +337,7 @@ test('isolates signing and download credentials from native hosted builds', () =
   assert.deepEqual(workflow.permissions, { contents: 'read', actions: 'read' })
   assert.deepEqual(workflow.jobs.package.strategy.matrix.include, [
     { target: 'win-x64', runner: 'windows-2025', arch: 'x64' },
-    { target: 'mac-arm64', runner: 'macos-15', arch: 'arm64' },
+    { target: 'mac-arm64', runner: 'macos-26', arch: 'arm64' },
   ])
   const preflightSteps = workflow.jobs.preflight.steps
   const steps = workflow.jobs.package.steps
