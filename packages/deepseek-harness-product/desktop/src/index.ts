@@ -1,9 +1,10 @@
 /** Product desktop entry: signs the employee in and supplies product services before the official shell starts. */
-import { app, BrowserWindow, ipcMain, Menu, MenuItem, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { ProductInternalError, productFailure } from '@deepseek-harness/product/errors'
 import { HostLink } from './host-link.ts'
 import { createExtension } from './product-extension.ts'
+import { replaceUpdateMenu } from './updates.ts'
 import { PRODUCT_IPC, isApplicationUrl } from './renderer-ipc.ts'
 
 /** Accept only the official application document's top frame. */
@@ -62,14 +63,7 @@ export async function start(profile: { readonly directory: string; readonly inst
   })
   app.on('browser-window-focus', () => { extension.focus() })
 
-  const { updateMenu } = extension
-  if (updateMenu !== undefined) {
-    const install = Menu.setApplicationMenu.bind(Menu)
-    Menu.setApplicationMenu = (menu) => {
-      menu?.items[0]?.submenu?.insert(1, new MenuItem(updateMenu))
-      install(menu)
-    }
-  }
+  if (extension.checkUpdates !== undefined) replaceUpdateMenu(extension.checkUpdates)
 
   let closed = false
   app.on('will-quit', (event) => {

@@ -325,17 +325,22 @@ it('exits without writing inference configuration when startup retry is declined
   } finally { await extension.close() }
 })
 
-it('checks updates at startup and on demand without polling access', async () => {
+it.each([
+  ['darwin', 'arm64', 'mac-arm64-unsigned.dmg'],
+  ['win32', 'x64', 'win-x64-unsigned.exe'],
+])('checks updates at startup and on demand on %s', async (os, cpu, installer) => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   let extension: ReturnType<typeof createExtension> | undefined
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
   const packaged = app.isPackaged
+  const resources = process.resourcesPath
   const latest = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ version: '0.4.0-alpha.1.20261225.9.1' }))
   try {
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
-    Object.defineProperty(process, 'arch', { value: 'arm64' })
+    Object.defineProperty(process, 'platform', { value: os })
+    Object.defineProperty(process, 'arch', { value: cpu })
     Object.assign(app, { isPackaged: true })
+    Object.assign(process, { resourcesPath: '/unused-resources' })
     extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
     fixture.openExternal.mockClear()
     fixture.dialog.mockClear().mockResolvedValueOnce({ response: 0 })
@@ -347,21 +352,21 @@ it('checks updates at startup and on demand without polling access', async () =>
     expect(latest).toHaveBeenCalledOnce()
     expect(latest.mock.calls[0]![0]).toMatch(/\/deepseek-harness-desktop-latest\/unsigned\/latest\.json$/u)
     await vi.waitFor(() => { expect(fixture.openExternal).toHaveBeenCalledOnce() })
-    expect(fixture.openExternal).toHaveBeenCalledWith('http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/deepseek-harness-0.4.0-alpha.1.20261225.9.1-mac-arm64-unsigned.dmg')
+    expect(fixture.openExternal).toHaveBeenCalledWith(`http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/deepseek-harness-0.4.0-alpha.1.20261225.9.1-${installer}`)
     fixture.dialog.mockResolvedValueOnce({ response: 0 })
-    extension.updateMenu?.click()
+    extension.checkUpdates?.()
     await vi.advanceTimersByTimeAsync(0)
     expect(fixture.bootstrap).toHaveBeenCalledOnce()
     await vi.waitFor(() => { expect(fixture.openExternal).toHaveBeenCalledTimes(2) })
     for (const version of ['0.4.0-alpha.1.20261224.132.1', '0.4.0-alpha.1.20261224.99.1']) {
       latest.mockResolvedValueOnce(Response.json({ version }))
-      extension.updateMenu?.click()
+      extension.checkUpdates?.()
       await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ message: '已是最新版本' })) })
       fixture.dialog.mockClear()
       await vi.advanceTimersByTimeAsync(0)
     }
     latest.mockResolvedValueOnce(Response.json({ version: '../../other' }))
-    extension.updateMenu?.click()
+    extension.checkUpdates?.()
     await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledWith({ message: '检查更新失败，请确认已连接公司网络。' }) })
     expect(fixture.openExternal).toHaveBeenCalledTimes(2)
     expect(fixture.quit).not.toHaveBeenCalled()
@@ -369,6 +374,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     Object.defineProperty(process, 'platform', platform)
     Object.defineProperty(process, 'arch', arch)
     Object.assign(app, { isPackaged: packaged })
+    Object.assign(process, { resourcesPath: resources })
     vi.useRealTimers()
     await extension?.close()
   }

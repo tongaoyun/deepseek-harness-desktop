@@ -348,7 +348,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   }
   return {
     ...supportsEnterpriseUpdates() ? {
-      updateMenu: { label: '检查更新…', click: () => { void updates.manual() } },
+      checkUpdates: () => { void updates.manual() },
     } : {},
     prepareHost(profile): Promise<NodeJS.ProcessEnv | undefined> {
       if (preparePromise !== undefined) return preparePromise
