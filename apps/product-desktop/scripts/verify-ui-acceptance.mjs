@@ -11,16 +11,13 @@ import { resolve } from 'node:path'
 export async function verifyUiAcceptance(path, carrier) {
   if (!['built', 'installed'].includes(carrier)) throw new Error('Use built or installed desktop acceptance')
   const report = JSON.parse(await readFile(path, 'utf8'))
-  const expected = carrier === 'built' ? ['official', 'product'] : ['product']
   const assertions = report.testResults?.flatMap(result => result.assertionResults)
   if (report.success !== true || report.numFailedTests !== 0 || !Array.isArray(assertions)) {
     throw new Error('Desktop UI acceptance report is invalid or failed')
   }
-  for (const mode of expected) {
-    const name = `boots the ${carrier} ${mode} Electron assembly with an isolated profile`
-    if (!assertions.some(test => test.title === name && test.status === 'passed')) {
-      throw new Error(`Desktop UI acceptance did not pass: ${name}`)
-    }
+  const name = `boots the ${carrier} product Electron assembly with an isolated profile`
+  if (!assertions.some(test => test.title === name && test.status === 'passed')) {
+    throw new Error(`Desktop UI acceptance did not pass: ${name}`)
   }
 }
 

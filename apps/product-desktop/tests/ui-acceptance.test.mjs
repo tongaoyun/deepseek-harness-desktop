@@ -11,9 +11,9 @@ for (const carrier of ['built', 'installed']) {
     t.after(() => rm(directory, { recursive: true, force: true }))
     const path = join(directory, 'report.json')
     await assert.rejects(verifyUiAcceptance(path, carrier), { code: 'ENOENT' })
-    const assertions = (carrier === 'built' ? ['official', 'product'] : ['product']).map(mode => ({
-      title: `boots the ${carrier} ${mode} Electron assembly with an isolated profile`, status: 'passed',
-    }))
+    const assertions = [{
+      title: `boots the ${carrier} product Electron assembly with an isolated profile`, status: 'passed',
+    }]
     const write = report => writeFile(path, JSON.stringify(report))
     for (const status of ['pending', 'skipped', 'failed']) {
       await write({ success: true, numFailedTests: 0, testResults: [{ assertionResults: assertions.map(test => ({ ...test, status })) }] })

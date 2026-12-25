@@ -28,12 +28,21 @@ for (const [platform, arch] of [['darwin', 'arm64'], ['win32', 'x64']]) {
   })
 }
 
-test('changes only the official builder and Host pack steps', async () => {
+test('changes only the official build, builder and Host pack steps', async () => {
   const builder = ['exec', 'electron-builder', '--config', 'electron-builder.config.mjs', '--mac', '--arm64', '--publish', 'never']
   const adapted = productPnpmArguments(builder)
   await access(adapted[3])
   assert.deepEqual(adapted.toSpliced(3, 1), builder.toSpliced(3, 1))
   assert.equal(hostPackDestination(builder), undefined)
+  assert.deepEqual(productPnpmArguments(['run', 'build', '--profile', 'local']),
+    ['run', 'build:artifacts', '--stage-dsh-docs', '--profile', 'local'])
+  assert.deepEqual(productPnpmArguments(['run', 'build:official']),
+    ['run', 'build:artifacts', '--stage-dsh-docs', '--profile', 'official'])
+  assert.deepEqual(productPnpmArguments(['run', 'build:native', '--arch', 'x64']), ['run', 'build:native', '--arch', 'x64'])
+  const { scripts } = JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8'))
+  assert.equal(scripts.build, 'tsx scripts/build.ts --stage-dsh-docs')
+  assert.equal(scripts['build:official'], 'tsx scripts/build.ts --profile official --stage-dsh-docs')
+  assert.equal(scripts['build:artifacts'], 'tsx scripts/build.ts --scope artifacts')
   const host = ['--dir', 'apps/desktop-host', 'pack', '--pack-destination', '/packed']
   assert.deepEqual(productPnpmArguments(host), host)
   assert.equal(hostPackDestination(host), '/packed')
@@ -41,7 +50,7 @@ test('changes only the official builder and Host pack steps', async () => {
   assert.equal(hostPackDestination(other), undefined)
   // The adapter depends on these exact steps of the official packager.
   const official = await readFile(new URL('../../desktop/scripts/package-target.ts', import.meta.url), 'utf8')
-  for (const step of ["'electron-builder.config.mjs'", "'apps/desktop-host'", 'process.env.npm_execpath']) assert.ok(official.includes(step), step)
+  for (const step of ["['run', 'build', '--profile', 'local'] : ['run', 'build:official']", "'electron-builder.config.mjs'", "'apps/desktop-host'", 'process.env.npm_execpath']) assert.ok(official.includes(step), step)
 })
 
 test('adds the product to the packed Host dependencies without changing its files', async t => {

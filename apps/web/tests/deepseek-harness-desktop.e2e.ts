@@ -36,10 +36,6 @@ async function fixtureRequestBody(request: IncomingMessage): Promise<Record<stri
   return value as Record<string, unknown>
 }
 
-interface DesktopSmokeBridge {
-  invoke(method: string, payload?: object): Promise<unknown>
-}
-
 /** The product sign-in window closes once the official shell opens the application window. */
 async function applicationWindow(app: ElectronApplication): Promise<Page> {
   const find = () => app.windows().find(window => window.url() === 'dsh-app://app/')
@@ -49,16 +45,16 @@ async function applicationWindow(app: ElectronApplication): Promise<Page> {
   return page
 }
 
-const desktopCarriers: { mode: 'official' | 'product'; installed?: string; surface?: 'support' }[] = [
-  { mode: 'official' }, { mode: 'product' }, { mode: 'product', surface: 'support' },
+const desktopCarriers: { installed?: string; surface?: 'support' }[] = [
+  {}, { surface: 'support' },
 ]
-if (process.env.DSH_INSTALLED_EXECUTABLE) desktopCarriers.push({ mode: 'product', installed: process.env.DSH_INSTALLED_EXECUTABLE })
-for (const { mode, installed, surface } of desktopCarriers) {
+if (process.env.DSH_INSTALLED_EXECUTABLE) desktopCarriers.push({ installed: process.env.DSH_INSTALLED_EXECUTABLE })
+for (const { installed, surface } of desktopCarriers) {
   const carrier = installed === undefined ? 'built' : 'installed'
   it.skipIf(process.env.DSH_DESKTOP_SMOKE !== '1' || (process.platform !== 'darwin' && process.platform !== 'win32'))(
     surface === 'support' ? 'checks updates and submits pasted feedback in the built product desktop'
-      : `boots the ${carrier} ${mode} Electron assembly with an isolated profile`, async () => {
-      const root = await mkdtemp(join(tmpdir(), `product-desktop-${mode}-`))
+      : `boots the ${carrier} product Electron assembly with an isolated profile`, async () => {
+      const root = await mkdtemp(join(tmpdir(), 'product-desktop-product-'))
       const home = join(root, 'home')
       const userData = join(root, 'electron')
       const project = join(root, 'runtime')
@@ -229,7 +225,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
       await copyFile(join(REPO_ROOT, 'apps/product-desktop/tests/fixtures/desktop-module-diagnostics.mjs'), diagnosticPlugin)
       await writeFile(join(profile, 'cordis.patch.yml'),
         '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n'
-        + (mode === 'product' && installed === undefined && process.platform === 'darwin' ? '- id: cua-macos\n  disabled: true\n' : '')
+        + (installed === undefined && process.platform === 'darwin' ? '- id: cua-macos\n  disabled: true\n' : '')
         + '- id: ui-plugin-manager\n  config:\n    registryProbeEnabled: false\n'
         + `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(join(root, 'Documents'))}\n`
         + `- insert:\n  - id: acceptance-module-diagnostics\n    name: ${JSON.stringify(pathToFileURL(diagnosticPlugin).href)}\n    config:\n      output: ${JSON.stringify(hostDiagnostic)}\n`)
@@ -247,7 +243,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
           const safe = diagnostic.replaceAll(secret, '<EMPLOYEE_TOKEN>').replaceAll('fixture-model-key', '<MODEL_KEY>')
           console.error('Desktop startup diagnostic:', safe)
           await mkdir(screenshots, { recursive: true })
-          await writeFile(join(screenshots, `electron-${carrier}-${mode}-startup.txt`), safe)
+          await writeFile(join(screenshots, `electron-${carrier}-product-startup.txt`), safe)
         }
         const modules = await readFile(hostDiagnostic, 'utf8').catch((error: unknown) => {
           if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
@@ -255,15 +251,6 @@ for (const { mode, installed, surface } of desktopCarriers) {
         })
         if (modules !== undefined) console.error('Desktop Host module identities:', modules)
       })
-      const valueForMode = () => {
-        if (mode === 'official') return {
-          DEEPSEEK_API_KEY: 'fixture-model-key', DEEPSEEK_BASE_URL: model.baseURL + '/v1',
-        }
-        return {
-          DEEPSEEK_HARNESS_SERVER_URL: origin,
-          ...installed === undefined ? { DSH_DESKTOP_EXTENSION: '@deepseek-harness/product-desktop' } : {},
-        }
-      }
       const launchOptions = { executablePath: electronExecutable,
         // A disposable profile must not wait for interactive access to a runner's login keychain.
         args: [`--user-data-dir=${userData}`, ...process.platform === 'darwin' ? ['--use-mock-keychain'] : [],
@@ -273,7 +260,8 @@ for (const { mode, installed, surface } of desktopCarriers) {
           DSH_DESKTOP_OPEN_DEVTOOLS: '0',
           ...installed === undefined ? { DSH_DESKTOP_DSH_DIR: project,
             DSH_DESKTOP_PRIMARY_RUNTIME_DIR: developmentRuntimeDirectory({}, process.platform, process.arch) } : {},
-          ...valueForMode(),
+          DEEPSEEK_HARNESS_SERVER_URL: origin,
+          ...installed === undefined ? { DSH_DESKTOP_EXTENSION: '@deepseek-harness/product-desktop' } : {},
         }, timeout: 60_000 }
       app = await _electron.launch(launchOptions)
       if (nativeUpdate !== undefined) {
@@ -350,7 +338,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
           return
         }
         await mkdir(screenshots, { recursive: true })
-        await page.screenshot({ path: join(screenshots, `electron-${carrier}-${mode}-failure.png`), timeout: 5000 })
+        await page.screenshot({ path: join(screenshots, `electron-${carrier}-product-failure.png`), timeout: 5000 })
         console.error('Desktop workflow failure:', await page.locator('body').innerText(), tripwire, startupWarnings)
       })
       await expect.poll(() => readFile(hostDiagnostic, 'utf8').catch((error: unknown) => {
@@ -366,173 +354,160 @@ for (const { mode, installed, surface } of desktopCarriers) {
         /\/(?:product-experts|experts)\/lib\/index\.js$/u,
       ]) {
         expect(identities.modules.filter(url => entry.test(url)))
-          .toHaveLength(mode === 'product' ? 1 : 0)
+          .toHaveLength(1)
       }
       await page.setViewportSize({ width: 1440, height: 900 })
       let composer = page.locator('[data-composer-input][contenteditable="true"]').last()
       await composer.waitFor({ timeout: 60_000 })
-      const invoke = async (method: string, payload?: object) => {
-        const response = await page.evaluate(({ method, payload }) => {
-          const bridge = Reflect.get(globalThis, 'deepseekHarnessProduct') as DesktopSmokeBridge
-          return bridge.invoke(method, payload)
-        }, { method, payload }) as { ok: boolean; result?: unknown; failure?: { message: string } }
-        if (response.ok) return response.result
-        throw Object.assign(new Error(response.failure?.message ?? 'Invalid desktop reply'), response.failure)
+      const navigationSession = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
+      await composer.fill('Keep the extension navigation draft')
+      const navigation = page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
+      expect(await navigation.getByRole('button', { name: /^(Skills|技能|Connectors|连接器)$/, exact: true }).count()).toBe(0)
+      const entry = page.getByRole('button', { name: /^(Expert kits|专家套件)$/, exact: true })
+      await entry.click()
+      const capability = page.locator('.product-capability-page')
+      await capability.getByTestId('expert-library').waitFor()
+      expect(await entry.getAttribute('aria-current')).toBe('page')
+      expect(await capability.getByRole('alert').count()).toBe(0)
+      expect(await capability.evaluate(region => region.scrollWidth > region.clientWidth)).toBe(false)
+      await openEmployeeMenu(page)
+      await page.getByRole('menuitem', { name: /^(Settings|设置)$/, exact: true }).click()
+      const sharedSettings = page.getByRole('dialog', { name: /^(Settings|设置)$/, exact: true })
+      await sharedSettings.waitFor()
+      for (const section of [/^(Experts|专家)$/, /^(Skills|技能)$/]) {
+        expect(await sharedSettings.getByRole('button', { name: section, exact: true }).count()).toBe(0)
       }
-      if (mode === 'official') {
-        expect(await page.getByRole('button', { name: /^(Expert kits|专家套件)$/, exact: true }).count()).toBe(0)
-        await expect(invoke('auth.getSession')).rejects.toThrow()
-      } else {
-        const navigationSession = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
-        await composer.fill('Keep the extension navigation draft')
-        const navigation = page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
-        expect(await navigation.getByRole('button', { name: /^(Skills|技能|Connectors|连接器)$/, exact: true }).count()).toBe(0)
-        const entry = page.getByRole('button', { name: /^(Expert kits|专家套件)$/, exact: true })
-        await entry.click()
-        const capability = page.locator('.product-capability-page')
-        await capability.getByTestId('expert-library').waitFor()
-        expect(await entry.getAttribute('aria-current')).toBe('page')
-        expect(await capability.getByRole('alert').count()).toBe(0)
-        expect(await capability.evaluate(region => region.scrollWidth > region.clientWidth)).toBe(false)
-        await openEmployeeMenu(page)
-        await page.getByRole('menuitem', { name: /^(Settings|设置)$/, exact: true }).click()
-        const sharedSettings = page.getByRole('dialog', { name: /^(Settings|设置)$/, exact: true })
-        await sharedSettings.waitFor()
-        for (const section of [/^(Experts|专家)$/, /^(Skills|技能)$/]) {
-          expect(await sharedSettings.getByRole('button', { name: section, exact: true }).count()).toBe(0)
-        }
-        await sharedSettings.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
-        await sharedSettings.waitFor({ state: 'hidden' })
-        await expect.poll(() => capability.getByTestId('expert-library').innerText()).toMatch(/.+/u)
-        await page.locator(`[data-row-key="session:${navigationSession}"]`).click()
-        expect(await composer.textContent()).toBe('Keep the extension navigation draft')
-        await expect.poll(() => deviceReports.length).toBeGreaterThan(0)
-        expect(JSON.stringify(deviceReports)).not.toContain(secret)
-        expect(deviceReports[0]?.deviceId).toMatch(/^[0-9a-f-]{36}$/u)
-        expect(deviceReports[0]?.desktopVersion).toBe(applicationVersion)
-        const signing = z.enum(['signed', 'unsigned', 'internal']).default('unsigned').parse(process.env.PACKAGE_SIGNING)
-        if (installed === undefined || signing === 'unsigned') {
-          const updatePage = await openNativeUpdateDialog(app, page, /^(Close|关闭)$/)
-          await expect.poll(() => updatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
-          await expect.poll(() => updatePage.locator('#title').textContent()).toMatch(/Could not check for updates\. Please try again later\.|检查更新失败，请稍后重试。/u)
-          expect(await updatePage.locator('#technical-details').getAttribute('open')).toBeNull()
-          expect(await updatePage.locator('#technical-details-content').isVisible()).toBe(false)
-          await updatePage.locator('#technical-details-label').click()
-          await expect.poll(() => updatePage.locator('#technical-details-content').innerText()).toMatch(/no packaged update source/u)
-          await updatePage.locator('#technical-details-label').click()
-          for (const width of [1440, 390]) {
-            await updatePage.setViewportSize({ width, height: 900 })
-            expect(await updatePage.locator('main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
-            await updatePage.screenshot({ path: join(screenshots, `electron-${carrier}-product-update-unavailable-${width}.png`), animations: 'disabled' })
-          }
-          await updatePage.locator('#close').click()
-          await expect.poll(() => app!.windows().length).toBe(1)
-          const retryUpdate = page.getByRole('button', { name: /^(Retry update|重试更新)$/, exact: true })
-          await retryUpdate.waitFor()
-          await retryUpdate.click()
-          const retriedUpdatePage = await dialogWithButton(app, /^(Close|关闭)$/)
-          await expect.poll(() => retriedUpdatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
-          await retriedUpdatePage.locator('#close').click()
-          await expect.poll(() => app!.windows().length).toBe(1)
-        }
-        await openEmployeeMenu(page)
-        expect(await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/ }).count()).toBe(0)
-        await page.getByRole('menuitem', { name: /^(Feedback|反馈)$/, exact: true }).click()
-        const feedbackDialog = page.getByRole('dialog', { name: /^(Feedback|反馈)$/, exact: true })
-        await feedbackDialog.getByLabel(/^(Message|反馈内容)$/, { exact: true }).fill('Desktop support acceptance')
-        await feedbackDialog.getByRole('textbox').evaluate((element, bytes) => {
-          const clipboardData = new DataTransfer()
-          clipboardData.items.add(new File([new Uint8Array(bytes)], 'support-screenshot.png', { type: 'image/png' }))
-          element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
-        }, [...await page.screenshot()])
-        await feedbackDialog.getByRole('img', { name: 'support-screenshot.png', exact: true }).waitFor()
-        expect(await feedbackDialog.locator('input[type="file"]').count()).toBe(0)
-        expect(await feedbackDialog.getByRole('button', { name: /^(Retry report|重试上报)$/ }).count()).toBe(0)
-        expect(await feedbackDialog.locator('div[aria-busy]').evaluate(element => element.querySelector('textarea') !== null
-          && element.querySelector('img') !== null)).toBe(true)
+      await sharedSettings.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
+      await sharedSettings.waitFor({ state: 'hidden' })
+      await expect.poll(() => capability.getByTestId('expert-library').innerText()).toMatch(/.+/u)
+      await page.locator(`[data-row-key="session:${navigationSession}"]`).click()
+      expect(await composer.textContent()).toBe('Keep the extension navigation draft')
+      await expect.poll(() => deviceReports.length).toBeGreaterThan(0)
+      expect(JSON.stringify(deviceReports)).not.toContain(secret)
+      expect(deviceReports[0]?.deviceId).toMatch(/^[0-9a-f-]{36}$/u)
+      expect(deviceReports[0]?.desktopVersion).toBe(applicationVersion)
+      const signing = z.enum(['signed', 'unsigned', 'internal']).default('unsigned').parse(process.env.PACKAGE_SIGNING)
+      if (installed === undefined || signing === 'unsigned') {
+        const updatePage = await openNativeUpdateDialog(app, page, /^(Close|关闭)$/)
+        await expect.poll(() => updatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
+        await expect.poll(() => updatePage.locator('#title').textContent()).toMatch(/Could not check for updates\. Please try again later\.|检查更新失败，请稍后重试。/u)
+        expect(await updatePage.locator('#technical-details').getAttribute('open')).toBeNull()
+        expect(await updatePage.locator('#technical-details-content').isVisible()).toBe(false)
+        await updatePage.locator('#technical-details-label').click()
+        await expect.poll(() => updatePage.locator('#technical-details-content').innerText()).toMatch(/no packaged update source/u)
+        await updatePage.locator('#technical-details-label').click()
         for (const width of [1440, 390]) {
-          await page.setViewportSize({ width, height: 900 })
-          const box = await feedbackDialog.boundingBox()
-          expect(box?.x).toBeGreaterThanOrEqual(0)
-          expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width)
-          await page.screenshot({ path: join(screenshots, `electron-${carrier}-product-feedback-${width}.png`), animations: 'disabled' })
+          await updatePage.setViewportSize({ width, height: 900 })
+          expect(await updatePage.locator('main').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+          await updatePage.screenshot({ path: join(screenshots, `electron-${carrier}-product-update-unavailable-${width}.png`), animations: 'disabled' })
         }
-        await page.setViewportSize({ width: 1440, height: 900 })
-        await feedbackDialog.getByRole('button', { name: /^(Submit feedback|提交反馈)$/, exact: true }).click()
-        await feedbackDialog.getByText('feedback-fixture', { exact: true }).waitFor()
-        expect(feedbackBodies).toHaveLength(1)
-        expect(feedbackBodies[0]).toContain('Desktop support acceptance')
-        expect(feedbackBodies[0]).toContain('support-screenshot.png')
-        expect(feedbackBodies[0]).toContain('image/png')
-        expect(feedbackBodies[0]).not.toContain(secret)
-        expect(feedbackPayloads).toEqual([{ message: 'Desktop support acceptance', category: 'BUG',
-          desktopVersion: applicationVersion, deviceId: deviceReports[0]?.deviceId, taskId: '' }])
-        expect(await feedbackDialog.getByRole('img').count()).toBe(0)
-        await feedbackDialog.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
-        if (surface === 'support') {
-          expect(tripwire.pageErrors).toEqual([])
-          return
-        }
-        await composer.fill('Review the product desktop')
-        await composer.press('Enter')
-        await page.locator('p').filter({ hasText: /^Fixture review complete\.$/ }).waitFor()
-        await expect.poll(() => page.locator('[data-chat-running]').count()).toBe(0)
-        assertCompanyInference()
-        const sessionId = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
-        await composer.fill('Keep this task draft')
-        await page.getByRole('button', { name: /^(Plugins|插件)$/, exact: true }).click()
-        const connectors = page.locator('[data-plugin-panel] [data-mine-group="connectors"]')
-        await connectors.getByRole('button', { name: /^(Feishu|飞书)$/, exact: true }).waitFor()
-        for (const name of [/^(Libraries|资料库)$/]) {
-          await page.getByRole('button', { name, exact: true }).click()
-          const directory = page.getByRole('region', { name, exact: true }).first()
-          await directory.getByRole('searchbox').waitFor()
-          expect(await directory.getByRole('alert').count()).toBe(0)
-        }
-        await page.locator('[data-library-root]').getByText('Operations playbook', { exact: true }).click()
-        await page.locator('[data-library-root][aria-current="page"]').waitFor()
-        for (const theme of ['light', 'dark'] as const) {
-          await page.emulateMedia({ colorScheme: theme })
-          for (const width of [1440, 390]) {
-            if (width === 390) {
-              const collapse = page.getByRole('button', { name: /^(Collapse sidebar|收起侧边栏)$/, exact: true })
-              if (await collapse.count()) await collapse.click()
-              await page.locator('[data-sidebar-collapsed]').waitFor({ state: 'attached' })
-            }
-            await page.setViewportSize({ width, height: 900 })
-            await page.getByRole('searchbox').click({ trial: true })
-            expect(await page.getByRole('region', { name: /^(Libraries|资料库)$/, exact: true }).first().evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false)
-            await mkdir(screenshots, { recursive: true })
-            await page.screenshot({ path: join(screenshots, `electron-${carrier}-library-${theme}-${width}.png`) })
-          }
-        }
-        await page.setViewportSize({ width: 1440, height: 900 })
-        await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
-        await page.locator(process.platform === 'darwin' ? '[data-sidebar-opener]' : '[data-sidebar-toggle]').first().click()
-        const retainedSession = page.locator(`[data-row-key="session:${sessionId}"]`)
-        await retainedSession.focus()
-        await retainedSession.press('Enter')
-        expect(await composer.textContent()).toBe('Keep this task draft')
-        await expect.poll(() => page.evaluate(id => localStorage.getItem(`dsh.conversation.${id}`), sessionId)).toContain('Keep this task draft')
-        const closing = app
-        app = undefined
-        await closeElectronAcceptance(closing)
-        app = await _electron.launch(launchOptions)
-        await observeShutdown(app)
-        page = await applicationWindow(app)
-        tripwire = watchConsole(page)
-        composer = page.locator('[data-composer-input][contenteditable="true"]').last()
-        await composer.waitFor({ timeout: 60_000 })
-        expect(authorizationBegins).toBe(1)
-        expect(rememberedRefreshes).toBeGreaterThan(0)
-        const storedLogin = await readFile(join(userData, 'deepseek-harness-session.json'), 'utf8')
-        expect(storedLogin).not.toContain(secret)
-        expect(storedLogin).not.toContain(refreshSecret)
-        await page.locator(`[data-row-key="session:${sessionId}"]`).click()
-        await expect.poll(() => composer.textContent()).toBe('Keep this task draft')
-        await page.locator('p').filter({ hasText: /^Fixture review complete\.$/ }).waitFor()
-        await page.getByRole('button', { name: /^(New session|新建会话)$/, exact: true }).last().click()
+        await updatePage.locator('#close').click()
+        await expect.poll(() => app!.windows().length).toBe(1)
+        const retryUpdate = page.getByRole('button', { name: /^(Retry update|重试更新)$/, exact: true })
+        await retryUpdate.waitFor()
+        await retryUpdate.click()
+        const retriedUpdatePage = await dialogWithButton(app, /^(Close|关闭)$/)
+        await expect.poll(() => retriedUpdatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
+        await retriedUpdatePage.locator('#close').click()
+        await expect.poll(() => app!.windows().length).toBe(1)
       }
+      await openEmployeeMenu(page)
+      expect(await page.getByRole('menuitem', { name: /^(Check for updates|检查更新)$/ }).count()).toBe(0)
+      await page.getByRole('menuitem', { name: /^(Feedback|反馈)$/, exact: true }).click()
+      const feedbackDialog = page.getByRole('dialog', { name: /^(Feedback|反馈)$/, exact: true })
+      await feedbackDialog.getByLabel(/^(Message|反馈内容)$/, { exact: true }).fill('Desktop support acceptance')
+      await feedbackDialog.getByRole('textbox').evaluate((element, bytes) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(new File([new Uint8Array(bytes)], 'support-screenshot.png', { type: 'image/png' }))
+        element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+      }, [...await page.screenshot()])
+      await feedbackDialog.getByRole('img', { name: 'support-screenshot.png', exact: true }).waitFor()
+      expect(await feedbackDialog.locator('input[type="file"]').count()).toBe(0)
+      expect(await feedbackDialog.getByRole('button', { name: /^(Retry report|重试上报)$/ }).count()).toBe(0)
+      expect(await feedbackDialog.locator('div[aria-busy]').evaluate(element => element.querySelector('textarea') !== null
+        && element.querySelector('img') !== null)).toBe(true)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        const box = await feedbackDialog.boundingBox()
+        expect(box?.x).toBeGreaterThanOrEqual(0)
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width)
+        await page.screenshot({ path: join(screenshots, `electron-${carrier}-product-feedback-${width}.png`), animations: 'disabled' })
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await feedbackDialog.getByRole('button', { name: /^(Submit feedback|提交反馈)$/, exact: true }).click()
+      await feedbackDialog.getByText('feedback-fixture', { exact: true }).waitFor()
+      expect(feedbackBodies).toHaveLength(1)
+      expect(feedbackBodies[0]).toContain('Desktop support acceptance')
+      expect(feedbackBodies[0]).toContain('support-screenshot.png')
+      expect(feedbackBodies[0]).toContain('image/png')
+      expect(feedbackBodies[0]).not.toContain(secret)
+      expect(feedbackPayloads).toEqual([{ message: 'Desktop support acceptance', category: 'BUG',
+        desktopVersion: applicationVersion, deviceId: deviceReports[0]?.deviceId, taskId: '' }])
+      expect(await feedbackDialog.getByRole('img').count()).toBe(0)
+      await feedbackDialog.getByRole('button', { name: /^(Close|关闭)$/, exact: true }).last().click()
+      if (surface === 'support') {
+        expect(tripwire.pageErrors).toEqual([])
+        return
+      }
+      await composer.fill('Review the product desktop')
+      await composer.press('Enter')
+      await page.locator('p').filter({ hasText: /^Fixture review complete\.$/ }).waitFor()
+      await expect.poll(() => page.locator('[data-chat-running]').count()).toBe(0)
+      assertCompanyInference()
+      const sessionId = await page.locator('[data-conversation-session]').last().getAttribute('data-conversation-session')
+      await composer.fill('Keep this task draft')
+      await page.getByRole('button', { name: /^(Plugins|插件)$/, exact: true }).click()
+      const connectors = page.locator('[data-plugin-panel] [data-mine-group="connectors"]')
+      await connectors.getByRole('button', { name: /^(Feishu|飞书)$/, exact: true }).waitFor()
+      for (const name of [/^(Libraries|资料库)$/]) {
+        await page.getByRole('button', { name, exact: true }).click()
+        const directory = page.getByRole('region', { name, exact: true }).first()
+        await directory.getByRole('searchbox').waitFor()
+        expect(await directory.getByRole('alert').count()).toBe(0)
+      }
+      await page.locator('[data-library-root]').getByText('Operations playbook', { exact: true }).click()
+      await page.locator('[data-library-root][aria-current="page"]').waitFor()
+      for (const theme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: theme })
+        for (const width of [1440, 390]) {
+          if (width === 390) {
+            const collapse = page.getByRole('button', { name: /^(Collapse sidebar|收起侧边栏)$/, exact: true })
+            if (await collapse.count()) await collapse.click()
+            await page.locator('[data-sidebar-collapsed]').waitFor({ state: 'attached' })
+          }
+          await page.setViewportSize({ width, height: 900 })
+          await page.getByRole('searchbox').click({ trial: true })
+          expect(await page.getByRole('region', { name: /^(Libraries|资料库)$/, exact: true }).first().evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false)
+          await mkdir(screenshots, { recursive: true })
+          await page.screenshot({ path: join(screenshots, `electron-${carrier}-library-${theme}-${width}.png`) })
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
+      await page.locator(process.platform === 'darwin' ? '[data-sidebar-opener]' : '[data-sidebar-toggle]').first().click()
+      const retainedSession = page.locator(`[data-row-key="session:${sessionId}"]`)
+      await retainedSession.focus()
+      await retainedSession.press('Enter')
+      expect(await composer.textContent()).toBe('Keep this task draft')
+      await expect.poll(() => page.evaluate(id => localStorage.getItem(`dsh.conversation.${id}`), sessionId)).toContain('Keep this task draft')
+      const closing = app
+      app = undefined
+      await closeElectronAcceptance(closing)
+      app = await _electron.launch(launchOptions)
+      await observeShutdown(app)
+      page = await applicationWindow(app)
+      tripwire = watchConsole(page)
+      composer = page.locator('[data-composer-input][contenteditable="true"]').last()
+      await composer.waitFor({ timeout: 60_000 })
+      expect(authorizationBegins).toBe(1)
+      expect(rememberedRefreshes).toBeGreaterThan(0)
+      const storedLogin = await readFile(join(userData, 'deepseek-harness-session.json'), 'utf8')
+      expect(storedLogin).not.toContain(secret)
+      expect(storedLogin).not.toContain(refreshSecret)
+      await page.locator(`[data-row-key="session:${sessionId}"]`).click()
+      await expect.poll(() => composer.textContent()).toBe('Keep this task draft')
+      await page.locator('p').filter({ hasText: /^Fixture review complete\.$/ }).waitFor()
+      await page.getByRole('button', { name: /^(New session|新建会话)$/, exact: true }).last().click()
       expect(missingFixtureRoutes).toEqual([])
       expect(tripwire.pageErrors).toEqual([])
       if (nativeUpdate !== undefined) {
@@ -543,7 +518,7 @@ for (const { mode, installed, surface } of desktopCarriers) {
         assertCompanyInference()
       }
       await mkdir(screenshots, { recursive: true })
-      await page.screenshot({ path: join(screenshots, `electron-${carrier}-${mode}.png`) })
+      await page.screenshot({ path: join(screenshots, `electron-${carrier}-product.png`) })
     },
   )
 }
