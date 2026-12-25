@@ -387,7 +387,41 @@ for (const { installed, surface } of desktopCarriers) {
       expect(deviceReports[0]?.deviceId).toMatch(/^[0-9a-f-]{36}$/u)
       expect(deviceReports[0]?.desktopVersion).toBe(applicationVersion)
       const signing = z.enum(['signed', 'unsigned', 'internal']).default('unsigned').parse(process.env.PACKAGE_SIGNING)
-      if (installed === undefined || signing === 'unsigned') {
+      if (installed !== undefined && signing === 'unsigned') {
+        // Unsigned installers replace the official update item with the company download prompt.
+        const version = '999.0.0-alpha.1.1'
+        await app.evaluate(({ dialog, Menu, shell }, latest) => {
+          const records: unknown[] = []
+          const originals = { fetch: globalThis.fetch, dialog: dialog.showMessageBox.bind(dialog), open: shell.openExternal.bind(shell) }
+          Object.assign(globalThis, { updateRecords: records, updateOriginals: originals,
+            fetch: async (url: unknown) => { records.push(String(url)); return Response.json({ version: latest }) } })
+          Object.assign(dialog, { showMessageBox: async (...args: unknown[]) => {
+            records.push({ attached: args.length === 2, options: args.at(-1) })
+            return { response: 0, checkboxChecked: false }
+          } })
+          Object.assign(shell, { openExternal: async (url: string) => { records.push(url) } })
+          // Windows builds this menu only when it opens, so build the same official item there.
+          const item = Menu.getApplicationMenu()?.items.flatMap(menu => menu.submenu?.items ?? [])
+            .find(menu => /^(?:Check for Updates|检查更新)…$/u.test(menu.label))
+            ?? Menu.buildFromTemplate([{ label: '检查更新…', click: () => { throw new Error('Official update item was not replaced') } }]).items[0]!
+          ;(item.click as () => void)()
+        }, version)
+        const records = () => app!.evaluate(() => (globalThis as unknown as { updateRecords: unknown[] }).updateRecords)
+        await expect.poll(async () => (await records()).length).toBe(3)
+        const [latestUrl, prompt, download] = await records()
+        expect(latestUrl).toMatch(/\/deepseek-harness-desktop-latest\/unsigned\/latest\.json$/u)
+        expect(prompt).toMatchObject({ attached: true, options: { message: expect.stringContaining(version) as string } })
+        expect(download).toMatch(process.platform === 'win32' ? /999\.0\.0-alpha\.1\.1-win-x64-unsigned\.exe$/u : /999\.0\.0-alpha\.1\.1-mac-arm64-unsigned\.dmg$/u)
+        await app.evaluate(({ dialog, shell }) => {
+          const { fetch, dialog: showMessageBox, open } = (globalThis as unknown as {
+            updateOriginals: { fetch: unknown; dialog: unknown; open: unknown }
+          }).updateOriginals
+          Object.assign(globalThis, { fetch })
+          Object.assign(dialog, { showMessageBox })
+          Object.assign(shell, { openExternal: open })
+        })
+      }
+      if (installed === undefined) {
         const updatePage = await openNativeUpdateDialog(app, page, /^(Close|关闭)$/)
         await expect.poll(() => updatePage.title()).toMatch(/^(Update Failed|更新失败)$/u)
         await expect.poll(() => updatePage.locator('#title').textContent()).toMatch(/Could not check for updates\. Please try again later\.|检查更新失败，请稍后重试。/u)
