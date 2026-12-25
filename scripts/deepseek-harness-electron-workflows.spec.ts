@@ -84,6 +84,12 @@ describe('DeepSeekHarness Electron workflows', () => {
     expect(packaging.env?.DSH_COVERAGE_TEST_TIMEOUT_MS).toBe(budget)
   })
 
+  it('checks and packages with the same native compiler', () => {
+    const packaging = yaml.load(readFileSync(resolve(import.meta.dirname, '..', '.github/workflows/product-desktop-package.yml'), 'utf8')) as Workflow
+    expect(packaging.env?.DSH_TYPESCRIPT_COMPILER).toBe('typescript7')
+    expect(workflow('electron-ci.yml').jobs.desktop?.env?.DSH_TYPESCRIPT_COMPILER).toBe('typescript7')
+  })
+
   it('confines the mock keychain to isolated macOS UI acceptance', () => {
     const root = resolve(import.meta.dirname, '..')
     const smoke = readFileSync(resolve(root, 'apps/web/tests/deepseek-harness-desktop.e2e.ts'), 'utf8')
