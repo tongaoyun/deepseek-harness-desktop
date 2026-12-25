@@ -3,13 +3,14 @@ import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { app, dialog, safeStorage, screen, shell } from 'electron'
+import { openSignIn, SignInDeclinedError } from './sign-in-window.ts'
 import { createUpdates, supportsEnterpriseUpdates } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from './extension.ts'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
-import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_COPY, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
-import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError, parseDingTalkAuthorization } from '@deepseek-harness/product/dingtalk-auth'
+import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
+import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
 import { COMPANY_MODEL_KEY, COMPANY_MODELS, DINGTALK_AUTHORIZATION_TIMEOUT_MS, isProductRuntimeMethod, type ProductSession } from '@deepseek-harness/product/protocol'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
@@ -21,14 +22,13 @@ import { prepareNativeCapabilities } from './native-capabilities.ts'
 import { LibraryUploads } from './library-upload.ts'
 import { LibraryFiles } from './library-files.ts'
 import { ConnectorProxy } from './connector-proxy.ts'
-function deepseekHarnessAuthenticationPage(): string {
-  const copy = EMPLOYEE_AUTH_COPY.zh
+function startupPage(title: string, hint: string): string {
   const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>DeepSeek Harness</title><style>body{margin:0}${EMPLOYEE_AUTH_CSS}</style></head>
 <body><div class="${EMPLOYEE_AUTH_CLASS_NAME}"><main><div data-product-auth-mark="pending" aria-hidden="true"></div>
-<h1>${copy.connecting}</h1><p>${copy.hint}</p></main></div></body></html>`
+<h1>${title}</h1><p>${hint}</p></main></div></body></html>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
 }
 
@@ -184,17 +184,18 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   })
   let deepseekHarnessAuthAttempt: { readonly controller: AbortController; readonly owners: Set<symbol>; promise: Promise<void> } | undefined
   const authenticationOperations = new Set<Promise<void>>()
-  const showDeepSeekHarnessAuthentication = async (signal: AbortSignal): Promise<void> => {
+  const showStartupPage = async (title: string, hint: string, signal: AbortSignal): Promise<import('electron').BrowserWindow | undefined> => {
     const window = context.getWindow()
-    if (window === undefined || window.isDestroyed()) return
-    await window.loadURL(deepseekHarnessAuthenticationPage())
+    if (window === undefined || window.isDestroyed()) return undefined
+    await window.loadURL(startupPage(title, hint))
     signal.throwIfAborted()
-    if (window.isDestroyed() || context.getWindow() !== window) return
+    if (window.isDestroyed() || context.getWindow() !== window) return undefined
     if (window.isMinimized()) window.restore()
     window.show()
     window.focus()
+    return window
   }
-  const ensureDeepSeekHarnessAuth = async (showStatusPage = true, signal?: AbortSignal): Promise<void> => {
+  const ensureDeepSeekHarnessAuth = async (startup = true, signal?: AbortSignal): Promise<void> => {
     const caller = AbortSignal.any([lifecycle.signal, ...signal ? [signal] : []])
     caller.throwIfAborted()
     if (deepseekHarnessAuthAttempt === undefined) {
@@ -202,13 +203,17 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       const lifetime = AbortSignal.any([controller.signal, lifecycle.signal])
       const attempt = { controller, owners: new Set<symbol>(), promise: Promise.resolve() }
       deepseekHarnessAuthAttempt = attempt
+      let releaseSignIn: (() => void) | undefined
       attempt.promise = ensureDingTalkSession(productBridge, async (url, authorization) => {
-        if (showStatusPage) await showDeepSeekHarnessAuthentication(authorization)
-        authorization.throwIfAborted()
-        await shell.openExternal(url)
+        const window = startup ? await showStartupPage('正在连接钉钉', '正在打开登录页', authorization) : undefined
+        releaseSignIn = await openSignIn(window ? { startup: window } : { parent: context.getWindow() }, url,
+          () => { controller.abort(new SignInDeclinedError()) }, authorization)
       }, { timeoutMs: DINGTALK_AUTHORIZATION_TIMEOUT_MS, signal: lifetime })
-        .then(() => undefined)
+        .then(async () => {
+          if (startup && releaseSignIn) await showStartupPage('登录成功', '正在进入工作区', lifetime).catch(() => { /* The login itself succeeded. */ })
+        })
         .finally(() => {
+          releaseSignIn?.()
           if (deepseekHarnessAuthAttempt === attempt) deepseekHarnessAuthAttempt = undefined
           authenticationOperations.delete(attempt.promise)
         })
@@ -248,16 +253,18 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       } catch (error) {
         if (stopped()) return undefined
         const expired = error instanceof DingTalkAuthorizationTimeoutError
+        const declined = error instanceof SignInDeclinedError
         const unauthorized = error instanceof DeepSeekHarnessApiError
           && error.status === 401 && error.code === 'EMPLOYEE_UNAUTHORIZED'
         if (unauthorized) continue
         const unavailable = error instanceof ProductError && (error.code === 'PRODUCT_NETWORK_UNAVAILABLE'
           || error instanceof DeepSeekHarnessApiError && (error.status >= 500 || error.status === 429))
         const unassigned = error instanceof ModelAccessUnavailableError
-        if (!expired && !unavailable && !unassigned) throw error
+        if (!expired && !declined && !unavailable && !unassigned) throw error
         const explain = () => {
           if (unassigned) return { message: error.message, detail: '请联系管理员确认账号权限并绑定个人密钥。配置生效后点击“重试”。' }
-          if (expired) return { message: '钉钉登录已超时', detail: '请重试并在浏览器中完成钉钉授权。' }
+          if (expired) return { message: '钉钉登录已超时', detail: '请重试并完成钉钉授权。' }
+          if (declined) return { message: '钉钉登录未完成', detail: '请重试。如果授权后仍无法登录，请联系管理员确认账号已加入公司组织。' }
           return { message: `${operation}失败，暂时无法连接服务`, detail: '请检查网络连接后重试。工作区尚未启动，已有任务和登录数据已保留。' }
         }
         const options = {
@@ -404,10 +411,6 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           attempt.controller.abort(new ProductInternalError('DingTalk sign-in cancelled by sign-out', 'PRODUCT_CANCELLED'))
         }
         const result = await productBridge.invoke(method, payload, signal)
-        if (method === 'auth.beginDingTalk') {
-          const { authorizationUrl } = parseDingTalkAuthorization(result)
-          await waitForProductOperation(() => shell.openExternal(authorizationUrl), signal)
-        }
         if (method === 'connectors.authorize') {
           await waitForProductOperation(() => shell.openExternal(z.url().parse(result)), signal)
           return true

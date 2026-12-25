@@ -1,7 +1,7 @@
-/** Shared presentation for startup and in-workspace employee authorization. */
+/** Copy for in-workspace employee authorization. */
 export const EMPLOYEE_AUTH_COPY = {
-  zh: { title: '登录 DeepSeek Harness', connecting: '正在连接钉钉', hint: '请在系统浏览器中完成授权' },
-  en: { title: 'Sign in to DeepSeek Harness', connecting: 'Connecting to DingTalk', hint: 'Complete authorization in your system browser' },
+  zh: { title: '登录 DeepSeek Harness', connecting: '正在连接钉钉', hint: '请在登录窗口中扫码或点击头像' },
+  en: { title: 'Sign in to DeepSeek Harness', connecting: 'Connecting to DingTalk', hint: 'Scan the code or choose your account in the sign-in window' },
 } as const
 
 /** Shared root class for startup HTML and the native authorization Modal. */
