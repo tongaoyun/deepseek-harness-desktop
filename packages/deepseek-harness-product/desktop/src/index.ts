@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { ProductInternalError, productFailure } from '@deepseek-harness/product/errors'
 import { HostLink } from './host-link.ts'
 import { createExtension } from './product-extension.ts'
+import { SIGN_IN_PREFERENCES } from './sign-in-window.ts'
 import { replaceUpdateMenu } from './updates.ts'
 import { PRODUCT_IPC, isApplicationUrl } from './renderer-ipc.ts'
 
@@ -27,7 +28,7 @@ export async function start(profile: { readonly directory: string; readonly inst
   const signInWindow = (): BrowserWindow => {
     if (signIn !== undefined && !signIn.isDestroyed()) return signIn
     signIn = new BrowserWindow({ width: 1120, height: 760, show: false, title: 'DeepSeek Harness',
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+      webPreferences: SIGN_IN_PREFERENCES })
     signIn.once('closed', () => {
       signIn = undefined
       if (preparing) app.quit()
