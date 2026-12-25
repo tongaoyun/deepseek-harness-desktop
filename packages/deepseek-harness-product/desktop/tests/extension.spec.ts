@@ -347,7 +347,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     expect(latest).toHaveBeenCalledOnce()
     expect(latest.mock.calls[0]![0]).toMatch(/\/deepseek-harness-desktop-latest\/unsigned\/latest\.json$/u)
     await vi.waitFor(() => { expect(fixture.openExternal).toHaveBeenCalledOnce() })
-    expect(fixture.openExternal).toHaveBeenCalledWith('http://www.instudio.me:6206/traefik/gitea/instudio/deepseek-harness-desktop/releases/tag/v0.4.0-alpha.1.20261225.9.1')
+    expect(fixture.openExternal).toHaveBeenCalledWith('http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/deepseek-harness-0.4.0-alpha.1.20261225.9.1-mac-arm64-unsigned.dmg')
     fixture.dialog.mockResolvedValueOnce({ response: 0 })
     extension.updateMenu?.click()
     await vi.advanceTimersByTimeAsync(0)

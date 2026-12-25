@@ -101,7 +101,9 @@ DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://policy.invalid
 
 ## 更新提示
 
-`unsigned` 发布完成后，流程把版本号写入 Gitea 通用包 `deepseek-harness-desktop-latest`。Apple 芯片 Mac 在启动和点击“检查更新…”时读取它，有新版本就打开对应的发布页，由员工手动下载安装。Windows 暂无更新提示。
+`unsigned` 发布完成后，流程把两个平台的安装包和版本号放入 Gitea 通用包 `deepseek-harness-desktop-latest`，免登录下载，只保留当前版本。下载链接写在工作流运行摘要中。
+
+Apple 芯片 Mac 在启动和点击“检查更新…”时读取版本号，有新版本就用浏览器下载安装包，由员工手动安装。Windows 暂无更新提示，可直接分享下载链接。
 
 ## 员工密钥
 

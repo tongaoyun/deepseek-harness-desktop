@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { publishPackageMirror } from '../scripts/package-mirror.mjs'
+import { publishLatestInstallers, publishPackageMirror } from '../scripts/package-mirror.mjs'
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'harness-package-mirror-'))
@@ -83,4 +83,57 @@ test('rejects invalid API and mirror configuration before contacting authenticat
     `${f.options.packageUrl}?token=x`]) {
     await assert.rejects(publishPackageMirror(f.release, f.client, 'http://internal.test/api/v1', { ...f.options, packageUrl }), /identity/u)
   }
+})
+
+test('offers only the newest unsigned installers without login and never moves backwards', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-latest-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const stored = new Map()
+  const calls = []
+  let corrupt = false
+  const nameOf = url => new URL(url).pathname.split('/').at(-1)
+  const client = {
+    request: async () => [...stored.keys()].map(name => ({ name })),
+    response: async (url, { method = 'GET', body } = {}) => {
+      assert.ok(url.startsWith('http://internal.test/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/'))
+      const name = nameOf(url)
+      if (method !== 'GET') calls.push(`${method} ${name}`)
+      if (method === 'PUT') {
+        assert.ok(!stored.has(name))
+        stored.set(name, typeof body === 'string' ? Buffer.from(body) : Buffer.concat(await Array.fromAsync(body)))
+      } else if (method === 'DELETE') stored.delete(name)
+      else if (!stored.has(name)) throw Object.assign(new Error('missing'), { status: 404 })
+      else return new Response(stored.get(name))
+      return new Response(null, { status: 201 })
+    },
+  }
+  const fetchImpl = async (url, request) => {
+    assert.equal(request.headers, undefined)
+    return new Response(corrupt ? 'incorrect' : stored.get(nameOf(url)))
+  }
+  const publish = async version => {
+    calls.length = 0
+    const files = await Promise.all(['win-x64-unsigned.exe', 'win-x64-unsigned.exe.blockmap', 'mac-arm64-unsigned.dmg'].map(async (suffix) => {
+      const name = `deepseek-harness-${version}-${suffix}`
+      const path = join(root, name)
+      await writeFile(path, name)
+      return { name, path, size: name.length, sha256: createHash('sha256').update(name).digest('hex') }
+    }))
+    return publishLatestInstallers({ version, files }, client, 'http://internal.test/api/v1', { fetchImpl })
+  }
+  const contents = version => [`deepseek-harness-${version}-mac-arm64-unsigned.dmg`, `deepseek-harness-${version}-win-x64-unsigned.exe`, 'latest.json']
+  const [first, second, broken] = ['0.4.0-alpha.1.20261225.99.1', '0.4.0-alpha.1.20261225.134.1', '0.4.0-alpha.1.20261225.135.1']
+  await publish(first)
+  const links = await publish(second)
+  assert.deepEqual([...stored.keys()].sort(), contents(second))
+  assert.equal(JSON.parse(stored.get('latest.json')).version, second)
+  assert.ok(links.every(link => link.startsWith('http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/deepseek-harness-')))
+  assert.equal((await publish(second)).length, 2)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(await publish(first), [])
+  assert.deepEqual(calls, [])
+  corrupt = true
+  await assert.rejects(publish(broken), /checksum/u)
+  assert.equal(JSON.parse(stored.get('latest.json')).version, second)
+  assert.ok(contents(second).every(name => stored.has(name)))
 })
