@@ -10,8 +10,10 @@ const HOST = 'apps/desktop-host'
 export const PRODUCT_PACKAGES = ['packages/deepseek-harness-product/desktop', 'packages/deepseek-harness-product/runtime',
   'packages/deepseek-harness-product/product', 'packages/deepseek-harness-product/experts', 'packages/extensions/ui-deepseek-harness-product']
 
-/** @param {readonly string[]} args Official pnpm arguments. @returns {string[]} The same step using the product builder configuration. */
+/** @param {readonly string[]} args Official pnpm arguments. @returns {string[]} The same step without the aggregate type checks that preflight owns, or using the product builder configuration. */
 export function productPnpmArguments(args) {
+  if (args[0] === 'run' && args[1] === 'build') return ['run', 'build:artifacts', '--stage-dsh-docs', ...args.slice(2)]
+  if (args[0] === 'run' && args[1] === 'build:official') return ['run', 'build:artifacts', '--stage-dsh-docs', '--profile', 'official', ...args.slice(2)]
   const config = args.indexOf('--config')
   if (args[1] !== 'electron-builder' || config < 0) return [...args]
   return args.with(config + 1, join(root, 'apps/product-desktop/electron-builder.config.mjs'))

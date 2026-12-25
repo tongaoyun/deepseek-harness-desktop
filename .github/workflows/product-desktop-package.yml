@@ -31,6 +31,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      # 未签名包没有签名配置，无需安装依赖。
+      - uses: pnpm/action-setup@v5.0.0
+        if: inputs.signing != 'unsigned'
+      - uses: actions/setup-node@v7.0.0
+        if: inputs.signing != 'unsigned'
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install locked dependencies
+        if: inputs.signing != 'unsigned'
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Validate signing machine configuration
+        if: inputs.signing != 'unsigned'
+        env:
+          PACKAGE_SIGNING: ${{ inputs.signing }}
+          PACKAGE_DOWNLOAD_REPOSITORY: ${{ inputs.signing == 'internal' && vars.DESKTOP_INTERNAL_DOWNLOAD_REPOSITORY || vars.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY }}
+          SIGNED_DOWNLOAD_REPOSITORY: ${{ vars.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY }}
+          PACKAGE_INTERNAL_CERTIFICATE_SHA256: ${{ vars.DESKTOP_INTERNAL_MAC_CERTIFICATE_SHA256 }}
+          INTERNAL_CERTIFICATE_CONFIGURED: ${{ secrets.DESKTOP_INTERNAL_MAC_CERTIFICATE != '' && secrets.DESKTOP_INTERNAL_MAC_PASSWORD != '' }}
+          SIGNING_RUNNERS: ${{ vars.DESKTOP_SIGNING_RUNNERS }}
+          SIGNING_CONFIG_DIRS: ${{ vars.DESKTOP_SIGNING_CONFIG_DIRS }}
+        run: node apps/product-desktop/scripts/signing-runners.mjs
+      - name: Require download staging credential
+        env:
+          DOWNLOAD_STAGING_CONFIGURED: ${{ secrets.DESKTOP_DOWNLOADS_TOKEN != '' }}
+        run: test "$DOWNLOAD_STAGING_CONFIGURED" = true
   preflight:
     runs-on: ubuntu-latest
     steps:
@@ -55,23 +89,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Validate signing machine configuration
-        env:
-          PACKAGE_SIGNING: ${{ inputs.signing }}
-          PACKAGE_DOWNLOAD_REPOSITORY: ${{ inputs.signing == 'internal' && vars.DESKTOP_INTERNAL_DOWNLOAD_REPOSITORY || vars.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY }}
-          SIGNED_DOWNLOAD_REPOSITORY: ${{ vars.DESKTOP_GITHUB_DOWNLOAD_REPOSITORY }}
-          PACKAGE_INTERNAL_CERTIFICATE_SHA256: ${{ vars.DESKTOP_INTERNAL_MAC_CERTIFICATE_SHA256 }}
-          INTERNAL_CERTIFICATE_CONFIGURED: ${{ secrets.DESKTOP_INTERNAL_MAC_CERTIFICATE != '' && secrets.DESKTOP_INTERNAL_MAC_PASSWORD != '' }}
-          SIGNING_RUNNERS: ${{ vars.DESKTOP_SIGNING_RUNNERS }}
-          SIGNING_CONFIG_DIRS: ${{ vars.DESKTOP_SIGNING_CONFIG_DIRS }}
-        run: node apps/product-desktop/scripts/signing-runners.mjs
-      - name: Require download staging credential
-        env:
-          DOWNLOAD_STAGING_CONFIGURED: ${{ secrets.DESKTOP_DOWNLOADS_TOKEN != '' }}
-        run: test "$DOWNLOAD_STAGING_CONFIGURED" = true
-      # Source-wide checks run once before the platform matrix.
+      # 整体检查只跑一次，与两个平台打包同时进行。
       - name: Verify upstream and product delivery contracts
         run: pnpm run verify:product
+      - name: Type-check aggregate programs
+        run: pnpm run build:check
       - name: Test product source synchronization
         run: node --test apps/product-desktop/tests/github-delivery.test.mjs apps/product-desktop/tests/desktop-release.test.mjs
       - name: Test native product update publication
@@ -91,7 +113,7 @@ jobs:
       - name: Test upstream boundaries
         run: pnpm exec vitest run scripts/upstream-boundaries.spec.ts scripts/build.spec.ts apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/runtime-preparation.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts
   package:
-    needs: preflight
+    needs: configuration
     name: ${{ matrix.target }} ${{ inputs.signing }}
     runs-on: ${{ inputs.signing == 'signed' && fromJSON(vars.DESKTOP_SIGNING_RUNNERS || '{}')[matrix.target] || matrix.runner }}
     timeout-minutes: 120
@@ -222,7 +244,7 @@ jobs:
         run: >-
           pnpm exec vitest run --config vitest.web.config.ts
           apps/web/tests/deepseek-harness-desktop.e2e.ts
-          -t 'boots the built .* Electron assembly'
+          -t 'boots the built product Electron assembly'
           --reporter=default --reporter=json
           --outputFile=.artifacts/desktop-ui-${{ matrix.target }}.json
       - name: Verify native Electron UI coverage
