@@ -1,4 +1,4 @@
-/** Run the internal source, hosted build and two-destination development release pipeline. */
+/** Build on GitHub and publish verified installers to Gitea; only modes with an update feed also publish to GitHub downloads. */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { digestDesktopBytes } from './release-artifacts.mjs'
@@ -127,6 +127,20 @@ export function releaseDestination(name, client, repository, { github = false, t
   }
 }
 
+/**
+ * Unsigned installers stay on Gitea; update feeds also need the public download repository.
+ * @param {string} signing Distribution mode.
+ * @param {object} options API adapters, repositories and tag targets.
+ * @returns {object[]} Release adapters in publication order.
+ */
+export function releaseDestinations(signing, { gitea, internal, commit, base, github, downloads, downloadBranch }) {
+  const destinations = [releaseDestination('Gitea', gitea, internal, { target: commit, base })]
+  if (signing !== 'unsigned') {
+    destinations.push(releaseDestination('GitHub downloads', github, downloads, { github: true, target: downloadBranch, staged: true }))
+  }
+  return destinations
+}
+
 /** @param {object} client Download adapter. @param {string} path Artifact API path. @param {string} directory Private staging directory. @param {object} options Read retry timing. @returns {Promise<void>} Complete extracted archive. */
 export async function stageBuildArchive(client, path, directory, options = {}) {
   await retryReleaseRead(async () => {
@@ -192,11 +206,11 @@ async function main() {
   if (commit !== head && !resumed) throw new Error('Different delivery code is allowed only when resuming an exact build')
   if (execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()) throw new Error('Commit all desktop source before delivery')
   const buildRepo = await github.request('GET', `/repos/${repository}`)
-  const publicRepo = await github.request('GET', `/repos/${downloads}`)
+  const publicRepo = signing === 'unsigned' ? undefined : await github.request('GET', `/repos/${downloads}`)
   const internalRepo = await gitea.request('GET', `/repos/${internal}`)
   if (typeof buildRepo.private !== 'boolean' || buildRepo.archived || buildRepo.fork || !buildRepo.permissions?.push
-    || publicRepo.private !== false || !publicRepo.permissions?.push
-    || publicRepo.archived || publicRepo.fork || !internalRepo.permissions?.push) throw new Error('Release repository permissions or visibility are invalid')
+    || !internalRepo.permissions?.push
+    || publicRepo && (publicRepo.private !== false || !publicRepo.permissions?.push || publicRepo.archived || publicRepo.fork)) throw new Error('Release repository permissions or visibility are invalid')
   if ((await gitea.request('GET', `/repos/${internal}/git/commits/${commit}`)).sha !== commit) {
     throw new Error('Requested source is not stored in Gitea')
   }
@@ -236,10 +250,8 @@ async function main() {
     const release = await downloadDesktopRelease(github, repository, run, stage, commit, productVersion, { signing, downloadRepository: downloads,
       internalCertificateSHA256: process.env.DESKTOP_INTERNAL_CERTIFICATE_SHA256 })
     if (signing === 'internal') await publishPackageMirror(release, gitea, base)
-    const links = await publishDesktopRelease(release, [
-      releaseDestination('Gitea', gitea, internal, { target: commit, base }),
-      releaseDestination('GitHub downloads', github, downloads, { github: true, target: publicRepo.default_branch, staged: true }),
-    ])
+    const links = await publishDesktopRelease(release, releaseDestinations(signing,
+      { gitea, internal, commit, base, github, downloads, downloadBranch: publicRepo?.default_branch }))
     console.log(`Published verified ${signing} version ${release.version}\n${links.join('\n')}`)
     if (process.env.GITHUB_STEP_SUMMARY) {
       const { appendFile } = await import('node:fs/promises')

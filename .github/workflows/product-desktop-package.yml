@@ -62,6 +62,7 @@ jobs:
           SIGNING_CONFIG_DIRS: ${{ vars.DESKTOP_SIGNING_CONFIG_DIRS }}
         run: node apps/product-desktop/scripts/signing-runners.mjs
       - name: Require download staging credential
+        if: inputs.signing != 'unsigned'
         env:
           DOWNLOAD_STAGING_CONFIGURED: ${{ secrets.DESKTOP_DOWNLOADS_TOKEN != '' }}
         run: test "$DOWNLOAD_STAGING_CONFIGURED" = true
@@ -311,6 +312,8 @@ jobs:
           retention-days: 1
   stage:
     name: Verify download draft
+    # 未签名包由内网流程直接发布到 Gitea，不进公开下载仓库。
+    if: inputs.signing != 'unsigned'
     needs: [preflight, package]
     runs-on: ubuntu-latest
     timeout-minutes: 30

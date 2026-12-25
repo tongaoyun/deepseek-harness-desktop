@@ -13,9 +13,9 @@ pnpm --dir apps/product-desktop run package mac-arm64 --unsigned
 ## 正式流程
 
 1. 代码合入 `main`，等待 CI 通过。
-2. 在 Gitea 手动运行“同步桌面构建到 GitHub”。
-3. GitHub 构建两个平台，完成安装和更新验收后上传草稿。
-4. 内网 runner 校验产物，发布 Gitea 和 GitHub Release。
+2. 在 Gitea 手动运行“桌面打包并发布”。
+3. GitHub 同时执行整体检查和两个平台的打包、安装验收。
+4. 内网 runner 校验产物，自动发布到 Gitea Release。`internal` 和 `signed` 另发公开下载仓库，供应用内更新。
 
 | 输入 | 用途 |
 | --- | --- |
@@ -30,7 +30,7 @@ pnpm --dir apps/product-desktop run package mac-arm64 --unsigned
 
 | 模式 | 安装包 | 更新方式 |
 | --- | --- | --- |
-| `unsigned` | 开发预发布，未签名 | 手动安装 |
+| `unsigned`（默认） | 未签名，只发布到公司 Gitea | 手动安装 |
 | `internal` | Mac 固定自签，Windows 未签名 | 应用内下载，确认后重启安装 |
 | `signed` | 可信签名，Mac 经过公证 | 应用内下载，确认后重启安装 |
 
@@ -49,7 +49,7 @@ pnpm --dir apps/product-desktop run package mac-arm64 --unsigned
 | Gitea Secret | `DESKTOP_GITHUB_TOKEN` | 同步源码、写入下载仓库 |
 | Gitea Secret | `DESKTOP_GITHUB_PROXY_URL` | 访问 GitHub 的代理 |
 | Gitea Secret | `RELEASE_USERNAME`、`RELEASE_CREDENTIAL` | 发布到 Gitea |
-| GitHub Secret | `DESKTOP_DOWNLOADS_TOKEN` | 上传下载仓库草稿 |
+| GitHub Secret | `DESKTOP_DOWNLOADS_TOKEN` | 上传下载仓库草稿，`unsigned` 不需要 |
 | GitHub Secret | `DESKTOP_INTERNAL_MAC_CERTIFICATE`、`DESKTOP_INTERNAL_MAC_PASSWORD` | 自签证书 |
 
 下载仓库至少要有一条提交，否则无法发布 Release。首次创建 GitHub 源码仓库（默认私有）：
