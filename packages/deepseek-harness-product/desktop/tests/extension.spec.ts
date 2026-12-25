@@ -362,7 +362,7 @@ it('checks updates at startup and on demand without polling access', async () =>
     }
     latest.mockResolvedValueOnce(Response.json({ version: '../../other' }))
     extension.updateMenu?.click()
-    await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('检查更新失败') })) })
+    await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledWith({ message: '检查更新失败，请确认已连接公司网络。' }) })
     expect(fixture.openExternal).toHaveBeenCalledTimes(2)
     expect(fixture.quit).not.toHaveBeenCalled()
   } finally {
