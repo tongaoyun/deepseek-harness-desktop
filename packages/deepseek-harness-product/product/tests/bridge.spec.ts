@@ -155,16 +155,6 @@ describe('DeepSeekHarnessProductBridge', () => {
     await bridge.dispose()
   })
 
-  it('requests only the published build when checking for updates', async () => {
-    const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
-      fetch: async (input) => {
-        expect(input).toBe('https://deepseek-harness.test/api/v1/bootstrap/build')
-        return Response.json({ success: true, data: 2026121505 })
-      } })
-    try { await expect(bridge.loadMacBuild()).resolves.toBe(2026121505) }
-    finally { await bridge.dispose() }
-  })
-
   it('reports missing model access separately from invalid configuration', async () => {
     const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://deepseek-harness.test', sessionToken: 'employee-session',
       fetch: () => Promise.resolve(Response.json({ success: true, data: {

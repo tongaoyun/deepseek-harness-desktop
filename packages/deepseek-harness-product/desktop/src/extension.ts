@@ -10,7 +10,8 @@ export interface DesktopExtensionContext {
 
 /** Product services consumed by the desktop entry. */
 export interface DesktopExtension {
-  readonly updateMenu?: { label: string; click(): void }
+  /** Present only when unsigned installers are offered through company downloads. */
+  readonly checkUpdates?: () => void
   prepareHost(profile: { readonly directory: string; readonly installAnchor: string }): Promise<NodeJS.ProcessEnv | undefined>
   invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>
   invokeRuntime(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown>

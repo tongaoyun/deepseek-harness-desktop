@@ -10,7 +10,7 @@ const fixture = await vi.hoisted(async () => {
 })
 vi.mock('electron', () => ({
   app: fixture.app, BrowserWindow: { getAllWindows: () => [] }, ipcMain: { on: vi.fn(), handle: vi.fn() },
-  Menu: { setApplicationMenu: vi.fn() }, MenuItem: vi.fn(),
+  Menu: {}, dialog: {}, shell: {},
   session: { defaultSession: { registerPreloadScript: vi.fn() } },
 }))
 vi.mock('../src/product-extension.ts', () => ({ createExtension: () => ({
