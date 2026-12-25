@@ -23,7 +23,7 @@ jobs:
     runs-on: ci-node
     timeout-minutes: 20
     env:
-      # 官方原生编译器，只用于 CI 检查；安装包仍用官方默认编译器。
+      # 官方原生编译器，与 GitHub 打包一致。
       DSH_TYPESCRIPT_COMPILER: typescript7
       # Match upstream CI's shared-host budget for cases, hooks and polling.
       DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'

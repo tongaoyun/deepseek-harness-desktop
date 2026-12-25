@@ -131,6 +131,8 @@ jobs:
       run:
         shell: bash
     env:
+      # 官方原生编译器，与内网 CI 一致；整体类型检查占内存更多，仍用默认编译器。
+      DSH_TYPESCRIPT_COMPILER: typescript7
       DSH_TELEMETRY_DISABLED: '1'
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
       DSH_DESKTOP_NPM_REGISTRY: https://registry.npmjs.org/
