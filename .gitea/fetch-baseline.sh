@@ -3,14 +3,17 @@ set -eu
 tag=$(cat UPSTREAM_TAG)
 ref="refs/tags/$tag"
 git check-ref-format "$ref"
-# 在完整克隆中浅拉取会截断历史，发布同步需要完整历史。
-depth=
-[ "$(git rev-parse --is-shallow-repository)" = false ] || depth=--depth=1
 fetch_tag() {
-  timeout 180 git -c http.version=HTTP/1.1 fetch $depth --no-tags "$1" "$ref:$ref"
+  timeout "$1" git -c http.version=HTTP/1.1 fetch $2 --no-tags "$3" "$ref:$ref" && git show-ref --verify --quiet "$ref"
 }
+official=https://github.com/deepseek-ai/deepseek-harness.git
 if ! git show-ref --verify --quiet "$ref"; then
-  fetch_tag origin || fetch_tag origin || fetch_tag https://github.com/deepseek-ai/deepseek-harness.git
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    fetch_tag 180 --depth=1 origin || fetch_tag 180 --depth=1 origin || fetch_tag 180 --depth=1 "$official"
+  else
+    # 发布同步需要完整历史，而 Gitea 只存了标签的浅历史。
+    fetch_tag 600 '' "$official" || fetch_tag 600 '' "$official" || fetch_tag 600 '' "$official"
+  fi
 fi
 actual=$(git rev-parse --verify "$ref^{commit}")
 if [ "$actual" != "$(cat UPSTREAM_COMMIT)" ]; then
