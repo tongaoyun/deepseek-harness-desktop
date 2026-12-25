@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
 import { collectDesktopRelease, desktopPackageAttempts, extractBuildArchive, mapReleaseWork, publishDesktopRelease, waitForDesktopBuild } from './desktop-release.mjs'
-import { publishPackageMirror } from './package-mirror.mjs'
+import { publishLatestVersion, publishPackageMirror } from './package-mirror.mjs'
 import { productSigningMode } from './update-release.mjs'
 
 import { apiClient, giteaReleaseConnection, releaseRepository, requiredReleaseSetting as required, retryReleaseRead } from './release-api.mjs'
@@ -252,6 +252,7 @@ async function main() {
     if (signing === 'internal') await publishPackageMirror(release, gitea, base)
     const links = await publishDesktopRelease(release, releaseDestinations(signing,
       { gitea, internal, commit, base, github, downloads, downloadBranch: publicRepo?.default_branch }))
+    if (signing === 'unsigned') await publishLatestVersion(release.version, gitea, base)
     console.log(`Published verified ${signing} version ${release.version}\n${links.join('\n')}`)
     if (process.env.GITHUB_STEP_SUMMARY) {
       const { appendFile } = await import('node:fs/promises')

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { app, dialog, safeStorage, screen, shell } from 'electron'
-import { createUpdates, currentBuild, supportsEnterpriseUpdates } from './updates.ts'
+import { createUpdates, supportsEnterpriseUpdates } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from './extension.ts'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
@@ -109,7 +109,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   let libraryFileEmployeeId = storedDeepSeekHarnessSession?.session.employeeId
   let employeeLifecycle = new AbortController()
   let hostEmployeeId: string | undefined
-  const updates = createUpdates(() => closed || context.isQuitting(), () => productBridge.loadMacBuild())
+  const updates = createUpdates(() => closed || context.isQuitting())
   let companyContent: { readonly sync: CompanyContentSync; readonly ready: Promise<void> } | undefined
   let companyContentCleanup = Promise.resolve()
   const closeCompanyContent = (): Promise<void> => {
@@ -348,7 +348,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
   }
   return {
     ...supportsEnterpriseUpdates() ? {
-      updateMenu: { label: `检查更新…（${currentBuild}）`, click: () => { void updates.manual() } },
+      updateMenu: { label: '检查更新…', click: () => { void updates.manual() } },
     } : {},
     prepareHost(profile): Promise<NodeJS.ProcessEnv | undefined> {
       if (preparePromise !== undefined) return preparePromise
@@ -374,7 +374,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           supportTimer.unref()
         }
         hostEmployeeId = employeeId
-        updates.offer(bootstrap.macArm64Build)
+        updates.offer()
         return {
           DSH_COMPANY_EXPERTS_ROOT: roots.expertsRoot,
           DEEPSEEK_HARNESS_SESSION_TOKEN: undefined,

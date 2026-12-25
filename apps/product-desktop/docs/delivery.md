@@ -99,15 +99,9 @@ DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://policy.invalid
 - 开发预发布和更新渠道各保留最近两个版本。
 - “桌面 Release 回收”每天 09:00（北京时间）执行。手动运行默认只预览，开启 `apply` 才删除。
 
-## Mac 内网手动包
+## 更新提示
 
-供 Apple 芯片 Mac 内测使用。应用检查到新构建号后打开发布页，由员工手动下载安装。
-
-1. 运行 `node packages/deepseek-harness-product/desktop/mac-release.mjs bump` 递增构建号，测试通过后提交。
-2. 执行上方的本地打包命令。
-3. 运行 `node packages/deepseek-harness-product/desktop/mac-release.mjs`，校验镜像并生成安装说明和摘要。
-4. 用输出的 `internal-mac-<构建号>` 作为标签指向构建提交，上传 DMG 和两个文本文件。
-5. 下载附件核对 SHA-256，再更新 Nacos 的 `deepseek-harness.desktop.mac-arm64-build`。
+`unsigned` 发布完成后，流程把版本号写入 Gitea 通用包 `deepseek-harness-desktop-latest`。Apple 芯片 Mac 在启动和点击“检查更新…”时读取它，有新版本就打开对应的发布页，由员工手动下载安装。Windows 暂无更新提示。
 
 ## 员工密钥
 

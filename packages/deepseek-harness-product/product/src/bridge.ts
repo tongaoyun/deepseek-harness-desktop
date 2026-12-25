@@ -13,14 +13,12 @@ import { beginConnectorAuthorization, connectorView, readConnectors, revokeConne
 
 /** Main-process-only inference bootstrap. Secrets in this object never cross the preload bridge. */
 export interface ProductRuntimeBootstrap {
-  readonly macArm64Build?: number
   readonly modelApiKey: string
   readonly modelBaseURL: string
   readonly models: readonly string[]
 }
 
 const runtimeBootstrapSchema = z.object({
-  macArm64Build: z.number().int().positive().max(999999999999).optional().catch(undefined),
   modelApiKey: z.string().regex(/^[\x21-\x7e]+$/u),
   models: z.array(z.string().regex(/^[^\x00-\x20\x7f]+$/u).refine(model => model.trim() === model))
     .nonempty().refine(models => new Set(models).size === models.length),
@@ -47,8 +45,7 @@ function runtimeBootstrap(value: unknown): ProductRuntimeBootstrap {
   }
   // The Messages adapter appends /messages, not /v1/messages.
   if (endpoint.pathname === '/') endpoint.pathname = '/v1'
-  return { modelApiKey, models, modelBaseURL: endpoint.href,
-    ...(parsed.data.macArm64Build ? { macArm64Build: parsed.data.macArm64Build } : {}) }
+  return { modelApiKey, models, modelBaseURL: endpoint.href }
 }
 
 /** Main-process dependencies used to construct the product bridge. */
@@ -106,18 +103,6 @@ export class DeepSeekHarnessProductBridge {
    * @returns Current product session.
    */
   getSession(): ProductSession { return this.session }
-
-  /** Fetch only the published Mac build for a manual update check.
-   * @returns The published build number, or undefined when none is published.
-   */
-  async loadMacBuild(): Promise<number | undefined> {
-    const api = this.api
-    if (!api) throw new ProductInternalError('Product server is unavailable', 'PRODUCT_UNAVAILABLE')
-    return this.withEmployeeSession(undefined, async (signal) => {
-      const build = await api.request<unknown>('/api/v1/bootstrap/build', { signal })
-      return z.number().int().nonnegative().max(999999999999).parse(build) || undefined
-    })
-  }
 
   /** Read inference configuration for the Electron main process only.
    * @returns Employee-scoped model configuration kept outside the Renderer.

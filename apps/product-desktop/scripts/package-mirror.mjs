@@ -1,6 +1,7 @@
 /** Publish verified release bytes through Gitea's public generic-package download route. */
 import { digestDesktopBytes, reconcileDesktopArtifacts } from './release-artifacts.mjs'
 import { createReadStream } from 'node:fs'
+import { gt } from 'semver'
 import { PRODUCT_PACKAGE_URL } from './update-release.mjs'
 import { mapReleaseWork } from './desktop-release.mjs'
 
@@ -51,4 +52,28 @@ export async function publishPackageMirror(release, client, apiBase, { fetchImpl
   }
   await reconcileDesktopArtifacts(release.files, file => /^nightly(?:-mac)?\.yml$/u.test(file.name),
     files => mapReleaseWork(files, transfer))
+}
+
+/** The desktop reads this file without credentials to offer a manual update. */
+export const LATEST_VERSION_PATH = '/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/latest.json'
+
+/**
+ * Point desktops at a published unsigned release; resuming an older build never moves them backwards.
+ * @param {string} version Version whose Gitea release is already public.
+ * @param {object} client Member-authenticated Gitea API client.
+ * @param {string} apiBase Gitea API base, including /api/v1.
+ * @returns {Promise<void>} The pointer names this version or a newer one.
+ */
+export async function publishLatestVersion(version, client, apiBase) {
+  const url = apiBase.replace(/\/api\/v1\/?$/u, '') + LATEST_VERSION_PATH
+  const read = async () => {
+    try { return (await (await client.response(url)).json()).version }
+    catch (error) { if (error.status === 404) return undefined; throw error }
+  }
+  const current = await read()
+  if (current === version || current !== undefined && gt(current, version)) return
+  // Generic packages cannot be overwritten in place.
+  if (current !== undefined) await (await client.response(url, { method: 'DELETE' })).body?.cancel()
+  await (await client.response(url, { method: 'PUT', body: JSON.stringify({ version }) })).body?.cancel()
+  if (await read() !== version) throw new Error('Latest desktop version was not updated')
 }
