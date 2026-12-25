@@ -478,6 +478,9 @@ test('internal synchronization fetches main and its own baseline without disclos
   assert.equal(workflow.jobs.sync['timeout-minutes'], 240)
   const steps = workflow.jobs.sync.steps
   assert.equal(steps[0].with['persist-credentials'], false)
+  const baseline = steps.find(step => step.name === 'Fetch stored Harness baseline')
+  assert.equal(baseline.env.GITEA_TOKEN, '${{ github.token }}')
+  assert.equal(baseline.env.GIT_CONFIG_KEY_0, 'credential.http://192.168.2.67:30330.helper')
   const verify = steps.find(step => step.name === 'Verify delivery source')
   const sync = steps.find(step => step.name === 'Synchronize desktop')
   assert.ok(steps.indexOf(verify) < steps.indexOf(sync))

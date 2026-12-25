@@ -48,6 +48,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Fetch stored Harness baseline
+        # 仓库私有且签出后不保留凭据，只在这一步提供任务令牌。
+        env:
+          GITEA_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.http://192.168.2.67:30330.helper
+          GIT_CONFIG_VALUE_0: '!f() { echo username=x-access-token; echo "password=$GITEA_TOKEN"; }; f'
         run: sh .gitea/fetch-baseline.sh
       - name: Configure internal npm
         uses: http://192.168.2.67:30330/instudio/ci-templates/.gitea/actions/instudio-npm@ca2540cd9ece92752f3677bb21c3ae5eaa63d5db
