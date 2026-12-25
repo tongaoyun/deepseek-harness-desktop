@@ -1,7 +1,9 @@
-import { app, dialog, Menu, MenuItem, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, Menu, MenuItem, shell, type MenuItemConstructorOptions, type MessageBoxOptions } from 'electron'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { isApplicationUrl } from './renderer-ipc.ts'
 
 /** 一键发布成功后更新，只保留当前版本，无需登录即可下载。 */
 const downloads = 'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/'
@@ -44,28 +46,50 @@ async function loadLatestVersion(): Promise<string> {
   return latestSchema.parse(await response.json()).version
 }
 
+function applicationWindow(): BrowserWindow | undefined {
+  return BrowserWindow.getAllWindows().find(window => !window.isDestroyed() && window.isVisible()
+    && isApplicationUrl(window.webContents.getURL()))
+}
+
+/** Attach to the main window: an unattached macOS alert blocks the whole application until it is answered. */
+function show(options: MessageBoxOptions): Promise<{ response: number }> {
+  const window = applicationWindow()
+  return window === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(window, options)
+}
+
 export function createUpdates(closed: () => boolean) {
   const current = app.getVersion()
   let notified = current
-  let busy = false
-  async function check(manual: boolean): Promise<void> {
-    if (busy || closed() || !supportsEnterpriseUpdates()) return
-    busy = true
-    try {
-      const version = await loadLatestVersion()
-      if (closed()) return
-      if (!isNewer(version, current)) {
-        if (manual) await dialog.showMessageBox({ message: '已是最新版本', detail: `当前版本 ${current}` })
-        return
-      }
-      if (!manual && !isNewer(version, notified)) return
-      const { response } = await dialog.showMessageBox({ type: 'info', message: `DPH 企业版有新版本（${version}）`,
-        detail: `当前版本 ${current}。下载完成后保存工作，退出旧版再安装。`, buttons: ['下载新版本', '稍后'], cancelId: 1 })
-      if (response === 0 && !closed()) await shell.openExternal(`${downloads}deepseek-harness-${version}-${installerSuffix()}`)
-      notified = version
-    } catch {
-      if (manual && !closed()) await dialog.showMessageBox({ message: '检查更新失败，请确认已连接公司网络。' }).catch(() => undefined)
-    } finally { busy = false }
+  let showing = false
+  async function present(version: string | undefined, manual: boolean): Promise<void> {
+    if (version === undefined) {
+      if (manual) await show({ message: '检查更新失败，请确认已连接公司网络。' })
+      return
+    }
+    if (!isNewer(version, current)) {
+      if (manual) await show({ message: '已是最新版本', detail: `当前版本 ${current}` })
+      return
+    }
+    if (!manual && !isNewer(version, notified)) return
+    notified = version
+    const { response } = await show({ type: 'info', message: `DPH 企业版有新版本（${version}）`,
+      detail: `当前版本 ${current}。下载完成后保存工作，退出旧版再安装。`, buttons: ['下载新版本', '稍后'], cancelId: 1 })
+    if (response === 0 && !closed()) await shell.openExternal(`${downloads}deepseek-harness-${version}-${installerSuffix()}`)
   }
-  return { manual: () => check(true), offer: () => { void check(false) } }
+  async function check(manual: boolean): Promise<void> {
+    if (closed() || !supportsEnterpriseUpdates()) return
+    const version = await loadLatestVersion().catch(() => undefined)
+    if (showing || closed()) return
+    showing = true
+    try { await present(version, manual) }
+    catch (error) { console.error('Desktop update prompt failed', error) }
+    finally { showing = false }
+  }
+  /** Startup must finish before the main window can own a prompt. */
+  async function offer(): Promise<void> {
+    if (!supportsEnterpriseUpdates()) return
+    while (applicationWindow() === undefined) await once(app, 'browser-window-focus')
+    await check(false)
+  }
+  return { manual: () => check(true), offer: () => { void offer() } }
 }

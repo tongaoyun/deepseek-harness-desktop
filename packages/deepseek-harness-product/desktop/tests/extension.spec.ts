@@ -18,6 +18,7 @@ const fixture = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => 
   dispose: vi.fn(),
   libraryPrepare: vi.fn(async () => {}), libraryClose: vi.fn(async () => {}), writeFile: vi.fn(), removeFile: vi.fn(),
   readFile: vi.fn(),
+  windows: vi.fn((): unknown[] => []),
   encryptionAvailable: vi.fn(() => false),
   libraryReset: vi.fn(async () => {}),
   companyPrepare: vi.fn(async () => {}), companyClose: vi.fn(async () => {}),
@@ -39,9 +40,10 @@ vi.mock('../src/native-capabilities.ts', () => ({ prepareNativeCapabilities: asy
 vi.mock('@deepseek-ai/dsh-atomic-write', async original => ({ ...await original<typeof import('@deepseek-ai/dsh-atomic-write')>(), writeFileAtomic: fixture.writeFile }))
 vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(),
   rmSync: fixture.removeFile, readFileSync: fixture.readFile }))
-vi.mock('electron', () => ({
-  app: { isPackaged: false, getPath: () => '/unused-fixture', getAppPath: () => '/unused-fixture', getVersion: () => '0.4.0-alpha.1.20261224.132.1', quit: fixture.quit },
-  dialog: { showMessageBox: fixture.dialog }, shell: { openExternal: fixture.openExternal },
+vi.mock('electron', async () => ({
+  app: Object.assign(new (await import('node:events')).EventEmitter(), { isPackaged: false, getPath: () => '/unused-fixture', getAppPath: () => '/unused-fixture', getVersion: () => '0.4.0-alpha.1.20261224.132.1', quit: fixture.quit }),
+  BrowserWindow: { getAllWindows: fixture.windows }, dialog: { showMessageBox: fixture.dialog },
+  shell: { openExternal: fixture.openExternal },
   safeStorage: { isEncryptionAvailable: fixture.encryptionAvailable,
     encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
   screen: { getAllDisplays: () => [{ scaleFactor: 2 }] },
@@ -349,6 +351,16 @@ it.each([
     await extension.prepareHost({ directory: '/unused-profile', installAnchor: '/unused-runtime/package.json' })
     await vi.advanceTimersByTimeAsync(600_000)
     expect(fixture.bootstrap).toHaveBeenCalledOnce()
+    expect(latest).not.toHaveBeenCalled()
+    const window = { isDestroyed: () => false, isVisible: () => true, webContents: { getURL: () => 'dsh-app://app/' } }
+    fixture.windows.mockReturnValue([{ ...window, webContents: { getURL: () => 'https://login.example.test/' } }])
+    app.emit('browser-window-focus')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(latest).not.toHaveBeenCalled()
+    fixture.windows.mockReturnValue([window])
+    app.emit('browser-window-focus')
+    await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledOnce() })
+    expect(fixture.dialog.mock.calls[0]?.[0]).toBe(window)
     expect(latest).toHaveBeenCalledOnce()
     expect(latest.mock.calls[0]![0]).toMatch(/\/deepseek-harness-desktop-latest\/unsigned\/latest\.json$/u)
     await vi.waitFor(() => { expect(fixture.openExternal).toHaveBeenCalledOnce() })
@@ -361,13 +373,13 @@ it.each([
     for (const version of ['0.4.0-alpha.1.20261224.132.1', '0.4.0-alpha.1.20261224.99.1']) {
       latest.mockResolvedValueOnce(Response.json({ version }))
       extension.checkUpdates?.()
-      await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ message: '已是最新版本' })) })
+      await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenLastCalledWith(window, expect.objectContaining({ message: '已是最新版本' })) })
       fixture.dialog.mockClear()
       await vi.advanceTimersByTimeAsync(0)
     }
     latest.mockResolvedValueOnce(Response.json({ version: '../../other' }))
     extension.checkUpdates?.()
-    await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledWith({ message: '检查更新失败，请确认已连接公司网络。' }) })
+    await vi.waitFor(() => { expect(fixture.dialog).toHaveBeenCalledWith(window, { message: '检查更新失败，请确认已连接公司网络。' }) })
     expect(fixture.openExternal).toHaveBeenCalledTimes(2)
     expect(fixture.quit).not.toHaveBeenCalled()
   } finally {
@@ -375,6 +387,7 @@ it.each([
     Object.defineProperty(process, 'arch', arch)
     Object.assign(app, { isPackaged: packaged })
     Object.assign(process, { resourcesPath: resources })
+    fixture.windows.mockReset().mockReturnValue([])
     vi.useRealTimers()
     await extension?.close()
   }

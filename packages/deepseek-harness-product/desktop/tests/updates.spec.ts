@@ -4,7 +4,7 @@ import { Menu, type MenuItemConstructorOptions } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { replaceUpdateMenu } from '../src/updates.ts'
 
-vi.mock('electron', () => ({ app: {}, dialog: {}, shell: {}, MenuItem: vi.fn(), Menu: { buildFromTemplate: (template: unknown) => template } }))
+vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, shell: {}, MenuItem: vi.fn(), Menu: { buildFromTemplate: (template: unknown) => template } }))
 
 it('routes every official update item to company downloads and leaves other items unchanged', () => {
   const labels = [...readFileSync(new URL('../../../../apps/desktop/src/locale.ts', import.meta.url), 'utf8')
