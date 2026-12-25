@@ -190,6 +190,18 @@ test('keeps platform versions stable across attempts of the same UTC-dated run',
   }
 })
 
+test('repeats an atomic push only after network failures and stops after four attempts', async () => {
+  for (const [failures, retryablePush, expected] of [[2, true, 3], [9, true, 4], [9, false, 1]]) {
+    const { options } = fixture()
+    let pushes = 0
+    options.sleep = async () => {}
+    options.push = async () => { if (++pushes <= failures) throw Object.assign(new Error('push failed'), { retryablePush }) }
+    if (failures < 4) await synchronizeDesktop(options)
+    else await assert.rejects(synchronizeDesktop(options), /push failed/u)
+    assert.equal(pushes, expected)
+  }
+})
+
 test('refuses unknown visibility, forked, archived and unrelated build repositories before pushing', async () => {
   for (const invalid of [{ private: undefined }, { private: 'false' }, { fork: true }, { archived: true }, { default_branch: 'master' }]) {
     const { options, calls } = fixture(invalid)
