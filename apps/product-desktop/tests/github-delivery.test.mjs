@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import yaml from 'js-yaml'
-import { findSourceCI, SOURCE_CI_TIMEOUT_MINUTES } from '../scripts/deliver-desktop.mjs'
+import { findSourceCI, releaseDestinations, SOURCE_CI_TIMEOUT_MINUTES } from '../scripts/deliver-desktop.mjs'
 import { artifactManifest, githubBuildVersion } from '../scripts/github-package.mjs'
 import { gitPushFailureCode, githubSyncRequest, PACKAGE_WORKFLOW, selectPackagingWorkflow, synchronizeDesktop } from '../scripts/sync-github.mjs'
 import { selectInstaller } from '../scripts/test-installed.mjs'
@@ -414,6 +414,7 @@ test('isolates signing and download credentials from native hosted builds', () =
   assert.deepEqual([...new Set(secretNames)].sort(), ['DESKTOP_DOWNLOADS_TOKEN', 'DESKTOP_INTERNAL_MAC_CERTIFICATE', 'DESKTOP_INTERNAL_MAC_PASSWORD'])
   const stage = workflow.jobs.stage
   assert.deepEqual(stage.needs, ['preflight', 'package'])
+  assert.equal(stage.if, "inputs.signing != 'unsigned'")
   assert.equal(stage.steps.find(step => step.env?.DESKTOP_DOWNLOADS_TOKEN).name, 'Upload and fully verify download draft')
   assert.equal(stage.steps.filter(step => JSON.stringify(step).includes('secrets.')).length, 1)
   assert.match(stage.steps.at(-1).run, /stage-github-release\.mjs/u)
@@ -452,6 +453,15 @@ test('isolates reusable downloads by native target before packaging', () => {
   assert.match(downloads.with.key, /pnpm-lock\.yaml.*primary-runtime\/lock\.json/u)
   assert.match(configure.run, /PNPM_CONFIG_CACHE_DIR.*harness-pnpm-metadata-cache/u)
   assert.match(downloads.with.path, /env\.PNPM_CONFIG_CACHE_DIR/u)
+})
+
+test('publishes unsigned installers only to Gitea', () => {
+  const options = { gitea: {}, internal: 'company/desktop', commit: 'a'.repeat(40), base: 'http://gitea.test/api/v1',
+    github: {}, downloads: 'owner/downloads', downloadBranch: 'main' }
+  assert.deepEqual(releaseDestinations('unsigned', options).map(item => item.name), ['Gitea'])
+  for (const signing of ['internal', 'signed']) {
+    assert.deepEqual(releaseDestinations(signing, options).map(item => item.name), ['Gitea', 'GitHub downloads'])
+  }
 })
 
 test('internal synchronization fetches main and its own baseline without disclosing the token', () => {

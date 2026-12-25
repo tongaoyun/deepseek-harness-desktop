@@ -15,7 +15,7 @@ import { digestDesktopBytes, reconcileDesktopArtifacts } from './release-artifac
 const RELEASE_SUMMARIES = {
   internal: '内部免费更新版本：macOS 使用固定自签证书，未经过 Apple 公证；Windows 未签名。首次安装可能出现系统安全提示。',
   signed: 'Signed product desktop update.',
-  unsigned: 'Unsigned development desktop build.',
+  unsigned: '公司内部安装包，未做代码签名，系统会提示发布者未知。下载后用 SHA256SUMS.txt 核对，保存工作并退出旧版再安装。',
 }
 
 const MAX_FILE = 2 * 1024 ** 3
@@ -214,7 +214,7 @@ export async function collectDesktopRelease(directory, run, commit, productVersi
   const manifestHash = await writeMetadata('build-manifest.json', manifestBytes)
   await writeMetadata('SHA256SUMS.txt', sums)
   return { version, tag: `v${version}`, commit, files, prerelease: signing === 'unsigned',
-    body: `${RELEASE_SUMMARIES[signing]}\n\nSource: ${commit}\nManifest SHA-256: ${manifestHash}\n\nWindows x64 and macOS ARM64. ${signing !== 'unsigned' ? 'Native updates require download and restart confirmation.' : 'No automatic update feed.'}\n` }
+    body: `${RELEASE_SUMMARIES[signing]}\n\nSource: ${commit}\nManifest SHA-256: ${manifestHash}\n\n${signing !== 'unsigned' ? 'Windows x64 and macOS ARM64. Native updates require download and restart confirmation.' : 'Windows x64 使用 .exe，Apple 芯片 Mac 使用 .dmg。'}\n` }
 }
 
 /**

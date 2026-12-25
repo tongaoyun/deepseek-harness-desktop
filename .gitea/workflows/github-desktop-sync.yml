@@ -1,4 +1,4 @@
-name: 同步桌面构建到 GitHub
+name: 桌面打包并发布
 
 # Download from the internal repositories; temporary files belong to this job only.
 env:
@@ -20,7 +20,7 @@ on:
         required: false
         type: string
       signing:
-        description: unsigned 开发包、internal 免费内部更新、signed 正式签名更新（重试须与原构建一致）
+        description: unsigned 只发布到 Gitea；internal、signed 另发公开更新仓库（重试须与原构建一致）
         required: false
         type: choice
         options: [unsigned, internal, signed]
