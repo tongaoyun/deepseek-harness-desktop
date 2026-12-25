@@ -11,15 +11,17 @@ import { productSigningMode } from './update-release.mjs'
 
 export const PACKAGE_WORKFLOW = '.github/workflows/product-desktop-package.yml'
 
+const retryablePushFailures = new Set(['TLS_HANDSHAKE_FAILED', 'NETWORK_TIMEOUT', 'NETWORK_UNAVAILABLE'])
+
 /** Classify captured Git stderr without returning URLs, headers, credentials or arbitrary remote text. */
 export function gitPushFailureCode(error) {
   const diagnostic = String(error.stderr ?? '')
   if (/407|proxy authentication required/iu.test(diagnostic)) return 'PROXY_AUTHENTICATION'
   if (/Authentication failed|403|could not read Username/iu.test(diagnostic)) return 'GITHUB_AUTHORIZATION'
   if (/non-fast-forward|fetch first|would clobber existing tag/iu.test(diagnostic)) return 'REMOTE_REF_CONFLICT'
-  if (/SSL_ERROR_SYSCALL|SSL_connect|TLS.*handshake|gnutls_handshake/iu.test(diagnostic)) return 'TLS_HANDSHAKE_FAILED'
+  if (/SSL_ERROR_SYSCALL|SSL_connect|TLS.*handshake|gnutls_handshake|GnuTLS recv error|TLS connection was non-properly terminated/iu.test(diagnostic)) return 'TLS_HANDSHAKE_FAILED'
   if (/timed? out|ETIMEDOUT/iu.test(diagnostic) || error.code === 'ETIMEDOUT') return 'NETWORK_TIMEOUT'
-  if (/Could not resolve|Could not connect|Failed to connect/iu.test(diagnostic)) return 'NETWORK_UNAVAILABLE'
+  if (/Could not resolve|Could not connect|Failed to connect|Connection reset|unexpected disconnect|remote end hung up/iu.test(diagnostic)) return 'NETWORK_UNAVAILABLE'
   return error.signal ? 'PROCESS_INTERRUPTED' : 'GIT_PUSH_FAILED'
 }
 
@@ -90,7 +92,8 @@ export async function selectPackagingWorkflow(request, repository) {
  * @param {Function} options.push Pushes only main and the baseline, without force or deletion.
  * @returns {Promise<void>} Resolves after GitHub accepts the build dispatch.
  */
-export async function synchronizeDesktop({ repository, commit, tag, baseline, create = false, deliveryId, signing, request, push }) {
+export async function synchronizeDesktop({ repository, commit, tag, baseline, create = false, deliveryId, signing, request, push,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   productSigningMode(signing)
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9_.-]+$/u.test(repository)) throw new Error('Use a GitHub owner/name')
   if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('An exact source commit is required')
@@ -130,10 +133,16 @@ export async function synchronizeDesktop({ repository, commit, tag, baseline, cr
       await reconcileSetting(request, 'PUT', permissionsPath, { enabled: false }, permissionsPath, state => state.enabled === false)
       permissions = { ...permissions, enabled: false }
     }
-    try { await push(repository, commit, tag) }
-    catch (error) {
-      // Atomic upload may have succeeded even when Git lost the response.
-      if (!await refsMatch().catch(() => { throw error })) throw error
+    for (let attempt = 0; ; attempt++) {
+      try { await push(repository, commit, tag); break }
+      catch (error) {
+        // Atomic upload may have succeeded even when Git lost the response.
+        if (await refsMatch().catch(() => false)) break
+        // The push is atomic and never forced, so repeating it after a network failure is safe.
+        if (error.retryablePush !== true || attempt === 3) throw error
+        console.warn(`GitHub push retry ${attempt + 1}/3`)
+        await sleep(5000 * 2 ** attempt)
+      }
     }
   }
   if (metadata.default_branch !== 'main' || metadata.has_issues !== false || metadata.has_wiki !== false) {
@@ -195,7 +204,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
     } catch (error) {
       const exitReason = Number.isInteger(error.status) ? `exit ${error.status}` : 'process failed'
       const reason = error.signal ? 'process interrupted' : exitReason
-      throw new Error(`GitHub atomic push failed (${gitPushFailureCode(error)}, ${reason}). Actions remain disabled unless both remote refs confirm completion; inspect remote main and baseline before retrying`)
+      const code = gitPushFailureCode(error)
+      const failure = new Error(`GitHub atomic push failed (${code}, ${reason}). Actions remain disabled unless both remote refs confirm completion; inspect remote main and baseline before retrying`)
+      failure.retryablePush = retryablePushFailures.has(code)
+      throw failure
     }
     finally { rmSync(temporary, { recursive: true, force: true }) }
   }
