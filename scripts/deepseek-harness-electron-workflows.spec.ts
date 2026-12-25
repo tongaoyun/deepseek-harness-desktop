@@ -86,7 +86,7 @@ describe('DeepSeekHarness Electron workflows', () => {
 
   it('checks and packages with the same native compiler', () => {
     const packaging = yaml.load(readFileSync(resolve(import.meta.dirname, '..', '.github/workflows/product-desktop-package.yml'), 'utf8')) as Workflow
-    expect(packaging.env?.DSH_TYPESCRIPT_COMPILER).toBe('typescript7')
+    expect(packaging.jobs.package?.env?.DSH_TYPESCRIPT_COMPILER).toBe('typescript7')
     expect(workflow('electron-ci.yml').jobs.desktop?.env?.DSH_TYPESCRIPT_COMPILER).toBe('typescript7')
   })
 
