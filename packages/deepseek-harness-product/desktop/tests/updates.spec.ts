@@ -2,7 +2,24 @@
 import { readFileSync } from 'node:fs'
 import { Menu, type MenuItemConstructorOptions } from 'electron'
 import { expect, it, vi } from 'vitest'
-import { replaceUpdateMenu } from '../src/updates.ts'
+import { isNewer, latestSchema, replaceUpdateMenu } from '../src/updates.ts'
+
+it.each([
+  ['0.4.0', '0.4.0-rc.1.20261228.1.1', true],
+  ['0.4.0-rc.2', '0.4.0', false],
+  ['0.4.0', '0.4.0', false],
+  ['0.4.0', '0.4.1', false],
+  ['0.4.0-rc.1', '0.4.0-beta.9', true],
+  ['0.4.0-beta.1', '0.4.0-alpha.9', true],
+  ['0.4.1-test.20261228.10.1', '0.4.1-test.20261228.9.1', true],
+  ['0.4.0', 'unknown', false],
+] as const)('compares feed %s with installed %s', (version, current, expected) => {
+  expect(isNewer(latestSchema.parse({ version }).version, current)).toBe(expected)
+})
+
+it.each(['v0.4.0', '0.4.0-rc.01', '0.4.0/extra', '0.04.0'])('rejects malformed feed %s', (version) => {
+  expect(latestSchema.safeParse({ version }).success).toBe(false)
+})
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, shell: {}, MenuItem: vi.fn(), Menu: { buildFromTemplate: (template: unknown) => template } }))
 

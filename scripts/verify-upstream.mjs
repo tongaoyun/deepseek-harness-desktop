@@ -21,6 +21,14 @@ const desktop = JSON.parse(await readFile(resolve(root, 'apps/desktop/package.js
 if (desktop.name !== '@deepseek-ai/dsh-desktop') throw new Error('official Electron desktop package is missing')
 const patches = JSON.parse(await readFile(resolve(root, 'scripts/upstream-patches/manifest.json'), 'utf8'))
 verifyPatches(root, upstreamCommit, patches)
+const { scripts } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
+const filters = scripts['test:product'].split(/\s+/u).filter(arg => !arg.startsWith('-') && arg.includes('/'))
+for (const patch of patches.patches) {
+  for (const test of patch.tests) {
+    if (!filters.some(filter => filter.endsWith('/') ? test.startsWith(filter) : test === filter))
+      throw new Error(`test:product misses ${patch.id} regression test: ${test}`)
+  }
+}
 verifyDependencies(root)
 const family = releaseFamily('dsh')
 family.verifyVersions(family.members(root))

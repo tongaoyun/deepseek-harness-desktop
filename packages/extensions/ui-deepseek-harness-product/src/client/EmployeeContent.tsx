@@ -34,7 +34,7 @@ export function EmployeeContent({ children, t, currentEmployee }: PropsWithChild
       capture()
       setIdentity(session.authenticated && session.employeeId ? session.employeeId : null)
       setError(false); setChecking(false)
-    }, () => { pending.current = false; setError(true); setChecking(false) })
+    }, () => { pending.current = false; setIdentity(undefined); setError(true); setChecking(false) })
   }, [retry, capture])
   const retryVerification = useCallback(() => {
     if (pending.current) return

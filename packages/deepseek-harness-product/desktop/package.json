@@ -18,6 +18,7 @@
     }
   },
   "dependencies": {
+    "semver": "^7.8.5",
     "@deepseek-ai/dsh-util-file-drag": "workspace:*",
     "@deepseek-ai/dsh-browser-use": "workspace:*",
     "@deepseek-ai/dsh-client-ui-connectors": "workspace:*",
@@ -37,6 +38,7 @@
     "@deepseek-ai/dsh-util-crypto": "workspace:*"
   },
   "devDependencies": {
+    "@types/semver": "^7.8.0",
     "@deepseek-ai/cordis-plugin-loader": "workspace:~",
     "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
     "@deepseek-ai/dsh-session-store": "workspace:*",

@@ -8,7 +8,6 @@ import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
 import { LibraryArchiveSelectionSchema } from '@deepseek-harness/product/library'
-import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { ProductInternalError } from '@deepseek-harness/product/errors'
 
 const PresentedSchema = z.object({ files: z.array(z.unknown()) })
@@ -30,12 +29,15 @@ export async function readLibraryArchive(
   }).parse(input)
   const sessionId = brandString<SessionId>(value.sessionId),
     seq = value.seq as SessionSeq
-  const { target, session } = await ctx.sessionQuery.readEvent({ sessionId, seq, before: 0, after: 0 }, signal)
+  const { target } = await ctx.sessionQuery.readEvent({ sessionId, seq, before: 0, after: 0 }, signal)
   const presented = target.type === 'deliverables/presented' ? PresentedSchema.safeParse(target.data) : undefined
   const file = PresentedFileSchema.safeParse(presented?.data?.files[value.index]).data
   if (file === undefined) throw new ProductInternalError('The selected native result is unavailable', 'PRODUCT_UNAVAILABLE')
-  const scope = { sessionId, workspaceRoot: session.cwd ?? ctx.sandboxPolicy.workspaceRoot }
-  const before = await ctx.workspaceFiles.stat(scope, file.path, signal)
+  const scope = await ctx.workspaceFiles.scopeOf(sessionId, signal)
+  if (!scope?.roots.some(root => root.host.kind === 'local'))
+    throw new ProductInternalError('Local workspace unavailable', 'PRODUCT_UNAVAILABLE')
+  const location = { path: file.path }
+  const before = await ctx.workspaceFiles.stat(scope, location, signal)
   if (before.bytes === undefined || before.bytes < 1 || before.bytes > value.maxBytes)
     throw new ProductInternalError('The selected file exceeds the upload policy', 'PRODUCT_LIMIT_REACHED')
   const source = await ctx.fs.resolve(before.absolutePath, { signal })
@@ -44,7 +46,7 @@ export async function readLibraryArchive(
     throw new ProductInternalError('The result changed; save it again', 'PRODUCT_STALE_STATE')
   const data = await ctx.fs.readBytes(source, signal, before.bytes)
   signal.throwIfAborted()
-  const after = await ctx.workspaceFiles.stat(scope, file.path, signal)
+  const after = await ctx.workspaceFiles.stat(scope, location, signal)
   if (after.absolutePath !== before.absolutePath || after.version !== before.version
     || after.bytes !== before.bytes || data.byteLength !== before.bytes)
     throw new ProductInternalError('The result changed; save it again', 'PRODUCT_STALE_STATE')

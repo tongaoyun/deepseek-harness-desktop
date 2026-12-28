@@ -1,5 +1,5 @@
 /** 专家团选择复用原生引用和带修订号的正文插入，保留已有内容。 */
-import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-input-trigger/client'
 import { agencyText } from './locales.ts'
 import type { TeamLocale } from './team-locale.ts'
 import type { ExpertTeam } from '../team-contract.ts'

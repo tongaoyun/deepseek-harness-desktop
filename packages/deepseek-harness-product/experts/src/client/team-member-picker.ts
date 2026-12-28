@@ -3,6 +3,16 @@ import { searchExpertDirectory } from './catalog-search.ts'
 
 export type TeamMemberPickerStatus = '' | 'enabled' | 'disabled'
 
+export interface TeamMemberFilters {
+  source: 'all' | 'company' | 'custom'
+  division: string
+  status: TeamMemberPickerStatus
+  enabled: readonly string[]
+  taken: readonly { expertSlug: string }[]
+  replacing: number
+  query: string
+}
+
 /** 个人组团只选独立专家；停用专家在「全部」和「已停用」里仍可加入。 */
 export function filterTeamMemberCandidates<T extends {
   slug: string
@@ -14,15 +24,7 @@ export function filterTeamMemberCandidates<T extends {
   teamMember?: boolean
 }>(
   experts: TextSearchIndex<T>,
-  options: {
-    source: 'all' | 'company' | 'custom'
-    division: string
-    status: TeamMemberPickerStatus
-    enabled: readonly string[]
-    taken: readonly { expertSlug: string }[]
-    replacing: number
-    query: string
-  },
+  options: TeamMemberFilters,
 ): T[] {
   const enabled = new Set(options.enabled)
   return searchExpertDirectory(experts, options.query, options.division).filter((expert) => {

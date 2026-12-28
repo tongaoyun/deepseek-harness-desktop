@@ -1,5 +1,5 @@
 {
-  "baseline": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
+  "baseline": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
   "patches": [
     {
       "id": "desktop-extension-hook",
@@ -63,13 +63,13 @@
       "files": [
         {
           "path": "package.json",
-          "before": "b1806fffbad21c8eadb6a156b957d922054aa79e8b271f65269b1cacff7ab31c",
-          "after": "479ed77cc70fef07bd3a8ca36c2061afba191ebfd1ea0ae7b5a5a3cd5caabd7d"
+          "before": "2ce65914db8accaea025371e645737258cb90282f124febbeca654c6dcd0d09a",
+          "after": "b3e47820d839678d62e645a86d6309d1bc49bf6754e886f01272bb0b1f98bcbb"
         },
         {
           "path": "pnpm-lock.yaml",
-          "before": "202ec7f4364693ea0ca072a6cef8b6a9183c3573094a6724ddd4e5d45212afaf",
-          "after": "7384335398ecafe14b63ee07e6315a718c7c24c472905620a4ad8d53429aeaf8"
+          "before": "88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0",
+          "after": "07d87488397c56bc1ba0db5afd6c65fc7d19ee519938179229bf33eb653c67c6"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",
@@ -78,18 +78,18 @@
         },
         {
           "path": "tsconfig.base.json",
-          "before": "e64427e798d52f64c2a1392176389bd8afc7b3016f0d643fe97312ec1fa39b9f",
-          "after": "0f6529166a4b8a3d5251bb681e382e15852cf9d9b2bf4f1fb8da8690dda29f7f"
+          "before": "fcc17c6644d4cd0a8a97f5c33233b2d103129e755b825cd41d20cf3a755d7549",
+          "after": "5b07f6a5737b595032523cc534ec541b1bf6f3b95ae703b05f82cec91f3ab91d"
         },
         {
           "path": "tsconfig.client.json",
-          "before": "32e22acfc52b39d17d21f7f9dd70ee936711ca07d989b615c813dd387cf87b2b",
-          "after": "0e497a3e5032af259ee6133bc2ee25ee21e1849ea8b9e24154f0bd13423d0ddb"
+          "before": "231b1f802d2f872b8965a7a1aee479f2d387615e52da6f931bb4e554ff83a2a8",
+          "after": "e257373deea3470abcf76d38631437d35a928fb306ffb96d04cd53ac2889a022"
         },
         {
           "path": "tsconfig.host.json",
-          "before": "41a1dae9047e42acf7b92f65bc5c432471e638ca288536daa3db7089ad7bcf75",
-          "after": "059ea97310f201f722b85236c0bfc12e09bffc5231410198b79b2a5e9dbf4d0b"
+          "before": "1459420878c9d683361a35e2796389482684608a7d04ce562df9843792c40be1",
+          "after": "d537585b15b169109e0200501fa4d868a5da43b8c6ed22b2078bb7e247a1e739"
         }
       ],
       "diff": "workspace-registration.patch"

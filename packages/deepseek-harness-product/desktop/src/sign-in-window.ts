@@ -19,56 +19,86 @@ export class SignInDeclinedError extends ProductInternalError {
   }
 }
 
-/** Limit navigation to DingTalk and the server callback, and report a callback that did not sign in. */
-function guard(contents: WebContents, authorizationUrl: string, declined: () => void): () => void {
+/** Longest wait for the server to confirm one callback. */
+const CONFIRM_TIMEOUT_MS = 30_000
+
+/** Outcome of one authorization page. */
+export interface SignInEvents {
+  /** DingTalk returned; the login is being confirmed and the page is no longer needed. */
+  readonly returned: () => void
+  /** The page ended without a login. */
+  readonly declined: () => void
+}
+
+/** Limit navigation to DingTalk, and confirm the server callback in the background instead of showing its page. */
+function guard(contents: WebContents, authorizationUrl: string, events: SignInEvents): () => void {
   const callback = new URL(authorizationUrl).searchParams.get('redirect_uri')
-  const isCallback = (url: URL): boolean => callback !== null && url.origin + url.pathname === callback
-  const restrict = (event: { readonly url: string; readonly isMainFrame: boolean; preventDefault(): void }): void => {
-    const url = new URL(event.url)
-    if (event.isMainFrame && !isCallback(url)
-      && !(url.protocol === 'https:' && /(?:^|\.)dingtalk\.com$/u.test(url.hostname))) event.preventDefault()
+  let active = true
+  let confirming = false
+  const confirm = async (url: URL): Promise<void> => {
+    const accepted = await contents.session.fetch(url.href, { signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS) })
+      .then(response => response.ok, () => false)
+    if (active && (!accepted || url.searchParams.has('error'))) events.declined()
   }
-  const navigated = (_event: unknown, address: string, status: number): void => {
-    const url = new URL(address)
-    if (isCallback(url) && (status >= 400 || url.searchParams.has('error'))) declined()
+  const restrict = (event: { readonly url: string; readonly isMainFrame: boolean; preventDefault(): void }): void => {
+    if (!event.isMainFrame) return
+    const url = new URL(event.url)
+    if (url.protocol === 'https:' && /(?:^|\.)dingtalk\.com$/u.test(url.hostname)) return
+    event.preventDefault()
+    // An authorization code works once, so a repeated return must not be sent again.
+    if (confirming || callback === null || url.origin + url.pathname !== callback) return
+    confirming = true
+    events.returned()
+    void confirm(url)
   }
   contents.on('will-navigate', restrict)
   contents.on('will-redirect', restrict)
-  contents.on('did-navigate', navigated)
   contents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url).catch(() => { /* The sign-in page stays usable. */ })
     return { action: 'deny' }
   })
   contents.session.setPermissionRequestHandler((_contents, permission, reply) => { reply(NETWORK_PERMISSIONS.has(permission)) })
   return () => {
+    active = false
     contents.off('will-navigate', restrict)
     contents.off('will-redirect', restrict)
-    contents.off('did-navigate', navigated)
   }
+}
+
+function createSignInWindow(parent: BrowserWindow | undefined): BrowserWindow {
+  return new BrowserWindow({
+    width: 760, height: 680, title: '钉钉登录', autoHideMenuBar: true, webPreferences: SIGN_IN_PREFERENCES,
+    ...parent === undefined ? {} : { parent },
+  })
 }
 
 /**
  * Show one authorization page.
  * @param target Startup window to reuse, or the workspace window that owns a temporary sign-in window.
  * @param authorizationUrl DingTalk address issued by the product server.
- * @param declined Called when the page ends without a login.
+ * @param events Outcome callbacks; a temporary window is hidden as soon as DingTalk returns.
  * @param signal Lifetime of the authorization attempt.
  * @returns Releases the page; a temporary window is closed.
  * @throws {ProductError} when the page cannot be loaded.
  */
 export async function openSignIn(target: { readonly startup: BrowserWindow } | { readonly parent: BrowserWindow | undefined },
-  authorizationUrl: string, declined: () => void, signal: AbortSignal): Promise<() => void> {
+  authorizationUrl: string, events: SignInEvents, signal: AbortSignal): Promise<() => void> {
   signal.throwIfAborted()
-  const window = 'startup' in target ? target.startup : new BrowserWindow({
-    width: 760, height: 680, title: '钉钉登录', autoHideMenuBar: true, webPreferences: SIGN_IN_PREFERENCES,
-    ...target.parent === undefined ? {} : { parent: target.parent },
-  })
+  const window = 'startup' in target ? target.startup : createSignInWindow(target.parent)
   const contents = window.webContents
-  const unguard = guard(contents, authorizationUrl, declined)
+  const page = { returned: false }
+  const unguard = guard(contents, authorizationUrl, {
+    returned: () => {
+      page.returned = true
+      if (!('startup' in target)) window.hide()
+      events.returned()
+    },
+    declined: events.declined,
+  })
   // Closing the startup window quits the application, so only a temporary window counts as declining.
-  if (!('startup' in target)) window.once('closed', declined)
+  if (!('startup' in target)) window.once('closed', events.declined)
   const release = (): void => {
-    window.off('closed', declined)
+    window.off('closed', events.declined)
     if (window.isDestroyed()) return
     unguard()
     if (!('startup' in target)) window.destroy()
@@ -76,8 +106,8 @@ export async function openSignIn(target: { readonly startup: BrowserWindow } | {
   try {
     await waitForProductOperation(() => window.loadURL(authorizationUrl), signal)
   } catch (error) {
-    // Signing in before the page finishes loading replaces the first navigation.
-    if (!signal.aborted && (error as { code?: unknown }).code === 'ERR_ABORTED') return release
+    // DingTalk may return before the page finishes loading, which cancels the first navigation.
+    if (!signal.aborted && (page.returned || (error as { code?: unknown }).code === 'ERR_ABORTED')) return release
     release()
     signal.throwIfAborted()
     throw new ProductError('PRODUCT_NETWORK_UNAVAILABLE', '无法打开钉钉登录页，请检查网络后重试。', true)

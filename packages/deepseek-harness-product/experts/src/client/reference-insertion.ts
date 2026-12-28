@@ -1,4 +1,4 @@
-import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-input-trigger/client'
 
 /** 输入机暴露给工具栏的最小原子引用写入面，避免依赖 slot 的非标准 owner 参数。 */
 export interface ReferenceInsertionTarget {

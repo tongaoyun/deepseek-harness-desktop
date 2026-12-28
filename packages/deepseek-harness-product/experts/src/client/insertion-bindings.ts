@@ -1,5 +1,5 @@
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
-import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ExpertTeam } from '../team-contract.ts'
 import type { ExpertClientState } from './client-state.ts'
 import { insertExpertReference, type ReferenceInsertionTarget } from './reference-insertion.ts'
