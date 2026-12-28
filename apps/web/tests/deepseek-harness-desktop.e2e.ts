@@ -77,6 +77,8 @@ for (const { installed, surface } of desktopCarriers) {
       }
       let bootstrapLoads = 0
       let authorizationBegins = 0
+      const loginReady = Promise.withResolvers<undefined>()
+      const loginUrl = 'https://login.dingtalk.com/fixture-sign-in'
       let rememberedRefreshes = 0
       const deviceReports: Record<string, unknown>[] = []
       const feedbackBodies: string[] = []
@@ -89,13 +91,11 @@ for (const { installed, surface } of desktopCarriers) {
         response.setHeader('content-type', 'application/json')
         if (path === '/api/v1/dingtalk-auth/authorization-requests' && request.method === 'POST') {
           authorizationBegins++
-          response.end(JSON.stringify({ success: true, data: { state: 'fixture-authorization-state',
-            authorizationUrl: origin + '/fixture-sign-in' } }))
+          void loginReady.promise.then(() => {
+            response.end(JSON.stringify({ success: true, data: { state: 'fixture-authorization-state', authorizationUrl: loginUrl } }))
+          })
         } else if (path === '/api/v1/dingtalk-auth/authorization-requests/fixture-authorization-state') {
           response.end(JSON.stringify({ success: true, data: { status: 'completed', session: employeeSession } }))
-        } else if (path === '/fixture-sign-in') {
-          response.setHeader('content-type', 'text/plain; charset=utf-8')
-          response.end('桌面隔离验收登录已完成，可关闭此页面。')
         } else if (path === '/favicon.ico') {
           response.writeHead(204).end()
         } else if (path === '/api/v1/employee-auth/session/refresh') {
@@ -264,6 +264,12 @@ for (const { installed, surface } of desktopCarriers) {
           ...installed === undefined ? { DSH_DESKTOP_EXTENSION: '@deepseek-harness/product-desktop' } : {},
         }, timeout: 60_000 }
       app = await _electron.launch(launchOptions)
+      await app.evaluate(async ({ app, session }, url) => {
+        await app.whenReady()
+        session.fromPartition('deepseek-harness-sign-in').protocol.handle('https', request =>
+          request.url === url ? new Response('Fixture sign-in complete') : new Response(null, { status: 404 }))
+      }, loginUrl)
+      loginReady.resolve(undefined)
       if (nativeUpdate !== undefined) {
         await app.firstWindow()
         expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().every(window => !window.isFocusable()))).toBe(true)
