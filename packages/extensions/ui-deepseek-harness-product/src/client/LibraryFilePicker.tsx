@@ -4,7 +4,7 @@ import { Button, Checkbox, FileTypeIcon, IconSearchOutlineRegular, Input, Segmen
 import { type Library, type LibraryEntry } from '@deepseek-harness/product/library'
 import type { LibraryLocation, LibraryText } from './library-data.ts'
 import { listLibraries, listLibraryEntries, listRecentFiles, readLibrary, useLibraryRequests } from './library-data.ts'
-import { useLibraryFolderOpening, useLibraryListing } from './useLibraryListing.ts'
+import { useLibraryFolderOpening, useLibraryListing, usePickerRetry } from './useLibraryListing.ts'
 import { LibraryLoading } from './LibraryLoading.tsx'
 import { LibraryPagination } from './LibraryPagination.tsx'
 import { LibraryItemButton } from './LibraryItemButton.tsx'
@@ -134,11 +134,7 @@ export function LibraryFilePicker({ t, selected, onSelect, navigationLocked }: {
   const openRoot = useCallback(() => {
     if (!locked && directory) navigate({ location: { library: directory.location.library, parentId: null }, trail: [] })
   }, [directory, locked, navigate])
-  const retryRead = useCallback(() => {
-    if (pending || locked) return
-    if (failure?.folder) openFolder(failure.folder)
-    else retry()
-  }, [failure, locked, openFolder, pending, retry])
+  const retryRead = usePickerRetry({ pending, failure, retry }, locked, openFolder)
   const emptyText = t(source === 'shared' && !directory ? 'librarySharedEmpty' : 'libraryEmpty')
   return <section ref={root} className={css.libraryFilePicker} aria-label={t('library')}>
     <div className={css.libraryPickerToolbar}>

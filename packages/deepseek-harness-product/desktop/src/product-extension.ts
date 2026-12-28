@@ -207,11 +207,14 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       attempt.promise = ensureDingTalkSession(productBridge, async (url, authorization) => {
         const window = startup ? await showStartupPage('正在连接钉钉', '正在打开登录页', authorization) : undefined
         releaseSignIn = await openSignIn(window ? { startup: window } : { parent: context.getWindow() }, url,
-          () => { controller.abort(new SignInDeclinedError()) }, authorization)
+          {
+            returned: () => {
+              if (window) void showStartupPage('正在登录', '正在进入工作区', authorization).catch(() => { /* The login continues without this page. */ })
+            },
+            declined: () => { controller.abort(new SignInDeclinedError()) },
+          }, authorization)
       }, { timeoutMs: DINGTALK_AUTHORIZATION_TIMEOUT_MS, signal: lifetime })
-        .then(async () => {
-          if (startup && releaseSignIn) await showStartupPage('登录成功', '正在进入工作区', lifetime).catch(() => { /* The login itself succeeded. */ })
-        })
+        .then(() => undefined)
         .finally(() => {
           releaseSignIn?.()
           if (deepseekHarnessAuthAttempt === attempt) deepseekHarnessAuthAttempt = undefined

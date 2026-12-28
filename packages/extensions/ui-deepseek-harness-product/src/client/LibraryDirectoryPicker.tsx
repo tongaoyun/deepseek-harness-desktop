@@ -11,7 +11,7 @@ import {
 } from '@deepseek-harness/product/library'
 import css from '../DeepSeekHarnessProduct.module.css'
 import { type LibraryText, type LibraryLocation, listLibraries, listLibraryEntries, readLibrary, useLibraryRequests } from './library-data.ts'
-import { useLibraryFolderOpening, useLibraryListing } from './useLibraryListing.ts'
+import { useLibraryFolderOpening, useLibraryListing, usePickerRetry } from './useLibraryListing.ts'
 import { useResultFocus } from './useResultFocus.ts'
 import { useSearchText } from './useSearchText.ts'
 import { productErrorMessage } from './product-errors.ts'
@@ -158,11 +158,7 @@ export function LibraryDirectoryPicker({
     changeSearch(event.target.value)
   }, [cancelOpening, changeSearch, navigationLocked])
   const createFolder = useCallback(() => { if (!locked) setCreatingFolder(true) }, [locked])
-  const retryRead = useCallback(() => {
-    if (pending || locked) return
-    if (failure?.folder) openFolder(failure.folder)
-    else retry()
-  }, [failure, locked, openFolder, pending, retry])
+  const retryRead = usePickerRetry({ pending, failure, retry }, locked, openFolder)
   const closeFolder = useCallback(() => { preserveModalCloseFocus(); setCreatingFolder(false) }, [preserveModalCloseFocus])
   return (
     <section ref={root} tabIndex={-1} className={css.libraryBrowser} aria-label={t('library')}>

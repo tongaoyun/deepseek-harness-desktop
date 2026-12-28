@@ -14,12 +14,20 @@ function fixture() {
   const fileStat = vi.fn(async () => ({ type: 'file', version: 'v1' }))
   const readBytes = vi.fn(async () => bytes)
   ctx.provide('sessionQuery', { readEvent })
-  ctx.provide('workspaceFiles', { stat })
+  const scope = { sessionId: 'session', roots: [{ host: { kind: 'local' }, rootDir: '/workspace' }] }
+  const scopeOf = vi.fn(async (): Promise<typeof scope | undefined> => scope)
+  ctx.provide('workspaceFiles', { stat, scopeOf })
   ctx.provide('fs', { resolve, processPath: () => path, stat: fileStat, readBytes })
-  ctx.provide('sandboxPolicy', { workspaceRoot: '/fallback' })
   const input = { sessionId: 'session', seq: 3, index: 0, maxBytes: 1024 }
-  return { ctx, input, bytes, target, readEvent, stat, readBytes, fileStat, resolve, path }
+  return { ctx, input, bytes, target, readEvent, stat, readBytes, fileStat, resolve, path, scopeOf, scope }
 }
+
+it('stops before file access without a workspace scope', async () => {
+  const f = fixture()
+  f.scopeOf.mockResolvedValueOnce(undefined)
+  await expect(readLibraryArchive(f.ctx, f.input, new AbortController().signal)).rejects.toThrow('unavailable')
+  expect(f.stat).not.toHaveBeenCalled()
+})
 
 it('archives exact native deliverable bytes using trusted event coordinates and Session file authority', async () => {
   const f = fixture(), signal = new AbortController().signal
@@ -28,7 +36,8 @@ it('archives exact native deliverable bytes using trusted event coordinates and 
   expect(Buffer.from(result.dataBase64, 'base64')).toEqual(f.bytes)
   expect(f.readEvent).toHaveBeenCalledWith({ sessionId: 'session', seq: 3, before: 0, after: 0 }, signal)
   expect(f.stat).toHaveBeenCalledTimes(2)
-  expect(f.stat).toHaveBeenCalledWith({ sessionId: 'session', workspaceRoot: '/workspace' }, 'exports/中文模板.bin', signal)
+  expect(f.scopeOf).toHaveBeenCalledWith('session', signal)
+  expect(f.stat).toHaveBeenCalledWith(f.scope, { path: 'exports/中文模板.bin' }, signal)
   expect(f.resolve).toHaveBeenCalledWith(f.path, { signal })
   expect(f.readBytes).toHaveBeenCalledExactlyOnceWith({ displayPath: f.path }, signal, f.bytes.length)
 })

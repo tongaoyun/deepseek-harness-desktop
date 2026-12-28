@@ -1,6 +1,6 @@
 import { resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { type ExpertView } from './catalog.ts'
-import { type ReferenceInsert } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import { type ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
 
 export const PLUGIN_ID = '@deepseek-harness/product-experts'
 /** 统一生成宿主可识别的专家提及文本，避免重复 @。 */

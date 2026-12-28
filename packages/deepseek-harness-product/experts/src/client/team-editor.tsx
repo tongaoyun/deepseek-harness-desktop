@@ -24,7 +24,7 @@ import { ConflictReview, DiscardConfirm, useDraftGuard } from './editor-draft.ts
 import { CONTENT_CATEGORIES, resolveContentCategory } from '@deepseek-harness/product/content-categories'
 import { TeamConfirm, Avatar, teamMemberName } from './team-shared.tsx'
 import { TeamDetails } from './team-ui.tsx'
-import { filterTeamMemberCandidates, type TeamMemberPickerStatus } from './team-member-picker.ts'
+import { filterTeamMemberCandidates, type TeamMemberFilters, type TeamMemberPickerStatus } from './team-member-picker.ts'
 
 /** Dictionary key naming each validated field. */
 const FIELD_LABELS: Readonly<Record<string, AgencyKey>> = {
@@ -117,16 +117,9 @@ function TeamMemberFields(props: {
 }
 
 /** 只挂载可见行与当前焦点项，按专家标识保留候选按钮；当前候选移除时将焦点交还搜索。 */
-function MemberPicker(props: {
+function MemberPicker(props: TeamMemberFilters & {
   experts: readonly ExpertSummary[]
   locale: 'zh' | 'en'
-  query: string
-  source: 'all' | 'company' | 'custom'
-  division: string
-  status: TeamMemberPickerStatus
-  enabled: readonly string[]
-  taken: readonly { expertSlug: string }[]
-  replacing: number
   t: (key: AgencyKey) => string
   onQuery: (value: string) => void
   onSource: (value: 'all' | 'company' | 'custom') => void
@@ -140,15 +133,7 @@ function MemberPicker(props: {
     ...CONTENT_CATEGORIES.map(category => ({ value: category.id, label: category[props.locale] })),
   ]
   const index = React.useMemo(() => new TextSearchIndex(props.experts, expertSearchKeys), [props.experts])
-  const matches = filterTeamMemberCandidates(index, {
-    source: props.source,
-    division: props.division,
-    status: props.status,
-    enabled: props.enabled,
-    taken: props.taken,
-    replacing: props.replacing,
-    query: props.query,
-  })
+  const matches = filterTeamMemberCandidates(index, props)
   const scroller = React.useRef<HTMLDivElement>(null)
   const [focused, setFocused] = React.useState<string | null>(null)
   const search = React.useRef<HTMLInputElement>(null)

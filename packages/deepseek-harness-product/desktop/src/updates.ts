@@ -3,11 +3,16 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { gt, valid } from 'semver'
+import { ProductInternalError } from '@deepseek-harness/product/errors'
 import { isApplicationUrl } from './renderer-ipc.ts'
 
 /** 一键发布成功后更新，只保留当前版本，无需登录即可下载。 */
 const downloads = 'http://www.instudio.me:6206/traefik/gitea/api/packages/instudio/generic/deepseek-harness-desktop-latest/unsigned/'
-const latestSchema = z.object({ version: z.string().max(100).regex(/^\d+\.\d+\.\d+-[a-z]+(?:\.\d+)+$/u) })
+export const latestSchema = z.object({
+  version: z.string().max(100).regex(/^\d+\.\d+\.\d+(?:-[a-z]+(?:\.\d+)+)?$/u)
+    .refine(version => valid(version) === version),
+})
 
 /** 官方“检查更新…”菜单在各语言下的名称，测试会与官方文案核对。 */
 const menuLabels = new Set(['Check for Updates…', '检查更新…', 'アップデートを確認…', 'Buscar actualizaciones...',
@@ -35,14 +40,14 @@ export function replaceUpdateMenu(check: () => void): void {
     item instanceof MenuItem ? item : replace(item as MenuItemConstructorOptions)))
 }
 
-/** Release versions differ only in numbers and the ordered alpha/beta/rc channel. */
-function isNewer(version: string, current: string): boolean {
-  return version.localeCompare(current, 'en', { numeric: true }) > 0
+/** Match the release publisher's ordering, including promotion from RC to stable. */
+export function isNewer(version: string, current: string): boolean {
+  return valid(version) !== null && valid(current) !== null && gt(version, current)
 }
 
 async function loadLatestVersion(): Promise<string> {
   const response = await fetch(`${downloads}latest.json`, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000) })
-  if (!response.ok) throw new Error(`Latest desktop version is unavailable (${response.status})`)
+  if (!response.ok) throw new ProductInternalError(`Latest desktop version is unavailable (${response.status})`, 'PRODUCT_INVALID_RESPONSE')
   return latestSchema.parse(await response.json()).version
 }
 

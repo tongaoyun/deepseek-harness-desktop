@@ -26,6 +26,19 @@ export interface LibraryListing {
   readonly retry: () => void
 }
 
+/** Retry the failed navigation or page read once the picker is available. */
+export function usePickerRetry(
+  { pending, failure, retry }: Pick<LibraryListing, 'pending' | 'failure' | 'retry'>,
+  locked: boolean,
+  openFolder: (entry: LibraryEntry) => void,
+) {
+  return useCallback(() => {
+    if (pending || locked) return
+    if (failure?.folder) openFolder(failure.folder)
+    else retry()
+  }, [failure, locked, openFolder, pending, retry])
+}
+
 /** Read one page whenever its identity, page number or revision changes, keeping confirmed rows with their owner.
  * A page beyond the last one moves to the last page without settling the read.
  * @param options Listing identity, controlled page number, read operation and focus capture.

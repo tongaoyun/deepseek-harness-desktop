@@ -745,6 +745,7 @@ it('shows the shared startup page and never navigates away from an existing work
   const window = { loadURL: vi.fn(async (_url: string) => {}), isDestroyed: () => false,
     isMinimized: () => false, show: vi.fn(), focus: vi.fn() }
   const browserWindow: Partial<BrowserWindow> = window
+  fixture.openSignIn.mockImplementation(async (_target, _url, events) => { events.returned(); return fixture.releaseSignIn })
   fixture.authenticate.mockImplementation(async (_bridge, open, options) => {
     await open('https://example.test/authorize', options!.signal!)
     return fixture.session
@@ -756,13 +757,13 @@ it('shows the shared startup page and never navigates away from an existing work
     const pages = window.loadURL.mock.calls.map(([url]) => decodeURIComponent(url))
     expect(pages).toEqual([expect.stringContaining('正在连接钉钉'), expect.stringContaining('正在进入工作区')])
     expect(fixture.openSignIn).toHaveBeenLastCalledWith({ startup: browserWindow }, 'https://example.test/authorize',
-      expect.any(Function), expect.any(AbortSignal))
+      expect.any(Object), expect.any(AbortSignal))
     expect(fixture.releaseSignIn).toHaveBeenCalledOnce()
     await extension.invoke('auth.ensureDingTalk')
     expect(fixture.authenticate).toHaveBeenCalledTimes(2)
     expect(window.loadURL).toHaveBeenCalledTimes(2)
     expect(fixture.openSignIn).toHaveBeenLastCalledWith({ parent: browserWindow }, 'https://example.test/authorize',
-      expect.any(Function), expect.any(AbortSignal))
+      expect.any(Object), expect.any(AbortSignal))
     expect(fixture.releaseSignIn).toHaveBeenCalledTimes(2)
   } finally { await extension.close() }
 })
@@ -771,7 +772,7 @@ it('offers an immediate retry when the employee declines sign-in at startup', as
   const window = { loadURL: vi.fn(async (_url: string) => {}), isDestroyed: () => false,
     isMinimized: () => false, show: vi.fn(), focus: vi.fn() }
   const browserWindow: Partial<BrowserWindow> = window
-  fixture.openSignIn.mockImplementationOnce(async (_target, _url, declined) => { declined(); return fixture.releaseSignIn })
+  fixture.openSignIn.mockImplementationOnce(async (_target, _url, events) => { events.declined(); return fixture.releaseSignIn })
   fixture.authenticate.mockImplementationOnce(async (_bridge, open, options) => {
     await open('https://example.test/authorize', options!.signal!)
     options!.signal!.throwIfAborted()
