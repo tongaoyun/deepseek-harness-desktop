@@ -614,6 +614,30 @@ it('routes an open picker to shared login when its initial identity read confirm
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+it('blocks authorization until a failed local logout is retried', async () => {
+  const f = fixture()
+  act(() => { f.changeSession({ authenticated: true, employeeId: 'private-employee', displayName: '测试员工' }) })
+  render(f.tree())
+  const pending = Promise.withResolvers<never>()
+  f.resources.mockImplementationOnce(async () => {
+    f.changeSession({ authenticated: false })
+    return pending.promise
+  })
+  fireEvent.click(await screen.findByRole('button', { name: '测试员工' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.signOut }))
+  await screen.findByRole('button', { name: zh.signingOut })
+  expect(screen.queryByRole('button', { name: zh.signIn })).toBeNull()
+  pending.reject(new Error('cleanup failed'))
+  const retry = await screen.findByRole('button', { name: zh.retry })
+  f.resources.mockImplementationOnce(async (method) => {
+    expect(method).toBe('auth.signOut')
+    return { authenticated: false }
+  })
+  fireEvent.click(retry)
+  await screen.findByRole('button', { name: zh.signIn })
+  expect(f.authorize).not.toHaveBeenCalled()
+})
+
 it('keeps the employee trigger and unrelated actions stable when sign-out fails, then opens the shared login after success', async () => {
   const f = fixture()
   act(() => { f.changeSession({ authenticated: true, employeeId: 'private-employee', displayName: '测试员工' }) })

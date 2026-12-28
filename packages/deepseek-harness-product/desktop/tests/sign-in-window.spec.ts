@@ -10,7 +10,8 @@ const fixture = await vi.hoisted(async () => {
   class Window extends EventEmitter {
     destroyed = false
     webContents = Object.assign(new EventEmitter(), {
-      setWindowOpenHandler: vi.fn(), session: { setPermissionRequestHandler: vi.fn(), fetch: fixture.confirm } })
+      setWindowOpenHandler: vi.fn(),
+      session: { clearStorageData: vi.fn(async () => {}), setPermissionRequestHandler: vi.fn(), fetch: fixture.confirm } })
     loadURL = fixture.load
     constructor(readonly options?: Record<string, unknown>) { super(); fixture.opened.push(this) }
     hide = vi.fn()
@@ -160,4 +161,14 @@ it('tolerates a replaced first navigation, closes after a load failure, and stop
   attempt.abort(new Error('signed out'))
   await expect(pending).rejects.toThrow('signed out')
   expect(fixture.opened[2]!.destroyed).toBe(true)
+})
+
+it('clears the reused login partition before each navigation', async () => {
+  const startup = new fixture.Window()
+  const clear = startup.webContents.session.clearStorageData
+  for (let i = 0; i < 2; i++) {
+    const release = await openSignIn({ startup: startup as unknown as BrowserWindow }, authorization, handlers(), live)
+    expect(clear.mock.invocationCallOrder[i]).toBeLessThan(fixture.load.mock.invocationCallOrder[i]!)
+    release()
+  }
 })

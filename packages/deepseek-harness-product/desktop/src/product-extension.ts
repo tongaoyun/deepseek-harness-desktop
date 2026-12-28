@@ -2,15 +2,15 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
-import { app, dialog, safeStorage, screen, shell } from 'electron'
-import { openSignIn, SignInDeclinedError } from './sign-in-window.ts'
+import { app, dialog, safeStorage, screen, session as electronSession, shell } from 'electron'
+import { openSignIn, SIGN_IN_PREFERENCES, SignInDeclinedError } from './sign-in-window.ts'
 import { createUpdates, supportsEnterpriseUpdates } from './updates.ts'
 import type { DesktopExtension, DesktopExtensionContext } from './extension.ts'
 import { DeepSeekHarnessProductBridge, ModelAccessUnavailableError, type ProductBridgeOptions, type ProductRuntimeBootstrap } from '@deepseek-harness/product/bridge'
 import { DeepSeekHarnessApiError, waitForProductOperation } from '@deepseek-harness/product'
 import { ProductInternalError, ProductError } from '@deepseek-harness/product/errors'
 import { EMPLOYEE_AUTH_CLASS_NAME, EMPLOYEE_AUTH_CSS } from '@deepseek-harness/product/auth-screen'
-import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
+import { ensureDingTalkSession, DingTalkAuthorizationInvalidError, DingTalkAuthorizationTimeoutError } from '@deepseek-harness/product/dingtalk-auth'
 import { COMPANY_MODEL_KEY, COMPANY_MODELS, DINGTALK_AUTHORIZATION_TIMEOUT_MS, isProductRuntimeMethod, type ProductSession } from '@deepseek-harness/product/protocol'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { resolveDeepSeekHarnessProductConfig } from './deepseek-harness-product-config.ts'
@@ -136,6 +136,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
       encryptedStorage: safeStorage.isEncryptionAvailable() }),
   })
   let sessionWrite: Promise<void> = Promise.resolve()
+  let logoutState: 'ready' | 'pending' | 'failed' = 'ready'
   const productBridgeOptions: ProductBridgeOptions = {
     support: (method, input, api, session, signal) => support.invoke(method, input, api, session, signal),
     libraryFiles: (method, input, api, session, signal) => {
@@ -158,8 +159,8 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         libraryUploads.resetIdentity()
         pending.push(libraryFiles.resetIdentity())
       }
-      const write = sessionWrite.then(() => persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken))
-      sessionWrite = write.catch(() => {}) // A failed save must still allow the next logout to clear credentials.
+      const write = sessionWrite.catch(() => {}).then(() => persistDeepSeekHarnessSession(config.serverUrl, session, token, refreshToken))
+      sessionWrite = write
       pending.push(write)
       const operation = Promise.allSettled(pending).then((results) => {
         const errors: unknown[] = []
@@ -255,6 +256,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         return { bootstrap, employeeId, signal }
       } catch (error) {
         if (stopped()) return undefined
+        const invalid = error instanceof DingTalkAuthorizationInvalidError
         const expired = error instanceof DingTalkAuthorizationTimeoutError
         const declined = error instanceof SignInDeclinedError
         const unauthorized = error instanceof DeepSeekHarnessApiError
@@ -263,9 +265,10 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         const unavailable = error instanceof ProductError && (error.code === 'PRODUCT_NETWORK_UNAVAILABLE'
           || error instanceof DeepSeekHarnessApiError && (error.status >= 500 || error.status === 429))
         const unassigned = error instanceof ModelAccessUnavailableError
-        if (!expired && !declined && !unavailable && !unassigned) throw error
+        if (!invalid && !expired && !declined && !unavailable && !unassigned) throw error
         const explain = () => {
           if (unassigned) return { message: error.message, detail: '请联系管理员确认账号权限并绑定个人密钥。配置生效后点击“重试”。' }
+          if (invalid) return { message: '钉钉授权已失效', detail: '请点击“重试”重新发起授权。' }
           if (expired) return { message: '钉钉登录已超时', detail: '请重试并完成钉钉授权。' }
           if (declined) return { message: '钉钉登录未完成', detail: '请重试。如果授权后仍无法登录，请联系管理员确认账号已加入公司组织。' }
           return { message: `${operation}失败，暂时无法连接服务`, detail: '请检查网络连接后重试。工作区尚未启动，已有任务和登录数据已保留。' }
@@ -403,6 +406,10 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     async invoke(method: unknown, payload?: unknown, signal?: AbortSignal): Promise<unknown> {
       return track(signal, async (signal) => {
         if (closed) throw new ProductInternalError('Product extension is closed', 'PRODUCT_CLOSED')
+        if (logoutState !== 'ready' && (method === 'auth.ensureDingTalk' || method === 'auth.beginDingTalk'
+          || method === 'auth.signOut' && logoutState === 'pending')) {
+          throw new ProductInternalError('请先完成退出登录。', 'PRODUCT_UNAVAILABLE')
+        }
         if (method === 'auth.ensureDingTalk') {
           await ensureDeepSeekHarnessAuth(false, signal)
           return productBridge.getSession()
@@ -412,6 +419,20 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
           const attempt = deepseekHarnessAuthAttempt
           deepseekHarnessAuthAttempt = undefined
           attempt.controller.abort(new ProductInternalError('DingTalk sign-in cancelled by sign-out', 'PRODUCT_CANCELLED'))
+        }
+        if (method === 'auth.signOut') {
+          signal.throwIfAborted()
+          logoutState = 'pending'
+          const logout = productBridge.invoke(method, payload, signal)
+          const [result, disk, cookies] = await Promise.allSettled([logout, sessionWrite,
+            Promise.resolve().then(() => electronSession.fromPartition(SIGN_IN_PREFERENCES.partition).clearStorageData())])
+          logoutState = 'failed'
+          if (result.status === 'rejected') throw result.reason
+          if (disk.status === 'rejected' || cookies.status === 'rejected') {
+            throw new ProductInternalError('本地登录信息清理失败，请重试退出登录。', 'PRODUCT_UNAVAILABLE')
+          }
+          logoutState = 'ready'
+          return result.value
         }
         const result = await productBridge.invoke(method, payload, signal)
         if (method === 'connectors.authorize') {

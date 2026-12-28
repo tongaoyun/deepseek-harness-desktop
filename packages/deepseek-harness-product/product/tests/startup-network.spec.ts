@@ -44,12 +44,12 @@ it('starts a fresh OAuth flow after the saved session is explicitly rejected', a
   let authenticated = false
   const invoke = vi.fn(async (method: string) => {
     if (method === 'auth.refresh') throw new DeepSeekHarnessApiError(401, 'EMPLOYEE_UNAUTHORIZED', 'Expired')
-    if (method === 'auth.beginDingTalk') return { state: 'state-12345678', authorizationUrl: 'https://login.test/' }
+    if (method === 'auth.beginDingTalk') return { state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/' }
     authenticated = true
     return {}
   })
   const open = vi.fn(async () => {})
   await expect(ensureDingTalkSession({ getSession: () => ({ authenticated }), invoke }, open, { pollMs: 0 }))
     .resolves.toEqual({ authenticated: true })
-  expect(open).toHaveBeenCalledWith('https://login.test/', expect.any(AbortSignal))
+  expect(open).toHaveBeenCalledWith('https://login.dingtalk.com/', expect.any(AbortSignal))
 })

@@ -11,9 +11,15 @@ export interface DingTalkAuthInvoker {
 }
 
 /** Validated browser authorization request returned by the server. */
-export interface DingTalkAuthorization {
+class DingTalkAuthorization {
   readonly state: string
   readonly authorizationUrl: string
+
+  constructor(state: string, authorizationUrl: string) {
+    this.state = state
+    this.authorizationUrl = authorizationUrl
+    Object.freeze(this)
+  }
 }
 
 /** Signals that one browser authorization attempt expired and may be started again. */
@@ -21,6 +27,13 @@ export class DingTalkAuthorizationTimeoutError extends ProductInternalError {
   constructor() {
     super('deepseek-harness DingTalk: authorization timed out', 'PRODUCT_TIMEOUT')
     this.name = 'DingTalkAuthorizationTimeoutError'
+  }
+}
+
+/** The server no longer accepts the current authorization state. */
+export class DingTalkAuthorizationInvalidError extends ProductInternalError {
+  constructor() {
+    super('DingTalk authorization is invalid', 'PRODUCT_INVALID_RESPONSE')
   }
 }
 
@@ -33,11 +46,12 @@ function record(value: unknown): value is Record<string, unknown> {
  * @returns Only the fields needed for opening and polling the authorization.
  */
 export function parseDingTalkAuthorization(value: unknown): DingTalkAuthorization {
+  if (value instanceof DingTalkAuthorization) return value
   if (!record(value) || typeof value.state !== 'string' || value.state.length < 8
     || typeof value.authorizationUrl !== 'string') throw new ProductInternalError('deepseek-harness DingTalk: invalid authorization response', 'PRODUCT_INVALID_RESPONSE')
   const url = new URL(value.authorizationUrl)
-  if (!['https:', 'http:'].includes(url.protocol)) throw new ProductInternalError('deepseek-harness DingTalk: invalid authorization URL', 'PRODUCT_INVALID_RESPONSE')
-  return { state: value.state, authorizationUrl: url.href }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !/(?:^|\.)dingtalk\.com$/u.test(url.hostname)) throw new ProductInternalError('deepseek-harness DingTalk: invalid authorization URL', 'PRODUCT_INVALID_RESPONSE')
+  return new DingTalkAuthorization(value.state, url.href)
 }
 
 /**
@@ -73,9 +87,8 @@ export async function ensureDingTalkSession(
       const poll = await bridge.invoke('auth.pollDingTalk', { state: attempt.state }, signal)
       signal.throwIfAborted()
       if (bridge.getSession().authenticated) return bridge.getSession()
-      if (record(poll) && (poll.status === 'expired' || poll.status === 'invalid')) {
-        throw new DingTalkAuthorizationTimeoutError()
-      }
+      if (record(poll) && poll.status === 'invalid') throw new DingTalkAuthorizationInvalidError()
+      if (record(poll) && poll.status === 'expired') throw new DingTalkAuthorizationTimeoutError()
     }
   } catch (error) {
     options.signal?.throwIfAborted()
