@@ -64,7 +64,7 @@
         {
           "path": "package.json",
           "before": "2ce65914db8accaea025371e645737258cb90282f124febbeca654c6dcd0d09a",
-          "after": "b3e47820d839678d62e645a86d6309d1bc49bf6754e886f01272bb0b1f98bcbb"
+          "after": "6ed61cf8a6727d0cf64a3eab85a3d9b0321a2f1daf1b13bf2001bf882ada4c32"
         },
         {
           "path": "pnpm-lock.yaml",
@@ -108,6 +108,26 @@
         }
       ],
       "diff": "electron-checksums.patch"
+    },
+    {
+      "id": "mac-parallel-preparation",
+      "purpose": "未签名 macOS 构建可并行准备运行时和本地包。",
+      "tests": [
+        "apps/desktop/tests/package-target-stages.spec.ts"
+      ],
+      "files": [
+        {
+          "path": "apps/desktop/scripts/package-target.ts",
+          "before": "8d4ac83809e9311c84fb72160e6c759df0f8f558c8cd956e0dd259ab93eefe80",
+          "after": "38acc3cb7b4e89d745028071908a30c90a6dfe23c3376d8d25ded1fa7a5c3542"
+        },
+        {
+          "path": "apps/desktop/tests/package-target-stages.spec.ts",
+          "before": "c711ed3a801b1ca02a2a49978843d3fb04993e38da3c88fbbe77d7e07781db1f",
+          "after": "7914ce535e4504da18e92d524cbd1f9854ad540b29c9484331a9f6b20aef4fb7"
+        }
+      ],
+      "diff": "mac-parallel-preparation.patch"
     }
   ]
 }

@@ -36,7 +36,8 @@ const packageAction = async (environment: NodeJS.ProcessEnv) => {
         rmSync(bin, { recursive: true, force: true })
         rmSync(join(provider, 'cua-helper.json'), { force: true })
         execFileSync(process.execPath, [packageManager, '--dir', provider, 'run', 'build:native', '--arch', 'arm64',
-          '--output-directory', join(bin, 'darwin-arm64'), '--scratch-path', join(scratch, 'swift')], options)
+          '--output-directory', join(bin, 'darwin-arm64'), '--scratch-path',
+          environment.CUA_SWIFT_SCRATCH || join(scratch, 'swift')], options)
       } else {
         const run = (script: string, flag: string, path: string) =>
           execFileSync(process.execPath, [packageManager, 'exec', 'tsx', script, flag, path], options)

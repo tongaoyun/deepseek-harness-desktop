@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        if: inputs.signing != 'unsigned'
         with:
           ref: ${{ inputs.source_sha }}
           persist-credentials: false
@@ -112,7 +113,7 @@ jobs:
       - name: Test Electron close lifecycle
         run: pnpm exec vitest run apps/product-desktop/tests/close-electron.spec.ts apps/product-desktop/tests/native-update-dialog.spec.ts
       - name: Test upstream boundaries
-        run: pnpm exec vitest run scripts/upstream-boundaries.spec.ts scripts/build.spec.ts apps/desktop/tests/package-target-stages.spec.ts apps/desktop/tests/runtime-preparation.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts
+        run: pnpm exec vitest run scripts/build.spec.ts apps/desktop/tests/runtime-preparation.spec.ts apps/desktop/tests/pack-local-packages.spec.ts scripts/release/pack.spec.ts apps/desktop/tests/prepare-package-set.spec.ts
   package:
     needs: configuration
     name: ${{ matrix.target }} ${{ inputs.signing }}
@@ -165,7 +166,10 @@ jobs:
           node-version: '24'
           cache: pnpm
       - name: Configure desktop cache directories
+        id: toolchain
         run: |
+          echo "node=$(node -v)" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
           node --input-type=module <<'NODE'
           import { appendFileSync } from 'node:fs'
           import { join } from 'node:path'
@@ -173,9 +177,17 @@ jobs:
             ['DSH_DESKTOP_PACKAGE_CACHE_DIR', 'harness-desktop-package-cache'],
             ['ELECTRON_BUILDER_CACHE', 'harness-desktop-builder-cache'],
             ['PNPM_CONFIG_CACHE_DIR', 'harness-pnpm-metadata-cache'],
+            ['NODE_COMPILE_CACHE', 'harness-node-compile-cache'],
           ]) appendFileSync(process.env.GITHUB_ENV, `${key}=${join(process.env.RUNNER_TEMP, directory)}\n`)
           NODE
+      - name: Cache Node compilation
+        id: bytecode
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ env.NODE_COMPILE_CACHE }}
+          key: desktop-node-v1-${{ matrix.target }}-${{ inputs.signing }}-${{ steps.toolchain.outputs.node }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Cache desktop downloads and package store
+        id: downloads
         uses: actions/cache@v6.1.0
         with:
           path: |
@@ -193,10 +205,19 @@ jobs:
           PACKAGE_ARCH: ${{ matrix.arch }}
           PACKAGE_TARGET: ${{ matrix.target }}
         run: node apps/product-desktop/scripts/github-package.mjs prepare
+      - name: Check native login fixture before build
+        run: pnpm exec vitest run packages/deepseek-harness-product/product/tests/dingtalk-fixture.spec.ts
       - name: Test Windows packaging arguments
         if: matrix.target == 'win-x64'
         shell: pwsh
         run: node --test apps/product-desktop/tests/windows-package-arguments.test.mjs apps/product-desktop/tests/windows-processes.test.mjs
+      - name: Cache Windows helper dependencies
+        if: matrix.target == 'win-x64' && inputs.signing == 'unsigned'
+        id: nuget
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/desktop-nuget
+          key: desktop-nuget-v1-${{ matrix.target }}-${{ hashFiles('packages/computer-use/**/*.csproj', 'packages/computer-use/**/Directory.*.props', 'packages/computer-use/**/packages.lock.json', 'global.json') }}
       - name: Package Windows
         if: matrix.target == 'win-x64'
         shell: pwsh
@@ -204,15 +225,29 @@ jobs:
           # 新版 Visual Studio 把官方窗口采集组件使用的旧协程头文件视为错误，官方更新写法后移除。
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
+          if ($env:PACKAGE_SIGNING -eq 'unsigned') { $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'desktop-nuget' }
           [string[]]$ModeArgs = if ($env:PACKAGE_SIGNING -eq 'signed') { @() } else { @('--unsigned') }
           pnpm --dir apps/product-desktop run package win-x64 @ModeArgs --build-version $env:PACKAGE_VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
+      - name: Identify Swift build environment
+        if: matrix.target == 'mac-arm64' && inputs.signing == 'unsigned'
+        run: |
+          echo "CUA_SWIFT_SCRATCH=$RUNNER_TEMP/cua-swift" >> "$GITHUB_ENV"
+          echo "CUA_TOOLCHAIN=$( (xcodebuild -version && swift --version && xcrun --show-sdk-path) | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+      - name: Cache unsigned Swift compilation
+        id: swift
+        if: matrix.target == 'mac-arm64' && inputs.signing == 'unsigned'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/cua-swift
+          key: cua-swift-v1-${{ matrix.target }}-${{ env.CUA_TOOLCHAIN }}-${{ hashFiles('packages/computer-use/cua-macos/native/**', 'packages/computer-use/app-cast/native/**') }}
       - name: Test macOS signing identity
         if: matrix.target != 'win-x64'
         run: node --test apps/product-desktop/tests/internal-macos-signing.test.mjs
       - name: Package macOS
         if: matrix.target != 'win-x64'
         env:
+          DSH_PARALLEL_MAC_PREP: ${{ inputs.signing == 'unsigned' && '1' || '0' }}
           PACKAGE_TARGET: ${{ matrix.target }}
           PACKAGE_INTERNAL_CERTIFICATE_BASE64: ${{ inputs.signing == 'internal' && secrets.DESKTOP_INTERNAL_MAC_CERTIFICATE || '' }}
           PACKAGE_INTERNAL_CERTIFICATE_PASSWORD: ${{ inputs.signing == 'internal' && secrets.DESKTOP_INTERNAL_MAC_PASSWORD || '' }}
@@ -265,6 +300,17 @@ jobs:
         run: |
           pnpm --dir apps/product-desktop run test:installed --target win-x64
           if ($LASTEXITCODE -ne 0) { throw 'Installed desktop UI acceptance failed' }
+      - name: Summarize build and acceptance
+        if: always() && steps.toolchain.outputs.started != ''
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.target }} build and acceptance"
+            echo "Elapsed since cache setup: $(($(date +%s) - ${{ steps.toolchain.outputs.started }}))s"
+            echo "NuGet cache hit: ${{ steps.nuget.outcome == 'skipped' && 'skipped' || steps.nuget.outputs.cache-hit || 'no' }}"
+            echo ""
+            echo "Exact cache hits: Node ${{ steps.bytecode.outputs.cache-hit || 'no' }}, downloads ${{ steps.downloads.outputs.cache-hit || 'no' }}, Swift ${{ steps.swift.outcome == 'skipped' && 'skipped' || steps.swift.outputs.cache-hit || 'no' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload desktop UI evidence
         if: always()
         uses: actions/upload-artifact@v7.0.1

@@ -36,7 +36,7 @@
     "dev:product-desktop": "pnpm --dir apps/product-desktop run dev",
     "build:product": "pnpm --dir packages/deepseek-harness-product/product build && pnpm exec tsdown --config-loader native --config packages/deepseek-harness-product/product/tsdown.config.ts",
     "verify:upstream": "node scripts/verify-upstream.mjs",
-    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts apps/desktop/tests/main-startup.spec.ts",
+    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts apps/desktop/tests/main-startup.spec.ts apps/desktop/tests/package-target-stages.spec.ts",
     "verify:product": "pnpm run verify:upstream && pnpm run build:artifacts && pnpm --filter @deepseek-harness/product-experts run typecheck && pnpm run test:product",
     "sync:upstream": "node scripts/sync-upstream.mjs",
     "start:product-desktop": "pnpm --dir apps/product-desktop run start",
