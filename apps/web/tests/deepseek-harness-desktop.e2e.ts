@@ -16,6 +16,7 @@ import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from '../../de
 import { createPluginProfile } from '../../desktop/src/project-manager.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../../desktop/src/host-protocol.ts'
 import { parseDesktopRelease } from '../../desktop/src/release.ts'
+import { dingTalkFixture } from '../../../packages/deepseek-harness-product/product/tests/dingtalk-fixture.ts'
 import { contentIndex } from '../../../packages/deepseek-harness-product/product/tests/content-fixtures.ts'
 import { startMockLlmServer } from '@deepseek-ai/dsh-llm-mock-server'
 import { loadOptionalPatches } from '@deepseek-ai/dsh-app-boot'
@@ -78,7 +79,7 @@ for (const { installed, surface } of desktopCarriers) {
       let bootstrapLoads = 0
       let authorizationBegins = 0
       const loginReady = Promise.withResolvers<undefined>()
-      const loginUrl = 'https://login.dingtalk.com/fixture-sign-in'
+      const loginUrl = dingTalkFixture.authorizationUrl
       let rememberedRefreshes = 0
       const deviceReports: Record<string, unknown>[] = []
       const feedbackBodies: string[] = []
@@ -92,7 +93,7 @@ for (const { installed, surface } of desktopCarriers) {
         if (path === '/api/v1/dingtalk-auth/authorization-requests' && request.method === 'POST') {
           authorizationBegins++
           void loginReady.promise.then(() => {
-            response.end(JSON.stringify({ success: true, data: { state: 'fixture-authorization-state', authorizationUrl: loginUrl } }))
+            response.end(JSON.stringify({ success: true, data: dingTalkFixture }))
           })
         } else if (path === '/api/v1/dingtalk-auth/authorization-requests/fixture-authorization-state') {
           response.end(JSON.stringify({ success: true, data: { status: 'completed', session: employeeSession } }))

@@ -553,7 +553,7 @@ export async function packageTarget(
   }
   const prepareRuntime = () => executePreparation(
     ['run', 'prepare:runtime', ...(signPrimaryRuntime ? ['--defer-primary-runtime-smoke'] : [])], downloadEnv)
-  if (target.platform === 'win32') {
+  if (target.platform === 'win32' || (target.platform === 'darwin' && invocation.unsigned && environment.DSH_PARALLEL_MAC_PREP === '1')) {
     const results = await Promise.allSettled([pack(), prepareRuntime()])
     for (const result of results) if (result.status === 'rejected') throw result.reason
   } else {

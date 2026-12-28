@@ -56,7 +56,15 @@ if (process.argv[1] === import.meta.filename) {
   pnpm(productPnpmArguments(args))
   const destination = hostPackDestination(args)
   if (destination !== undefined) {
-    for (const directory of PRODUCT_PACKAGES) pnpm(['--dir', directory, 'pack', '--pack-destination', destination], root)
+    const output = resolve(destination)
+    pnpm(['-r', '--workspace-concurrency=4', ...PRODUCT_PACKAGES.map(directory => `--filter=./${directory}`),
+      'pack', '--pack-destination', output], root)
+    const files = new Set(readdirSync(output))
+    for (const directory of PRODUCT_PACKAGES) {
+      const { name, version } = JSON.parse(readFileSync(join(root, directory, 'package.json'), 'utf8'))
+      const filename = `${name.replace(/^@/u, '').replace('/', '-')}-${version}.tgz`
+      if (!files.has(filename)) throw new Error(`Missing packed product module: ${filename}`)
+    }
     linkProductToHost(destination)
   }
 }

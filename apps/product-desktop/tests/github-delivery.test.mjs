@@ -440,6 +440,18 @@ test('isolates signing and download credentials from native hosted builds', () =
   }
 })
 
+test('unsigned builds skip signing checkout and reuse Windows helper dependencies', () => {
+  const { jobs } = yaml.load(readFileSync(new URL('../../../.github/workflows/product-desktop-package.yml', import.meta.url), 'utf8'))
+  assert.equal(jobs.configuration.steps.find(step => step.uses?.startsWith('actions/checkout@')).if, "inputs.signing != 'unsigned'")
+  const steps = jobs.package.steps
+  const cache = steps.find(step => step.id === 'nuget')
+  const build = steps.find(step => step.name === 'Package Windows')
+  assert.ok(steps.indexOf(cache) < steps.indexOf(build))
+  assert.equal(cache.if, "matrix.target == 'win-x64' && inputs.signing == 'unsigned'")
+  assert.equal(cache.with.path, '${{ runner.temp }}/desktop-nuget')
+  assert.match(build.run, /PACKAGE_SIGNING -eq 'unsigned'.*NUGET_PACKAGES = Join-Path \$env:RUNNER_TEMP 'desktop-nuget'/u)
+})
+
 test('isolates reusable downloads by native target before packaging', () => {
   const workflow = yaml.load(readFileSync(new URL('../../../.github/workflows/product-desktop-package.yml', import.meta.url), 'utf8'))
   const job = workflow.jobs.package

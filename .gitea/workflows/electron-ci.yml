@@ -45,6 +45,8 @@ jobs:
           NODE_USE_ENV_PROXY: '1'
         run: sh .gitea/install-dependencies.sh
       # 只检查官方基线、整体编译和公司产品代码；官方代码的规范与测试由官方负责。
+      - name: Check native login fixture before build
+        run: pnpm exec vitest run packages/deepseek-harness-product/product/tests/dingtalk-fixture.spec.ts
       - name: Verify upstream and product contracts
         run: |
           pnpm run verify:upstream

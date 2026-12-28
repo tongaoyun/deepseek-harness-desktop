@@ -23,7 +23,7 @@ for (const signing of ['signed', 'unsigned', 'internal']) {
       }
       ${command}
     `], { encoding: 'utf8', timeout: 20_000,
-      env: { ...process.env, HARNESS_TEST_NODE: process.execPath, PACKAGE_SIGNING: signing, PACKAGE_VERSION: '0.2.1-rc.2.20261018.37.1' } })
+      env: { ...process.env, RUNNER_TEMP: tmpdir(), HARNESS_TEST_NODE: process.execPath, PACKAGE_SIGNING: signing, PACKAGE_VERSION: '0.2.1-rc.2.20261018.37.1' } })
     assert.ifError(result.error)
     assert.equal(result.signal, null)
     assert.equal(result.status, 0, result.stderr)
@@ -31,3 +31,4 @@ for (const signing of ['signed', 'unsigned', 'internal']) {
       ...signing !== 'signed' ? ['--unsigned'] : [], '--build-version', '0.2.1-rc.2.20261018.37.1'])
   })
 }
+import { tmpdir } from 'node:os'

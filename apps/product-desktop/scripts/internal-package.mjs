@@ -22,25 +22,38 @@ function signingArguments(environment) {
     '--entitlements', fileURLToPath(new URL('../../desktop/scripts/macos-entitlements.plist', import.meta.url))]
 }
 
-async function machoFiles(directory, preserved) {
+async function collectFiles(directory, preserved) {
   const result = []
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (preserved.has(path)) continue
-    if (entry.isDirectory()) result.push(...await machoFiles(path, preserved))
-    else if (entry.isFile()) {
-      const file = await open(path, 'r')
-      try {
-        const bytes = Buffer.alloc(12)
-        const { bytesRead } = await file.read(bytes, 0, 12, 0)
-        const magic = bytes.subarray(0, 4).toString('hex')
-        const fat = ['cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca'].includes(magic)
-        // Java class files share FAT_MAGIC; a Mach-O fat header declares its architecture count here.
-        const architectures = magic.startsWith('ca') ? bytes.readUInt32BE(4) : bytes.readUInt32LE(4)
-        if (bytesRead >= 12 && (['feedface', 'cefaedfe', 'feedfacf', 'cffaedfe'].includes(magic)
-          || fat && architectures > 0 && architectures <= 32)) result.push(path)
-      } finally { await file.close() }
-    }
+    if (entry.isDirectory()) result.push(...await collectFiles(path, preserved))
+    else if (entry.isFile()) result.push(path)
+  }
+  return result
+}
+
+async function isMachO(path) {
+  const file = await open(path, 'r')
+  try {
+    const bytes = Buffer.alloc(12)
+    const { bytesRead } = await file.read(bytes, 0, 12, 0)
+    const magic = bytes.subarray(0, 4).toString('hex')
+    const fat = ['cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca'].includes(magic)
+    // Java class files share FAT_MAGIC; a Mach-O fat header declares its architecture count here.
+    const architectures = magic.startsWith('ca') ? bytes.readUInt32BE(4) : bytes.readUInt32LE(4)
+    return bytesRead >= 12 && (['feedface', 'cefaedfe', 'feedfacf', 'cffaedfe'].includes(magic)
+      || fat && architectures > 0 && architectures <= 32)
+  } finally { await file.close() }
+}
+
+async function machoFiles(directory, preserved) {
+  const paths = await collectFiles(directory, preserved)
+  const result = []
+  for (let i = 0; i < paths.length; i += 16) {
+    const batch = paths.slice(i, i + 16)
+    const matches = await Promise.all(batch.map(isMachO))
+    result.push(...batch.filter((_, index) => matches[index]))
   }
   return result
 }
