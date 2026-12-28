@@ -43,6 +43,7 @@ vi.mock('@deepseek-ai/dsh-atomic-write', async original => ({ ...await original<
 vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(),
   rmSync: fixture.removeFile, readFileSync: fixture.readFile }))
 vi.mock('electron', async () => ({
+  session: { fromPartition: () => ({ clearStorageData: async () => {} }) },
   app: Object.assign(new (await import('node:events')).EventEmitter(), { isPackaged: false, getPath: () => '/unused-fixture', getAppPath: () => '/unused-fixture', getVersion: () => '0.4.0-alpha.1.20261224.132.1', quit: fixture.quit }),
   BrowserWindow: { getAllWindows: fixture.windows }, dialog: { showMessageBox: fixture.dialog },
   shell: { openExternal: fixture.openExternal },
@@ -176,6 +177,20 @@ it('releases remaining resources and joins in-flight requests before reporting c
   }
   expect(await closing).toBeInstanceOf(AggregateError)
   expect(await closing).toMatchObject({ errors: [bridgeFailure, filesFailure] })
+})
+
+it('reports a failed credential deletion and waits for the retry', async () => {
+  const extension = createExtension({ getWindow: () => undefined, isQuitting: () => false, requestHost: async () => ({}) })
+  const persist = fixture.bridgeOptions.mock.calls[0]![0].persistSession!
+  fixture.removeFile.mockImplementationOnce(() => { throw new Error('busy') })
+  try {
+    const clear = () => Promise.resolve(persist({ authenticated: false }, undefined)).catch(() => {})
+    await clear()
+    await expect(extension.invoke('auth.signOut')).rejects.toThrow('清理失败')
+    await clear()
+    await extension.invoke('auth.signOut')
+    expect(fixture.removeFile).toHaveBeenCalledTimes(2)
+  } finally { await extension.close() }
 })
 
 it('stops shared browser authorization on sign-out and permits another login', async () => {

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { DeepSeekHarnessProductBridge } from '../src/bridge.ts'
-import { ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '../src/dingtalk-auth.ts'
+import { parseDingTalkAuthorization, DingTalkAuthorizationInvalidError, ensureDingTalkSession, DingTalkAuthorizationTimeoutError } from '../src/dingtalk-auth.ts'
 
 function sessionReceipt(employeeId: string, sessionToken: string, refreshToken = 'remembered-a') {
   return { sessionToken, refreshToken, expiresAt: Math.floor(Date.now() / 1000) + 1800,
@@ -13,7 +13,7 @@ function refreshed(employeeId: string, sessionToken: string, refreshToken = 'rem
 }
 
 function authorization(state = 'state-1234567890') {
-  return Response.json({ success: true, data: { state, authorizationUrl: 'https://login.test/dingtalk' } })
+  return Response.json({ success: true, data: { state, authorizationUrl: 'https://login.dingtalk.com/dingtalk' } })
 }
 
 function authorized() {
@@ -104,7 +104,7 @@ it('continues browser sign-in after the shared refresh rejects a stored session'
   try {
     await expect(ensureDingTalkSession(bridge, opened, { pollMs: 0 })).resolves.toMatchObject({ authenticated: true, employeeId: 'employee-a' })
     expect(refreshes).toBe(1)
-    expect(opened).toHaveBeenCalledExactlyOnceWith('https://login.test/dingtalk', expect.any(AbortSignal))
+    expect(opened).toHaveBeenCalledExactlyOnceWith('https://login.dingtalk.com/dingtalk', expect.any(AbortSignal))
   } finally { await bridge.dispose() }
 })
 
@@ -167,7 +167,7 @@ it.each(['refresh', 'begin', 'poll'] as const)('propagates cancelled sign-in thr
 it('expires a stalled browser launch before polling and invalidates its opener', async () => {
   const navigation = Promise.withResolvers<undefined>()
   const invoke = vi.fn(async (method: string) => method === 'auth.beginDingTalk'
-    ? { state: 'state-12345678', authorizationUrl: 'https://login.test/' } : undefined)
+    ? { state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/' } : undefined)
   let lifetime: AbortSignal | undefined
   try {
     const login = ensureDingTalkSession({ getSession: () => ({ authenticated: false }), invoke }, (_, signal) => {
@@ -358,4 +358,17 @@ it.each(['employee-change', 'disposal'] as const)('releases session refresh wait
     await Promise.allSettled([pending, disposal])
     await bridge.dispose()
   }
+})
+
+it.each(['http://login.dingtalk.com/', 'https://dingtalk.com.example.org/', 'https://user@login.dingtalk.com/'])('rejects %s', (authorizationUrl) => {
+  expect(() => parseDingTalkAuthorization({ state: 'state-12345678', authorizationUrl })).toThrow()
+})
+
+it('distinguishes invalid authorization from timeout', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(authorization())
+    .mockResolvedValueOnce(Response.json({ success: true, data: { status: 'invalid' } }))
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch })
+  try {
+    await expect(ensureDingTalkSession(bridge, async () => {}, { pollMs: 0 })).rejects.toBeInstanceOf(DingTalkAuthorizationInvalidError)
+  } finally { await bridge.dispose() }
 })

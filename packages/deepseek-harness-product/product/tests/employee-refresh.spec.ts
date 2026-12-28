@@ -66,7 +66,7 @@ it('shares the background token rotation with startup sign-in without reopening 
           errMessage: 'The original token has already rotated' }, { status: 401 })
       }
       if (url.endsWith('/authorization-requests')) return Response.json({ success: true,
-        data: { state: 'state-1234567890', authorizationUrl: 'https://login.test/dingtalk' } })
+        data: { state: 'state-1234567890', authorizationUrl: 'https://login.dingtalk.com/dingtalk' } })
       if (url.includes('/authorization-requests/')) return Response.json({ success: true,
         data: { status: 'completed', session: { sessionToken: 'oauth-token', employee: { employeeId: '10001' } } } })
       return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
@@ -288,25 +288,32 @@ it('does not repeat a business write when its access grant is rejected and login
   } finally { await bridge.dispose() }
 })
 
-it('retains remembered login if logout is offline, then revokes it without exposing credentials', async () => {
-  let offline = true
-  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test',
-    sessionToken: 'old-access', refreshToken: 'remembered-login',
-    initialSession: { authenticated: true, employeeId: '10001' }, fetch: async (input, init) => {
-      if (new Request(input).url.endsWith('/employee-auth/session')) {
-        expect(init?.method).toBe('DELETE')
-        expect(JSON.parse(await new Response(init?.body).text())).toEqual({ refreshToken: 'remembered-login' })
-        if (offline) throw new TypeError('Offline')
-        return Response.json({ success: true, data: 'revoked' })
-      }
-      return Response.json({ success: true, data: [], pageIndex: 1, pageSize: 100, totalCount: 0, totalPages: 0 })
-    } })
+it('retries revocation only with the outgoing identity', async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValue(Response.json({ success: true, data: 'revoked' }))
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', fetch,
+    sessionToken: 'old-access', refreshToken: 'old-login', initialSession: { authenticated: true, employeeId: 'old' } })
   try {
-    await expect(bridge.invoke('auth.signOut')).rejects.toMatchObject({ code: 'PRODUCT_NETWORK_UNAVAILABLE' })
-    expect(bridge.getSession().authenticated).toBe(true)
-    offline = false
+    await bridge.invoke('auth.signOut')
+    bridge.setSession({ authenticated: true, employeeId: 'new' }, 'new-access', 'new-login')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    const init = fetch.mock.calls[1]![1] as RequestInit
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer old-access')
+    expect(init.body).toBe(JSON.stringify({ refreshToken: 'old-login' }))
+  } finally { await bridge.dispose() }
+})
+
+it('clears local credentials even when revocation is offline', async () => {
+  const persistSession = vi.fn()
+  const fetch = vi.fn().mockRejectedValue(new TypeError('Offline'))
+  const bridge = new DeepSeekHarnessProductBridge({ serverUrl: 'https://product.test', persistSession, fetch,
+    sessionToken: 'old-access', refreshToken: 'remembered-login',
+    initialSession: { authenticated: true, employeeId: '10001' } })
+  try {
     await expect(bridge.invoke('auth.signOut')).resolves.toEqual({ authenticated: false })
-    expect(bridge.getSession()).toEqual({ authenticated: false })
+    expect(persistSession).toHaveBeenCalledWith({ authenticated: false }, undefined, undefined)
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/employee-auth/session'),
+      expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ refreshToken: 'remembered-login' }) }))
   } finally { await bridge.dispose() }
 })
 
@@ -355,6 +362,7 @@ it('allows a new logout after the same employee signs in again while an old logo
     await started.promise
     bridge.setSession({ authenticated: true, employeeId: '10001' }, 'new-access', 'new-login')
     await expect(bridge.invoke('auth.signOut')).resolves.toEqual({ authenticated: false })
+    await vi.waitFor(() => expect(credentials).toHaveLength(2))
     expect(credentials).toEqual([{ refreshToken: 'old-login' }, { refreshToken: 'new-login' }])
     oldResponse.resolve(Response.json({ success: true, data: 'revoked' }))
     await oldOutcome

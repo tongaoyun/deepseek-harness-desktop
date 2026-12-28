@@ -94,7 +94,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     }
   }, [preserveAuthorizationFocus])
   const signIn = useCallback(async (): Promise<void> => {
-    if (authorization.current !== undefined) return
+    if (authorization.current !== undefined || signOutRequest.current || signOutError) return
     const api = productApi()
     if (api === undefined) { setAuthError(true); return }
     const controller = new AbortController()
@@ -118,7 +118,7 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
         setAuthPending(false)
       }
     }
-  }, [finishAuthorization])
+  }, [finishAuthorization, signOutError])
   useEffect(() => subscribeEmployeeSignIn((returnFocus) => {
     signInRequested.current = true
     authorizationReturn.current = returnFocus
@@ -161,10 +161,11 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
     }
   }, [openEmployeeSignIn, openSettings, signOut, signedIn])
   const closeLogin = useCallback(() => { cancelAuthorization(); setLoginVisible(false) }, [cancelAuthorization])
+  const retryLogout = useCallback(() => { void signOut() }, [signOut])
   const startSignIn = useCallback(() => { void signIn() }, [signIn])
   const closeFeedback = useCallback(() => { setFeedbackOpen(false) }, [])
   return <div className={css.menuRoot}>
-    {signOutError && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
+    {signOutError && !loginVisible && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
     <Menu open={open} side="top" portal autoFocus className={css.menuAnchor} listClassName={css.menuList}
       anchor={<button ref={employeeButton} type="button" className={css.menuTrigger} data-collapsed={!wide} title={employeeLabel}
         aria-label={employeeLabel} aria-haspopup="menu" aria-expanded={open}
@@ -188,14 +189,16 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
       <main ref={(node) => { authorizationFocusArea.current = node?.closest<HTMLElement>('[role="dialog"]') ?? null }}>
         <div data-product-auth-mark={authPending ? 'pending' : 'idle'} aria-hidden="true" />
         <h1><ProductActionLabel pending={authPending} label={t('authTitle')} pendingLabel={t('authConnecting')} /></h1>
-        <p>{t('authBrowserHint')}</p>
+        <p>{signOutPending ? t('signingOut') : signOutError ? t('signOutFailed') : t('authBrowserHint')}</p>
         <div data-product-auth-actions>
           <Button variant="outline" onClick={closeLogin}>{t('cancel')}</Button>
-          <Button variant="primary" aria-disabled={authPending} aria-busy={authPending}
-            data-modal-autofocus className={authPending ? 'product-control-pending' : undefined}
-            onClick={startSignIn}>
-            <ProductActionLabel pending={authPending} label={t('signIn')} pendingLabel={t('signingIn')} />
-          </Button>
+          {signOutError || signOutPending ? <Button variant="primary" disabled={signOutPending}
+            data-modal-autofocus onClick={retryLogout}>{signOutPending ? t('signingOut') : t('retry')}</Button>
+            : <Button variant="primary" aria-disabled={authPending} aria-busy={authPending}
+              data-modal-autofocus className={authPending ? 'product-control-pending' : undefined}
+              onClick={startSignIn}>
+              <ProductActionLabel pending={authPending} label={t('signIn')} pendingLabel={t('signingIn')} />
+            </Button>}
         </div>
         <p role={authError ? 'alert' : undefined} aria-hidden={!authError} data-product-auth-error>{t('signInFailed')}</p>
       </main>

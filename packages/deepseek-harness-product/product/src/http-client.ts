@@ -1,5 +1,6 @@
 /** Minimal COLA API client. Business rules stay on deepseek-harness-server. */
 import { addAbortListener } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { ProductInternalError, ProductError, isProductFailure, type ProductFailure } from './errors.ts'
 
 /** Minimal COLA envelope returned by DeepSeekHarness server APIs. */
@@ -196,6 +197,29 @@ export class DeepSeekHarnessApiClient {
    * @returns Refreshed session data.
    */
   refreshSession<T>(refreshToken: string, signal?: AbortSignal): Promise<T> { return this.request<T>('/api/v1/employee-auth/session/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }), ...(signal === undefined ? {} : { signal }) }) }
+
+  /** Revoke with the original identity even if another employee signs in during backoff.
+   * @param refreshToken - Credential belonging to the outgoing session.
+   */
+  async revokeSession(refreshToken: string): Promise<void> {
+    const token = this.options.getSessionToken()
+    const employee = this.options.getEmployeeId?.()
+    const client = new DeepSeekHarnessApiClient({ ...this.options,
+      getSessionToken: () => token, getEmployeeId: () => employee, requestTimeoutMs: 5000 })
+    const signal = this.lifecycle.signal
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await client.request('/api/v1/employee-auth/session', { method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }), signal })
+        return
+      } catch (error) {
+        const transient = error instanceof ProductError && error.code === 'PRODUCT_NETWORK_UNAVAILABLE'
+          || error instanceof DeepSeekHarnessApiError && error.status >= 500
+        if (!transient || attempt >= 2 || signal.aborted) throw error
+        await delay(250 * 2 ** attempt, undefined, { signal })
+      }
+    }
+  }
   /** Read one validated page from a product directory.
    * @param path - Directory endpoint path.
    * @param page - One-based page number.

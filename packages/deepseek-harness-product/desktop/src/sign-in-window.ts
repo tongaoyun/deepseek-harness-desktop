@@ -104,6 +104,8 @@ export async function openSignIn(target: { readonly startup: BrowserWindow } | {
     if (!('startup' in target)) window.destroy()
   }
   try {
+    await waitForProductOperation(() => contents.session.clearStorageData(), signal)
+    signal.throwIfAborted()
     await waitForProductOperation(() => window.loadURL(authorizationUrl), signal)
   } catch (error) {
     // DingTalk may return before the page finishes loading, which cancels the first navigation.

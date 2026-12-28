@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DeepSeekHarnessProductBridge } from '../src/bridge.ts'
 import { DeepSeekHarnessApiClient } from '../src/http-client.ts'
-import { DingTalkAuthorizationTimeoutError, ensureDingTalkSession } from '../src/dingtalk-auth.ts'
+import { DingTalkAuthorizationInvalidError, DingTalkAuthorizationTimeoutError, ensureDingTalkSession } from '../src/dingtalk-auth.ts'
 import { isProductMethod, isProductRuntimeMethod } from '../src/protocol.ts'
 
 function requestUrl(input: Parameters<typeof fetch>[0]): URL {
@@ -55,7 +55,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     const bridge = {
       getSession: () => session,
       invoke: (method: string) => {
-        if (method === 'auth.beginDingTalk') return Promise.resolve({ state: 'state-12345678', authorizationUrl: 'https://login.example.test/dingtalk' })
+        if (method === 'auth.beginDingTalk') return Promise.resolve({ state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/dingtalk' })
         if (method === 'auth.pollDingTalk') { session = { authenticated: true }; return Promise.resolve({}) }
         return Promise.resolve({})
       },
@@ -63,7 +63,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     const openExternal = (url: string): Promise<void> => { opened.push(url); return Promise.resolve() }
     await expect(ensureDingTalkSession(bridge, openExternal, { pollMs: 0 }))
       .resolves.toEqual({ authenticated: true })
-    expect(opened).toEqual(['https://login.example.test/dingtalk'])
+    expect(opened).toEqual(['https://login.dingtalk.com/dingtalk'])
   })
 
   it('keeps waiting when DingTalk authorization has no session yet', async () => {
@@ -72,7 +72,7 @@ describe('DeepSeekHarnessProductBridge', () => {
       fetch: (input) => {
         const url = input instanceof Request ? input.url : String(input)
         if (url.endsWith('/authorization-requests')) return Promise.resolve(Response.json({ success: true,
-          data: { state: 'state-12345678', authorizationUrl: 'https://login.example.test/dingtalk' } }))
+          data: { state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/dingtalk' } }))
         expect(url).toContain('/api/v1/dingtalk-auth/authorization-requests/state-12345678')
         return Promise.resolve(Response.json({ success: true, data: { status: 'pending', session: null } }))
       },
@@ -90,7 +90,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     const bridge = new DeepSeekHarnessProductBridge({
       serverUrl: 'https://deepseek-harness.test',
       fetch: async input => new Request(input).url.endsWith('/authorization-requests')
-        ? Response.json({ success: true, data: { state: 'state-12345678', authorizationUrl: 'https://login.example.test/dingtalk' } })
+        ? Response.json({ success: true, data: { state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/dingtalk' } })
         : Response.json({ success: true, data: {
           status: 'authorized', session: { sessionToken: 'private-employee-token', refreshToken: 'private-login', expiresAt, refreshExpiresAt: expiresAt + 2592000,
             employee: { employeeId: 'employee-1', employeeName: 'Employee', teamId: '' } }, extraSecret: 'private-employee-token',
@@ -110,7 +110,7 @@ describe('DeepSeekHarnessProductBridge', () => {
       getSession: () => ({ authenticated: false }),
       invoke: (method: string) => {
         if (method === 'auth.beginDingTalk') {
-          return Promise.resolve({ state: 'state-12345678', authorizationUrl: 'https://login.example.test/dingtalk' })
+          return Promise.resolve({ state: 'state-12345678', authorizationUrl: 'https://login.dingtalk.com/dingtalk' })
         }
         if (method === 'auth.pollDingTalk') return Promise.resolve({ status, session: null })
         return Promise.resolve({})
@@ -118,7 +118,7 @@ describe('DeepSeekHarnessProductBridge', () => {
     }
 
     await expect(ensureDingTalkSession(bridge, () => Promise.resolve(), { pollMs: 0 }))
-      .rejects.toBeInstanceOf(DingTalkAuthorizationTimeoutError)
+      .rejects.toBeInstanceOf(status === 'invalid' ? DingTalkAuthorizationInvalidError : DingTalkAuthorizationTimeoutError)
   })
 
   it('refreshes a restored session before trusting it', async () => {

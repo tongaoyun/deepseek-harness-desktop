@@ -77,7 +77,6 @@ export class DeepSeekHarnessProductBridge {
   private readonly api?: DeepSeekHarnessApiClient
   private readonly support?: ProductBridgeOptions['support']
   private readonly libraryFiles: ProductBridgeOptions['libraryFiles']
-  private sessionSignOut: Promise<void> | undefined
   private sessionRefresh: Promise<void> | undefined
   private readonly refreshOperations = new Set<Promise<void>>()
   private sessionRefreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -188,7 +187,6 @@ export class DeepSeekHarnessProductBridge {
         this.identityLifecycle.abort(new ProductInternalError('Product employee identity changed', 'PRODUCT_STALE_SESSION'))
         this.identityLifecycle = new AbortController()
         this.sessionRefresh = undefined
-        this.sessionSignOut = undefined
       }
     }
     const persisted = this.persistSession?.(this.session, this.sessionToken, this.refreshToken)
@@ -277,7 +275,8 @@ export class DeepSeekHarnessProductBridge {
       return { status, session: this.session.authenticated ? this.getSession() : null }
     }
     if (method === 'auth.signOut') {
-      await waitForProductOperation(() => this.signOutEmployee(), signal)
+      signal?.throwIfAborted()
+      this.signOutEmployee()
       return this.session
     }
     if (method === 'auth.refresh') {
@@ -334,26 +333,17 @@ export class DeepSeekHarnessProductBridge {
     throw new ProductInternalError('Unsupported authenticated product operation', 'PRODUCT_UNSUPPORTED_OPERATION')
   }
 
-  private signOutEmployee(): Promise<void> {
+  private signOutEmployee(): void {
     this.endAuthorization('DingTalk sign-in cancelled by sign-out')
-    if (this.sessionSignOut) return this.sessionSignOut
     const token = this.refreshToken
-    const lifetime = this.identityLifecycle.signal
-    const operation = (async () => {
-      if (token && this.api) {
-        await this.api.request('/api/v1/employee-auth/session', { method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: token }), signal: lifetime })
-        lifetime.throwIfAborted()
-        if (this.refreshToken !== token) return
-      }
-      this.clearSession()
-    })().finally(() => {
-      if (this.sessionSignOut === operation) this.sessionSignOut = undefined
-      this.refreshOperations.delete(operation)
-    })
-    this.sessionSignOut = operation
-    this.refreshOperations.add(operation)
-    return operation
+    // Capture the outgoing employee's headers before clearing the local identity.
+    if (token && this.api) {
+      void this.api.revokeSession(token).catch(() => {
+        console.warn('deepseek-harness product: remote session revocation could not be confirmed')
+      })
+    }
+    if (this.session.authenticated || this.sessionToken !== undefined) this.clearSession()
+    else this.setSession({ authenticated: false })
   }
 
   private async ensureFreshSession(): Promise<void> {

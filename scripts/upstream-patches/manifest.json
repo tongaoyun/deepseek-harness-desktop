@@ -93,6 +93,21 @@
         }
       ],
       "diff": "workspace-registration.patch"
+    },
+    {
+      "id": "electron-checksums",
+      "purpose": "按已安装 Electron 同版本校验表验证缓存，避免打包重复联网。",
+      "tests": [
+        "scripts/upstream-boundaries.spec.ts"
+      ],
+      "files": [
+        {
+          "path": "apps/desktop/scripts/prepare-runtime.ts",
+          "before": "27f3fb613b338a0face7cc0472a57b871e34a78a1c737b5b05831d4e4ada42a3",
+          "after": "a969c9cee370df719a0b6c564cf8317b6109ff307c81eef5dc6d508189b124a8"
+        }
+      ],
+      "diff": "electron-checksums.patch"
     }
   ]
 }
