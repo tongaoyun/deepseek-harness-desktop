@@ -82,7 +82,21 @@ export function LibraryHome({
   const uploadButton = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLElement | null>(null)
   const capture = useResultFocus(root, search)
+  const dialogOrigin = useRef<HTMLButtonElement | null>(null)
+  const rememberOrigin = useCallback(() => {
+    const active = root.current?.ownerDocument.activeElement
+    dialogOrigin.current = active instanceof HTMLButtonElement ? active : null
+  }, [])
+  const captureCancel = useResultFocus(body, () => {
+    const origin = dialogOrigin.current
+    const target = origin?.isConnected && !origin.matches(':disabled') ? origin : search.current
+    if (target) focusWithoutRing(target, { preventScroll: true })
+  })
   const captureClose = useResultFocus(body, search)
+  const prepareCancel = useCallback(() => {
+    body.current = root.current?.ownerDocument.body ?? null
+    captureCancel()
+  }, [captureCancel])
   const prepareClose = useCallback(() => {
     body.current = root.current?.ownerDocument.body ?? null
     captureClose()
@@ -228,10 +242,11 @@ export function LibraryHome({
   }, [request, teamConfirmed])
   const edit = useCallback(async (file: LibraryItem, kind: Edit['kind']) => {
     if (writing.current) return
+    rememberOrigin()
     if (kind !== 'move') { setEditor({ file, kind }); return }
     const location = await openMove(file)
     if (location) setEditor({ file, kind, location })
-  }, [openMove])
+  }, [openMove, rememberOrigin])
   const allowNavigation = useCallback(() => {
     if (activeOpen.current) {
       activeOpen.current.abort(); activeOpen.current = undefined
@@ -258,6 +273,7 @@ export function LibraryHome({
   }, [allowNavigation, cancel, capture, directory, leave, page, query, result, revision, view])
   const create = useCallback((kind: 'upload' | 'folder', target?: LibraryLocation | 'personal', paths?: readonly string[]) => {
     if (writing.current) return
+    rememberOrigin()
     if (target !== 'personal') {
       const location = target ?? (view === 'mine' && visibleDirectory?.location.library.canManage
         ? visibleDirectory.location : undefined)
@@ -279,7 +295,7 @@ export function LibraryHome({
         activeOpen.current = undefined; writing.current = false; setBusyId(undefined)
       }
     })
-  }, [request, view, visibleDirectory])
+  }, [rememberOrigin, request, view, visibleDirectory])
   const open = useCallback((file: LibraryItem) => {
     if (file.entry.kind === 'FILE') {
       if (allowNavigation()) setPreview(file)
@@ -436,15 +452,15 @@ export function LibraryHome({
     else if (view === 'recent') { setListOnlyReloads(value => value + 1); reload() }
   }, [prepareClose, reload, view])
   const closeEditor = useCallback(() => {
-    prepareClose(); setEditor(undefined)
-  }, [prepareClose])
+    prepareCancel(); setEditor(undefined)
+  }, [prepareCancel])
   const closeTrash = useCallback((restored: boolean) => {
     prepareClose(); setTrashLibrary(undefined)
     if (restored) reload()
   }, [prepareClose, reload])
   const closeCreation = useCallback(() => {
-    prepareClose(); setCreating(undefined)
-  }, [prepareClose])
+    prepareCancel(); setCreating(undefined)
+  }, [prepareCancel])
   const path = view === 'mine' && visibleDirectory && visibleDirectory.location.parentId !== null && <>
     <Button variant="ghost" size="sm" {...dragProps({ library: visibleDirectory.location.library, parentId: null })}
       onClick={openRoot}>{libraryName}</Button>
