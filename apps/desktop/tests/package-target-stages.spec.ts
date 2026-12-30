@@ -110,33 +110,6 @@ it.each([
   }
 })
 
-it('overlaps opt-in unsigned Mac preparation and waits for runtime before assembly', async () => {
-  const { run, stages } = supervisor()
-  const pack = Promise.withResolvers<void>()
-  const runtime = Promise.withResolvers<void>()
-  run.run.mockImplementation(async stage => {
-    stages.push(stage)
-    if (stage.includes('pack-local-packages.ts')) await pack.promise
-    if (stage === 'run prepare:runtime') await runtime.promise
-  })
-  const outcome = packageTarget(parseDesktopPackageInvocation(['mac-arm64', '--unsigned'], 'darwin', 'arm64'),
-    { ...environment, DSH_PARALLEL_MAC_PREP: '1' }, run)
-  try {
-    await vi.waitFor(() => {
-      expect(stages.some(stage => stage.includes('pack-local-packages.ts'))).toBe(true)
-      expect(stages).toContain('run prepare:runtime')
-    })
-    pack.resolve()
-    await setImmediate()
-    expect(stages).not.toContain('run prepare:packages')
-  } finally {
-    pack.resolve()
-    runtime.resolve()
-    await outcome
-  }
-  expect(stages).toContain('run prepare:packages')
-})
-
 it.each(['pack', 'runtime'] as const)('overlaps Windows preparation and waits for both before signing when %s finishes first', async (first) => {
   const { run, stages } = supervisor()
   const pack = Promise.withResolvers<undefined>()

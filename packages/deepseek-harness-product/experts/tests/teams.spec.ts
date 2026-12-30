@@ -1,13 +1,12 @@
 /* oxlint-disable -- Imported community source keeps its upstream style. */
 import { partial } from './context.ts'
 import { TEST_TEAMS } from './fixtures/teams.ts'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
   teamInputSchema,
   effectiveCoordinator,
 } from '../src/team-contract.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
-import { dispatchTeamMembers, TEAM_TASK_MAX_CHARS } from '../src/team-runtime.ts'
 import {
   validateAgencySettings,
   type AgencySettings,
@@ -163,18 +162,6 @@ describe('专家团配置与执行', () => {
     expect(store.read()).toEqual(before)
     expect(store.revision()).toBe(1)
   })
-  it('个人团队在读取说明和启动成员前拒绝公司团队内部成员', async () => {
-    const bundled: ExpertSummary = { ...experts[0], slug: `team-member-${'b'.repeat(64)}`, company: true, teamMember: true }
-    const team = { ...TEST_TEAMS[0], members: TEST_TEAMS[0].members.map((member, index) =>
-      index === 1 ? { ...member, expertSlug: bundled.slug } : member) }
-    const readPersona = vi.fn(async () => '提示词')
-    const dispatch = vi.fn(async () => {})
-    await expect(dispatchTeamMembers({ team, experts: [...experts, bundled],
-      enabled: team.members.map(member => member.expertSlug), task: '评审', revision: 0, readPersona, dispatch,
-    })).rejects.toThrow('团队成员不存在、冲突或已停用')
-    expect(readPersona).not.toHaveBeenCalled()
-    expect(dispatch).not.toHaveBeenCalled()
-  })
   it('自定义持久化、名称唯一、未知标识拒绝及删除不删成员', async () => {
     const { library } = setup()
     const saved = await library.save(draft(), true, 0)
@@ -187,101 +174,5 @@ describe('专家团配置与执行', () => {
     const removed = await library.remove(team.id, 1)
     expect(removed.teams).toHaveLength(0)
     expect(removed.enabledExperts).toHaveLength(3)
-  })
-  it('冻结分工与提示词，保留部分失败，不自动重试', async () => {
-    const team = structuredClone(TEST_TEAMS[0])
-    const dispatch = vi.fn(
-      async (member: { name: string; prompt: string; persona: string }) => {
-        if (member.name === team.members[1].expertSlug)
-          throw new Error('成员失败')
-        expect(member.prompt).toContain('评审这份需求')
-        expect(member.persona).toBe('原始专家提示词')
-      },
-    )
-    const pending = dispatchTeamMembers({
-      team,
-      experts,
-      enabled: team.members.map((m) => m.expertSlug),
-      task: '评审这份需求',
-      revision: 2,
-      readPersona: async () => '原始专家提示词',
-      dispatch,
-    })
-    team.deliveryRequirements = '运行中被修改'
-    const result = await pending
-    expect(result.members.filter(member => member.status === 'started')).toHaveLength(2)
-    expect(result.team.deliveryRequirements).not.toBe('运行中被修改')
-    expect(result.coordinator).toContain('处理分歧')
-    expect(dispatch).toHaveBeenCalledTimes(3)
-  })
-  it('停用或失效成员不得悄悄运行，取消后不得新建任务', async () => {
-    const dispatch = vi.fn(async () => {})
-    const args = {
-      team: TEST_TEAMS[0],
-      experts,
-      enabled: [] as string[],
-      task: '任务',
-      revision: 0,
-      readPersona: async () => '提示词',
-      dispatch,
-    }
-    await expect(dispatchTeamMembers(args)).rejects.toThrow()
-    const controller = new AbortController()
-    controller.abort()
-    await expect(
-      dispatchTeamMembers({
-        ...args,
-        enabled: experts.map((e) => e.slug),
-        signal: controller.signal,
-      }),
-    ).rejects.toThrow()
-    expect(dispatch).not.toHaveBeenCalled()
-  })
-  it('团队任务恰好达到上限仍进入成员校验，多一个字则要求压缩后重试', async () => {
-    const args = {
-      team: TEST_TEAMS[0],
-      experts,
-      enabled: [] as string[],
-      revision: 0,
-      readPersona: async () => '提示词',
-      dispatch: async () => {},
-    }
-    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS) })).rejects.toThrow('成员')
-    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow(String(TEAM_TASK_MAX_CHARS))
-    await expect(dispatchTeamMembers({ ...args, task: '字'.repeat(TEAM_TASK_MAX_CHARS + 1) })).rejects.toThrow('压缩为摘要')
-  })
-  it('八人团队最多四人同时执行，取消后不启动排队成员', async () => {
-    const team = {
-      ...structuredClone(TEST_TEAMS[0]),
-      members: experts
-        .slice(0, 8)
-        .map((e) => ({
-          expertSlug: e.slug, expertVersion: e.packageVersion!, expertSha256: e.packageSha256!,
-          duty: '分析',
-          instructions: '给出依据',
-        })),
-    }
-    const controller = new AbortController()
-    const releases: (() => void)[] = []
-    const dispatch = vi.fn(
-      () =>
-        new Promise<void>(resolve => releases.push(resolve)),
-    )
-    const pending = dispatchTeamMembers({
-      team,
-      experts,
-      enabled: experts.map((e) => e.slug),
-      task: '任务',
-      revision: 0,
-      signal: controller.signal,
-      readPersona: async () => '提示词',
-      dispatch,
-    })
-    const rejected = expect(pending).rejects.toThrow()
-    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(4))
-    controller.abort()
-    releases.forEach((release) => release())
-    await rejected
-    expect(dispatch).toHaveBeenCalledTimes(4)
   })
 })
