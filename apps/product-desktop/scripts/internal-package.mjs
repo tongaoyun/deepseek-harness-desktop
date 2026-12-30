@@ -1,9 +1,10 @@
 /** Product-owned self-signing and native update configuration for internal packages. */
 import { execFile } from 'node:child_process'
-import { open, readdir, writeFile } from 'node:fs/promises'
+import { open, readdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { writeMacOSAppUpdateConfig } from '../../desktop/scripts/macos-app-update-config.mjs'
 import { productUpdateUrl } from './update-release.mjs'
 
 export const INTERNAL_APP_ID = 'com.instudio.deepseek-harness.desktop'
@@ -108,9 +109,11 @@ export function internalBuilderConfig(config, environment, platform) {
     },
     afterPack: async context => {
       await afterPack(context)
-      await writeFile(join(context.packager.getResourcesDir(context.appOutDir), 'app-update.yml'), JSON.stringify({
-        provider: 'generic', url, channel: 'nightly', updaterCacheDirName: 'deepseek-harness-internal-updater',
-      }) + '\n')
+      await writeMacOSAppUpdateConfig(
+        context.packager.getResourcesDir(context.appOutDir),
+        { publicUrl: url, channel: 'nightly' },
+        'deepseek-harness-internal-updater',
+      )
     },
     afterSign: async context => {
       await afterSign(context)

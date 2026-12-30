@@ -1,6 +1,6 @@
 /** Read one authorized library file and show it in the official document body. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, FailureNotice, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DocumentContent, DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LibraryFile } from './library-data.ts'
@@ -116,10 +116,11 @@ export function LibraryDocument({
   const selectViewer = useCallback((id: string) => { setViewerId(id); setMenuOpen(false) }, [])
   const toggleWrap = useCallback(() => { setWrap(value => !value) }, [])
   if (loaded === undefined) return <div className={css.libraryDocumentStatus} role="status">{t('loading')}</div>
-  if ('error' in loaded) return <div className={css.libraryDocumentStatus} role="alert">
-    <span>{failureText(loaded.error)}</span>
-    {!isPermanentFailure(loaded.error) && <Button size="sm" onClick={retry}>{t('retry')}</Button>}
-  </div>
+  if ('error' in loaded) {
+    const canRetry = !isPermanentFailure(loaded.error)
+    return <FailureNotice className={css.libraryDocumentStatus} message={failureText(loaded.error)}
+      retryLabel={canRetry ? t('retry') : undefined} onRetry={canRetry ? retry : undefined} />
+  }
   if (viewer === undefined || body === undefined || content === undefined) {
     return <div className={css.libraryDocumentStatus} role="alert">{t('unsupportedFile')}</div>
   }
