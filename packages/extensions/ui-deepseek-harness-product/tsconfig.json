@@ -19,7 +19,7 @@
       "path": "../../preset/agent-preset-registry"
     },
     {
-      "path": "../../client/ui-agent-preset"
+      "path": "../../client/ui-agent-preset/tsconfig.client.json"
     },
     {
       "path": "../../../packages/api/session-controller/tsconfig.client.json"

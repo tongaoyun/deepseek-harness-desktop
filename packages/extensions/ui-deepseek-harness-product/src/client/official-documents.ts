@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 
 const OFFICIAL = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
-const PLAIN_BODY = `${OFFICIAL}/text`
+const CODE_BODY = `${OFFICIAL}/code`
 const OFFICE_BODY = `${OFFICIAL}/office`
 /** Official bodies only read the file name from this address; no Session or workspace file is behind it. */
 const LIBRARY_SESSION = 'product-library' as SessionId
@@ -65,7 +65,8 @@ export function officialDocuments(ctx: ClientContext): OfficialDocuments {
         .filter(viewer => viewer.loading !== 'renderer' || viewer.id === OFFICE_BODY)
       const extension = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()
       if (matching.some(viewer => viewer.binaryExtensions?.includes(extension))) return matching
-      return [...matching, ...ctx.documentPreviews.getSnapshot().filter(viewer => viewer.id === PLAIN_BODY)]
+      const fallback = ctx.documentPreviews.getSnapshot().find(viewer => viewer.id === CODE_BODY)
+      return fallback === undefined || matching.includes(fallback) ? matching : [...matching, fallback]
     },
     body(viewer, fileName) {
       const entry = entryOf(viewer, fileName)

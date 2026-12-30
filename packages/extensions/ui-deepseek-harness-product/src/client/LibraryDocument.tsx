@@ -108,7 +108,7 @@ export function LibraryDocument({
   const file = loaded !== undefined && 'file' in loaded ? loaded.file : undefined
   const content = useMemo((): DocumentContent | undefined => {
     if (file === undefined || viewer === undefined) return undefined
-    return viewer.loading === 'text-pages' ? textContent(file.data) : { kind: 'bytes', data: file.data }
+    return viewer.loading === 'text-pages' ? textContent(file.data) : { kind: 'bytes', data: new Blob([file.data]) }
   }, [file, viewer])
   const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
   const toggleMenu = useCallback(() => { setMenuOpen(value => !value) }, [])

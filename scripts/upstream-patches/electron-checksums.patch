@@ -1,8 +1,8 @@
 diff --git a/apps/desktop/scripts/prepare-runtime.ts b/apps/desktop/scripts/prepare-runtime.ts
-index ca6fc083fa9acc59bf48839eb2bfa3954c6129af..f78d524e387926283eadd05a0b413df14848c4de 100644
+index cd3df0ebecef5311d2d5fb65843d157b89fd3206..4e5ab6a2d5133d636e283e0a10ce200221fdad17 100644
 --- a/apps/desktop/scripts/prepare-runtime.ts
 +++ b/apps/desktop/scripts/prepare-runtime.ts
-@@ -24,7 +24,8 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
+@@ -25,7 +25,8 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
    const require = createRequire(import.meta.url)
    const { version } = require('electron/package.json') as { version: string }
    const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
@@ -11,4 +11,4 @@ index ca6fc083fa9acc59bf48839eb2bfa3954c6129af..f78d524e387926283eadd05a0b413df1
 +      checksums: require('electron/checksums.json') as Record<string, string> }))
    rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
-   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
+   if (isFocusPatchSupported(platform, arch)) {
