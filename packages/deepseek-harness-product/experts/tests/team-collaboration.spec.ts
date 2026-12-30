@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { TEST_TEAMS } from './fixtures/teams.ts'
 import { describe, expect, it } from 'vitest'
 import { teamCollaboration } from '../src/team-collaboration.ts'

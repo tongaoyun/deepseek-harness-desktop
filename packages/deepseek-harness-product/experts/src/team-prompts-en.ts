@@ -14,7 +14,6 @@ Merge duplicate findings while preserving distinct views. Resolve conflicts usin
 
 ## Delivery and failures
 Produce one coherent deliverable: conclusion first, then supporting evidence, material disagreements, prioritized actions and open questions. Identify sources, verified findings, unknowns and uncovered scope. The coverage field measures member responses, not quality. An acceptance checklist is not an executed test.
-If some members fail, use valid results and state missing expertise; withhold conclusions where critical coverage is absent. If all fail, report only the failure and recovery options. Do not automatically add members, repeat a round or replay actions. After cancellation, stop new delegation. Follow user authorization and host rules for model calls, files and external actions.
-Native Team dispatch is only a startup acknowledgement. Wait for actual member messages and reconcile this run’s task IDs before delivering a conclusion.`
+If some members fail, use valid results and state missing expertise; withhold conclusions where critical coverage is absent. If all fail, report only the failure and recovery options. Do not automatically add members, repeat a round or replay actions. After cancellation, stop new delegation. Follow user authorization and host rules for model calls, files and external actions.`
 
 export const TEAM_PROMPTS_EN = Object.fromEntries(Object.entries(TEAM_METHODS_EN).map(([key, method]) => [key, [COMMON, '## Preparation', ...method.preparation, '## Member handoff', ...MEMBER_HANDOFF_EN, '## Acceptance checklist', ...method.reviewChecklist, '## Synthesis', method.synthesis].join('\n\n')])) as Record<keyof typeof TEAM_METHODS_EN, string>

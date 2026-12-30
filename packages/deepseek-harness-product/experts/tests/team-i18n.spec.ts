@@ -11,7 +11,8 @@ describe('专家团完整国际化', () => {
     const custom = { ...TEST_TEAMS[0],  coordinatorMode: 'custom' as const, coordinatorPrompt: '我的中文工作方法' }
     expect(teamSchema.parse(custom).name).toBe(custom.name)
     expect(effectiveCoordinator(custom, 'en')).toBe(custom.coordinatorPrompt)
-    expect(teamText('en', '共同交付要求：{0}', ['Report'])).toBe('Deliverables: Report')
+    expect(teamText('en', '专家团不存在，请重新选择。')).toBe('Team not found. Select another team.')
+    expect(teamText('en', 'Deliverables: {0}', ['Report'])).toBe('Deliverables: Report')
     expect(teamText('en', 'toString')).toBe('toString')
     expect(agencyText('en', 'team.memberCount', { count: 3 })).toBe('3 experts')
   })

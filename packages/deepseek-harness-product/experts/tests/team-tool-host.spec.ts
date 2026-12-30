@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { partial } from './context.ts'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { createRequire } from 'node:module'
