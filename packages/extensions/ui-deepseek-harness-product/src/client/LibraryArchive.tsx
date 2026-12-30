@@ -6,6 +6,7 @@ import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-
 import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { LibrarySelectionSchema, type LibrarySelection } from '@deepseek-harness/product/library'
+import { ProductError } from '@deepseek-harness/product/errors'
 import { NS, type DeepSeekHarnessProductKey } from '../locales.ts'
 import { LibraryDirectoryPicker } from './LibraryDirectoryPicker.tsx'
 import { type LibraryLocation } from './library-data.ts'
@@ -145,6 +146,10 @@ export function LibraryArchive({
       setProgress(undefined)
       close()
     } catch (failure) {
+      if (failure instanceof ProductError && !failure.retryable) {
+        destination.current = undefined
+        key.current = randomUUID()
+      }
       if (!controller.signal.aborted) setError({ failure, fallback: 'saveFailed' })
     } finally {
       if (operation.current === controller) {

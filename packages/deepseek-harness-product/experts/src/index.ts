@@ -197,11 +197,20 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return personalReady
   }
   const library = createExpertLibrary(signal => readSummaries(undefined, signal), store, divisions, activeLocale, packages, ensurePersonal)
+  const rootLibraries = new Map<string, ReturnType<typeof createExpertLibrary>>()
+  const libraryForRoot = (root: string | undefined) => {
+    const key = root ?? ''
+    let existing = rootLibraries.get(key)
+    if (!existing) {
+      existing = createExpertLibrary(() => readRootSummaries(root), store, divisions, activeLocale, packages, ensurePersonal)
+      rootLibraries.set(key, existing)
+    }
+    return existing
+  }
   const packageSource: ExpertPackageSource = {
     async read(slug, signal) {
       const companyDirectory = await companyRoot(undefined, signal)
-      const catalog = await createExpertLibrary(() => readRootSummaries(companyDirectory),
-        store, divisions, activeLocale, packages, ensurePersonal).catalog(signal)
+      const catalog = await libraryForRoot(companyDirectory).catalog(signal)
       const expert = catalog.experts.find(item => item.slug === slug && !item.conflict && !item.teamMember)
       if (!expert) throw new ExpertError(formatHost(activeLocale(), 'error.expertMissing', { query: slug }), 'EXPERT_NOT_FOUND')
       let files: Record<string, string>
@@ -217,12 +226,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   }
   ctx.reflect.provide(EXPERT_PACKAGE_SOURCE, packageSource)
-  const catalogForSession = (sessionId?: string, signal?: AbortSignal) => sessionId === undefined ? library.catalog(signal)
-    : createExpertLibrary(() => readSummaries(sessionId, signal), store, divisions, activeLocale, packages).catalog(signal)
+  const catalogForSession = async (sessionId?: string, signal?: AbortSignal) => {
+    if (sessionId === undefined) return library.catalog(signal)
+    return libraryForRoot(await companyRoot(sessionId, signal)).catalog(signal)
+  }
   const teamLibrary = createTeamLibrary(async (sessionId, signal) => {
     const root = await companyRoot(sessionId, signal)
-    const all = await createExpertLibrary(() => readRootSummaries(root), store,
-      divisions, activeLocale, packages, ensurePersonal).catalog(signal)
+    const all = await libraryForRoot(root).catalog(signal)
     const shared = root ? (await companyCatalog(root)).teams.teams : []
     return { all, shared }
   }, store, activeLocale)
@@ -245,7 +255,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const root = await companyRoot(sessionId, signal)
       if (root) {
         const company = await companyCatalog(root)
-        const catalog = await createExpertLibrary(() => readRootSummaries(root), store, divisions, activeLocale, packages).catalog(signal)
+        const catalog = await libraryForRoot(root).catalog(signal)
         if (catalog.experts.some(expert => expert.slug === slug && expert.conflict)) {
           throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: slug, candidates: slug }), 'EXPERT_AMBIGUOUS')
         }
@@ -468,7 +478,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return { report: JSON.stringify(enabled.map(({ id, name, description }) => ({ id, name, description }))) }
     },
   }), activeLocale))
-  ctx.tools.register(localizeTeamTool(defineTool({ name: 'get_expert_team', description: teamTx('读取已启用专家团的目标、分工和主理人提示词。当前主会话应先按该规则澄清任务，再按成员分工调用 summon_experts 或原生 Agent Team 委派分析，之后统一汇总。'),
+  ctx.tools.register(localizeTeamTool(defineTool({ name: 'get_expert_team', description: teamTx('读取已启用专家团的目标、分工和主理人提示词。当前主会话应先按该规则澄清任务，再按成员分工调用 summon_experts（传入 team 为团队标识）或原生 Agent Team 委派分析，之后统一汇总。'),
     parameters: { team: { type: 'string', required: true, description: teamTx('专家团稳定标识或完整名称。') } }, output: teamOutput,
     async execute(args, exec) {
       requireParent(exec)
@@ -496,7 +506,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }), activeLocale))
   // Both sections apply only once the employee has enabled something to summon.
   ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: mainSessionText(() =>
-    settingsSource().enabledTeams?.length ? teamTx('专家团由当前主会话担任主理人。先用 get_expert_team 读取协调规则、成员名称及分工，明确目标和范围后调用 summon_experts（可配合原生 Agent Team 任务板）按分工并行委派成员。等待成员结论后，对照验收清单核对证据及分歧，再统一交付。成员结果是分析材料。报告失败成员及覆盖缺口，一次任务只使用一个专家团。') : '') })
+    settingsSource().enabledTeams?.length ? teamTx('专家团由当前主会话担任主理人。先用 get_expert_team 读取协调规则、成员名称及分工，明确目标和范围后调用 summon_experts（传入 team 为该专家团标识，可配合原生 Agent Team 任务板）按分工并行委派成员。等待成员结论后，对照验收清单核对证据及分歧，再统一交付。成员结果是分析材料。报告失败成员及覆盖缺口，一次任务只使用一个专家团。') : '') })
   ctx.systemPrompt.section({ name: 'agency:experts', order: 117, text: mainSessionText(() =>
     enabledSet().size > 0 ? EXPERT_PROMPT : '') })
 }

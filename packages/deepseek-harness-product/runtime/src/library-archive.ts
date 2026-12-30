@@ -38,7 +38,9 @@ export async function readLibraryArchive(
     throw new ProductInternalError('Local workspace unavailable', 'PRODUCT_UNAVAILABLE')
   const location = { path: file.path }
   const before = await ctx.workspaceFiles.stat(scope, location, signal)
-  if (before.bytes === undefined || before.bytes < 1 || before.bytes > value.maxBytes)
+  if (before.bytes === undefined || before.bytes < 1)
+    throw new ProductInternalError('The selected file is empty', 'PRODUCT_INVALID_CONTENT')
+  if (before.bytes > value.maxBytes)
     throw new ProductInternalError('The selected file exceeds the upload policy', 'PRODUCT_LIMIT_REACHED')
   const source = await ctx.fs.resolve(before.absolutePath, { signal })
   const info = await ctx.fs.stat(source, signal)

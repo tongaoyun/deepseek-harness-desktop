@@ -56,7 +56,7 @@ export function apply(ctx: Context, config: Options): void {
         const key = (await ctx.credentials.resolve(companyCredential))?.value
         if (key === undefined) throw new LlmError('Company model credentials are unavailable; restart and sign in with DingTalk.', 'MISSING_CREDENTIAL')
         const checked = normalizeApiKey(key)
-        if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'MISSING_CREDENTIAL')
+        if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'INVALID_CREDENTIAL')
         return { headers: { 'x-api-key': checked.value } }
       },
       discoverModels: provider => Promise.resolve(options.models.map(model => catalogModelInfo(provider, model))),

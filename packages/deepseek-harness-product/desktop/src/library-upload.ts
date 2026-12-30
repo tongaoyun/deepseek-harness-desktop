@@ -72,8 +72,11 @@ export class LibraryUploads {
       if (!selection.pending && Date.now() - selection.touchedAt > this.lifetimeMs) this.selections.delete(id)
     }
     if (method === 'library.files.upload.select' || method === 'library.files.archive.select') {
-      if (this.picking) throw new ProductError('LIBRARY_PREVIEW_BUSY', 'File selection already open', true)
-      this.picking = true
+      const needsDialog = method === 'library.files.upload.select' && !('paths' in input)
+      if (needsDialog) {
+        if (this.picking) throw new ProductError('LIBRARY_PREVIEW_BUSY', 'File selection already open', true)
+        this.picking = true
+      }
       try {
         const limit = Math.min(this.maxBytes, await readLibraryUploadLimit(api, signal))
         const prepared: Selection[] = []
@@ -81,10 +84,10 @@ export class LibraryUploads {
         if (method === 'library.files.archive.select') {
           const value = LibraryArchiveSelectionSchema.parse(input)
           if (!this.readArchive) throw new ProductInternalError('Native result reading unavailable', 'PRODUCT_UNAVAILABLE')
-          const result = z
-            .object({ name: z.string().min(1).max(180), dataBase64: z.string() })
-            .strict()
-            .parse(await this.readArchive({ ...value, maxBytes: limit }, signal))
+          const rawArchive = await this.readArchive({ ...value, maxBytes: limit }, signal)
+          const parsedArchive = z.object({ name: z.string().min(1).max(180), dataBase64: z.string() }).strict().safeParse(rawArchive)
+          if (!parsedArchive.success) throw new ProductError('LIBRARY_FILE_INVALID', 'File name exceeds upload policy', false)
+          const result = parsedArchive.data
           check()
           const bytes = decodeCanonicalBase64(result.dataBase64, limit)
           if (!bytes?.length) throw new ProductInternalError('Invalid native file snapshot', 'PRODUCT_INVALID_CONTENT')
@@ -165,7 +168,7 @@ export class LibraryUploads {
         })
         return [...issued, ...skipped]
       } finally {
-        this.picking = false
+        if (needsDialog) this.picking = false
       }
     }
     const selectionId = z.uuid().parse(input.selectionId),

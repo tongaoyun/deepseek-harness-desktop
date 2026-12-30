@@ -380,6 +380,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     return owner.sync
   }
   const reportDevice = (): void => {
+    if (!productBridge.getSession().authenticated) return
     void track(undefined, signal => productBridge.invoke('support.device.report', {}, signal)).catch(() => {
       // DesktopSupport logs the failure; reporting must not block conversations.
     })

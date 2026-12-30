@@ -1,6 +1,6 @@
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  Button, IconSettingsOutlineMedium, IconQuestionOutlineRegular,
+  Button, FailureNotice, IconSettingsOutlineMedium, IconQuestionOutlineRegular,
   IconUserOutlineMedium, Menu, Modal, focusWithoutRing,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -165,7 +165,8 @@ PropsRuntime<'settings.launcher'> & PropsLocale<typeof NS> & EmployeeSignInActio
   const startSignIn = useCallback(() => { void signIn() }, [signIn])
   const closeFeedback = useCallback(() => { setFeedbackOpen(false) }, [])
   return <div className={css.menuRoot}>
-    {signOutError && !loginVisible && <p role="alert" className={css.catalogError}>{t('signOutFailed')}</p>}
+    {signOutError && !loginVisible && <FailureNotice className={css.catalogError} message={t('signOutFailed')}
+      retryLabel={t('retry')} retryBusy={signOutPending} onRetry={retryLogout} />}
     <Menu open={open} side="top" portal autoFocus className={css.menuAnchor} listClassName={css.menuList}
       anchor={<button ref={employeeButton} type="button" className={css.menuTrigger} data-collapsed={!wide} title={employeeLabel}
         aria-label={employeeLabel} aria-haspopup="menu" aria-expanded={open}
