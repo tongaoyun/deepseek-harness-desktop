@@ -138,24 +138,31 @@ export function LibraryMembers({ library, t, onClose, onChanged, onConfirmed }: 
       const meta = onConfirmed ? onConfirmed(received) : received
       capture(); setCurrent(meta)
       if (meta.role !== 'OWNER' && mode !== 'members') { setMode('members'); return }
-      if (mode === 'members') {
-        const value = await request('library.members.list', {
-          libraryId: library.id, query: meta.role === 'OWNER' ? '' : appliedQuery, page, size: 20,
-        }, controller.signal)
-        controller.signal.throwIfAborted()
-        const result = LibraryMemberPageSchema.parse(value)
-        if (page > Math.max(1, result.totalPages)) { setPage(Math.max(1, result.totalPages)); return }
-        capture(); setMembers(result)
+      const needMembers = mode === 'members'
+      const needCandidates = meta.role === 'OWNER' && (type !== 'COMPANY' || mode === 'transfer')
+      const [memberPage, candidateRes] = await Promise.all([
+        needMembers
+          ? request('library.members.list', {
+            libraryId: library.id, query: meta.role === 'OWNER' ? '' : appliedQuery, page, size: 20,
+          }, controller.signal).then(value => LibraryMemberPageSchema.parse(value))
+          : Promise.resolve(undefined),
+        needCandidates
+          ? request(type === 'DEPARTMENT' && mode !== 'transfer'
+            ? 'library.memberOptions.departments' : 'library.memberOptions.employees',
+          type === 'DEPARTMENT' && mode !== 'transfer' ? {} : { query: appliedQuery, page: candidatePage, size: 20 }, controller.signal)
+            .then(value => type === 'DEPARTMENT' && mode !== 'transfer'
+              ? { data: z.array(LibraryCandidateSchema).parse(value), totalPages: 1 }
+              : LibraryCandidatePageSchema.parse(value))
+          : Promise.resolve(undefined),
+      ])
+      controller.signal.throwIfAborted()
+      if (memberPage !== undefined) {
+        if (page > Math.max(1, memberPage.totalPages)) { setPage(Math.max(1, memberPage.totalPages)); return }
+        capture(); setMembers(memberPage)
       }
-      if (meta.role === 'OWNER' && (type !== 'COMPANY' || mode === 'transfer')) {
-        const value = await request(type === 'DEPARTMENT' && mode !== 'transfer'
-          ? 'library.memberOptions.departments' : 'library.memberOptions.employees',
-        type === 'DEPARTMENT' && mode !== 'transfer' ? {} : { query: appliedQuery, page: candidatePage, size: 20 }, controller.signal)
-        controller.signal.throwIfAborted()
-        const result = type === 'DEPARTMENT' && mode !== 'transfer' ? { data: z.array(LibraryCandidateSchema).parse(value), totalPages: 1 }
-          : LibraryCandidatePageSchema.parse(value)
-        if (candidatePage > Math.max(1, result.totalPages)) { setCandidatePage(Math.max(1, result.totalPages)); return }
-        capture(); setCandidates(result.data); setCandidatePages(result.totalPages)
+      if (candidateRes !== undefined) {
+        if (candidatePage > Math.max(1, candidateRes.totalPages)) { setCandidatePage(Math.max(1, candidateRes.totalPages)); return }
+        capture(); setCandidates(candidateRes.data); setCandidatePages(candidateRes.totalPages)
       }
       controller.signal.throwIfAborted()
       capture(); setReadError(undefined); setWriteError(undefined)

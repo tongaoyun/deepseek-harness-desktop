@@ -91,21 +91,23 @@ function LibraryTree({
     })
     const parentId = path === library.id ? null : path.slice(path.lastIndexOf('/') + 1)
     const read = async () => {
-      const data: LibraryEntry[] = []
-      let last
-      for (let index = page; index <= through; index++) {
+      const fetchPage = async (index: number) => {
         const result = await listLibraryEntries(request,
           { libraryId: library.id, parentId, query: '', page: index, size: 50, view: 'folders' }, controller.signal)
         controller.signal.throwIfAborted()
         if (result.data.some(entry => entry.libraryId !== library.id || entry.parentId !== parentId)) {
           throw new ProductInternalError('Invalid library tree listing', 'PRODUCT_INVALID_RESPONSE')
         }
-        data.push(...result.data)
-        last = result
-        if (index >= result.totalPages) break
+        return result
       }
-      if (!last) throw new ProductInternalError('Invalid library tree page', 'PRODUCT_INVALID_RESPONSE')
-      return { ...last, data }
+      const first = await fetchPage(page)
+      const end = Math.min(through, first.totalPages)
+      const rest = end > page
+        ? await Promise.all(Array.from({ length: end - page }, (_, i) => fetchPage(page + 1 + i)))
+        : []
+      const pagesResult = [first, ...rest]
+      const last = pagesResult.at(-1) ?? first
+      return { ...last, data: pagesResult.flatMap(item => item.data) }
     }
     void read().then((result) => {
       controller.signal.throwIfAborted()
@@ -309,16 +311,15 @@ export function LibrarySidebar({
     active.current = controller
     setPending(true)
     const read = async () => {
-      const data: Library[] = []
-      let totalPages = 0
-      for (let index = 1; index <= page; index++) {
-        const result = await listLibraries(request, index, '', controller.signal)
-        controller.signal.throwIfAborted()
-        data.push(...result.data)
-        totalPages = result.totalPages
-        if (index >= totalPages) break
-      }
-      return { data, totalPages }
+      const first = await listLibraries(request, 1, '', controller.signal)
+      controller.signal.throwIfAborted()
+      const end = Math.min(page, first.totalPages)
+      const rest = end > 1
+        ? await Promise.all(Array.from({ length: end - 1 }, (_, i) => listLibraries(request, i + 2, '', controller.signal)))
+        : []
+      controller.signal.throwIfAborted()
+      const results = [first, ...rest]
+      return { data: results.flatMap(item => item.data), totalPages: (results.at(-1) ?? first).totalPages }
     }
     void read().then((result) => {
       controller.signal.throwIfAborted()
