@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 752f68e854783a46939e09352f2970b93d6dcc8b..788c97a8bbb187fbd62812026a6d2d7303aebbaa 100644
+index 4097facbbdbd1918a02d3f02d6efe2f599b197e9..780311cb9c2502e77485de1f2c1a7ed7178c4370 100644
 --- a/package.json
 +++ b/package.json
 @@ -33,6 +33,13 @@
@@ -9,7 +9,7 @@ index 752f68e854783a46939e09352f2970b93d6dcc8b..788c97a8bbb187fbd62812026a6d2d73
 +    "dev:product-desktop": "pnpm --dir apps/product-desktop run dev",
 +    "build:product": "pnpm --dir packages/deepseek-harness-product/product build && pnpm exec tsdown --config-loader native --config packages/deepseek-harness-product/product/tsdown.config.ts",
 +    "verify:upstream": "node scripts/verify-upstream.mjs",
-+    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts apps/desktop/tests/main-startup.spec.ts apps/desktop/tests/package-target-stages.spec.ts",
++    "test:product": "vitest run --maxWorkers=4 packages/deepseek-harness-product/ packages/extensions/ui-deepseek-harness-product/ scripts/upstream-boundaries.spec.ts scripts/deepseek-harness-electron-workflows.spec.ts apps/desktop/tests/main-startup.spec.ts",
 +    "verify:product": "pnpm run verify:upstream && pnpm run build:artifacts && pnpm --filter @deepseek-harness/product-experts run typecheck && pnpm run test:product",
 +    "sync:upstream": "node scripts/sync-upstream.mjs",
 +    "start:product-desktop": "pnpm --dir apps/product-desktop run start",
@@ -17,10 +17,10 @@ index 752f68e854783a46939e09352f2970b93d6dcc8b..788c97a8bbb187fbd62812026a6d2d73
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db22dbf813 100644
+index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6441d87b7 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -1145,6 +1145,25 @@ importers:
+@@ -1154,6 +1154,25 @@ importers:
          specifier: ^4.22.4
          version: 4.23.13
  
@@ -46,7 +46,7 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
    apps/web:
      dependencies:
        '@deepseek-ai/dsh-message-quotes':
-@@ -11468,97 +11487,66 @@ importers:
+@@ -11576,97 +11595,66 @@ importers:
          specifier: workspace:*
          version: link:../../util/launch-environment
  
@@ -168,7 +168,7 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
 +        version: link:../../extensions/ui-deepseek-harness-product
 +      semver:
 +        specifier: ^7.8.5
-+        version: 7.8.5
++        version: 7.8.6
 +      yaml:
 +        specifier: ^2.8.1
 +        version: 2.9.0
@@ -185,7 +185,7 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
-@@ -11568,21 +11556,30 @@ importers:
+@@ -11676,21 +11664,30 @@ importers:
        '@deepseek-ai/dsh-agent-loop':
          specifier: workspace:*
          version: link:../../core/agent-loop
@@ -224,7 +224,7 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
        '@deepseek-ai/dsh-llm':
          specifier: workspace:*
          version: link:../../llm/llm
-@@ -11592,62 +11589,86 @@ importers:
+@@ -11700,65 +11697,86 @@ importers:
        '@deepseek-ai/dsh-session-data-persisted':
          specifier: workspace:*
          version: link:../../session/session-data-persisted
@@ -314,6 +314,9 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
 -      '@deepseek-ai/dsh-typert-protocol':
 -        specifier: workspace:*
 -        version: link:../../typert/protocol
+-      '@deepseek-ai/dsh-util-workspace-path':
+-        specifier: workspace:*
+-        version: link:../../util/workspace-path
 -      '@deepseek-ai/libreoffice-kit':
 -        specifier: 0.2.5
 -        version: 0.2.5
@@ -338,16 +341,13 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
          version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
-@@ -11659,50 +11680,547 @@ importers:
+@@ -11770,47 +11788,547 @@ importers:
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
 -      '@deepseek-ai/dsh-api-workspace-files':
 -        specifier: workspace:*
 -        version: link:../../api/workspace-files
--      '@deepseek-ai/dsh-fs':
--        specifier: workspace:*
--        version: link:../../fs/fs
 -      '@deepseek-ai/dsh-session':
 -        specifier: workspace:*
 -        version: link:../../core/session
@@ -377,26 +377,25 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
          specifier: workspace:*
          version: link:../../test-support/agent-loop-testkit
 -      '@deepseek-ai/dsh-attachment':
--        specifier: workspace:*
--        version: link:../../attachment/attachment
--      '@deepseek-ai/dsh-attachment-local':
 +      '@deepseek-ai/dsh-agent-preset':
          specifier: workspace:*
--        version: link:../../attachment/attachment-local
--      '@deepseek-ai/dsh-error':
+-        version: link:../../attachment/attachment
+-      '@deepseek-ai/dsh-attachment-local':
 +        version: link:../../preset/agent-preset
 +      '@deepseek-ai/dsh-agent-preset-registry':
          specifier: workspace:*
--        version: link:../../util/error
--      '@deepseek-ai/dsh-fs':
+-        version: link:../../attachment/attachment-local
+-      '@deepseek-ai/dsh-error':
 +        version: link:../../preset/agent-preset-registry
 +      '@deepseek-ai/dsh-agent-team':
          specifier: workspace:*
--        version: link:../../fs/fs
--      '@deepseek-ai/dsh-fs-local':
+-        version: link:../../util/error
+-      '@deepseek-ai/dsh-fs':
 +        version: link:../../team/agent-team
 +      '@deepseek-ai/dsh-api-gateway':
-+        specifier: workspace:*
+         specifier: workspace:*
+-        version: link:../../fs/fs
+-      '@deepseek-ai/dsh-fs-local':
 +        version: link:../../api/gateway
 +      '@deepseek-ai/dsh-api-remote-access':
 +        specifier: workspace:*
@@ -855,6 +854,9 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
 +      '@deepseek-ai/dsh-typert-protocol':
 +        specifier: workspace:*
 +        version: link:../../typert/protocol
++      '@deepseek-ai/dsh-util-workspace-path':
++        specifier: workspace:*
++        version: link:../../util/workspace-path
 +      '@deepseek-ai/libreoffice-kit':
 +        specifier: 0.2.5
 +        version: 0.2.5
@@ -877,9 +879,6 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
 +      '@deepseek-ai/dsh-api-workspace-files':
 +        specifier: workspace:*
 +        version: link:../../api/workspace-files
-+      '@deepseek-ai/dsh-fs':
-+        specifier: workspace:*
-+        version: link:../../fs/fs
 +      '@deepseek-ai/dsh-session':
 +        specifier: workspace:*
 +        version: link:../../core/session
@@ -921,7 +920,7 @@ index fed797a298eef1094143f33639c9aed4909d4c03..e4536f8c9d505da64b884e86ab7ae6db
          specifier: workspace:*
          version: link:../../fs/fs-local
        '@deepseek-ai/dsh-llm':
-@@ -17057,6 +17575,93 @@ importers:
+@@ -17189,6 +17707,93 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -1039,7 +1038,7 @@ index f9bb1549a2395e139e66d2f7e51f1c5df482c97e..9c5b86567b5e96c341ab38f8e309c48e
    ]
  }
 diff --git a/tsconfig.base.json b/tsconfig.base.json
-index e48d1bb2ea21d68b643b0ab419f15f2bacd44947..ee33f4d385edb58935796ddfb1b60b812e24971b 100644
+index 8d524dc430f810b9d8759f8b7fe30c74c70ff32f..6adffc43e0944217852feb1ae2cdf29b700e1fce 100644
 --- a/tsconfig.base.json
 +++ b/tsconfig.base.json
 @@ -28,6 +28,28 @@
@@ -1072,7 +1071,7 @@ index e48d1bb2ea21d68b643b0ab419f15f2bacd44947..ee33f4d385edb58935796ddfb1b60b81
        "@deepseek-ai/dsh-client-script-realm": ["./packages/client/script-realm/src/index.ts"],
        "@deepseek-ai/dsh-client-script-realm/client": ["./packages/client/script-realm/src/client/index.ts"],
 diff --git a/tsconfig.client.json b/tsconfig.client.json
-index 5603ee50141a1563a83046438fbdeb2a2aee3bce..a307d5322bb968a11352eb985c6351b15e2d29d8 100644
+index 9cf1fd1fd08f69af562ebd0b986df876492526b4..78d8af64e16ccabc68b8f02d415b19d1c69bef81 100644
 --- a/tsconfig.client.json
 +++ b/tsconfig.client.json
 @@ -54,6 +54,7 @@
@@ -1084,10 +1083,10 @@ index 5603ee50141a1563a83046438fbdeb2a2aee3bce..a307d5322bb968a11352eb985c6351b1
      { "path": "./packages/computer-use/cua-animations/tsconfig.client.json" },
      { "path": "./packages/client/ui-action-cards" },
 diff --git a/tsconfig.host.json b/tsconfig.host.json
-index 702eb5be3ee8051690d6acb8afa661f1c38e8948..b6c60224833e16ca5cacfafbea6d1eac188aabf5 100644
+index 615d372b04ee8e796eed984b81c0b187226336dd..292498267b231d9fb982174fc4ed7e8ae9250967 100644
 --- a/tsconfig.host.json
 +++ b/tsconfig.host.json
-@@ -45,6 +45,8 @@
+@@ -46,6 +46,8 @@
    // `tsconfig.client.json`), everything else to this Host aggregate. The suffixes are
    // mutually exclusive, so test globs need no per-file entry.
    "exclude": [
@@ -1096,7 +1095,7 @@ index 702eb5be3ee8051690d6acb8afa661f1c38e8948..b6c60224833e16ca5cacfafbea6d1eac
      "apps/desktop/tests/keyboard.spec.ts",
      "apps/web/tests/**/*.client.*",
      "packages/client/*/src/**",
-@@ -60,6 +62,8 @@
+@@ -61,6 +63,8 @@
      "scripts/fixtures/client-package-consumer/**"
    ],
    "references": [

@@ -63,12 +63,11 @@ class DelegatingAdapter extends LlmAdapter {
 }
 
 describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registration', (registration) => {
-  const cases: [mode: 'team' | 'expert', tool: 'subagent' | 'subagent_fork'][] = [
-    ['team', 'subagent'], ['team', 'subagent_fork'],
+  const cases: ['expert', 'subagent' | 'subagent_fork'][] = [
     ['expert', 'subagent'], ['expert', 'subagent_fork'],
   ]
-  it.each(cases)('%s enforces its delegation policy for native %s at depth 2', async (mode, tool) => {
-    const isTeam = mode !== 'expert'
+  it.each(cases)('%s enforces its delegation policy for native %s at depth 2', async (_mode, tool) => {
+    const isTeam = false
     const root = await mkdtemp(join(tmpdir(), 'expert-delegation-loader-'))
     const ctx = new Context()
     onTestFinished(async () => {
@@ -151,8 +150,8 @@ describe.each(['global', 'preset', 'shadow'] as const)('%s native tool registrat
     expect(ctx.tools.get(tool) !== undefined).toBe(registration === 'global')
     expect(parent.ctx.tools.get(tool, parent)).toBeDefined()
     ctx.on('tools/pre-execute', async () => ({ kind: 'allow' }))
-    const name = isTeam ? 'summon_expert_team' : 'summon_expert'
-    const args = isTeam ? { team: team.id, task: 'Review' } : { expert: 'reviewer', task: 'Review' }
+    const name = 'summon_expert'
+    const args = { expert: 'reviewer', task: 'Review' }
     const batch = await ctx.tools.execute({ agent: parent, signal: new AbortController().signal,
       calls: [{ id: ToolCallId('review'), type: 'tool-call', name, arguments: JSON.stringify(args) }] })
     while (await ctx.subagents.waitForTreeWork(parent)) await parent.whenIdle()

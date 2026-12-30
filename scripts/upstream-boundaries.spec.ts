@@ -11,12 +11,6 @@ it('owns only the product GitHub packaging workflow', () => {
   expect(productOwned('.github/workflows/unregistered.yml')).toBe(false)
 })
 
-it('owns the product expert-team snapshot without exempting native or adjacent scenarios', () => {
-  expect(productOwned('snapshots/session/product-expert-team-delegation/session.v4.jsonl')).toBe(true)
-  expect(productOwned('snapshots/session/team-targets/session.v4.jsonl')).toBe(false)
-  expect(productOwned('snapshots/session/product-expert-team-delegation-other/session.v4.jsonl')).toBe(false)
-})
-
 it('owns registered product browser tests without exempting native or unregistered tests', () => {
   expect(productOwned('apps/web/tests/deepseek-harness-control-focus.e2e.ts')).toBe(true)
   expect(productOwned('apps/web/tests/deepseek-harness-desktop.e2e.ts')).toBe(true)

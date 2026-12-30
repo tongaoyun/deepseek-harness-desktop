@@ -23,7 +23,6 @@ const owned = new Set(['UPSTREAM_COMMIT', 'UPSTREAM_TAG', 'UPSTREAM_REPOSITORY',
 
 export function productOwned(path) {
   return productRoots.some(root => path.startsWith(root)) || owned.has(path) || path.startsWith('.gitea/')
-    || path.startsWith('snapshots/session/product-expert-team-delegation/')
     || path.startsWith('apps/web/tests/expected/deepseek-harness-catalog/')
     || path.startsWith('docs/persistence-changes/2026-10-13-product-expert-kit-instructions.')
     || path.startsWith('docs/persistence-changes/2026-10-20-retire-product-content.')

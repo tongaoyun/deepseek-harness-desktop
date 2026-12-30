@@ -245,7 +245,8 @@ export class LibraryFiles {
 
   private previewLimit(filename: string): number {
     const { previewMaxBytes, spreadsheetMaxBytes, officeInputMaxBytes } = this.options.policy
-    if (extname(filename).toLowerCase() === '.xlsx') return Math.min(previewMaxBytes, spreadsheetMaxBytes)
+    const ext = extname(filename).toLowerCase()
+    if (ext === '.xlsx' || ext === '.xls') return Math.min(previewMaxBytes, spreadsheetMaxBytes)
     return office(filename) ? Math.min(previewMaxBytes, officeInputMaxBytes) : previewMaxBytes
   }
   private async original(api: DeepSeekHarnessApiClient, source: Source, employeeId: string,

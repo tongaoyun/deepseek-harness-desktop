@@ -45,10 +45,10 @@ export function apply(ctx: Context, config: Options): void {
     }
   }
   const deepseek = config.models.filter(model => companyModelProvider(model) === 'product-deepseek')
-  ctx.llm.registerConfigurableProviders([
-    { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
-  ])
   if (deepseek.length > 0) {
+    ctx.llm.registerConfigurableProviders([
+      { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    ])
     const options = resolveAdapterOptions({ baseURL: config.baseURL, models: deepseek.map(id => ({ id, name: id })) })
     registerDeepSeekProvider(ctx, 'product-deepseek', {
       providerName: 'Enterprise DeepSeek', options: () => options,
@@ -56,7 +56,7 @@ export function apply(ctx: Context, config: Options): void {
         const key = (await ctx.credentials.resolve(companyCredential))?.value
         if (key === undefined) throw new LlmError('Company model credentials are unavailable; restart and sign in with DingTalk.', 'MISSING_CREDENTIAL')
         const checked = normalizeApiKey(key)
-        if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'MISSING_CREDENTIAL')
+        if (!checked.ok) throw new LlmError('Company model credentials are invalid.', 'INVALID_CREDENTIAL')
         return { headers: { 'x-api-key': checked.value } }
       },
       discoverModels: provider => Promise.resolve(options.models.map(model => catalogModelInfo(provider, model))),
@@ -116,5 +116,5 @@ export function apply(ctx: Context, config: Options): void {
       if (selected.reasoningEffort === undefined) delete agent.options.reasoningEffort
       else agent.options.reasoningEffort = selected.reasoningEffort
     }
-  })
+  }, { prepend: true })
 }

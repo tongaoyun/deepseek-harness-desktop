@@ -9,7 +9,6 @@ import { readCompanyTeams } from '../src/company-teams.ts'
 import { createTeamLibrary } from '../src/team-library.ts'
 import { createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
 import { resolveEnabledTeam, teamSnapshotSchema } from '../src/team-contract.ts'
-import { dispatchTeamMembers } from '../src/team-runtime.ts'
 import { publishedTeamDocument } from '@deepseek-harness/product/company-team'
 import { testPackageStore } from './packages.ts'
 
@@ -23,17 +22,12 @@ async function fixture(instructions = '固定成员说明') {
   const value = await teamFixture('1.0.0', instructions)
   return await installCompanyIndex(root, 'employee', value.index, async ref => ({ ...ref, files: value.payloads.get(ref.sha256) }), new AbortController().signal)
 }
-it('installs, restores and executes published teams with pinned personas after a release update', async () => {
-  const old = await fixture(), latest = await fixture('新版成员说明'), signal = new AbortController().signal
+it('installs and restores published teams with pinned personas after a release update', async () => {
+  const old = await fixture(), latest = await fixture('新版成员说明')
   const first = await readCompanyTeams(old.expertsRoot), next = await readCompanyTeams(latest.expertsRoot)
   expect(first.teams[0].id).toBe(next.teams[0].id)
   expect(first.personas.values().next().value?.prompt).toContain('固定成员说明')
   expect(next.personas.values().next().value?.prompt).toContain('新版成员说明')
-  const experts = [...first.experts.values()]
-  const result = await dispatchTeamMembers({ team: first.teams[0], experts, enabled: experts.map(expert => expert.slug),
-    task: '分析订单', revision: 0, signal, readPersona: async expert => first.personas.get(expert.slug)!.prompt,
-    dispatch: async (member) => { expect(member.persona).toContain('固定成员说明') } })
-  expect(result.members.every(member => member.status === 'started')).toBe(true)
 })
 it.each([
   { name: 'hyphenated identifiers', pairs: [['a-b', 'c'], ['a', 'b-c']] },
@@ -70,12 +64,6 @@ it.each([
     const expert = result.experts.get(team.members[0]!.expertSlug)!
     expect(expert.packageSha256).toBe(experts[index]!.sha256)
     expect(result.personas.get(expert.slug)!.prompt).toContain(`Instructions for ${member}`)
-    const execution = await dispatchTeamMembers({ team, experts: [...result.experts.values()], enabled: team.members.map(value => value.expertSlug),
-      task: 'Review orders', revision: 0, signal, readPersona: async expert => result.personas.get(expert.slug)!.prompt,
-      dispatch: async value => {
-        expect(value.persona).toContain(value.slug === expert.slug ? `Instructions for ${member}` : 'Instructions for reviewer')
-      } })
-    expect(execution.members.every(member => member.status === 'started')).toBe(true)
   }
 })
 it('exposes shared teams as read-only and enables all bundled members atomically', async () => {

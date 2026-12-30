@@ -11,7 +11,8 @@ describe('专家团完整国际化', () => {
     const custom = { ...TEST_TEAMS[0],  coordinatorMode: 'custom' as const, coordinatorPrompt: '我的中文工作方法' }
     expect(teamSchema.parse(custom).name).toBe(custom.name)
     expect(effectiveCoordinator(custom, 'en')).toBe(custom.coordinatorPrompt)
-    expect(teamText('en', '共同交付要求：{0}', ['Report'])).toBe('Deliverables: Report')
+    expect(teamText('en', '专家团不存在，请重新选择。')).toBe('Team not found. Select another team.')
+    expect(teamText('en', 'Deliverables: {0}', ['Report'])).toBe('Deliverables: Report')
     expect(teamText('en', 'toString')).toBe('toString')
     expect(agencyText('en', 'team.memberCount', { count: 3 })).toBe('3 experts')
   })
@@ -23,7 +24,7 @@ describe('专家团完整国际化', () => {
       const placeholders = (text: string) => [...text.matchAll(/\{\w+\}/gu)].map(m => m[0]).sort()
       expect(placeholders(en[key]), key).toEqual(placeholders(zh[key]))
     }
-    for (const file of ['team-library.ts', 'remote.ts', 'expert-library.ts', 'team-runtime.ts', 'team-engine.ts', 'index.ts']) {
+    for (const file of ['team-library.ts', 'remote.ts', 'expert-library.ts', 'index.ts']) {
       const source = ts.createSourceFile(file, readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
       const visit = (node: ts.Node) => {
         if (ts.isCallExpression(node) && ['tx', 'teamTx'].includes(node.expression.getText(source)) && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {

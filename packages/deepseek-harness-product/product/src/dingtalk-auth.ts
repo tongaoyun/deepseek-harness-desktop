@@ -2,7 +2,7 @@ import type { ProductSession } from './protocol.ts'
 import { DeepSeekHarnessApiError } from './http-client.ts'
 import { waitForProductOperation } from './operation.ts'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ProductInternalError } from './errors.ts'
+import { ProductError, ProductInternalError } from './errors.ts'
 
 /** Product bridge operations required by the DingTalk OAuth flow. */
 export interface DingTalkAuthInvoker {
@@ -84,7 +84,16 @@ export async function ensureDingTalkSession(
     await waitForProductOperation(() => openExternal(attempt.authorizationUrl, signal), signal)
     for (;;) {
       await delay(options.pollMs ?? 1_500, undefined, { signal })
-      const poll = await bridge.invoke('auth.pollDingTalk', { state: attempt.state }, signal)
+      let poll: unknown
+      try {
+        poll = await bridge.invoke('auth.pollDingTalk', { state: attempt.state }, signal)
+      } catch (error) {
+        signal.throwIfAborted()
+        const transient = (error instanceof ProductError && error.code === 'PRODUCT_NETWORK_UNAVAILABLE')
+          || (error instanceof DeepSeekHarnessApiError && (error.status >= 500 || error.status === 429))
+        if (transient) continue
+        throw error
+      }
       signal.throwIfAborted()
       if (bridge.getSession().authenticated) return bridge.getSession()
       if (record(poll) && poll.status === 'invalid') throw new DingTalkAuthorizationInvalidError()

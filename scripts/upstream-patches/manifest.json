@@ -1,5 +1,5 @@
 {
-  "baseline": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "baseline": "c66d0951286d8351e85186dc50d660ae2703ba4c",
   "patches": [
     {
       "id": "desktop-extension-hook",
@@ -11,8 +11,8 @@
       "files": [
         {
           "path": "apps/desktop/src/main.ts",
-          "before": "6bed94ce154d782df0f4a53b324b466a41f1b6776a079f14af85e57a0375024a",
-          "after": "ea27f8cdc0c1c0ca11116b0ce9e77b6cbd7bed2f30322e9de4bb4fe3cc307081"
+          "before": "cedf4f4fca7a9899ff08584030db03dbe3efb194348ed5eb2af08f771d2bc509",
+          "after": "d08d2d0167d58a7ea44c15aaa629c7ff09547b9ad6173521a49331ff618eda75"
         },
         {
           "path": "apps/desktop/src/extension.ts",
@@ -63,13 +63,13 @@
       "files": [
         {
           "path": "package.json",
-          "before": "2ce65914db8accaea025371e645737258cb90282f124febbeca654c6dcd0d09a",
-          "after": "6ed61cf8a6727d0cf64a3eab85a3d9b0321a2f1daf1b13bf2001bf882ada4c32"
+          "before": "ad3df80317486830e00c287ebda2564e16e218263cf4fe8607c718689eaf4c0d",
+          "after": "79e19535453189ed2279703893b4589e55424a958b26174885f9210ed8353715"
         },
         {
           "path": "pnpm-lock.yaml",
-          "before": "88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0",
-          "after": "07d87488397c56bc1ba0db5afd6c65fc7d19ee519938179229bf33eb653c67c6"
+          "before": "56a22cf906c4b446de63f3f579b0cfa3a101e2759c45b5fbed75be79225b035b",
+          "after": "8aada967321e76372b9f0d261becf72d2a37c86ce430f9bdf2e13343df04e7d6"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",
@@ -78,18 +78,18 @@
         },
         {
           "path": "tsconfig.base.json",
-          "before": "fcc17c6644d4cd0a8a97f5c33233b2d103129e755b825cd41d20cf3a755d7549",
-          "after": "5b07f6a5737b595032523cc534ec541b1bf6f3b95ae703b05f82cec91f3ab91d"
+          "before": "0387cc636b7de362165cc44691360f6e04c9533f52a82ff9f12c553c16e65f61",
+          "after": "4db9907a0e5747851c2ffd32e01d5ce683960687da3b978fcfacdce4ae991c1c"
         },
         {
           "path": "tsconfig.client.json",
-          "before": "231b1f802d2f872b8965a7a1aee479f2d387615e52da6f931bb4e554ff83a2a8",
-          "after": "e257373deea3470abcf76d38631437d35a928fb306ffb96d04cd53ac2889a022"
+          "before": "0a01a94de27a30a4d24e86819133c25ca219ca153ee844762edf6882bb077254",
+          "after": "ba1a076c2451079d76cc6f19e3def1b9cb3f9bcfdb3c43dced0976724352728b"
         },
         {
           "path": "tsconfig.host.json",
-          "before": "1459420878c9d683361a35e2796389482684608a7d04ce562df9843792c40be1",
-          "after": "d537585b15b169109e0200501fa4d868a5da43b8c6ed22b2078bb7e247a1e739"
+          "before": "977ee9b6e43ec20f4909edb09fb209e7e009c207efededfcb56a8a0fb0c85231",
+          "after": "50f583314e6ef84f2ec97b6d90cf36e833f042a485b2e6f7ccd8ac8f90bc0d0c"
         }
       ],
       "diff": "workspace-registration.patch"
@@ -103,31 +103,11 @@
       "files": [
         {
           "path": "apps/desktop/scripts/prepare-runtime.ts",
-          "before": "27f3fb613b338a0face7cc0472a57b871e34a78a1c737b5b05831d4e4ada42a3",
-          "after": "a969c9cee370df719a0b6c564cf8317b6109ff307c81eef5dc6d508189b124a8"
+          "before": "93d9d5ef1e2836d216258fb25866509cea0d51e44d9ab8dad0c69883dd27e531",
+          "after": "a51fd26638d9f32a4e149acd6091bc3b113c4d4590234d6e8709838ecd58f431"
         }
       ],
       "diff": "electron-checksums.patch"
-    },
-    {
-      "id": "mac-parallel-preparation",
-      "purpose": "未签名 macOS 构建可并行准备运行时和本地包。",
-      "tests": [
-        "apps/desktop/tests/package-target-stages.spec.ts"
-      ],
-      "files": [
-        {
-          "path": "apps/desktop/scripts/package-target.ts",
-          "before": "8d4ac83809e9311c84fb72160e6c759df0f8f558c8cd956e0dd259ab93eefe80",
-          "after": "38acc3cb7b4e89d745028071908a30c90a6dfe23c3376d8d25ded1fa7a5c3542"
-        },
-        {
-          "path": "apps/desktop/tests/package-target-stages.spec.ts",
-          "before": "c711ed3a801b1ca02a2a49978843d3fb04993e38da3c88fbbe77d7e07781db1f",
-          "after": "7914ce535e4504da18e92d524cbd1f9854ad540b29c9484331a9f6b20aef4fb7"
-        }
-      ],
-      "diff": "mac-parallel-preparation.patch"
     }
   ]
 }

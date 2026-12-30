@@ -35,10 +35,10 @@ index 0000000000000000000000000000000000000000..55932f74a37ac5889c99e2c60efeec8b
 +  await extension.start({ directory: profile, installAnchor: join(runtime, 'node_modules', '@deepseek-ai', 'dsh', 'package.json') })
 +}
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index 5d5d267fdd8912ca3c462c32945da082ba741050..1a3fe7a5a2652c810d91437382477ab0ef773337 100644
+index cf813b0b307674d23e930cdefb7f2657b4b9b701..0def3c2b096046e2f88bbfd80ecf258f863d00f3 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -75,6 +75,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
+@@ -76,6 +76,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
  import { hasLinuxTrayHost, hasLinuxTrayItem } from './linux-tray.ts'
  import { DesktopTray } from './tray.ts'
  import { DesktopBackgroundNotice } from './background-notice.ts'
@@ -46,7 +46,7 @@ index 5d5d267fdd8912ca3c462c32945da082ba741050..1a3fe7a5a2652c810d91437382477ab0
  
  let appImageWork = Promise.resolve()
  let canMoveImage = (): boolean => true
-@@ -1862,7 +1863,8 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
+@@ -1867,7 +1868,8 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
    void appImageWork.then(() => { focusPrimaryWindow(true) })
  }, launchIdentity)
  

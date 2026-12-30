@@ -181,7 +181,12 @@ export async function readLibraryFile(
     decode: chunk => chunk.data instanceof Uint8Array ? chunk.data : undefined,
     close: transferId => request('library.files.preview.close', { transferId }),
   }, signal)
-  await request('library.entries.access', { libraryId: payload.libraryId, entryId: payload.entryId }, signal)
+  try {
+    await request('library.entries.access', { libraryId: payload.libraryId, entryId: payload.entryId }, signal)
+  } catch (error) {
+    if (signal.aborted) throw error
+    console.warn('Library access tracking failed', error)
+  }
   signal.throwIfAborted()
   return file
 }

@@ -415,7 +415,7 @@ export class DeepSeekHarnessProductBridge {
     this.sessionRefreshTimer = setTimeout(() => {
       this.sessionRefreshTimer = undefined
       void this.refreshEmployeeSession().catch(() => undefined)
-    }, delay)
+    }, Math.min(delay, 2_147_483_647))
     this.sessionRefreshTimer.unref()
   }
 

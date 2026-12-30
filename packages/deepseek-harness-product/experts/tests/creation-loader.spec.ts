@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { addAbortListener } from 'node:events'
-import { afterEach, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import { MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
+import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { createTeamAgent } from './native-team.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -27,6 +27,17 @@ import { registerCreationTools } from '../src/creation-tools.ts'
 import { agentSpecManifest } from '@deepseek-harness/product/agent-spec'
 import { CONTENT_CATEGORIES } from '@deepseek-harness/product/content-categories'
 import { z } from 'zod'
+
+async function createTeamAgent(ctx?: Context, id = SessionId(randomUUID())): Promise<Agent> {
+  const owner = new Context()
+  onTestFinished(() => owner.fiber.dispose())
+  await owner.plugin(MemorySessionDataService)
+  return { id, ctx: ctx ?? owner, options: {}, model: { current: () => undefined, select() {} }, session: await createUnpublishedSession(owner, { id }), status: 'idle',
+    inbox: { nextTurn: [], nextStep: [], clear() {}, append() {}, prepend() {},
+      replace: () => false, remove: () => false, splice: () => [] },
+    send() {}, followup() {}, steer() {}, inject() {}, wake() {}, cancel() {},
+    runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve() }
+}
 
 let ctx: Context | undefined
 let directory: string | undefined

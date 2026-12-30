@@ -12,7 +12,7 @@ import { contentDirectory, hasFileCode } from '@deepseek-harness/product/content
 
 /** Experts work alone; only the parent Session reads or summons the roster. */
 const ROSTER_TOOLS = ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams',
-  'get_expert_team', 'summon_expert_team', 'create_custom_expert', 'create_expert_team', 'list_creation_experts']
+  'get_expert_team', 'create_custom_expert', 'create_expert_team', 'list_creation_experts']
 
 /** Start one native child whose reserved id carries expert instructions. */
 export type StartExpert = <T>(persona: string, start: (childId: SessionId) => Promise<T>) => Promise<T>

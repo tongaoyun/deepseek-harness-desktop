@@ -982,8 +982,8 @@ describe('list_experts 语言切换', () => {
       reflect: { provide: () => undefined },
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const teams = tools.filter(tool => ['list_expert_teams', 'get_expert_team', 'summon_expert_team'].includes(tool.name))
-    expect(teams).toHaveLength(3)
+    const teams = tools.filter(tool => ['list_expert_teams', 'get_expert_team'].includes(tool.name))
+    expect(teams).toHaveLength(2)
     const readsAfterApply = describeSettings.mock.calls.length
     expect(readsAfterApply).toBeGreaterThan(0)
     for (let i = 0; i < 76; i++) {
@@ -1005,8 +1005,8 @@ describe('list_experts 语言切换', () => {
       inject: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const teams = tools.filter(tool => ['list_expert_teams', 'get_expert_team', 'summon_expert_team'].includes(tool.name))
-    expect(teams).toHaveLength(3)
+    const teams = tools.filter(tool => ['list_expert_teams', 'get_expert_team'].includes(tool.name))
+    expect(teams).toHaveLength(2)
     for (const tool of teams) expect(tool.description).toMatch(/[\u3400-\u9fff]/u)
     locale = 'en'
     ctx.emit('settings/document-updated', expertSettingsNamespace('locale'), 1)
@@ -1018,7 +1018,7 @@ describe('list_experts 语言切换', () => {
     for (const tool of teams) expect(tool.description).toMatch(/[\u3400-\u9fff]/u)
   })
 
-  it('专家团任务参数同样禁止把带引号的源码写进工具 JSON', async () => {
+  it('专家团提示词在语言切换后同步更新', async () => {
     let locale = 'en'
     const tools: Array<{ name: string; description: string; parameters: unknown }> = []
     const sections: Array<{ name: string; text: (context: unknown) => string }> = []
@@ -1030,16 +1030,13 @@ describe('list_experts 语言切换', () => {
       inject: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
-    const team = tools.find(tool => tool.name === 'summon_expert_team')
-    const english = JSON.stringify(team?.parameters ?? {})
-    expect(english).toContain('Do not paste source, CSS, HTML, or quoted code')
-    expect(english).toContain('20000')
-    expect(english).not.toContain('{0}')
+    const englishPrompt = sections.find(section => section.name === 'agency:teams')?.text({ agent: { session: { header: {} } } }) ?? ''
+    expect(englishPrompt).toContain('summon_experts')
     locale = 'zh'
     ctx.emit('settings/document-updated', expertSettingsNamespace('locale'), 2)
     await Promise.resolve()
     const prompt = sections.find(section => section.name === 'agency:teams')?.text({ agent: { session: { header: {} } } }) ?? ''
-    expect(prompt).toContain('用 wait_agent 等待成员结论')
+    expect(prompt).toContain('调用 summon_experts')
   })
 
   it('未设置语言时模型可见的专家列表使用英文', async () => {

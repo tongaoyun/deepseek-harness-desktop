@@ -21,8 +21,11 @@ export function registerLibraryTools(ctx: Context, product: Pick<DeepSeekHarness
     }, output,
     presentCall(args) { return { card: 'generic', kind: 'search', title: '搜索资料库', rawInput: args.query } },
     async execute(args, exec) {
+      const query = args.query.trim().slice(0, 180)
+      if (query === '') return JSON.stringify({ total: 0, page: 1, pages: 0, files: [] })
+      const page = Math.max(1, Math.trunc(args.page ?? 1))
       const result = LibrarySearchPageSchema.parse(await product.invoke('runtime.library.search',
-        { query: args.query, page: args.page ?? 1, size: SEARCH_RESULTS }, exec.signal))
+        { query, page, size: SEARCH_RESULTS }, exec.signal))
       return JSON.stringify({ total: result.totalCount, page: result.pageIndex, pages: result.totalPages,
         files: result.data.map(({ entry, libraryName, snippet }) => ({ libraryId: entry.libraryId, entryId: entry.id, name: entry.name,
           library: libraryName, updatedAt: entry.updatedAt, ...snippet === null ? {} : { snippet } })) })
@@ -38,8 +41,9 @@ export function registerLibraryTools(ctx: Context, product: Pick<DeepSeekHarness
     }, output,
     presentCall(args) { return { card: 'generic', kind: 'read', title: '阅读资料库文件', rawInput: args.entryId } },
     async execute(args, exec) {
+      const offset = Math.max(0, Math.trunc(args.offset ?? 0))
       const result = LibraryTextSchema.parse(await product.invoke('runtime.library.text',
-        { libraryId: args.libraryId, entryId: args.entryId, offset: args.offset ?? 0 }, exec.signal))
+        { libraryId: args.libraryId, entryId: args.entryId, offset }, exec.signal))
       if (result.status === 'PENDING') return `“${result.name}” was uploaded recently and its text is not ready. Try again in about a minute.`
       if (result.status !== 'READY') return `“${result.name}” has no readable text, for example a scan, image or encrypted file. Ask the employee to attach it to the conversation instead.`
       return JSON.stringify({ name: result.name, totalCharacters: result.totalCharacters, truncatedSource: result.truncated,

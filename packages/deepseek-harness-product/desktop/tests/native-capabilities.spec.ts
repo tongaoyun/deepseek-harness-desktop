@@ -122,7 +122,7 @@ it.each(['darwin', 'win32'] as const)('composes native browser and connector cap
   })
   expect(entries.find(entry => entry.id === 'ui-voice-input')).toBeUndefined()
   expect(entries.filter(entry => entry.name === '@deepseek-ai/dsh-client-ui-connectors')).toHaveLength(1)
-  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'standard' })
+  expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config).toMatchObject({ default: 'ptc' })
   expect(entries.filter(entry => entry.id === 'ui-cua')).toHaveLength(1)
 })
 

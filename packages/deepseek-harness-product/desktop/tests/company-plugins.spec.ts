@@ -195,12 +195,12 @@ it.each([{ published: false, refresh: false, collision: false }, { published: tr
     expect(pinCount - beforeRead).toBe(1)
     const actions: Record<string, (signal: AbortSignal) => Promise<unknown>> = {
       'expert-persona': signal => persona.getPersona('orders', 'operations', 'zh', task.agent.id, signal),
-      ...Object.fromEntries(['list_experts', 'summon_expert', 'summon_expert_team'].map(name => [name,
+      ...Object.fromEntries(['list_experts', 'summon_expert', 'get_expert_team'].map(name => [name,
         (signal: AbortSignal) => {
           const valueForName = () => {
             if (name === 'list_experts') return {}
             if (name === 'summon_expert') return { expert: 'orders', task: 'fixture' }
-            return { team: 'fixture', task: 'fixture' }
+            return { team: 'fixture' }
           }
           return ctx.tools.execute({ signal, agent: task.agent, calls: [{ type: 'tool-call', name, id: ToolCallId(`cancel-${name}`),
             arguments: JSON.stringify(valueForName()) }] })

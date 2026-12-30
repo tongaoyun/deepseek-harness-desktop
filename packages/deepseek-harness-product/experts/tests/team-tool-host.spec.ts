@@ -1,4 +1,3 @@
-/* oxlint-disable -- Imported community source keeps its upstream style. */
 import { partial } from './context.ts'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { createRequire } from 'node:module'
@@ -76,7 +75,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
       },
     })
     const locale = createHostLocaleReader(localeCtx)
-    const disposers = ['list_expert_teams', 'get_expert_team', 'summon_expert_team'].map(name =>
+    const disposers = ['list_expert_teams', 'get_expert_team'].map(name =>
       runtime.register(localizeTeamTool(defineTool({
         name, description: '专家团只能在主会话中召唤。',
         parameters: { team: { type: 'string', description: '专家团稳定标识或完整名称。' } },

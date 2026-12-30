@@ -247,7 +247,6 @@ jobs:
       - name: Package macOS
         if: matrix.target != 'win-x64'
         env:
-          DSH_PARALLEL_MAC_PREP: ${{ inputs.signing == 'unsigned' && '1' || '0' }}
           PACKAGE_TARGET: ${{ matrix.target }}
           PACKAGE_INTERNAL_CERTIFICATE_BASE64: ${{ inputs.signing == 'internal' && secrets.DESKTOP_INTERNAL_MAC_CERTIFICATE || '' }}
           PACKAGE_INTERNAL_CERTIFICATE_PASSWORD: ${{ inputs.signing == 'internal' && secrets.DESKTOP_INTERNAL_MAC_PASSWORD || '' }}

@@ -62,7 +62,9 @@ export function registerCreationTools(ctx: Context, library: AgencyExpertLibrary
         resources[file.path] = Buffer.from(file.content).toString('base64')
       }
       const { files: _files, ...fields } = args
-      const input = customExpertInputSchema.parse({ ...fields, resources })
+      const parsed = customExpertInputSchema.safeParse({ ...fields, resources })
+      if (!parsed.success) throw new ExpertError(text('专家信息格式无效，请检查名称、分类、简介和正文长度。', 'Invalid expert fields. Check the name, category, description and prompt limits.'), 'EXPERT_INVALID_INPUT')
+      const input = parsed.data
       const saved = await library.saveCustom(input, true, catalog.revision, exec.signal)
       const created = saved.experts.find(item => item.custom && item.name === input.name)
       if (!created) throw new ExpertError('Saved expert is missing from the catalog', 'EXPERT_UNAVAILABLE')

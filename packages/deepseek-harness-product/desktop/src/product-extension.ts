@@ -167,6 +167,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         for (const result of results) if (result.status === 'rejected') errors.push(result.reason)
         if (errors.length > 0) throw /* plain-error: AggregateError keeps every failure of one cleanup. */ new AggregateError(errors, 'Employee session persistence or resource cleanup failed')
       })
+      lastPersistOperation = operation
       operations.add(operation)
       void operation.finally(() => operations.delete(operation)).catch(() => undefined)
       return operation
@@ -183,7 +184,14 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     }
     return productBridge.forwardConnector(connector, init, signal)
   })
-  let deepseekHarnessAuthAttempt: { readonly controller: AbortController; readonly owners: Set<symbol>; promise: Promise<void> } | undefined
+  type AuthAttempt = {
+    readonly controller: AbortController
+    readonly owners: Set<symbol>
+    focus?: (() => void) | undefined
+    promise: Promise<void>
+  }
+  let lastPersistOperation: Promise<void> = Promise.resolve()
+  let deepseekHarnessAuthAttempt: AuthAttempt | undefined
   const authenticationOperations = new Set<Promise<void>>()
   const showStartupPage = async (title: string, hint: string, signal: AbortSignal): Promise<import('electron').BrowserWindow | undefined> => {
     const window = context.getWindow()
@@ -202,26 +210,43 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     if (deepseekHarnessAuthAttempt === undefined) {
       const controller = new AbortController()
       const lifetime = AbortSignal.any([controller.signal, lifecycle.signal])
-      const attempt = { controller, owners: new Set<symbol>(), promise: Promise.resolve() }
+      const attempt: AuthAttempt = {
+        controller, owners: new Set<symbol>(), promise: Promise.resolve(),
+      }
       deepseekHarnessAuthAttempt = attempt
-      let releaseSignIn: (() => void) | undefined
+      let releaseSignIn: ((() => void) & { focus?: () => void }) | undefined
+      let released = false
+      const serverOrigin = new URL(config.serverUrl).origin
       attempt.promise = ensureDingTalkSession(productBridge, async (url, authorization) => {
+        const callback = new URL(url).searchParams.get('redirect_uri')
+        if (callback !== null && new URL(callback).origin !== serverOrigin) {
+          throw new ProductError('INVALID_SERVER_RESPONSE', 'Invalid DingTalk callback origin', false)
+        }
         const window = startup ? await showStartupPage('正在连接钉钉', '正在打开登录页', authorization) : undefined
-        releaseSignIn = await openSignIn(window ? { startup: window } : { parent: context.getWindow() }, url,
+        const handle = await openSignIn(window ? { startup: window } : { parent: context.getWindow() }, url,
           {
             returned: () => {
               if (window) void showStartupPage('正在登录', '正在进入工作区', authorization).catch(() => { /* The login continues without this page. */ })
             },
             declined: () => { controller.abort(new SignInDeclinedError()) },
           }, authorization)
+        if (released || lifetime.aborted) {
+          handle()
+          return
+        }
+        releaseSignIn = handle
+        attempt.focus = handle.focus
       }, { timeoutMs: DINGTALK_AUTHORIZATION_TIMEOUT_MS, signal: lifetime })
         .then(() => undefined)
         .finally(() => {
+          released = true
           releaseSignIn?.()
           if (deepseekHarnessAuthAttempt === attempt) deepseekHarnessAuthAttempt = undefined
           authenticationOperations.delete(attempt.promise)
         })
       authenticationOperations.add(attempt.promise)
+    } else {
+      deepseekHarnessAuthAttempt.focus?.()
     }
     const attempt = deepseekHarnessAuthAttempt
     const owner = Symbol()
@@ -355,6 +380,7 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
     return owner.sync
   }
   const reportDevice = (): void => {
+    if (!productBridge.getSession().authenticated) return
     void track(undefined, signal => productBridge.invoke('support.device.report', {}, signal)).catch(() => {
       // DesktopSupport logs the failure; reporting must not block conversations.
     })
@@ -423,12 +449,15 @@ export function createExtension(context: DesktopExtensionContext): DesktopExtens
         if (method === 'auth.signOut') {
           signal.throwIfAborted()
           logoutState = 'pending'
+          connectorProxy.clear()
+          void context.requestHost('auth.clearCredentials').catch(() => undefined)
+          void context.requestHost('connectors.refresh').catch(() => undefined)
           const logout = productBridge.invoke(method, payload, signal)
-          const [result, disk, cookies] = await Promise.allSettled([logout, sessionWrite,
+          const [result, cleanup, cookies] = await Promise.allSettled([logout, lastPersistOperation,
             Promise.resolve().then(() => electronSession.fromPartition(SIGN_IN_PREFERENCES.partition).clearStorageData())])
           logoutState = 'failed'
           if (result.status === 'rejected') throw result.reason
-          if (disk.status === 'rejected' || cookies.status === 'rejected') {
+          if (cleanup.status === 'rejected' || cookies.status === 'rejected') {
             throw new ProductInternalError('本地登录信息清理失败，请重试退出登录。', 'PRODUCT_UNAVAILABLE')
           }
           logoutState = 'ready'
