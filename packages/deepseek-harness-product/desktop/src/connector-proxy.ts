@@ -48,6 +48,12 @@ export class ConnectorProxy {
     }))
   }
 
+  /** Clear published connectors and abort in-flight requests on sign-out. */
+  clear(): void {
+    this.#connectors.clear()
+    for (const request of this.#requests) request.abort()
+  }
+
   /** Stop accepting requests and end active streams. */
   async close(): Promise<void> {
     this.#closed = true

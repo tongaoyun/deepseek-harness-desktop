@@ -31,37 +31,62 @@ export interface SignInEvents {
 }
 
 /** Limit navigation to DingTalk, and confirm the server callback in the background instead of showing its page. */
-function guard(contents: WebContents, authorizationUrl: string, events: SignInEvents): () => void {
-  const callback = new URL(authorizationUrl).searchParams.get('redirect_uri')
+function guard(contents: WebContents, authorizationUrl: string, events: SignInEvents, signal: AbortSignal): () => void {
+  const rawCallback = new URL(authorizationUrl).searchParams.get('redirect_uri')
+  let callbackKey: string | undefined
+  if (rawCallback !== null) {
+    try {
+      const parsed = new URL(rawCallback)
+      callbackKey = parsed.origin + parsed.pathname
+    } catch {
+      callbackKey = undefined
+    }
+  }
   let active = true
   let confirming = false
   const confirm = async (url: URL): Promise<void> => {
-    const accepted = await contents.session.fetch(url.href, { signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS) })
+    const confirmSignal = AbortSignal.any([signal, AbortSignal.timeout(CONFIRM_TIMEOUT_MS)])
+    const accepted = await contents.session.fetch(url.href, { redirect: 'error', signal: confirmSignal })
       .then(response => response.ok, () => false)
     if (active && (!accepted || url.searchParams.has('error'))) events.declined()
   }
   const restrict = (event: { readonly url: string; readonly isMainFrame: boolean; preventDefault(): void }): void => {
     if (!event.isMainFrame) return
-    const url = new URL(event.url)
+    let url: URL
+    try { url = new URL(event.url) } catch { event.preventDefault(); return }
     if (url.protocol === 'https:' && /(?:^|\.)dingtalk\.com$/u.test(url.hostname)) return
     event.preventDefault()
     // An authorization code works once, so a repeated return must not be sent again.
-    if (confirming || callback === null || url.origin + url.pathname !== callback) return
+    if (confirming || callbackKey === undefined || url.origin + url.pathname !== callbackKey) return
     confirming = true
     events.returned()
     void confirm(url)
   }
+  const onCrash = (): void => { if (active) events.declined() }
   contents.on('will-navigate', restrict)
   contents.on('will-redirect', restrict)
+  contents.on('render-process-gone', onCrash)
   contents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url).catch(() => { /* The sign-in page stays usable. */ })
     return { action: 'deny' }
   })
-  contents.session.setPermissionRequestHandler((_contents, permission, reply) => { reply(NETWORK_PERMISSIONS.has(permission)) })
+  contents.session.setPermissionRequestHandler((_contents, permission, reply, details) => {
+    let allowedOrigin = true
+    if (details?.requestingUrl) {
+      try {
+        const reqUrl = new URL(details.requestingUrl)
+        allowedOrigin = reqUrl.protocol === 'https:' && /(?:^|\.)dingtalk\.com$/u.test(reqUrl.hostname)
+      } catch { allowedOrigin = false }
+    }
+    reply(allowedOrigin && NETWORK_PERMISSIONS.has(permission))
+  })
   return () => {
     active = false
     contents.off('will-navigate', restrict)
     contents.off('will-redirect', restrict)
+    contents.off('render-process-gone', onCrash)
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    contents.session.setPermissionRequestHandler(null)
   }
 }
 
@@ -82,7 +107,7 @@ function createSignInWindow(parent: BrowserWindow | undefined): BrowserWindow {
  * @throws {ProductError} when the page cannot be loaded.
  */
 export async function openSignIn(target: { readonly startup: BrowserWindow } | { readonly parent: BrowserWindow | undefined },
-  authorizationUrl: string, events: SignInEvents, signal: AbortSignal): Promise<() => void> {
+  authorizationUrl: string, events: SignInEvents, signal: AbortSignal): Promise<(() => void) & { focus?: () => void }> {
   signal.throwIfAborted()
   const window = 'startup' in target ? target.startup : createSignInWindow(target.parent)
   const contents = window.webContents
@@ -94,15 +119,22 @@ export async function openSignIn(target: { readonly startup: BrowserWindow } | {
       events.returned()
     },
     declined: events.declined,
-  })
+  }, signal)
   // Closing the startup window quits the application, so only a temporary window counts as declining.
   if (!('startup' in target)) window.once('closed', events.declined)
-  const release = (): void => {
+  const release = Object.assign((): void => {
     window.off('closed', events.declined)
     if (window.isDestroyed()) return
     unguard()
     if (!('startup' in target)) window.destroy()
-  }
+  }, {
+    focus: (): void => {
+      if (window.isDestroyed() || page.returned) return
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+    },
+  })
   try {
     await waitForProductOperation(() => contents.session.clearStorageData(), signal)
     signal.throwIfAborted()
@@ -112,7 +144,7 @@ export async function openSignIn(target: { readonly startup: BrowserWindow } | {
     if (!signal.aborted && (page.returned || (error as { code?: unknown }).code === 'ERR_ABORTED')) return release
     release()
     signal.throwIfAborted()
-    throw new ProductError('PRODUCT_NETWORK_UNAVAILABLE', '无法打开钉钉登录页，请检查网络后重试。', true)
+    throw new ProductError('PRODUCT_NETWORK_UNAVAILABLE', '无法打开钉钉登录页，请检查网络后重试。', true, [], { cause: error })
   }
   return release
 }

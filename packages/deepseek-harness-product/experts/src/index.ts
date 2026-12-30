@@ -245,7 +245,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const root = await companyRoot(sessionId, signal)
       if (root) {
         const company = await companyCatalog(root)
-        const catalog = await createExpertLibrary(() => readRootSummaries(root), store, divisions, activeLocale, packages).catalog()
+        const catalog = await createExpertLibrary(() => readRootSummaries(root), store, divisions, activeLocale, packages).catalog(signal)
         if (catalog.experts.some(expert => expert.slug === slug && expert.conflict)) {
           throw new ExpertError(formatHost(locale, 'error.expertAmbiguous', { query: slug, candidates: slug }), 'EXPERT_AMBIGUOUS')
         }
@@ -263,7 +263,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           return readExpertPersona(root, slug, signal)
         }
       }
-      if (catalogRoot === undefined || !(await loadCatalog(catalogRoot, locale)).has(slug)) throw new PersonaError('PERSONA_NOT_FOUND', locale)
+      if (catalogRoot === undefined || !experts.has(slug)) throw new PersonaError('PERSONA_NOT_FOUND', locale)
       return readExpertPersona(catalogRoot, slug, signal)
     },
   }
@@ -331,7 +331,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
 
   async function runExpert(
-    query: unknown, task: unknown, exec: ToolRunContext,
+    query: unknown, task: unknown, exec: ToolRunContext, teamQuery?: string,
   ): Promise<{ expert: string; agent: string; notice?: string }> {
     const locale = activeLocale()
     const taskText = normalizeTask(task, locale)
@@ -340,25 +340,34 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const readPersona = expertPersonaFor(parent, locale, exec.signal)
     const catalog = await catalogForSession(parent.id, exec.signal)
     type Candidate = (typeof catalog.experts)[number]
-    const callable = (experts: readonly Candidate[]) => experts.filter(expert => !expert.conflict && !expert.teamMember)
-    const teamMembers = (experts: readonly Candidate[]) => experts.filter(expert => !expert.conflict && expert.teamMember)
     let expert: Candidate
-    try { expert = resolveExpert(callable(catalog.experts), query, locale) }
-    catch (error) {
-      if (!(error instanceof ExpertError) || error.code !== 'EXPERT_NOT_FOUND') throw error
-      const bundled = teamMembers(catalog.experts)
-      let matched: Candidate | undefined
-      try { matched = resolveExpert(bundled, query, locale) } catch { matched = undefined }
-      if (matched !== undefined) {
-        expert = matched
-      } else {
+    if (teamQuery !== undefined && teamQuery.trim() !== '') {
+      const snapshot = await teamLibrary.snapshot(parent.id, exec.signal)
+      const team = resolveEnabledTeam(snapshot, teamQuery, locale)
+      const memberPool: Candidate[] = []
+      const pinnedSha = new Map<string, string>()
+      for (const member of team.members) {
+        const found = catalog.experts.find(item => item.slug === member.expertSlug && !item.conflict)
+        if (found) {
+          memberPool.push(found)
+          if (member.expertSha256) pinnedSha.set(found.slug, member.expertSha256)
+        }
+      }
+      expert = resolveExpert(memberPool, query, locale)
+      const sha = pinnedSha.get(expert.slug)
+      if (sha) expert = { ...expert, packageSha256: sha }
+    } else {
+      const callable = (experts: readonly Candidate[]) => experts.filter(expert => !expert.conflict && !expert.teamMember)
+      try { expert = resolveExpert(callable(catalog.experts), query, locale) }
+      catch (error) {
+        if (!(error instanceof ExpertError) || error.code !== 'EXPERT_NOT_FOUND') throw error
         const name = normalizeExpertName(query)
         const newer = callable((await library.catalog(exec.signal)).experts).find(item => normalizeExpertName(item.name) === name)
         if (newer === undefined) throw error
         throw new ExpertError(formatHost(locale, 'error.expertNewerThanTask', { name: newer.name }), 'EXPERT_NOT_FOUND', { cause: error })
       }
+      if (!enabledSet().has(expert.slug)) throw new ExpertError(formatHost(locale, 'error.expertDisabled', { name: expert.name }), 'EXPERT_DISABLED')
     }
-    if (!expert.teamMember && !enabledSet().has(expert.slug)) throw new ExpertError(formatHost(locale, 'error.expertDisabled', { name: expert.name }), 'EXPERT_DISABLED')
     const { prompt, connectors } = await readPersona(expert)
     const missing = connectorRequirements(ctx, connectors).filter(connector => !connector.ready).map(connector => connector.name)
     const activation = await startExpert(prompt, childId => ctx.subagents.startActivation({
@@ -384,6 +393,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     parameters: {
       expert: { type: 'string', required: true, description: 'Expert name to summon (e.g. "Frontend Developer").' },
       task: { type: 'string', required: true, description: summonTaskDescription('single') },
+      team: { type: 'string', description: 'Optional enabled expert team ID when summoning a team member with its pinned version.' },
     },
     output: {
       schema: { type: 'object', additionalProperties: false, properties: { expert: { type: 'string', required: true }, agent: { type: 'string', required: true }, notice: { type: 'string' } } },
@@ -393,7 +403,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
     async execute(args, exec) {
       await ensureReady()
-      return runExpert(args.expert, args.task, exec)
+      return runExpert(args.expert, args.task, exec, args.team)
     },
   }))
 
@@ -401,6 +411,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     name: 'summon_experts',
     description: 'Summon multiple domain experts in parallel to work on one mission. If the user already named these experts, call this immediately. Do not read the project or do the analysis yourself. At most 8 experts can be requested. The native subagent limit applies. Returns accepted agent names and any dispatch errors; wait for native result messages.',
     parameters: {
+      team: { type: 'string', description: 'Optional enabled expert team ID when summoning members of a team with their pinned versions.' },
       experts: {
         type: 'array',
         required: true,
@@ -428,7 +439,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         { ok: true; expert: string; agent: string; notice?: string } | { ok: false; expert: string; error: string }
       > => {
         try {
-          return { ...await runExpert(spec.expert, spec.task, exec), ok: true }
+          return { ...await runExpert(spec.expert, spec.task, exec, args.team), ok: true }
         } catch (error) {
           return { expert: spec.expert, ok: false, error: errorMessage(error) }
         }
@@ -469,10 +480,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const team = resolveEnabledTeam(snapshot, args.team, locale)
       return { report: JSON.stringify({
         ...team,
-        members: team.members.map(member => ({
-          ...member,
-          expertName: catalog.experts.find(expert => expert.slug === member.expertSlug)?.name ?? member.expertSlug,
-        })),
+        members: team.members.map((member) => {
+          const found = catalog.experts.find(expert => expert.slug === member.expertSlug && !expert.conflict)
+          return {
+            ...member,
+            expertName: found?.name ?? member.expertSlug,
+            available: found !== undefined,
+          }
+        }),
         coordinator: effectiveCoordinator(team, locale),
         collaboration: teamCollaboration(team, locale),
         revision: snapshot.revision,

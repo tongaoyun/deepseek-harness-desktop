@@ -209,7 +209,7 @@ export class DeepSeekHarnessApiClient {
     const signal = this.lifecycle.signal
     for (let attempt = 0; ; attempt++) {
       try {
-        await client.request('/api/v1/employee-auth/session', { method: 'DELETE',
+        await client.requestNoContent('/api/v1/employee-auth/session', { method: 'DELETE',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }), signal })
         return
       } catch (error) {

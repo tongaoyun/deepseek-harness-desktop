@@ -3,7 +3,7 @@ import z from '@deepseek-ai/schemastery'
 import { CompanyConnectors, CONNECTOR_SERVICES, type CompanyConnectorConfig } from './company-connectors.ts'
 import { registerLibraryTools } from './library-tools.ts'
 import { hostChannel } from '@deepseek-harness/product/host-channel'
-import { assertProductPayload } from '@deepseek-harness/product/protocol'
+import { assertProductPayload, COMPANY_MODEL_KEY } from '@deepseek-harness/product/protocol'
 import { ProductInternalError, ProductError, productFailure } from '@deepseek-harness/product/errors'
 import { CompanyContent } from './company-content.ts'
 import { DeepSeekHarnessProductIpc } from './deepseek-harness-product-ipc.ts'
@@ -59,6 +59,7 @@ export function apply(ctx: Context, config: Config): void {
       if (message.method === 'library.files.archive.read') return readLibraryArchive(ctx, payload, controller.signal)
       if (message.method === 'library.files.renderOffice') return renderLibraryOffice(ctx, product, payload, controller.signal)
       if (message.method === 'connectors.refresh') { await connectors?.refresh(); return true }
+      if (message.method === 'auth.clearCredentials') { Reflect.deleteProperty(process.env, COMPANY_MODEL_KEY); return true }
       throw new ProductInternalError('Unsupported product runtime operation', 'PRODUCT_UNSUPPORTED_OPERATION')
     })().then((result) => { send({ type: 'control-result', requestId, result }) },
       (error: unknown) => { send({ type: 'control-result', requestId, failure: productFailure(error) }) })

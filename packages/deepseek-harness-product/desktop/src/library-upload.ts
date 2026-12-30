@@ -23,6 +23,7 @@ interface Selection {
     | { readonly directory: true }
   touchedAt: number
   pending: boolean
+  discardAfterPending?: boolean
   fingerprint?: string
   sha256?: string
   receipt?: LibraryEntry
@@ -174,7 +175,10 @@ export class LibraryUploads {
     selection.touchedAt = Date.now()
     if (method === 'library.files.upload.discard') {
       z.object({ selectionId: z.uuid() }).strict().parse(input)
-      if (selection.pending) throw new ProductInternalError('Upload in progress', 'PRODUCT_CONFLICT')
+      if (selection.pending) {
+        selection.discardAfterPending = true
+        return true
+      }
       this.selections.delete(selectionId)
       return true
     }
@@ -218,7 +222,7 @@ export class LibraryUploads {
         throw new ProductError('LIBRARY_FILE_INVALID', 'Selected file changed; select it again', false)
       selection.sha256 = sha256
       const form = new FormData()
-      form.append('file', new Blob([Uint8Array.from(bytes)]), selection.name)
+      form.append('file', new Blob([bytes as Uint8Array<ArrayBuffer>]), selection.name)
       form.append('sha256', sha256)
       if (selection.sourceSessionId) form.append('sourceSessionId', selection.sourceSessionId)
       if (value.parentId !== null) form.append('parentId', value.parentId)
@@ -246,6 +250,7 @@ export class LibraryUploads {
     } finally {
       selection.pending = false
       selection.touchedAt = Date.now()
+      if (selection.discardAfterPending) this.selections.delete(selectionId)
     }
   }
 }

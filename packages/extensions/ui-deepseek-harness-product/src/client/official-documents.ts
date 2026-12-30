@@ -63,7 +63,8 @@ export function officialDocuments(ctx: ClientContext): OfficialDocuments {
     viewers(fileName) {
       const matching = ctx.documentPreviews.candidates(fileName)
         .filter(viewer => viewer.loading !== 'renderer' || viewer.id === OFFICE_BODY)
-      const extension = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()
+      const dot = fileName.lastIndexOf('.')
+      const extension = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : ''
       if (matching.some(viewer => viewer.binaryExtensions?.includes(extension))) return matching
       const fallback = ctx.documentPreviews.getSnapshot().find(viewer => viewer.id === CODE_BODY)
       return fallback === undefined || matching.includes(fallback) ? matching : [...matching, fallback]

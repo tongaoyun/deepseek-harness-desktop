@@ -102,7 +102,7 @@ export function LibraryPreview({
     >
       {renderFactorySlot(
         'product.library.document',
-        { fileName: entry.name, read, renderOffice, revision: entry.sha256 ?? '', failureText, isPermanentFailure: isPermanentPreviewFailure },
+        { fileName: entry.name, read, renderOffice, revision: `${entry.libraryId}:${entry.id}:${entry.sha256 ?? ''}`, failureText, isPermanentFailure: isPermanentPreviewFailure },
         { fallback: <p role="alert">{t('unavailable')}</p> },
       )}
     </Modal>

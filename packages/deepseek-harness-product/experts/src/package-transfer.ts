@@ -38,10 +38,12 @@ export function importExpertPackage(files: Record<string, string>): CustomExpert
   const validated = validateContentFiles(files)
   const fields = expertPackageFields(validated, prefix)
   const manifest = agentSpecManifest(fields.manifest)
-  return customExpertInputSchema.parse({
+  const parsed = customExpertInputSchema.safeParse({
     name: manifest.name ?? manifest.worker.suggested_name.slice(0, 40), description: expertDescriptionSummary(manifest.description),
     division: manifest.category ?? 'specialized', avatar: manifest.avatar, examples: manifest.examples, ...fields,
   })
+  if (!parsed.success) throw new ExpertError('专家包字段不符合规范，请检查名称、分类及内容长度', 'EXPERT_INVALID_INPUT')
+  return parsed.data
 }
 
 /** Read a complete immutable expert package without following symbolic links.

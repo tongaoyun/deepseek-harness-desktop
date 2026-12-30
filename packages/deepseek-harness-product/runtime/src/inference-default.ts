@@ -45,10 +45,10 @@ export function apply(ctx: Context, config: Options): void {
     }
   }
   const deepseek = config.models.filter(model => companyModelProvider(model) === 'product-deepseek')
-  ctx.llm.registerConfigurableProviders([
-    { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
-  ])
   if (deepseek.length > 0) {
+    ctx.llm.registerConfigurableProviders([
+      { provider: 'product-deepseek', displayName: 'Enterprise DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    ])
     const options = resolveAdapterOptions({ baseURL: config.baseURL, models: deepseek.map(id => ({ id, name: id })) })
     registerDeepSeekProvider(ctx, 'product-deepseek', {
       providerName: 'Enterprise DeepSeek', options: () => options,
@@ -116,5 +116,5 @@ export function apply(ctx: Context, config: Options): void {
       if (selected.reasoningEffort === undefined) delete agent.options.reasoningEffort
       else agent.options.reasoningEffort = selected.reasoningEffort
     }
-  })
+  }, { prepend: true })
 }

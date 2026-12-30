@@ -86,7 +86,7 @@ export function createTeamLibrary(
       if (!value.id && state.custom.length >= 100)
         throw new ExpertError(tx('自定义专家团最多保存 100 个。'), 'EXPERT_LIMIT_REACHED')
       if (
-        teams().some(
+        [...teams(), ...shared].some(
           team =>
             team.id !== value.id &&
             team.name.trim().toLowerCase() === value.name.trim().toLowerCase(),

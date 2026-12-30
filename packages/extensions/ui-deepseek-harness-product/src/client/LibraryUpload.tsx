@@ -98,7 +98,14 @@ export function LibraryUpload({
         throw new ProductError('LIBRARY_SELECTION_CONFLICT', 'Selected paths have the same destination', false)
       }
       setReviewing(true)
-      setSkipped(result.filter(item => item.kind === 'SKIPPED'))
+      const nextSkipped = result.filter(item => item.kind === 'SKIPPED')
+      if (nextSkipped.length > 0) {
+        setSkipped((current) => {
+          const merged = new Map(current.map(item => [item.path, item]))
+          for (const item of nextSkipped) merged.set(item.path, item)
+          return [...merged.values()]
+        })
+      }
       owned.current = [...owned.current, ...selected]
       setFiles(owned.current)
       captureFeedback()

@@ -115,7 +115,8 @@ export async function invokeLibrary(
   if (method === 'runtime.library.text') {
     const { libraryId, entryId, offset } = LibraryIdentitySchema.extend({ offset: z.number().int().nonnegative() }).strict().parse(input)
     const result = LibraryTextSchema.parse(await api.request(`/api/v1/libraries/${libraryId}/entries/${entryId}/text?offset=${offset}`, { signal }))
-    reply(result.entryId === entryId && result.offset === offset && (result.nextOffset === null || result.nextOffset > offset))
+    reply(result.entryId === entryId && (result.status !== 'READY'
+      || (result.offset === offset && (result.nextOffset === null || result.nextOffset > offset))))
     return result
   }
   if (method === 'library.trash.list') {

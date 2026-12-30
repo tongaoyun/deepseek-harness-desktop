@@ -39,7 +39,9 @@ function textContent(data: Uint8Array<ArrayBuffer>): DocumentContent | undefined
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
     if (text.includes('\0')) return undefined
-    return { kind: 'text', text, eof: true, pages: [{ offset: 1, text, lines: text === '' ? 0 : text.split('\n').length }] }
+    let lines = text === '' ? 0 : 1
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++
+    return { kind: 'text', text, eof: true, pages: [{ offset: 1, text, lines }] }
   } catch {
     // Invalid UTF-8 is reported as an unsupported file.
     return undefined
@@ -59,10 +61,11 @@ function observe(source: OfficialBody['sources'][string]) {
 }
 
 /** The remounted component owns one stand-in tab, so official bodies release their view state on unmount. */
-function Body({ body, content, wrap }: {
+function Body({ body, content, wrap, renderFactorySlot }: {
   readonly body: OfficialBody
   readonly content: DocumentContent
   readonly wrap: boolean
+  readonly renderFactorySlot: LibraryDocumentProps['renderFactorySlot']
 }): ReactNode {
   const [lifetime, setLifetime] = useState<AbortController>()
   useEffect(() => {
@@ -76,7 +79,8 @@ function Body({ body, content, wrap }: {
   const tab = useMemo(() => lifetime && { tab: { id: 'product-library', signal: lifetime.signal, navigation: {} } }, [lifetime])
   const useTabInfo = useCallback(() => tab, [tab])
   if (tab === undefined) return null
-  return <body.Component {...body.props} {...hooks} useTabInfo={useTabInfo} useResource={noResource} useContextMenu={noContextMenu}
+  return <body.Component {...body.props} {...hooks} renderFactorySlot={renderFactorySlot} useTabInfo={useTabInfo}
+    useResource={noResource} useContextMenu={noContextMenu}
     content={content} wrap={wrap} scrollportRef={noop} addResource={noop} setResources={noop} />
 }
 
@@ -85,25 +89,28 @@ function Body({ body, content, wrap }: {
  * @returns The preview, its loading state or a failure, with retry when reading again can succeed.
  */
 export function LibraryDocument({
-  fileName, read, renderOffice, revision, failureText, isPermanentFailure, documents, t,
+  fileName, read, renderOffice, revision, failureText, isPermanentFailure, documents, t, renderFactorySlot,
 }: LibraryDocumentProps): ReactNode {
   const subscribe = useCallback((listener: () => void) => documents.definitions.subscribe(listener), [documents])
   const definitions = useSyncExternalStore(subscribe, () => documents.definitions.getSnapshot())
   const viewers = useMemo(() => documents.viewers(fileName), [documents, definitions, fileName])
-  const [viewerId, setViewerId] = useState<string>()
+  const docKey = `${fileName}:${revision}`
+  const [viewerChoice, setViewerChoice] = useState<{ key: string; id: string }>()
+  const viewerId = viewerChoice?.key === docKey ? viewerChoice.id : undefined
   const [menuOpen, setMenuOpen] = useState(false)
   const [wrap, setWrap] = useState(true)
   const [attempt, setAttempt] = useState(0)
-  const [loaded, setLoaded] = useState<Loaded>()
+  const [loadedState, setLoadedState] = useState<{ key: string; result: Loaded }>()
   const viewer: DocumentPreviewDefinition | undefined = viewers.find(item => item.id === viewerId) ?? viewers[0]
   const reader = viewer !== undefined && needsConversion(viewer, fileName) ? renderOffice : read
+  const loadKey = `${docKey}:${viewer?.id ?? ''}:${attempt}`
+  const loaded = loadedState?.key === loadKey ? loadedState.result : undefined
   useEffect(() => {
     const controller = new AbortController()
-    setLoaded(undefined)
-    const settle = (result: Loaded): void => { if (!controller.signal.aborted) setLoaded(result) }
+    const settle = (result: Loaded): void => { if (!controller.signal.aborted) setLoadedState({ key: loadKey, result }) }
     void reader(controller.signal).then((file) => { settle({ file }) }, (error: unknown) => { settle({ error }) })
     return () => { controller.abort() }
-  }, [reader, revision, attempt])
+  }, [reader, loadKey])
   const body = useMemo(() => viewer && documents.body(viewer, fileName), [documents, definitions, viewer, fileName])
   const file = loaded !== undefined && 'file' in loaded ? loaded.file : undefined
   const content = useMemo((): DocumentContent | undefined => {
@@ -113,7 +120,7 @@ export function LibraryDocument({
   const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
   const toggleMenu = useCallback(() => { setMenuOpen(value => !value) }, [])
   const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
-  const selectViewer = useCallback((id: string) => { setViewerId(id); setMenuOpen(false) }, [])
+  const selectViewer = useCallback((id: string) => { setViewerChoice({ key: docKey, id }); setMenuOpen(false) }, [docKey])
   const toggleWrap = useCallback(() => { setWrap(value => !value) }, [])
   if (loaded === undefined) return <div className={css.libraryDocumentStatus} role="status">{t('loading')}</div>
   if ('error' in loaded) {
@@ -137,7 +144,7 @@ export function LibraryDocument({
         onClick={toggleWrap}>{t('wrap.aria')}</Button>}
     </div>}
     <div className={css.libraryDocumentBody} data-library-document-body data-wrap={wrap || undefined}>
-      <Body key={`${viewer.id}:${revision}:${attempt}`} body={body} content={content} wrap={wrap} />
+      <Body key={`${viewer.id}:${revision}:${attempt}`} body={body} content={content} wrap={wrap} renderFactorySlot={renderFactorySlot} />
     </div>
   </section>
 }
