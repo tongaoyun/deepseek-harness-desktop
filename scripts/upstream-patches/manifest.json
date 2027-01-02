@@ -1,5 +1,5 @@
 {
-  "baseline": "c66d0951286d8351e85186dc50d660ae2703ba4c",
+  "baseline": "361c7c02f1cdfd9afb63042cbbdf7f909d127754",
   "patches": [
     {
       "id": "desktop-extension-hook",
@@ -11,8 +11,8 @@
       "files": [
         {
           "path": "apps/desktop/src/main.ts",
-          "before": "cedf4f4fca7a9899ff08584030db03dbe3efb194348ed5eb2af08f771d2bc509",
-          "after": "d08d2d0167d58a7ea44c15aaa629c7ff09547b9ad6173521a49331ff618eda75"
+          "before": "39454f35b72cefd624fa5bbfbd0c5e74bf0f7dd6e17710a21625a9565b0f2cc1",
+          "after": "29de5f4c0b7e9d349be5658e7819fe9704db64a5572eae6fc8fd216ea45b0f8e"
         },
         {
           "path": "apps/desktop/src/extension.ts",
@@ -63,13 +63,13 @@
       "files": [
         {
           "path": "package.json",
-          "before": "ad3df80317486830e00c287ebda2564e16e218263cf4fe8607c718689eaf4c0d",
-          "after": "79e19535453189ed2279703893b4589e55424a958b26174885f9210ed8353715"
+          "before": "787146891a9e41ceb6a370b313fa168a149477b28479e168cdcedc42dd771564",
+          "after": "c072fa449c91143bb4de554ad9c7647f7116cbcdaa397d5798fd8fccb0e082c5"
         },
         {
           "path": "pnpm-lock.yaml",
-          "before": "56a22cf906c4b446de63f3f579b0cfa3a101e2759c45b5fbed75be79225b035b",
-          "after": "8aada967321e76372b9f0d261becf72d2a37c86ce430f9bdf2e13343df04e7d6"
+          "before": "4a30ff340561025bd08b93e14dc037c280b56a0a2e472f47032dc31927a42388",
+          "after": "4a35c675b4a929b8729cda67a9cebb876708d5869cdad7c1c44629b35771b600"
         },
         {
           "path": "scripts/translation-pairing.manifest.json",
@@ -78,8 +78,8 @@
         },
         {
           "path": "tsconfig.base.json",
-          "before": "0387cc636b7de362165cc44691360f6e04c9533f52a82ff9f12c553c16e65f61",
-          "after": "4db9907a0e5747851c2ffd32e01d5ce683960687da3b978fcfacdce4ae991c1c"
+          "before": "9925a0cd7d728004dd957fb75130df9845bdf097ca2fdd713172f1a636b3e5f8",
+          "after": "03cf2e4cefbf12a7f28f0d12a249bccb34df58bed6fa40ec3b02907c6df22915"
         },
         {
           "path": "tsconfig.client.json",
@@ -88,8 +88,8 @@
         },
         {
           "path": "tsconfig.host.json",
-          "before": "977ee9b6e43ec20f4909edb09fb209e7e009c207efededfcb56a8a0fb0c85231",
-          "after": "50f583314e6ef84f2ec97b6d90cf36e833f042a485b2e6f7ccd8ac8f90bc0d0c"
+          "before": "32f0c057f2b9314302403c5e8cb512af8b334558664c85399da5f159bbba6171",
+          "after": "a59149a8f70bd54cc1e237e669a3a4551c6ff6dd1e0ef84c54e743e4fd817a17"
         }
       ],
       "diff": "workspace-registration.patch"

@@ -65,6 +65,7 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
   await writeFile(join(bundle, 'cordis.patch.yml'), JSON.stringify([{ insert: [
     { id: 'config-editor', name: 'cordis:editor' },
     { id: 'settings', name: 'cordis:settings' },
+    { id: 'system-prompt', name: 'cordis:system-prompt' },
     { id: 'agent-default-model', name: 'cordis:model', config: initial },
     ...nativeRows,
     { id: 'deepseek-auth', name: 'cordis:deepseek-auth' },
@@ -79,7 +80,7 @@ async function fixture(initial = { provider: 'test', model: 'original' }, enviro
       ctx.provide('profileContext', profile)
       ctx.provide('appReady', { onReady: (listener: () => void) => { listener(); return () => {} } })
       ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: environment }, ...fallbacks]))
-      Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, model: DefaultModel,
+      Object.assign(ctx.loader.builtins, { editor: ConfigEditor, settings: Settings, 'system-prompt': SystemPrompt, model: DefaultModel,
         credentials: ProductCredentials, 'deepseek-auth': DeepSeekAuth, 'test-llm': Llm, 'test-pi': PiAi, 'gateway-provider': GatewayProvider, 'native-deepseek': DeepSeekApiKey, 'product-inference': ProductInference })
     })
     started.push(ctx)
@@ -107,7 +108,6 @@ async function createAgent(ctx: Awaited<ReturnType<typeof fixture>>['ctx'], id: 
   await ctx.plugin(Projections)
   await ctx.plugin(Agents)
   await ctx.plugin(Tools)
-  await ctx.plugin(SystemPrompt)
   await ctx.plugin(AgentLoop, {})
   return ctx.agents.create({ sessionId: SessionId(id), agentOptions: { provider, model } })
 }
