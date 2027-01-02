@@ -6,9 +6,3 @@
 - id: agent-team
   config:
     defaultEnabled: true
-- id: tool-subagent
-  disabled: false
-- id: tool-subagent-fork
-  disabled: false
-- id: tool-subagent-control
-  disabled: false

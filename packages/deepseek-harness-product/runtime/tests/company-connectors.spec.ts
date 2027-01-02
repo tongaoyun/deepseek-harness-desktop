@@ -116,6 +116,11 @@ it('follows catalogue changes, keeps servers through an outage and removes them 
   await b.connectors.refresh()
   await vi.waitFor(() => { expect(b.list().map(entry => entry.name)).toEqual(['company-crm']) })
 
+  invoke.mockRejectedValueOnce(new ProductError('EMPLOYEE_UNAUTHORIZED', 'Signed out', false))
+  await b.connectors.refresh()
+  await vi.waitFor(() => { expect(b.list()).toEqual([]) })
+  expect(renderPrompt(await b.ctx.systemPrompt.assemble())).not.toContain('company-crm')
+
   await b.plugin.dispose()
   await vi.waitFor(() => { expect(b.list()).toEqual([]) })
   expect(renderPrompt(await b.ctx.systemPrompt.assemble())).not.toContain('Company connectors')

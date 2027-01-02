@@ -3,6 +3,8 @@
   disabled: true
 - id: llm-deepseek-account
   disabled: true
+- id: deepseek-account-notifications
+  disabled: true
 - insert:
     - id: product-credentials
       name: './lib/credentials.js'

@@ -37,18 +37,13 @@
     "locale",
     "desktop.patch.yml",
     "LICENSE",
-    "NOTICE",
-    "upstream.json"
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc-compat --noEmit"
   },
   "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/MichengAI/dsh-agency-agents.git"
-  },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",

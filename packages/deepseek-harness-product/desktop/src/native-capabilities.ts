@@ -24,11 +24,11 @@ function flattenEntries(rows: readonly EntryOptions[]): EntryOptions[] {
  * Product bundles stay selected on every start.
  * The completion marker preserves later user opt-outs across desktop restarts and upgrades.
  * @param profile - Native Desktop profile directory and owning application manifest.
- * @param options - Host platform and cancellation while waiting to prepare the profile.
+ * @param options - Cancellation while waiting to prepare the profile.
  */
 export async function prepareNativeCapabilities(
   profile: { readonly directory: string; readonly installAnchor: string },
-  options: { readonly platform?: NodeJS.Platform; readonly signal?: AbortSignal } = {},
+  options: { readonly signal?: AbortSignal } = {},
 ): Promise<void> {
   const { directory, installAnchor } = profile
   options.signal?.throwIfAborted()

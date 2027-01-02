@@ -135,7 +135,7 @@ describe('官方实时设置读取', () => {
           return typeof dispose === 'function' ? dispose : () => undefined
         },
         fiber: { id: 'agency-agents' },
-        reflect: { provide: (name: string, value: { catalog(): Promise<{ enabled: string[]; revision: number }> }) => { services.set(name, value) } },
+        provide: (name: string, value: { catalog(): Promise<{ enabled: string[]; revision: number }> }) => { services.set(name, value) },
         tools: { register: () => undefined },
         subagents: { getProvider: () => undefined },
         systemPrompt: { section: () => undefined },
@@ -248,7 +248,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
@@ -282,7 +282,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
@@ -302,7 +302,7 @@ describe('summon_expert', () => {
       subagents: { getProvider: () => undefined },
       systemPrompt: { section: (section: typeof sections[number]) => sections.push(section) },
       settings: alphaSettings([]),
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
     const prompts = (header: object) => Object.fromEntries(sections.map(({ name, text }) => [name, text({ agent: { session: { header } } })]))
@@ -321,7 +321,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
@@ -355,7 +355,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
@@ -383,7 +383,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'], ...(maxDepth === undefined ? {} : { maxDepth }) })
@@ -408,7 +408,7 @@ describe('summon_expert', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
@@ -436,7 +436,7 @@ describe('summon_expert', () => {
       on: () => () => undefined,
       settings: alphaSettings(['shipping'], 'zh'),
       get: (name: string) => name === 'companyContent' ? { read: async () => latest, forSession: async () => started } : undefined,
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
     const scope = latest.expertsRoot.split(/[\\/]/u).at(-3)!
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: [],
@@ -481,7 +481,6 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
         await ctx.settings.mutate(expertSettingsNamespace('agency-agents'), [{ op: 'set', path: ['enabled'], value: enabled }], expectedRevision)
         return { enabled, revision }
       } }),
-      reflect: { provide: () => undefined },
       [Context.services]: { provide: () => undefined },
       typert: { register: (contribution: unknown) => { registered.push(contribution) } },
       settings: {
@@ -519,11 +518,9 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
         inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
           cb({ settings: { register: () => ({ get: () => ({ enabled: [] }), watch: () => () => {} }) }, effect: () => () => {} })
         },
-        reflect: {
-          provide: (name: string, value: unknown) => {
-            if (name === 'agencyAgentsPersona') promptSource = value as typeof promptSource
-            return undefined
-          },
+        provide: (name: string, value: unknown) => {
+          if (name === 'agencyAgentsPersona') promptSource = value as typeof promptSource
+          return undefined
         },
       })
       await applyOnHost(pluginCtx, { root, provider: 'spawn', divisions: ['engineering'] })
@@ -957,7 +954,7 @@ describe('list_experts 语言切换', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['engineering-code-reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
     const list = tools.find((tool) => (tool as { name?: string }).name === 'list_experts') as {
@@ -980,7 +977,7 @@ describe('list_experts 语言切换', () => {
       on: () => () => undefined,
       settings: { ...alphaSettings([]), describe: describeSettings },
       inject: () => undefined,
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
     const teams = tools.filter(tool => ['list_expert_teams', 'get_expert_team'].includes(tool.name))
@@ -1132,7 +1129,7 @@ describe('summon_experts', () => {
       inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
         cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer', 'historian'] }), watch: () => () => {} }) }, effect: () => () => {} })
       },
-      reflect: { provide: () => undefined },
+      provide: () => undefined,
     })
 
     await applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })

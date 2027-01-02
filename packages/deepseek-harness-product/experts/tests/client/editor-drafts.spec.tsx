@@ -39,9 +39,9 @@ async function boot() {
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, typert: Typert, gateway: Gateway, access: Access, remote: Remote,
     library: { apply(scope: Context) {
-      scope.reflect.provide('settings', settings)
-      scope.reflect.provide(AGENCY_LIBRARY_SERVICE, library)
-      scope.reflect.provide(AGENCY_TEAM_SERVICE, teams)
+      scope.provide('settings', settings)
+      scope.provide(AGENCY_LIBRARY_SERVICE, library)
+      scope.provide(AGENCY_TEAM_SERVICE, teams)
     } } })
   const config = join(root, 'cordis.yml')
   await writeFile(config, ['library', 'typert', 'access', 'gateway', 'remote'].map(name => `- name: 'cordis:${name}'`).join('\n') + '\n')

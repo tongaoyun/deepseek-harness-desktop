@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { PRODUCT_DESKTOP_TARGETS } from './package-targets.mjs'
-import { collectDesktopRelease, desktopPackageAttempts, extractBuildArchive, mapReleaseWork, publishDesktopRelease, waitForDesktopBuild } from './desktop-release.mjs'
+import { collectDesktopRelease, desktopPackageAttempts, extractBuildArchive, publishDesktopRelease, waitForDesktopBuild } from './desktop-release.mjs'
 import { publishLatestInstallers, publishPackageMirror } from './package-mirror.mjs'
 import { productSigningMode } from './update-release.mjs'
 
@@ -180,10 +180,11 @@ export async function downloadDesktopRelease(client, repository, run, directory,
     }
     return { target, artifact: matches[0] }
   })
-  await mapReleaseWork(selected, async ({ target, artifact }) => {
+  // Download targets sequentially so large installers do not saturate the outbound proxy concurrently.
+  for (const { target, artifact } of selected) {
     console.log(`Downloading verified build target: ${target} (attempt ${packageAttempts[target]})`)
     await stageBuildArchive(client, `/repos/${repository}/actions/artifacts/${artifact.id}/zip`, join(directory, target))
-  })
+  }
   return collectDesktopRelease(directory, { ...run, status: 'completed', conclusion: 'success' }, commit, productVersion,
     { ...options, packageAttempts })
 }

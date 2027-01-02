@@ -62,7 +62,7 @@ function show(options: MessageBoxOptions): Promise<{ response: number }> {
   return window === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(window, options)
 }
 
-export function createUpdates(closed: () => boolean) {
+export function createUpdates(closed: () => boolean, signal?: AbortSignal) {
   const current = app.getVersion()
   let notified = current
   let showing = false
@@ -93,7 +93,11 @@ export function createUpdates(closed: () => boolean) {
   /** Startup must finish before the main window can own a prompt. */
   async function offer(): Promise<void> {
     if (!supportsEnterpriseUpdates()) return
-    while (applicationWindow() === undefined) await once(app, 'browser-window-focus')
+    while (!closed() && !signal?.aborted && applicationWindow() === undefined) {
+      try { await once(app, 'browser-window-focus', signal === undefined ? undefined : { signal }) }
+      catch { return }
+    }
+    if (closed() || signal?.aborted) return
     await check(false)
   }
   return { manual: () => check(true), offer: () => { void offer() } }

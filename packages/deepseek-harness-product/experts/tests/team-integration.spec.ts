@@ -26,9 +26,7 @@ describe('专家团宿主与远端集成', () => {
       on: () => () => {},
       inject: (_deps: unknown, callback: (ctx: unknown) => void) =>
         callback(ctx),
-      reflect: {
-        provide: (key: string, value: unknown) => services.set(key, value),
-      },
+      provide: (key: string, value: unknown) => services.set(key, value),
       get: (key: string) => services.get(key),
       typert: { register: () => {} },
       tools: {

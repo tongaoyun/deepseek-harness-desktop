@@ -225,7 +225,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return { resourceKey: 'experts/' + slug, files }
     },
   }
-  ctx.reflect.provide(EXPERT_PACKAGE_SOURCE, packageSource)
+  ctx.provide(EXPERT_PACKAGE_SOURCE, packageSource)
   const catalogForSession = async (sessionId?: string, signal?: AbortSignal) => {
     if (sessionId === undefined) return library.catalog(signal)
     return libraryForRoot(await companyRoot(sessionId, signal)).catalog(signal)
@@ -241,7 +241,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const mainSessionText = (text: () => string) => (context: { agent?: Agent | undefined }): string =>
     context.agent?.session.header.parentSession === undefined ? text() : ''
   ctx.systemPrompt.section({ name: 'agency:creation', order: 119, text: mainSessionText(() => CREATION_PROMPT) })
-  ctx.reflect.provide(AGENCY_TEAM_SERVICE, teamLibrary)
+  ctx.provide(AGENCY_TEAM_SERVICE, teamLibrary)
   ctx.effect(() => ctx.settings.configure({ auto: false }), 'agency-agents: settings presentation')
   const personaSource: AgencyPersonaSource = {
     async getPersona(slug, division, locale, sessionId, signal, sha256) {
@@ -277,8 +277,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return readExpertPersona(catalogRoot, slug, signal)
     },
   }
-  ctx.reflect.provide(AGENCY_LIBRARY_SERVICE, library)
-  ctx.reflect.provide(AGENCY_PERSONA_SERVICE, personaSource)
+  ctx.provide(AGENCY_LIBRARY_SERVICE, library)
+  ctx.provide(AGENCY_PERSONA_SERVICE, personaSource)
 
   function groupByDivision(catalog: readonly Expert[], withExperts: boolean): ExpertDivisionGroup[] {
     const groups = new Map<string, Expert[]>()

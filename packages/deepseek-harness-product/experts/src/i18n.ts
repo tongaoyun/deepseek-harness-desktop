@@ -3,11 +3,8 @@
  * 模板占位符使用 {word}，与客户端 locale 服务约定一致。
  */
 import { LOCALE_PREFERENCE_FIELD, LOCALE_SETTINGS_NAMESPACE } from '@deepseek-ai/dsh-client-locale'
-import type { Context, FiberState } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import { EN_DIVISION, ZH_DIVISION } from './names.ts'
-
-/** Cordis 的状态枚举只存在于类型中，运行时取不到。 */
-const FIBER_ACTIVE = 2 as FiberState.ACTIVE
 
 /** 与 DSH locale 插件一致的语言标识。 */
 export type LocaleId = 'zh' | 'en'
@@ -146,7 +143,7 @@ export function createHostLocaleReader(ctx: Context): () => LocaleId {
   ctx.on('internal/status', (fiber) => {
     // apply 可能早于 locale 的首次激活；不能依赖 schema 读取来纠正初始回退值。
     const entry = (fiber as { entry?: { options?: { id?: string } } }).entry
-    if (fiber.state === FIBER_ACTIVE && entry?.options?.id === LOCALE_SETTINGS_NAMESPACE) scheduleRefresh()
+    if (fiber.isReady && entry?.options?.id === LOCALE_SETTINGS_NAMESPACE) scheduleRefresh()
   })
   ctx.effect(() => () => { disposed = true })
 

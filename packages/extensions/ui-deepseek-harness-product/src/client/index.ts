@@ -53,7 +53,7 @@ export function apply(ctx: ClientContext): void {
   const EmployeeAccess = ({ children }: PropsWithChildren) => createElement(EmployeeContent, { t, currentEmployee }, children)
   let openSubmission: Experts.SubmitContent | undefined
   let openSubmissions: (() => void) | undefined
-  ctx.plugin(Experts, {
+  ctx.use(Experts, {
     PageAccess: EmployeeAccess,
     submitContent: productApi() ? (submission: Experts.ContentSubmission) => { openSubmission?.(submission) } : undefined,
     openSubmissions: productApi() ? () => { openSubmissions?.() } : undefined,
