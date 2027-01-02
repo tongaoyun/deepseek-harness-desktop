@@ -29,9 +29,9 @@ it('mounts the library while the expert module awaits its own native services', 
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('sessions', {} as never)
   ctx.provide('conversation', {} as never)
-  ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
+  ctx.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
   const removeCommand = vi.fn()
-  ctx.reflect.provide('commandUi', { register: vi.fn(() => removeCommand) })
+  ctx.provide('commandUi', { register: vi.fn(() => removeCommand) })
   slots.register({ name: 'root', children: {
     main: { kind: 'keyed', scope: 'root' },
   } }, (props: PropsRenderSlots<'main'>) => { void props.renderSlot; return null })
@@ -54,8 +54,8 @@ it('follows the official connectors switch and lists company systems among its c
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('sessions', {} as never)
   ctx.provide('conversation', {} as never)
-  ctx.reflect.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
-  ctx.reflect.provide('commandUi', { register: vi.fn(() => vi.fn()) })
+  ctx.provide('uiWorkspace', { startSession: vi.fn(), openSession: vi.fn() })
+  ctx.provide('commandUi', { register: vi.fn(() => vi.fn()) })
   const remove = vi.fn()
   const add = vi.fn(() => remove)
   await ctx.plugin(ProductUi).await()
@@ -87,8 +87,8 @@ it('owns main pages, mention sources and remote mounts across unload and reload'
   ctx.provide('sessions', {} as never)
   ctx.provide('conversation', {} as never)
   ctx.provide('layout', {} as never)
-  ctx.reflect.provide('fileActions', { save: vi.fn(), copyImage: vi.fn(), canSaveAs: false })
-  ctx.reflect.provide('uiWorkspace', { startSession: vi.fn() })
+  ctx.provide('fileActions', { save: vi.fn(), copyImage: vi.fn(), canSaveAs: false })
+  ctx.provide('uiWorkspace', { startSession: vi.fn() })
   const sources = new Set<object>()
   ctx.provide('inputTriggers', { registerSource(source: object) {
     sources.add(source)

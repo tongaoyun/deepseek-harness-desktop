@@ -111,7 +111,7 @@ describe('DeepSeekHarness Electron workflows', () => {
       const install = steps.find(step => step.name === (name === 'electron-ci.yml' ? 'Install dependencies' : 'Install locked dependencies'))!
       expect(install.env).toEqual({ HTTPS_PROXY: '${{ secrets.DESKTOP_GITHUB_PROXY_URL }}', NODE_USE_ENV_PROXY: '1' })
       expect(steps.filter(step => step.env?.HTTPS_PROXY !== undefined).map(step => step.name))
-        .toEqual(name === 'electron-ci.yml' ? ['Install dependencies']
+        .toEqual(name === 'electron-ci.yml' ? ['Fetch stored Harness baseline', 'Install dependencies']
           : ['Fetch stored Harness baseline', 'Install locked dependencies', 'Synchronize desktop'])
     }
   })

@@ -12,11 +12,11 @@ it('mounts fixed Host modules and keeps their content configuration identity', (
   expect(entries.every(entry => entry.disabled === undefined)).toBe(true)
 })
 
-it('preserves ordinary delegation alongside the native Team bundle', () => {
+it('leaves preset-owned subagent delegation untouched while enabling the native Team bundle', () => {
   const delegation = ['tool-subagent', 'tool-subagent-fork', 'tool-subagent-control'].map(id => ({ id, name: `cordis:${id}`, disabled: true }))
   const entries = composeEntries([[{ insert: [...delegation, { id: 'agent-team', name: 'cordis:agent-team' }] }], patches])
   expect(entries.find(entry => entry.id === 'agent-team')?.config).toEqual({ defaultEnabled: true })
-  expect(entries.filter(entry => entry.id.startsWith('tool-subagent'))).toEqual(delegation.map(entry => ({ ...entry, disabled: false })))
+  expect(entries.filter(entry => entry.id.startsWith('tool-subagent'))).toEqual(delegation)
 })
 
 it('ships experts as a private bundle without an installable client plugin', () => {

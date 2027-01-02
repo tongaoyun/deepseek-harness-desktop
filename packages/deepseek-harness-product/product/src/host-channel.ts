@@ -127,6 +127,8 @@ export interface HostChannel {
   readonly send: Send
   /** @returns Stops delivery to this listener. */
   subscribe(listener: (message: unknown) => void): () => void
+  /** Optional close subscription notified when the Electron main socket disconnects. */
+  onClose?(listener: () => void): () => void
 }
 
 /** Connect once per Host process.
@@ -140,10 +142,15 @@ export function hostChannel(): HostChannel | undefined {
   Reflect.deleteProperty(process.env, HOST_CHANNEL_ENV)
   const { path, token } = JSON.parse(configured) as { path: string; token: string }
   const listeners = new Set<(message: unknown) => void>()
+  const closeListeners = new Set<() => void>()
   const socket = connect(path)
   // The Host outlives neither its parent nor this channel's work; requests still settle by deadline.
   socket.unref()
   socket.on('error', (error) => { console.error('Product desktop channel failed', error) })
+  socket.once('close', () => {
+    for (const listener of [...closeListeners]) listener()
+    closeListeners.clear()
+  })
   readFrames(socket, (frame) => {
     const message: unknown = deserialize(frame)
     for (const listener of [...listeners]) listener(message)
@@ -153,5 +160,10 @@ export function hostChannel(): HostChannel | undefined {
     get connected() { return !socket.destroyed },
     send: sender(socket),
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
+    onClose(listener) {
+      if (socket.destroyed) { queueMicrotask(listener); return () => {} }
+      closeListeners.add(listener)
+      return () => { closeListeners.delete(listener) }
+    },
   }
 }

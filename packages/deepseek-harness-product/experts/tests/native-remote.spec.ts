@@ -42,8 +42,8 @@ async function boot(base?: Parameters<typeof createExpertLibrary>[0]) {
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, {
     include: Include, typert: Typert, access: Access, gateway: Gateway, remote: Remote,
-    settings: { name: 'expert-test-settings', apply(scope: Context) { scope.reflect.provide('settings', settings) } },
-    library: { name: 'expert-test-library', apply(scope: Context) { scope.reflect.provide(AGENCY_LIBRARY_SERVICE, library); scope.reflect.provide(AGENCY_TEAM_SERVICE, teams) } },
+    settings: { name: 'expert-test-settings', apply(scope: Context) { scope.provide('settings', settings) } },
+    library: { name: 'expert-test-library', apply(scope: Context) { scope.provide(AGENCY_LIBRARY_SERVICE, library); scope.provide(AGENCY_TEAM_SERVICE, teams) } },
   })
   const config = join(root, 'cordis.yml')
   await writeFile(config, ['settings', 'library', 'typert', 'access', 'gateway', 'remote'].map(name => `- name: 'cordis:${name}'`).join('\n'))

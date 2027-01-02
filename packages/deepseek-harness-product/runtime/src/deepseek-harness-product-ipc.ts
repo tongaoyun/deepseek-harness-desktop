@@ -25,10 +25,13 @@ interface PendingRequest {
 /** Private product RPC client over the desktop channel. */
 export class DeepSeekHarnessProductIpc {
   private readonly pending = new Map<string, PendingRequest>()
+  private readonly unsubscribeClose: (() => void) | undefined
   private closed = false
 
   /** @param channel - Desktop channel, or undefined outside the product desktop. */
-  constructor(private readonly channel: HostChannel | undefined) {}
+  constructor(private readonly channel: HostChannel | undefined) {
+    this.unsubscribeClose = channel?.onClose?.(() => { this.close('Desktop channel closed') })
+  }
 
   /** Request one allowlisted product operation from Electron main.
    * @param method - Product operation accepted by the main-process bridge.
@@ -87,6 +90,7 @@ export class DeepSeekHarnessProductIpc {
   close(reason = 'Host stopped'): void {
     if (this.closed) return
     this.closed = true
+    this.unsubscribeClose?.()
     for (const requestId of this.pending.keys()) {
       this.failRequest(requestId, new ProductInternalError(`deepseek-harness product: ${reason}`, 'PRODUCT_TRANSPORT_FAILED'), true)
     }

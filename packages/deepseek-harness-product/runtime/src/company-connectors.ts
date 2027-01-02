@@ -79,7 +79,7 @@ export class CompanyConnectors implements CompanyConnectorSource {
     const timer = setInterval(() => { void this.refresh() }, config.refreshIntervalMs)
     timer.unref()
     ctx.effect(() => () => { clearInterval(timer); lifetime.abort() }, 'company connector checks')
-    ctx.reflect.provide('companyConnectors', this)
+    ctx.provide('companyConnectors', this)
     void this.refresh()
   }
 
@@ -112,6 +112,14 @@ export class CompanyConnectors implements CompanyConnectorSource {
     } catch (error) {
       if (this.#signal.aborted) return
       const { code } = productFailure(error)
+      if (code === 'EMPLOYEE_UNAUTHORIZED' || code === 'PRODUCT_HOST_IDENTITY_CHANGED') {
+        for (const current of this.#registered.values()) current.dispose()
+        this.#registered.clear()
+        this.#names = {}
+        if (this.#reported !== code) this.ctx.logger.warn(`Company connectors cleared (${code})`)
+        this.#reported = code
+        return
+      }
       // An outage repeats on every check; report it once until a check succeeds.
       if (this.#reported !== code) this.ctx.logger.warn(`Company connectors could not be checked (${code}); connected ones stay available`)
       this.#reported = code

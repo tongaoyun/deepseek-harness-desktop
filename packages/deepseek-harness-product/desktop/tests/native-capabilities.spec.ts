@@ -49,12 +49,12 @@ it('retries a failed completion-marker write without duplicating defaults or rep
     return write(path, ...args)
   })
   onTestFinished(() => { probe.mockRestore() })
-  await expect(prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })).rejects.toBe(failure)
+  await expect(prepareNativeCapabilities({ directory: root, installAnchor })).rejects.toBe(failure)
   expect(existsSync(marker)).toBe(false)
   const files = ['package.json', 'cordis.patch.yml']
   const before = files.map(path => readFileSync(join(root, path), 'utf8'))
   probe.mockRestore()
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   expect(files.map(path => readFileSync(join(root, path), 'utf8'))).toEqual(before)
   expect(existsSync(marker)).toBe(true)
 })
@@ -63,7 +63,7 @@ it('preserves an existing native default preset and saved selection on first pre
   const root = directory()
   initProfile(root, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
   writeFileSync(join(root, 'cordis.patch.yml'), '- id: agent-preset-registry\n  config:\n    default: standard\n    selectedDefault: standard\n')
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   const profile = loadProfileDirectory('test', root, installAnchor)
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
   expect(entries.find(entry => entry.id === 'agent-preset-registry')?.config)
@@ -74,7 +74,7 @@ it('applies existing browser settings after the new default insertion', async ()
   const root = directory()
   initProfile(root, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
   writeFileSync(join(root, 'cordis.patch.yml'), '- id: browser-use-playwright\n  disabled: true\n  config:\n    mode: attach\n    cdpEndpoint: http://127.0.0.1:9222\n')
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   const profile = loadProfileDirectory('test', root, installAnchor)
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
   expect(entries.find(entry => entry.id === 'browser-use-playwright')).toMatchObject({
@@ -96,7 +96,7 @@ it.each(['bundle', 'home'] as const)('reuses a browser provider from the native 
     writeFileSync(join(home, 'cordis.patch.yml'), patches)
   }
   initProfile(root, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...layer === 'bundle' ? ['fixture-browser-bundle'] : []])
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   const profile = loadProfileDirectory('test', root, installAnchor)
   expect(profile.skippedBundles).toEqual([])
   const entries = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches,
@@ -107,9 +107,9 @@ it.each(['bundle', 'home'] as const)('reuses a browser provider from the native 
     .toEqual(['existing-browser'])
 })
 
-it.each(['darwin', 'win32'] as const)('composes native browser and connector capabilities and leaves voice input off for %s', async (platform) => {
+it('composes native browser and connector capabilities and leaves voice input off', async () => {
   const root = directory()
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   const manifest = readProfileManifest('test', root)
   expect(manifest.dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-client-ui-connectors')
   expect(manifest.dsh?.profile?.bundles).not.toContain('@deepseek-ai/dsh-experimental-voice-input-bundle')
@@ -128,12 +128,12 @@ it.each(['darwin', 'win32'] as const)('composes native browser and connector cap
 
 it('retains native plugin opt-outs and browser edits across subsequent preparations', async () => {
   const root = directory()
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   writeProfileBundles(root, readProfileManifest('test', root), ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
   const path = join(root, 'cordis.patch.yml')
   const edited = readFileSync(path, 'utf8') + '\n- id: browser-use-playwright\n  disabled: true\n'
   writeFileSync(path, edited)
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   expect(readFileSync(path, 'utf8')).toBe(edited)
   expect(readProfileManifest('test', root).dsh?.profile?.bundles)
     .toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...PRODUCT_BUNDLES])
@@ -144,7 +144,7 @@ it('preserves comments, expressions and an existing browser provider without ins
   initProfile(root, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
   const path = join(root, 'cordis.patch.yml')
   writeFileSync(path, '# User configuration\n- insert:\n    - id: existing-browser\n      name: "@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp"\n      config:\n        mode: launch\n        headless: !!js process.env.HEADLESS === \'1\'\n')
-  await prepareNativeCapabilities({ directory: root, installAnchor }, { platform: 'darwin' })
+  await prepareNativeCapabilities({ directory: root, installAnchor })
   const patch = readFileSync(path, 'utf8')
   expect(patch).toContain('# User configuration')
   expect(patch).toContain('!!js')

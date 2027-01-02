@@ -225,9 +225,7 @@ describe("真实 Host 与 Remote 集成", () => {
       effect: () => () => {},
       inject: (_deps: unknown, callback: (ctx: unknown) => void) =>
         callback(ctx),
-      reflect: {
-        provide: (key: string, value: unknown) => services.set(key, value),
-      },
+      provide: (key: string, value: unknown) => services.set(key, value),
       get: (key: string) => services.get(key),
       typert: { register: () => {} },
       tools: {

@@ -38,7 +38,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
       for (let i = 0; i < 76; i++) locale()
       expect(describeSettings).toHaveBeenCalledTimes(1)
       const activated = (id: string) => ctx.emit('internal/status', partial<typeof ctx.fiber>({
-        state: 2, entry: { options: { id } },
+        isReady: true, entry: { options: { id } },
       }), 1)
       activated('unrelated-plugin')
       await Promise.resolve()
