@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp as rawMkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type { SettingsDescriptor } from '@deepseek-ai/dsh-settings'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
@@ -482,6 +482,7 @@ describe('AgencyAgentsRemote（Host↔Client 读写链路）', () => {
         return { enabled, revision }
       } }),
       reflect: { provide: () => undefined },
+      [Context.services]: { provide: () => undefined },
       typert: { register: (contribution: unknown) => { registered.push(contribution) } },
       settings: {
         get: () => stored,

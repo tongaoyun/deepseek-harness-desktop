@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 4097facbbdbd1918a02d3f02d6efe2f599b197e9..780311cb9c2502e77485de1f2c1a7ed7178c4370 100644
+index 713787afca76e07a256d9849298bfd72173c38d3..3c97ebf6527298967867526055627e389b5463c0 100644
 --- a/package.json
 +++ b/package.json
 @@ -33,6 +33,13 @@
@@ -17,7 +17,7 @@ index 4097facbbdbd1918a02d3f02d6efe2f599b197e9..780311cb9c2502e77485de1f2c1a7ed7
      "package:desktop": "pnpm --filter @deepseek-ai/dsh-desktop run package",
      "package:desktop:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:dir",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6441d87b7 100644
+index 73eb858216e7b658e151b2870fe77c24ceae69fd..a8bbef8b424946da244e5d7808d1eceb81a6b30e 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1154,6 +1154,25 @@ importers:
@@ -46,7 +46,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
    apps/web:
      dependencies:
        '@deepseek-ai/dsh-message-quotes':
-@@ -11576,97 +11595,66 @@ importers:
+@@ -11597,97 +11616,66 @@ importers:
          specifier: workspace:*
          version: link:../../util/launch-environment
  
@@ -185,7 +185,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
-@@ -11676,21 +11664,30 @@ importers:
+@@ -11697,21 +11685,30 @@ importers:
        '@deepseek-ai/dsh-agent-loop':
          specifier: workspace:*
          version: link:../../core/agent-loop
@@ -224,7 +224,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
        '@deepseek-ai/dsh-llm':
          specifier: workspace:*
          version: link:../../llm/llm
-@@ -11700,65 +11697,86 @@ importers:
+@@ -11721,65 +11718,86 @@ importers:
        '@deepseek-ai/dsh-session-data-persisted':
          specifier: workspace:*
          version: link:../../session/session-data-persisted
@@ -341,7 +341,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
          version: 4.6.6
      devDependencies:
        '@deepseek-ai/cordis':
-@@ -11770,47 +11788,547 @@ importers:
+@@ -11791,47 +11809,547 @@ importers:
        '@deepseek-ai/cordis-plugin-loader':
          specifier: workspace:~
          version: link:../../../vendor/loader
@@ -549,7 +549,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
 +        version: 6.0.3
 +      vitest:
 +        specifier: ^4.1.11
-+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
++        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@21.0.4)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 +
 +  packages/deepseek-harness-product/product:
 +    dependencies:
@@ -568,7 +568,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
 +        version: 6.0.3
 +      vitest:
 +        specifier: ^4.1.8
-+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
++        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@21.0.4)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 +
 +  packages/deepseek-harness-product/runtime:
 +    dependencies:
@@ -920,7 +920,7 @@ index 54ea705510c319337538f5c9441ca4333fac1ca6..2122da62e3d33278e1f7b3e747ec68c6
          specifier: workspace:*
          version: link:../../fs/fs-local
        '@deepseek-ai/dsh-llm':
-@@ -17189,6 +17707,93 @@ importers:
+@@ -17216,6 +17734,93 @@ importers:
          specifier: ^19.3.1
          version: 19.3.1
  
@@ -1038,7 +1038,7 @@ index f9bb1549a2395e139e66d2f7e51f1c5df482c97e..9c5b86567b5e96c341ab38f8e309c48e
    ]
  }
 diff --git a/tsconfig.base.json b/tsconfig.base.json
-index 8d524dc430f810b9d8759f8b7fe30c74c70ff32f..6adffc43e0944217852feb1ae2cdf29b700e1fce 100644
+index ebd094fa35acb34396ffe8bcd8550f86d0c5c703..ee021af95ad59d8857d162d67fc693fe6499b3c5 100644
 --- a/tsconfig.base.json
 +++ b/tsconfig.base.json
 @@ -28,6 +28,28 @@
@@ -1083,7 +1083,7 @@ index 9cf1fd1fd08f69af562ebd0b986df876492526b4..78d8af64e16ccabc68b8f02d415b19d1
      { "path": "./packages/computer-use/cua-animations/tsconfig.client.json" },
      { "path": "./packages/client/ui-action-cards" },
 diff --git a/tsconfig.host.json b/tsconfig.host.json
-index 615d372b04ee8e796eed984b81c0b187226336dd..292498267b231d9fb982174fc4ed7e8ae9250967 100644
+index 18832ddc2d851a90f5968e4ce68c2ee4af5a5437..4abff4aa426bd9201721a8159674c85405ca6a70 100644
 --- a/tsconfig.host.json
 +++ b/tsconfig.host.json
 @@ -46,6 +46,8 @@
